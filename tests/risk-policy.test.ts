@@ -9,7 +9,9 @@ import {
   extractLinkedIssueNumber,
   hasAiLabel,
   hasSpecMarker,
+  isAiAllowedRiskMatrix,
 } from "../src/policies/risk-policy.ts";
+import type { RiskLevel } from "../src/types/domain.ts";
 
 describe("risk-policy state machine rules (Ready -> Release + Wait escalation)", () => {
   it("detects spec marker and extracts linked issue numbers (Refs/Closes/Fixes)", () => {
@@ -32,7 +34,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     );
   });
 
-  it("Gate 1 (Ready): skips non-AI issues untouched, allows AI + low/low, and escalates AI + non-low to wait", () => {
+  it("Gate 1 (Ready): enforces AI label + exact 9-cell Impact x Severity matrix", () => {
     assert.equal(hasAiLabel(["AI", "status:ready"], "AI"), true);
     assert.equal(hasAiLabel(["ai", "status:ready"], "AI"), true);
     assert.equal(hasAiLabel(["status:ready"], "AI"), false);
@@ -46,33 +48,70 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(humanOwned.skipWithoutEscalation, true);
     assert.equal(humanOwned.nextStatusOnReject, null);
 
-    const ok = evaluateImplementationEligibility([
-      "AI",
-      "status:ready",
-      "impact:low",
-      "severity:low",
-    ]);
-    assert.equal(ok.eligible, true);
-    assert.equal(ok.skipWithoutEscalation, false);
+    const matrixCases: Array<[RiskLevel, RiskLevel, boolean]> = [
+      ["Low", "Low", true],
+      ["Low", "Medium", true],
+      ["Medium", "Low", true],
+      ["Medium", "Medium", false],
+      ["High", "Medium", false],
+      ["Medium", "High", false],
+      ["High", "High", false],
+      ["Low", "High", false],
+      ["High", "Low", false],
+    ];
 
-    const rejected = evaluateImplementationEligibility([
-      "AI",
-      "status:ready",
-      "impact:low",
-      "severity:medium",
-    ]);
-    assert.equal(rejected.eligible, false);
-    assert.equal(rejected.skipWithoutEscalation, false);
-    assert.equal(rejected.nextStatusOnReject, "wait");
+    for (const [impact, severity, expectedAi] of matrixCases) {
+      assert.equal(
+        isAiAllowedRiskMatrix(impact, severity),
+        expectedAi,
+        `isAiAllowedRiskMatrix(${impact}, ${severity}) should be ${expectedAi}`,
+      );
+
+      const res = evaluateImplementationEligibility([
+        "AI",
+        "status:ready",
+        `impact:${impact.toLowerCase()}`,
+        `severity:${severity.toLowerCase()}`,
+      ]);
+      assert.equal(
+        res.eligible,
+        expectedAi,
+        `Gate 1 (${impact} x ${severity}) eligible should be ${expectedAi}`,
+      );
+      assert.equal(res.skipWithoutEscalation, false);
+      assert.equal(res.nextStatusOnReject, expectedAi ? null : "wait");
+    }
   });
 
-  it("Gate 2 (InReview): keeps inreview when eligible, or escalates to wait on violation/escalation", () => {
-    const ok = evaluateReviewGateVerdict({
-      guardrailResult: { passed: true },
-      aiJudgeResult: { impact: "Low", severity: "Low", spec_aligned: true },
-    });
-    assert.equal(ok.eligible, true);
-    assert.equal(ok.nextIssueStatusKey, "inreview");
+  it("Gate 2 (InReview): allows Low/Low, Low/Medium, Medium/Low and escalates the other 6 combinations or hard violations to wait", () => {
+    for (const [impact, severity] of [
+      ["Low", "Low"],
+      ["Low", "Medium"],
+      ["Medium", "Low"],
+    ] as const) {
+      const ok = evaluateReviewGateVerdict({
+        guardrailResult: { passed: true },
+        aiJudgeResult: { impact, severity, spec_aligned: true },
+      });
+      assert.equal(ok.eligible, true);
+      assert.equal(ok.nextIssueStatusKey, "inreview");
+    }
+
+    for (const [impact, severity] of [
+      ["Medium", "Medium"],
+      ["High", "Medium"],
+      ["Medium", "High"],
+      ["High", "High"],
+      ["Low", "High"],
+      ["High", "Low"],
+    ] as const) {
+      const escalated = evaluateReviewGateVerdict({
+        guardrailResult: { passed: true },
+        aiJudgeResult: { impact, severity, spec_aligned: true },
+      });
+      assert.equal(escalated.eligible, false);
+      assert.equal(escalated.nextIssueStatusKey, "wait");
+    }
 
     const blockedByHard = evaluateReviewGateVerdict({
       guardrailResult: { passed: false },
@@ -80,14 +119,6 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     });
     assert.equal(blockedByHard.eligible, false);
     assert.equal(blockedByHard.nextIssueStatusKey, "wait");
-
-    const blockedByAi = evaluateReviewGateVerdict({
-      guardrailResult: { passed: true },
-      aiJudgeResult: { impact: "High", severity: "Low", spec_aligned: true },
-    });
-    assert.equal(blockedByAi.eligible, false);
-    assert.equal(blockedByAi.nextIssueStatusKey, "wait");
-    assert.equal(blockedByAi.impact, "High");
   });
 
   it("Gate 3 (Approve -> Release): skips non-AI PRs, promotes AI + eligible PR to Release, or escalates blocked AI PR to wait", () => {

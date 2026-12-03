@@ -35,6 +35,49 @@ export function hasAiLabel(
   return labelNames.some((l) => String(l).trim().toLowerCase() === target);
 }
 
+/**
+ * 3x3 Impact x Severity Risk Matrix:
+ * - Low    x Low    -> AI (true)
+ * - Low    x Medium -> AI (true)
+ * - Medium x Low    -> AI (true)
+ * - Medium x Medium -> Human / Wait (false)
+ * - High   x Medium -> Human / Wait (false)
+ * - Medium x High   -> Human / Wait (false)
+ * - High   x High   -> Human / Wait (false)
+ * - Low    x High   -> Human / Wait (false)
+ * - High   x Low    -> Human / Wait (false)
+ */
+export function isAiAllowedRiskMatrix(
+  impact: RiskLevel | null | undefined,
+  severity: RiskLevel | null | undefined,
+): boolean {
+  if (!impact || !severity) return false;
+  return (
+    (impact === "Low" && severity === "Low") ||
+    (impact === "Low" && severity === "Medium") ||
+    (impact === "Medium" && severity === "Low")
+  );
+}
+
+export function extractRiskLevelsFromLabels(labelNames: string[] = []): {
+  impact: RiskLevel | null;
+  severity: RiskLevel | null;
+} {
+  const normalized = new Set(
+    labelNames.map((l) => String(l).trim().toLowerCase()),
+  );
+  const pickHighest = (prefix: "impact" | "severity"): RiskLevel | null => {
+    if (normalized.has(`${prefix}:high`)) return "High";
+    if (normalized.has(`${prefix}:medium`)) return "Medium";
+    if (normalized.has(`${prefix}:low`)) return "Low";
+    return null;
+  };
+  return {
+    impact: pickHighest("impact"),
+    severity: pickHighest("severity"),
+  };
+}
+
 export function extractLinkedIssueNumber(
   text: string | null | undefined,
 ): number | null {
@@ -61,8 +104,9 @@ export function evaluateSpecInitialStatus(
 /**
  * Gate 1 (Ready -> InProgress | Wait | Skip):
  * - First checks that the Issue carries the `AI` tag (`aiLabel`). Without `AI`, AI does NOT touch or escalate the Issue (human-owned task).
- * - When `AI` is present, only Low Impact x Low Severity tasks proceed to InProgress;
- *   Medium/High tasks escalate to Wait for human architectural/splitting decision.
+ * - When `AI` is present, checks the 3x3 Impact x Severity matrix:
+ *   (Low, Low), (Low, Medium), (Medium, Low) -> AI proceeds to InProgress;
+ *   all other 6 combinations (or missing risk labels) -> escalate to Wait for human handling.
  */
 export function evaluateImplementationEligibility(
   labelNames: string[] = [],
@@ -77,25 +121,23 @@ export function evaluateImplementationEligibility(
     };
   }
 
-  const normalized = new Set(labelNames.map((l) => String(l).toLowerCase()));
-  const isLowImpact = normalized.has("impact:low");
-  const isLowSeverity = normalized.has("severity:low");
-  const eligible = isLowImpact && isLowSeverity;
+  const { impact, severity } = extractRiskLevelsFromLabels(labelNames);
+  const eligible = isAiAllowedRiskMatrix(impact, severity);
 
   return {
     eligible,
     skipWithoutEscalation: false,
     nextStatusOnReject: eligible ? null : "wait",
     reason: eligible
-      ? `Label "${aiLabel}", impact:low, and severity:low are all present.`
-      : `Issue has "${aiLabel}" label, but requires both impact:low and severity:low (current labels: ${labelNames.join(", ") || "none"}). Escalating to Wait for human decision.`,
+      ? `Label "${aiLabel}" and AI-eligible risk (${impact} x ${severity}) confirmed.`
+      : `Risk (${impact ?? "unset"} x ${severity ?? "unset"}) requires human handling (AI allowed only for Low x Low, Low x Medium, Medium x Low). Escalating to Wait.`,
   };
 }
 
 /**
  * Gate 2 (InReview -> InReview | Wait):
- * Combines mechanical diff guardrails and AI semantic re-evaluation.
- * Any violation or risk escalation moves the Issue to Wait for human judgment.
+ * Combines mechanical diff guardrails and AI semantic re-evaluation against the 3x3 risk matrix.
+ * Any violation or human-tier risk moves the Issue to Wait for human judgment.
  */
 export function evaluateReviewGateVerdict({
   guardrailResult,
@@ -110,10 +152,10 @@ export function evaluateReviewGateVerdict({
   const hardPassed = guardrailResult?.passed === true;
 
   const eligible =
-    hardPassed && impact === "Low" && severity === "Low" && specAligned;
+    hardPassed && isAiAllowedRiskMatrix(impact, severity) && specAligned;
 
   const verdictHeader = eligible
-    ? "✅ **AI Review Gate: Auto-Release Eligible (`Impact: Low` / `Severity: Low`)**"
+    ? `✅ **AI Review Gate: Auto-Release Eligible (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`
     : `🛑 **AI Review Gate: Escalated to Wait (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`;
 
   const nextStepGuide = eligible

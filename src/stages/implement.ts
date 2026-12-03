@@ -53,7 +53,7 @@ if (!eligibility.eligible) {
   await gh.commentIssue(
     repo,
     issueNumber,
-    `⏸️ **人間の判断が必要です（Status: \`Wait\` へ移動）**: \`${config.aiLabel}\` タグ付きタスクの自動実装は \`impact:low\` かつ \`severity:low\` のみ対象です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が実装方針を判断するか、タスクを分割して \`impact:low\` / \`severity:low\` に更新した上で再度 \`status:ready\` を付与してください。`,
+    `⏸️ **人間の対応・判断が必要です（Status: \`Wait\` へ移動）**: \`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行うのは \`Low × Low\`・\`Low × Medium\`・\`Medium × Low\` の組み合わせのみです（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスクを分割してリスクを引き下げた上で再度 \`status:ready\` を付与してください。`,
   );
   process.exit(0);
 }
