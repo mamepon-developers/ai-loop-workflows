@@ -55,6 +55,7 @@ export interface LoopConfig {
 }
 
 export interface AiLoopConfig {
+  aiLabel: string;
   board: BoardConfig;
   nodeVersion: string;
   packageManager: string;
@@ -72,6 +73,7 @@ export interface PartialBoardConfig {
 }
 
 export interface PartialAiLoopConfig {
+  aiLabel?: string;
   board?: PartialBoardConfig;
   nodeVersion?: string;
   packageManager?: string;
@@ -116,7 +118,8 @@ export interface IssueDiscoveryOutput {
 
 export interface EligibilityDecision {
   eligible: boolean;
-  nextStatusOnReject: "wait";
+  skipWithoutEscalation: boolean;
+  nextStatusOnReject: "wait" | null;
   reason: string;
 }
 

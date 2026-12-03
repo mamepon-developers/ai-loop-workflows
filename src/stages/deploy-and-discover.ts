@@ -2,7 +2,10 @@
 import { writeFileSync } from "node:fs";
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
-import { createGitHubClient } from "../core/github-client.ts";
+import {
+  createGitHubClient,
+  extractLabelNames,
+} from "../core/github-client.ts";
 import {
   ensureClaudeCliInstalled,
   setupPackageManagerAndDeps,
@@ -10,7 +13,10 @@ import {
   shCapture,
 } from "../core/shell-runner.ts";
 import { renderPrompt } from "../core/template-engine.ts";
-import { evaluateDiscoveryQuota } from "../policies/risk-policy.ts";
+import {
+  evaluateDiscoveryQuota,
+  hasAiLabel,
+} from "../policies/risk-policy.ts";
 import type { GitHubIssue, IssueDiscoveryOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
@@ -24,7 +30,7 @@ const config = loadRepoConfig(configPath);
 
 async function collectTargetReleaseIssues(): Promise<number[]> {
   const releaseIssues = await gh.rest<GitHubIssue[]>(
-    `/repos/${repo}/issues?state=open&labels=${encodeURIComponent("status:release")}&per_page=10`,
+    `/repos/${repo}/issues?state=open&labels=${encodeURIComponent(`status:release,${config.aiLabel}`)}&per_page=10`,
   );
   const numbers = releaseIssues
     .filter((i) => !i.pull_request)
@@ -34,7 +40,22 @@ async function collectTargetReleaseIssues(): Promise<number[]> {
 
   const commitMsg = shCapture("git log -1 --pretty=%B");
   const match = commitMsg.match(/#(\d+)/);
-  return match ? [Number(match[1])] : [];
+  if (!match) return [];
+
+  const candidateNum = Number(match[1]);
+  try {
+    const candidateIssue = await gh.getIssue(repo, candidateNum);
+    const candidateLabels = extractLabelNames(candidateIssue.labels);
+    if (
+      !candidateIssue.pull_request &&
+      hasAiLabel(candidateLabels, config.aiLabel)
+    ) {
+      return [candidateNum];
+    }
+  } catch {
+    // Ignore if commit reference is a PR or non-existent issue
+  }
+  return [];
 }
 
 function runDeployAndSmokeVerification(): void {
@@ -139,7 +160,7 @@ if (newTitle) {
   const created = await gh.createIssue(repo, {
     title: newTitle,
     body: "",
-    labels: ["ai-discovered"],
+    labels: [config.aiLabel, "ai-discovered"],
   });
   console.log(
     `[deploy-and-discover] Created next loop Issue #${created.number}: ${created.html_url}`,

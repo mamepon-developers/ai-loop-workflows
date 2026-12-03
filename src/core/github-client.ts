@@ -8,6 +8,7 @@ import type {
 } from "../types/domain.ts";
 
 const LABEL_COLORS: Record<string, string> = {
+  AI: "7057ff",
   "status:backlog": "cfd3d7",
   "status:ready": "0075ca",
   "status:inprogress": "1d76db",
@@ -24,6 +25,7 @@ const LABEL_COLORS: Record<string, string> = {
   "auto-release:eligible": "0e8a16",
   "auto-release:blocked": "d93f0b",
   "ai-discovered": "0052cc",
+  "human-decision-required": "b60205",
 };
 
 interface ProjectV2FieldOption {
@@ -82,6 +84,11 @@ export interface GitHubClient {
     issueOrPrNumber: number,
     body: string,
   ) => Promise<unknown>;
+  addLabels: (
+    repo: string,
+    issueOrPrNumber: number,
+    labels: string[],
+  ) => Promise<void>;
   setGateLabelOnPr: (
     repo: string,
     prNumber: number,
@@ -197,6 +204,21 @@ export function createGitHubClient(token?: string): GitHubClient {
     return rest(`/repos/${repo}/issues/${issueOrPrNumber}/comments`, {
       method: "POST",
       body: JSON.stringify({ body }),
+    });
+  }
+
+  async function addLabels(
+    repo: string,
+    issueOrPrNumber: number,
+    labels: string[],
+  ): Promise<void> {
+    for (const label of labels) {
+      await ensureLabel(repo, label);
+    }
+    if (labels.length === 0) return;
+    await rest(`/repos/${repo}/issues/${issueOrPrNumber}/labels`, {
+      method: "POST",
+      body: JSON.stringify({ labels }),
     });
   }
 
@@ -413,6 +435,7 @@ export function createGitHubClient(token?: string): GitHubClient {
     updateIssue,
     createIssue,
     commentIssue,
+    addLabels,
     setGateLabelOnPr,
     syncIssueKanban,
   };

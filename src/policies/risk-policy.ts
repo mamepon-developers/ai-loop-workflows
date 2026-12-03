@@ -27,6 +27,14 @@ export function hasSpecMarker(issueBody: string | null | undefined): boolean {
   return String(issueBody ?? "").includes(SPEC_GENERATED_MARKER);
 }
 
+export function hasAiLabel(
+  labelNames: string[] = [],
+  aiLabel: string = "AI",
+): boolean {
+  const target = String(aiLabel || "AI").trim().toLowerCase();
+  return labelNames.some((l) => String(l).trim().toLowerCase() === target);
+}
+
 export function extractLinkedIssueNumber(
   text: string | null | undefined,
 ): number | null {
@@ -51,13 +59,24 @@ export function evaluateSpecInitialStatus(
 }
 
 /**
- * Gate 1 (Ready -> InProgress | Wait):
- * When an Issue enters Ready, only Low Impact x Low Severity tasks proceed to InProgress;
- * Medium/High tasks escalate to Wait for human architectural/splitting decision.
+ * Gate 1 (Ready -> InProgress | Wait | Skip):
+ * - First checks that the Issue carries the `AI` tag (`aiLabel`). Without `AI`, AI does NOT touch or escalate the Issue (human-owned task).
+ * - When `AI` is present, only Low Impact x Low Severity tasks proceed to InProgress;
+ *   Medium/High tasks escalate to Wait for human architectural/splitting decision.
  */
 export function evaluateImplementationEligibility(
   labelNames: string[] = [],
+  aiLabel: string = "AI",
 ): EligibilityDecision {
+  if (!hasAiLabel(labelNames, aiLabel)) {
+    return {
+      eligible: false,
+      skipWithoutEscalation: true,
+      nextStatusOnReject: null,
+      reason: `Issue does not carry required "${aiLabel}" label; skipping AI implementation.`,
+    };
+  }
+
   const normalized = new Set(labelNames.map((l) => String(l).toLowerCase()));
   const isLowImpact = normalized.has("impact:low");
   const isLowSeverity = normalized.has("severity:low");
@@ -65,10 +84,11 @@ export function evaluateImplementationEligibility(
 
   return {
     eligible,
-    nextStatusOnReject: "wait",
+    skipWithoutEscalation: false,
+    nextStatusOnReject: eligible ? null : "wait",
     reason: eligible
-      ? "Both impact:low and severity:low are present."
-      : `Requires both impact:low and severity:low (current labels: ${labelNames.join(", ") || "none"}). Escalating to Wait for human decision.`,
+      ? `Label "${aiLabel}", impact:low, and severity:low are all present.`
+      : `Issue has "${aiLabel}" label, but requires both impact:low and severity:low (current labels: ${labelNames.join(", ") || "none"}). Escalating to Wait for human decision.`,
   };
 }
 
@@ -113,21 +133,36 @@ export function evaluateReviewGateVerdict({
 }
 
 /**
- * Gate 3 (Approve: InReview -> Release | Wait):
+ * Gate 3 (Approve: InReview -> Release | Wait | Skip):
  * Determines whether a human-approved PR should auto-merge and move to Release.
+ * Non-AI PRs/Issues (without `aiLabel`) are skipped cleanly without escalation.
  */
 export function evaluateReleasePromotion({
   prState,
   labelNames = [],
+  linkedIssueLabels = [],
+  aiLabel = "AI",
 }: {
   prState: string;
   labelNames?: string[];
+  linkedIssueLabels?: string[];
+  aiLabel?: string;
 }): ReleasePromotionDecision {
   if (String(prState).toUpperCase() !== "OPEN") {
     return {
       shouldPromote: false,
       escalateToWait: false,
       reason: `PR state is "${prState}" (must be OPEN).`,
+    };
+  }
+
+  const isAiOwned =
+    hasAiLabel(labelNames, aiLabel) || hasAiLabel(linkedIssueLabels, aiLabel);
+  if (!isAiOwned) {
+    return {
+      shouldPromote: false,
+      escalateToWait: false,
+      reason: `Neither PR nor linked Issue carries "${aiLabel}" label; skipping AI auto-release.`,
     };
   }
 

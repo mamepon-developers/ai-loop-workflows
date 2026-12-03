@@ -7,6 +7,7 @@ import {
   evaluateReviewGateVerdict,
   evaluateSpecInitialStatus,
   extractLinkedIssueNumber,
+  hasAiLabel,
   hasSpecMarker,
 } from "../src/policies/risk-policy.ts";
 
@@ -31,20 +32,37 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     );
   });
 
-  it("Gate 1 (Ready): allows InProgress only for low/low, otherwise escalates to wait", () => {
+  it("Gate 1 (Ready): skips non-AI issues untouched, allows AI + low/low, and escalates AI + non-low to wait", () => {
+    assert.equal(hasAiLabel(["AI", "status:ready"], "AI"), true);
+    assert.equal(hasAiLabel(["ai", "status:ready"], "AI"), true);
+    assert.equal(hasAiLabel(["status:ready"], "AI"), false);
+
+    const humanOwned = evaluateImplementationEligibility([
+      "status:ready",
+      "impact:low",
+      "severity:low",
+    ]);
+    assert.equal(humanOwned.eligible, false);
+    assert.equal(humanOwned.skipWithoutEscalation, true);
+    assert.equal(humanOwned.nextStatusOnReject, null);
+
     const ok = evaluateImplementationEligibility([
+      "AI",
       "status:ready",
       "impact:low",
       "severity:low",
     ]);
     assert.equal(ok.eligible, true);
+    assert.equal(ok.skipWithoutEscalation, false);
 
     const rejected = evaluateImplementationEligibility([
+      "AI",
       "status:ready",
       "impact:low",
       "severity:medium",
     ]);
     assert.equal(rejected.eligible, false);
+    assert.equal(rejected.skipWithoutEscalation, false);
     assert.equal(rejected.nextStatusOnReject, "wait");
   });
 
@@ -72,10 +90,18 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(blockedByAi.impact, "High");
   });
 
-  it("Gate 3 (Approve -> Release): promotes eligible PR to Release, or escalates blocked PR to wait", () => {
+  it("Gate 3 (Approve -> Release): skips non-AI PRs, promotes AI + eligible PR to Release, or escalates blocked AI PR to wait", () => {
+    const humanPr = evaluateReleasePromotion({
+      prState: "OPEN",
+      labelNames: [],
+      linkedIssueLabels: ["status:inreview"],
+    });
+    assert.equal(humanPr.shouldPromote, false);
+    assert.equal(humanPr.escalateToWait, false);
+
     const promoted = evaluateReleasePromotion({
       prState: "OPEN",
-      labelNames: ["auto-release:eligible"],
+      labelNames: ["AI", "auto-release:eligible"],
     });
     assert.equal(promoted.shouldPromote, true);
     assert.equal(promoted.escalateToWait, false);
@@ -83,13 +109,14 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     const blocked = evaluateReleasePromotion({
       prState: "OPEN",
       labelNames: ["auto-release:eligible", "auto-release:blocked"],
+      linkedIssueLabels: ["AI"],
     });
     assert.equal(blocked.shouldPromote, false);
     assert.equal(blocked.escalateToWait, true);
 
     const closed = evaluateReleasePromotion({
       prState: "MERGED",
-      labelNames: ["auto-release:eligible"],
+      labelNames: ["AI", "auto-release:eligible"],
     });
     assert.equal(closed.shouldPromote, false);
     assert.equal(closed.escalateToWait, false);

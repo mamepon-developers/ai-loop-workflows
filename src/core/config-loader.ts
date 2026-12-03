@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { AiLoopConfig, PartialAiLoopConfig } from "../types/domain.ts";
 
 export const DEFAULT_CONFIG: AiLoopConfig = {
+  aiLabel: "AI",
   board: {
     owner: "",
     projectNumber: null,
@@ -51,9 +52,11 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
 };
 
 export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
+  const aiLabel = String(raw.aiLabel ?? "").trim() || DEFAULT_CONFIG.aiLabel;
   return {
     ...DEFAULT_CONFIG,
     ...raw,
+    aiLabel,
     board: {
       ...DEFAULT_CONFIG.board,
       ...(raw.board ?? {}),

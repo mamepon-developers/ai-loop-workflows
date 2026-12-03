@@ -10,11 +10,13 @@
 
 ## 1. 開発の概要・設計原則
 
-1. **人間は「意思決定（`Ready` への着手判断・PR Approve・最終 `Done` 確認）」を担う**
-   - 人間がタイトルのみで Issue を作成すると AI が仕様書を調査・執筆します。人間は内容を確認して `status:ready` ラベルを付与するだけで、AI が `Ready` → `InProgress` → `InReview` → `Release` までを自動進行します。
-2. **AI が自動実行するステータス移動は `Ready` 〜 `Release` 間に限定する**
+1. **AI が自動実装を進める対象は `AI` タグ（ラベル）が付与された Issue のみに限定する**
+   - 人間自身が実装する通常の Issue と明確に区別するため、**`AI` ラベル（`aiLabel`）が付与されたタスクのみ** AI 自動実装パイプライン（`Ready` → `Release`）の対象になります。`AI` ラベルがない Issue は `Ready` に移動しても AI は一切介入・変更しません。
+2. **人間は「意思決定（`AI` + `Ready` への着手判断・PR Approve・最終 `Done` 確認）」を担う**
+   - 人間がタイトルのみで Issue を作成すると AI が仕様書を調査・執筆します。人間は内容を確認して `AI` と `status:ready` ラベルを付与するだけで、AI が `Ready` → `InProgress` → `InReview` → `Release` までを自動進行します。
+3. **AI が自動実行するステータス移動は `Ready` 〜 `Release` 間に限定する**
    - `Backlog` → `Ready`（着手承認）と `Release` → `Done`（最終完了判断）は人間がオーナーシップを持ち、AI が勝手に着手したり Issue を Close して `Done` に進めたりしない安全境界を設けています。
-3. **人の判断が必要な事柄が発生した場合は即座に `Wait` へ移動する**
+4. **人の判断が必要な事柄が発生した場合は即座に `Wait` へ移動する**
    - 仕様の曖昧さ、中〜高リスク判定、実装・テストエラー、保護パス変更や変更行数超過、デプロイ検証エラーなど、AI だけで安全に判断できない事象が起きた場合はすべて自動で `Wait` ステータスへ退避させて人間に通知します。
 
 ---
@@ -23,15 +25,15 @@
 
 ```mermaid
 flowchart LR
-    B["Backlog<br/>(AI仕様調査)"] -->|"👤 人間が仕様確認し<br/>status:ready 付与"| RD["Ready"]
-    RD -->|"🤖 Low×Low 確認"| IP["InProgress<br/>(AI実装・テスト)"]
+    B["Backlog<br/>(AI仕様調査)"] -->|"👤 人間が仕様確認し<br/>AI + status:ready 付与"| RD["Ready<br/>(AIタグ対象)"]
+    RD -->|"🤖 AIタグ & Low×Low"| IP["InProgress<br/>(AI実装・テスト)"]
     IP -->|"🤖 PR作成"| IR["InReview<br/>(AI差分監査)"]
     IR -->|"👤 人間 Approve<br/>🤖 自動マージ"| REL["Release<br/>(疎通検証 & 次Issue探索)"]
     REL -->|"👤 人間が最終確認"| DN["Done"]
-    REL -.->|"↺ 新規改善タネ起票"| B
+    REL -.->|"↺ 新規改善タネ起票 (AIタグ)"| B
 
     B -.->|"⚠️ 仕様に要判断事項"| W["Wait<br/>(人の判断待ち)"]
-    RD -.->|"⚠️ Medium/High リスク"| W
+    RD -.->|"⚠️ AIタグ & Medium/High"| W
     IP -.->|"⚠️ 実装/テスト失敗"| W
     IR -.->|"🛑 保護パス変更・差分拡大"| W
     REL -.->|"❌ デプロイ疎通失敗"| W
@@ -43,8 +45,8 @@ flowchart LR
 | ステータス | 遷移主体 | トリガー / 条件 | 実行される処理 |
 | :--- | :---: | :--- | :--- |
 | **`Backlog`** | 👤 人間 | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`Ready` へは自動移動しない）。 |
-| **`Ready`** | 👤 **人間** | `status:ready` ラベル付与 | AI 自動パイプラインの起動トリガー。`impact:low` かつ `severity:low` であることを検証する。 |
-| **`InProgress`** | 🤖 **AI** | `Ready` で Low×Low 確認時 | AI がステータスを `InProgress` に移動し、作業ブランチで実装＋品質ゲート（`lint`/`typecheck`/`build`/`test`）を実行する。 |
+| **`Ready`** | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグが付与された Issue のみ** AI 自動実装が起動し、`impact:low` × `severity:low` を検証する（`AI` タグなし Issue はスキップ）。 |
+| **`InProgress`** | 🤖 **AI** | `Ready` で `AI` & Low×Low 確認時 | AI がステータスを `InProgress` に移動し、作業ブランチで実装＋品質ゲート（`lint`/`typecheck`/`build`/`test`）を実行する。 |
 | **`InReview`** | 🤖 **AI** | PR 作成・更新時 | PR 作成後に `InReview` へ移動。続けて機械的ガードレール＋AI 実差分監査を実行し、問題なければ PR に `auto-release:eligible` を付与する。 |
 | **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動。続けて本番スモーク検証を実行し、次の低リスク改善タネ Issue を `Backlog` に起票する。 |
 | **`Done`** | 👤 **人間** | リリース確認完了後 | `Release` 検証レポートを人間が確認し、`Done` へ移動・Close する。 |
@@ -110,6 +112,7 @@ ai-loop-workflows/
 
 ```json
 {
+  "aiLabel": "AI",
   "board": {
     "owner": "<github-owner>",
     "projectNumber": 2,
