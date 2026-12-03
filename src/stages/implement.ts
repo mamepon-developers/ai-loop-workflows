@@ -149,7 +149,9 @@ try {
     const prBodyPath = `${process.env.RUNNER_TEMP || "/tmp"}/pr-body-${issueNumber}.md`;
     writeFileSync(
       prBodyPath,
-      renderMarkdownTemplate("pr-body.md", { ISSUE_NUMBER: issueNumber }),
+      renderMarkdownTemplate("github/pull-request/body.md", {
+        ISSUE_NUMBER: issueNumber,
+      }),
       "utf8",
     );
     const reviewerFlag =

@@ -117,7 +117,9 @@ const violationsSection =
     ? `\n**検出されたガードレール違反**:\n${guardrailResult.violations.map((v) => `- ${v}`).join("\n")}\n`
     : "";
 
-const gateComment = renderMarkdownTemplate("review-gate-comment.md", {
+const gateComment = renderMarkdownTemplate(
+  "github/pull-request/review-gate-comment.md",
+  {
   VERDICT_HEADER: verdict.verdictHeader,
   CHANGED_FILES_COUNT: guardrailResult.changedFilesCount,
   TOTAL_LINES_CHANGED: guardrailResult.totalLinesChanged,
