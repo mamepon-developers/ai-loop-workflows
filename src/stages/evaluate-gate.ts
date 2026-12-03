@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
-import { createGitHubClient } from "../core/github-client.ts";
+import {
+  createGitHubClient,
+  extractLabelNames,
+} from "../core/github-client.ts";
 import {
   ensureClaudeCliInstalled,
   runQualityGates,
@@ -17,6 +20,7 @@ import { evaluateDiffGuardrails } from "../policies/diff-guardrail-policy.ts";
 import {
   evaluateReviewGateVerdict,
   extractLinkedIssueNumber,
+  hasAiLabel,
 } from "../policies/risk-policy.ts";
 import type { AiJudgeOutput, GitHubPullRequest } from "../types/domain.ts";
 
@@ -32,7 +36,28 @@ const config = loadRepoConfig(configPath);
 const prData = await gh.rest<GitHubPullRequest>(
   `/repos/${repo}/pulls/${prNumber}`,
 );
+const prLabelNames = extractLabelNames(prData.labels || []);
 const linkedIssueNumber = extractLinkedIssueNumber(prData.body);
+
+let linkedIssueTitle = "(関連Issueなし)";
+let linkedIssueBody = "";
+let linkedIssueLabels: string[] = [];
+if (linkedIssueNumber) {
+  const linkedIssue = await gh.getIssue(repo, linkedIssueNumber);
+  linkedIssueTitle = linkedIssue.title || "(関連Issueなし)";
+  linkedIssueBody = linkedIssue.body || "";
+  linkedIssueLabels = extractLabelNames(linkedIssue.labels);
+}
+
+if (
+  !hasAiLabel(prLabelNames, config.aiLabel) &&
+  !hasAiLabel(linkedIssueLabels, config.aiLabel)
+) {
+  console.log(
+    `[evaluate-gate] Neither PR #${prNumber} nor linked Issue carries "${config.aiLabel}" label. Skipping AI review gate.`,
+  );
+  process.exit(0);
+}
 
 try {
   setupPackageManagerAndDeps(config);
@@ -66,14 +91,6 @@ const guardrailResult = evaluateDiffGuardrails({
   rawDiffOutput,
   config,
 });
-
-let linkedIssueTitle = "(関連Issueなし)";
-let linkedIssueBody = "";
-if (linkedIssueNumber) {
-  const linkedIssue = await gh.getIssue(repo, linkedIssueNumber);
-  linkedIssueTitle = linkedIssue.title || "(関連Issueなし)";
-  linkedIssueBody = linkedIssue.body || "";
-}
 
 ensureClaudeCliInstalled();
 

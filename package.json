@@ -2,6 +2,7 @@
   "name": "ai-loop-workflows",
   "version": "2.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "Modular TypeScript Reusable GitHub Actions & Engine for Claude Code Autonomous Loop Engineering",
   "engines": {

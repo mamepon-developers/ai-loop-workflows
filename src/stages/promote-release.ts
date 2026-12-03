@@ -24,9 +24,17 @@ const pr = await gh.rest<GitHubPullRequest>(`/repos/${repo}/pulls/${prNumber}`);
 const labelNames = extractLabelNames(pr.labels || []);
 const linkedIssueNumber = extractLinkedIssueNumber(pr.body);
 
+let linkedIssueLabels: string[] = [];
+if (linkedIssueNumber) {
+  const linkedIssue = await gh.getIssue(repo, linkedIssueNumber);
+  linkedIssueLabels = extractLabelNames(linkedIssue.labels);
+}
+
 const decision = evaluateReleasePromotion({
   prState: pr.state,
   labelNames,
+  linkedIssueLabels,
+  aiLabel: config.aiLabel,
 });
 
 if (!decision.shouldPromote) {

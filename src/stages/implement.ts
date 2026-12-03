@@ -30,21 +30,30 @@ const config = loadRepoConfig(configPath);
 
 const issue = await gh.getIssue(repo, issueNumber);
 const labelNames = extractLabelNames(issue.labels);
-const eligibility = evaluateImplementationEligibility(labelNames);
+const eligibility = evaluateImplementationEligibility(
+  labelNames,
+  config.aiLabel,
+);
 
-// Gate 1: Non-low-risk tasks require human judgment -> escalate to Wait
+// Skip cleanly without modifying status when the Issue does not carry the `AI` tag
+if (!eligibility.eligible && eligibility.skipWithoutEscalation) {
+  console.log(`[implement] Skipping Issue #${issueNumber}: ${eligibility.reason}`);
+  process.exit(0);
+}
+
+// Gate 1: AI-tagged tasks that are non-low-risk require human judgment -> escalate to Wait
 if (!eligibility.eligible) {
   console.log(`[implement] Escalating to Wait: ${eligibility.reason}`);
   await gh.syncIssueKanban({
     repo,
     issueNumber,
     board: config.board,
-    statusKey: eligibility.nextStatusOnReject,
+    statusKey: eligibility.nextStatusOnReject ?? "wait",
   });
   await gh.commentIssue(
     repo,
     issueNumber,
-    `⏸️ **人間の判断が必要です（Status: \`Wait\` へ移動）**: 自動実装は \`impact:low\` かつ \`severity:low\` のタスクのみ対象です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が実装方針を判断するか、タスクを分割して \`impact:low\` / \`severity:low\` に更新した上で再度 \`status:ready\` を付与してください。`,
+    `⏸️ **人間の対応・判断が必要です（Status: \`Wait\` へ移動）**: \`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行うのは \`Low × Low\`・\`Low × Medium\`・\`Medium × Low\` の組み合わせのみです（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスクを分割してリスクを引き下げた上で再度 \`status:ready\` を付与してください。`,
   );
   process.exit(0);
 }
@@ -102,7 +111,8 @@ try {
     `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
   );
 
-  if (!existingPrNum) {
+  let prNum = existingPrNum;
+  if (!prNum) {
     const prBodyPath = `${process.env.RUNNER_TEMP || "/tmp"}/pr-body-${issueNumber}.md`;
     writeFileSync(
       prBodyPath,
@@ -116,6 +126,13 @@ try {
     sh(
       `GH_TOKEN="${token}" gh pr create --repo "${repo}" --base "${defaultBranch}" --head "${branchName}" --title "feat: ${safeTitle} (#${issueNumber})" --body-file "${prBodyPath}" ${reviewerFlag}`,
     );
+    prNum = shCapture(
+      `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
+    );
+  }
+
+  if (prNum) {
+    await gh.addLabels(repo, Number(prNum), [config.aiLabel]);
   }
 
   // Transition InProgress -> InReview automatically
