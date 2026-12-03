@@ -1,0 +1,377 @@
+import { appendFileSync } from "node:fs";
+import type {
+  GitHubIssue,
+  GitHubLabel,
+  KanbanSyncParams,
+  KanbanSyncResult,
+} from "../types/domain.ts";
+
+const LABEL_COLORS: Record<string, string> = {
+  "status:backlog": "cfd3d7",
+  "status:inprogress": "1d76db",
+  "status:review": "fbca04",
+  "status:release": "5319e7",
+  "status:done": "0e8a16",
+  "impact:low": "c2e0c6",
+  "impact:medium": "fef2c0",
+  "impact:high": "f9d0c4",
+  "severity:low": "bfdadc",
+  "severity:medium": "f9c513",
+  "severity:high": "d93f0b",
+  "auto-release:eligible": "0e8a16",
+  "auto-release:blocked": "d93f0b",
+  "ai-discovered": "0052cc",
+};
+
+interface ProjectV2FieldOption {
+  id: string;
+  name: string;
+}
+
+interface ProjectV2FieldNode {
+  id?: string;
+  name?: string;
+  options?: ProjectV2FieldOption[];
+}
+
+interface ProjectV2Node {
+  id: string;
+  title: string;
+  fields: {
+    nodes: ProjectV2FieldNode[];
+  };
+}
+
+export function extractLabelNames(labels: GitHubLabel[] = []): string[] {
+  return labels.map((l) => (typeof l === "string" ? l : l.name));
+}
+
+export function setActionOutput(
+  key: string,
+  value: string | number | boolean,
+): void {
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+  }
+}
+
+export interface GitHubClient {
+  rest: <T = unknown>(path: string, options?: RequestInit) => Promise<T>;
+  graphql: <T = Record<string, unknown>>(
+    query: string,
+    variables?: Record<string, unknown>,
+  ) => Promise<T>;
+  ensureLabel: (repo: string, labelName: string) => Promise<void>;
+  getIssue: (repo: string, issueNumber: number) => Promise<GitHubIssue>;
+  updateIssue: (
+    repo: string,
+    issueNumber: number,
+    payload: Record<string, unknown>,
+  ) => Promise<GitHubIssue>;
+  createIssue: (
+    repo: string,
+    params: { title: string; body?: string; labels?: string[] },
+  ) => Promise<GitHubIssue>;
+  commentIssue: (
+    repo: string,
+    issueOrPrNumber: number,
+    body: string,
+  ) => Promise<unknown>;
+  setGateLabelOnPr: (
+    repo: string,
+    prNumber: number,
+    eligible: boolean,
+  ) => Promise<void>;
+  syncIssueKanban: (params: KanbanSyncParams) => Promise<KanbanSyncResult>;
+}
+
+export function createGitHubClient(token?: string): GitHubClient {
+  if (!token) {
+    throw new Error("GitHub token is required to initialize GitHubClient.");
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/vnd.github+json",
+    "Content-Type": "application/json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "ai-loop-workflows-engine",
+  };
+
+  async function rest<T = unknown>(
+    path: string,
+    options: RequestInit = {},
+  ): Promise<T> {
+    const res = await fetch(`https://api.github.com${path}`, {
+      ...options,
+      headers: {
+        ...headers,
+        ...((options.headers as Record<string, string> | undefined) ?? {}),
+      },
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(
+        `GitHub REST ${options.method ?? "GET"} ${path} failed (${res.status}): ${body}`,
+      );
+    }
+    if (res.status === 204) return null as T;
+    return (await res.json()) as T;
+  }
+
+  async function graphql<T = Record<string, unknown>>(
+    query: string,
+    variables: Record<string, unknown> = {},
+  ): Promise<T> {
+    const res = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query, variables }),
+    });
+    const json = (await res.json()) as { data?: T; errors?: unknown };
+    if (!res.ok || json.errors || !json.data) {
+      throw new Error(
+        `GitHub GraphQL error: ${JSON.stringify(json.errors ?? json)}`,
+      );
+    }
+    return json.data;
+  }
+
+  async function ensureLabel(repo: string, labelName: string): Promise<void> {
+    try {
+      await rest(`/repos/${repo}/labels/${encodeURIComponent(labelName)}`);
+    } catch {
+      const color = LABEL_COLORS[labelName] ?? "ededed";
+      await rest(`/repos/${repo}/labels`, {
+        method: "POST",
+        body: JSON.stringify({ name: labelName, color }),
+      }).catch(() => {});
+    }
+  }
+
+  async function getIssue(
+    repo: string,
+    issueNumber: number,
+  ): Promise<GitHubIssue> {
+    return rest<GitHubIssue>(`/repos/${repo}/issues/${issueNumber}`);
+  }
+
+  async function updateIssue(
+    repo: string,
+    issueNumber: number,
+    payload: Record<string, unknown>,
+  ): Promise<GitHubIssue> {
+    return rest<GitHubIssue>(`/repos/${repo}/issues/${issueNumber}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async function createIssue(
+    repo: string,
+    {
+      title,
+      body = "",
+      labels = [],
+    }: { title: string; body?: string; labels?: string[] },
+  ): Promise<GitHubIssue> {
+    for (const l of labels) {
+      await ensureLabel(repo, l);
+    }
+    return rest<GitHubIssue>(`/repos/${repo}/issues`, {
+      method: "POST",
+      body: JSON.stringify({ title, body, labels }),
+    });
+  }
+
+  async function commentIssue(
+    repo: string,
+    issueOrPrNumber: number,
+    body: string,
+  ): Promise<unknown> {
+    return rest(`/repos/${repo}/issues/${issueOrPrNumber}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    });
+  }
+
+  async function setGateLabelOnPr(
+    repo: string,
+    prNumber: number,
+    eligible: boolean,
+  ): Promise<void> {
+    await ensureLabel(repo, "auto-release:eligible");
+    await ensureLabel(repo, "auto-release:blocked");
+    const pr = await getIssue(repo, prNumber);
+    const current = extractLabelNames(pr.labels);
+    const filtered = current.filter((l) => !l.startsWith("auto-release:"));
+    filtered.push(eligible ? "auto-release:eligible" : "auto-release:blocked");
+    await rest(`/repos/${repo}/issues/${prNumber}/labels`, {
+      method: "PUT",
+      body: JSON.stringify({ labels: filtered }),
+    });
+  }
+
+  async function resolveProjectV2(
+    owner: string,
+    number: number,
+  ): Promise<ProjectV2Node | null> {
+    const fragment = `
+      id
+      title
+      fields(first: 50) {
+        nodes {
+          ... on ProjectV2SingleSelectField {
+            id
+            name
+            options { id name }
+          }
+        }
+      }
+    `;
+    try {
+      const userRes = await graphql<{ user?: { projectV2?: ProjectV2Node } }>(
+        `query($owner: String!, $number: Int!) {
+          user(login: $owner) { projectV2(number: $number) { ${fragment} } }
+        }`,
+        { owner, number },
+      );
+      if (userRes?.user?.projectV2) return userRes.user.projectV2;
+    } catch {
+      // Fallback to organization
+    }
+    const orgRes = await graphql<{
+      organization?: { projectV2?: ProjectV2Node };
+    }>(
+      `query($owner: String!, $number: Int!) {
+        organization(login: $owner) { projectV2(number: $number) { ${fragment} } }
+      }`,
+      { owner, number },
+    );
+    return orgRes?.organization?.projectV2 ?? null;
+  }
+
+  function normalizeKey(str: string): string {
+    return str.toLowerCase().replace(/[\s_-]+/g, "");
+  }
+
+  async function syncIssueKanban({
+    repo,
+    issueNumber,
+    projectOwner,
+    projectNumber,
+    status = "",
+    impact = "",
+    severity = "",
+  }: KanbanSyncParams): Promise<KanbanSyncResult> {
+    const issue = await getIssue(repo, issueNumber);
+    const currentLabels = extractLabelNames(issue.labels);
+    let nextLabels = [...currentLabels];
+
+    if (status) {
+      const lbl = `status:${status.toLowerCase()}`;
+      await ensureLabel(repo, lbl);
+      nextLabels = nextLabels
+        .filter((l) => !l.startsWith("status:"))
+        .concat(lbl);
+    }
+    if (impact) {
+      const lbl = `impact:${impact.toLowerCase()}`;
+      await ensureLabel(repo, lbl);
+      nextLabels = nextLabels
+        .filter((l) => !l.startsWith("impact:"))
+        .concat(lbl);
+    }
+    if (severity) {
+      const lbl = `severity:${severity.toLowerCase()}`;
+      await ensureLabel(repo, lbl);
+      nextLabels = nextLabels
+        .filter((l) => !l.startsWith("severity:"))
+        .concat(lbl);
+    }
+
+    const changed =
+      nextLabels.length !== currentLabels.length ||
+      nextLabels.some((l) => !currentLabels.includes(l));
+
+    if (changed) {
+      await rest(`/repos/${repo}/issues/${issueNumber}/labels`, {
+        method: "PUT",
+        body: JSON.stringify({ labels: nextLabels }),
+      });
+    }
+
+    const parsedProjectNum = projectNumber ? Number(projectNumber) : null;
+    if (!parsedProjectNum) {
+      return { issue, projectItemId: null };
+    }
+
+    const owner = projectOwner || repo.split("/")[0];
+    const project = await resolveProjectV2(owner, parsedProjectNum);
+    if (!project) {
+      console.warn(
+        `[github-client] Project v2 #${parsedProjectNum} not found under "${owner}".`,
+      );
+      return { issue, projectItemId: null };
+    }
+
+    const addData = await graphql<{
+      addProjectV2ItemById: { item: { id: string } };
+    }>(
+      `mutation($projectId: ID!, $contentId: ID!) {
+        addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
+          item { id }
+        }
+      }`,
+      { projectId: project.id, contentId: issue.node_id },
+    );
+    const itemId = addData.addProjectV2ItemById.item.id;
+
+    const updates: Array<[string, string]> = [
+      ["Status", status],
+      ["Impact", impact],
+      ["Severity", severity],
+    ];
+
+    for (const [fieldName, optionValue] of updates) {
+      if (!optionValue) continue;
+      const field = project.fields.nodes.find(
+        (f) => f?.name && normalizeKey(f.name) === normalizeKey(fieldName),
+      );
+      const option = field?.options?.find(
+        (o) => normalizeKey(o.name) === normalizeKey(optionValue),
+      );
+      if (!field?.id || !option?.id) continue;
+      await graphql(
+        `mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+          updateProjectV2ItemFieldValue(input: {
+            projectId: $projectId
+            itemId: $itemId
+            fieldId: $fieldId
+            value: { singleSelectOptionId: $optionId }
+          }) { projectV2Item { id } }
+        }`,
+        {
+          projectId: project.id,
+          itemId,
+          fieldId: field.id,
+          optionId: option.id,
+        },
+      );
+    }
+
+    return { issue, projectItemId: itemId };
+  }
+
+  return {
+    rest,
+    graphql,
+    ensureLabel,
+    getIssue,
+    updateIssue,
+    createIssue,
+    commentIssue,
+    setGateLabelOnPr,
+    syncIssueKanban,
+  };
+}
