@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import type {
   BoardConfig,
   GitHubIssue,
+  GitHubIssueEvent,
   GitHubLabel,
   KanbanSyncParams,
   KanbanSyncResult,
@@ -70,6 +71,10 @@ export interface GitHubClient {
   ) => Promise<T>;
   ensureLabel: (repo: string, labelName: string) => Promise<void>;
   getIssue: (repo: string, issueNumber: number) => Promise<GitHubIssue>;
+  listIssueEvents: (
+    repo: string,
+    issueNumber: number,
+  ) => Promise<GitHubIssueEvent[]>;
   updateIssue: (
     repo: string,
     issueNumber: number,
@@ -166,6 +171,28 @@ export function createGitHubClient(token?: string): GitHubClient {
     issueNumber: number,
   ): Promise<GitHubIssue> {
     return rest<GitHubIssue>(`/repos/${repo}/issues/${issueNumber}`);
+  }
+
+  async function listIssueEvents(
+    repo: string,
+    issueNumber: number,
+  ): Promise<GitHubIssueEvent[]> {
+    const res = await fetch(
+      `https://api.github.com/repos/${repo}/issues/${issueNumber}/events?per_page=100`,
+      { headers },
+    );
+    if (!res.ok) {
+      return [];
+    }
+    const linkHeader = res.headers.get("link") ?? "";
+    const lastMatch = linkHeader.match(/<([^>]+)>;\s*rel="last"/);
+    if (lastMatch?.[1]) {
+      const lastRes = await fetch(lastMatch[1], { headers });
+      if (lastRes.ok) {
+        return (await lastRes.json()) as GitHubIssueEvent[];
+      }
+    }
+    return (await res.json()) as GitHubIssueEvent[];
   }
 
   async function updateIssue(
@@ -321,6 +348,38 @@ export function createGitHubClient(token?: string): GitHubClient {
     return str.toLowerCase().replace(/[\s_-]+/g, "");
   }
 
+  async function applyExclusivePrefixedLabel(
+    repo: string,
+    issueNumber: number,
+    currentLabels: string[],
+    prefix: "status:" | "impact:" | "severity:",
+    targetLabel: string,
+  ): Promise<void> {
+    await ensureLabel(repo, targetLabel);
+    const targetLower = targetLabel.toLowerCase();
+    const hasTarget = currentLabels.some(
+      (l) => l.toLowerCase() === targetLower,
+    );
+
+    if (!hasTarget) {
+      await rest(`/repos/${repo}/issues/${issueNumber}/labels`, {
+        method: "POST",
+        body: JSON.stringify({ labels: [targetLabel] }),
+      });
+    }
+
+    const staleLabels = currentLabels.filter(
+      (l) =>
+        l.toLowerCase().startsWith(prefix) && l.toLowerCase() !== targetLower,
+    );
+    for (const stale of staleLabels) {
+      await rest(
+        `/repos/${repo}/issues/${issueNumber}/labels/${encodeURIComponent(stale)}`,
+        { method: "DELETE" },
+      ).catch(() => {});
+    }
+  }
+
   async function syncIssueKanban({
     repo,
     issueNumber,
@@ -332,39 +391,33 @@ export function createGitHubClient(token?: string): GitHubClient {
   }: KanbanSyncParams): Promise<KanbanSyncResult> {
     const issue = await getIssue(repo, issueNumber);
     const currentLabels = extractLabelNames(issue.labels);
-    let nextLabels = [...currentLabels];
 
     if (statusKey) {
-      const lbl = `status:${statusKey.toLowerCase()}`;
-      await ensureLabel(repo, lbl);
-      nextLabels = nextLabels
-        .filter((l) => !l.startsWith("status:"))
-        .concat(lbl);
+      await applyExclusivePrefixedLabel(
+        repo,
+        issueNumber,
+        currentLabels,
+        "status:",
+        `status:${statusKey.toLowerCase()}`,
+      );
     }
     if (impact) {
-      const lbl = `impact:${impact.toLowerCase()}`;
-      await ensureLabel(repo, lbl);
-      nextLabels = nextLabels
-        .filter((l) => !l.startsWith("impact:"))
-        .concat(lbl);
+      await applyExclusivePrefixedLabel(
+        repo,
+        issueNumber,
+        currentLabels,
+        "impact:",
+        `impact:${impact.toLowerCase()}`,
+      );
     }
     if (severity) {
-      const lbl = `severity:${severity.toLowerCase()}`;
-      await ensureLabel(repo, lbl);
-      nextLabels = nextLabels
-        .filter((l) => !l.startsWith("severity:"))
-        .concat(lbl);
-    }
-
-    const changed =
-      nextLabels.length !== currentLabels.length ||
-      nextLabels.some((l) => !currentLabels.includes(l));
-
-    if (changed) {
-      await rest(`/repos/${repo}/issues/${issueNumber}/labels`, {
-        method: "PUT",
-        body: JSON.stringify({ labels: nextLabels }),
-      });
+      await applyExclusivePrefixedLabel(
+        repo,
+        issueNumber,
+        currentLabels,
+        "severity:",
+        `severity:${severity.toLowerCase()}`,
+      );
     }
 
     const overrideNum = projectNumberOverride
@@ -432,6 +485,7 @@ export function createGitHubClient(token?: string): GitHubClient {
     graphql,
     ensureLabel,
     getIssue,
+    listIssueEvents,
     updateIssue,
     createIssue,
     commentIssue,

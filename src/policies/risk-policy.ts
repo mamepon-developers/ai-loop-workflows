@@ -2,6 +2,7 @@ import type {
   AiJudgeOutput,
   DiscoveryQuotaDecision,
   EligibilityDecision,
+  GitHubIssueEvent,
   GuardrailEvaluationResult,
   KanbanStatusKey,
   KanbanSyncIntent,
@@ -263,7 +264,7 @@ export function evaluateDiscoveryQuota({
   };
 }
 
-const VALID_STATUS_KEYS = new Set<KanbanStatusKey>([
+const VALID_STATUS_KEYS = new Set<string>([
   "backlog",
   "ready",
   "inprogress",
@@ -273,49 +274,111 @@ const VALID_STATUS_KEYS = new Set<KanbanStatusKey>([
   "wait",
 ]);
 
-function extractCurrentStatusKeyFromLabels(
-  labelNames: string[],
-): KanbanStatusKey | "" {
-  for (const raw of labelNames) {
+const VALID_RISK_SUFFIXES = new Set<string>(["low", "medium", "high"]);
+
+/**
+ * Picks the single most recently attached label (`後に付けた方`) among currently attached
+ * labels matching `prefix` (`status:` | `impact:` | `severity:`).
+ * Uses chronological GitHub Issue `labeled` event IDs when available, falling back to
+ * `triggerLabel` (if currently attached) or the rightmost label in `currentLabels`.
+ */
+export function pickLatestPrefixedValue(
+  currentLabels: string[],
+  prefix: "status:" | "impact:" | "severity:",
+  validSuffixes: ReadonlySet<string>,
+  issueEvents: GitHubIssueEvent[] = [],
+  triggerLabel: string = "",
+): string {
+  const matchingSuffixes: string[] = [];
+  for (const raw of currentLabels) {
     const lower = String(raw).trim().toLowerCase();
-    if (lower.startsWith("status:")) {
-      const candidate = lower.slice("status:".length) as KanbanStatusKey;
-      if (VALID_STATUS_KEYS.has(candidate)) {
-        return candidate;
+    if (lower.startsWith(prefix)) {
+      const suffix = lower.slice(prefix.length);
+      if (validSuffixes.has(suffix) && !matchingSuffixes.includes(suffix)) {
+        matchingSuffixes.push(suffix);
       }
     }
   }
-  return "";
+
+  if (matchingSuffixes.length === 0) return "";
+  if (matchingSuffixes.length === 1) return matchingSuffixes[0];
+
+  const candidateSet = new Set(matchingSuffixes);
+  let latestSuffix = "";
+  let highestEventId = -1;
+
+  for (const ev of issueEvents) {
+    if (ev.event !== "labeled" || !ev.label?.name) continue;
+    const evLower = ev.label.name.trim().toLowerCase();
+    if (!evLower.startsWith(prefix)) continue;
+    const suffix = evLower.slice(prefix.length);
+    if (candidateSet.has(suffix) && ev.id >= highestEventId) {
+      highestEventId = ev.id;
+      latestSuffix = suffix;
+    }
+  }
+
+  if (latestSuffix) return latestSuffix;
+
+  const triggerLower = triggerLabel.trim().toLowerCase();
+  if (triggerLower.startsWith(prefix)) {
+    const triggerSuffix = triggerLower.slice(prefix.length);
+    if (candidateSet.has(triggerSuffix)) {
+      return triggerSuffix;
+    }
+  }
+
+  return matchingSuffixes[matchingSuffixes.length - 1];
 }
 
 /**
  * Resolves real-time Issue Label / Close event -> GitHub Projects v2 Kanban sync intent.
+ * - Guarantees there is ALWAYS at most ONE `status:*` (and `impact:*` / `severity:*`) label,
+ *   always switching to whichever label was attached later (`後に付けた方`).
  * - `closed` action -> moves to `done` (`status:done` + Kanban `Done`).
- * - `labeled` with `status:*`, `impact:*`, or `severity:*` -> deduplicates that label prefix
- *   and syncs the corresponding Kanban field immediately.
- * - Skips `status:ready` when `aiLabel` is present so `implement.ts` handles `Ready -> InProgress | Wait` without race conditions.
  */
 export function resolveKanbanSyncIntent({
   eventAction,
   triggerLabel = "",
   currentLabels = [],
-  aiLabel = "AI",
+  issueEvents = [],
 }: {
   eventAction: string;
   triggerLabel?: string;
   currentLabels?: string[];
+  issueEvents?: GitHubIssueEvent[];
   aiLabel?: string;
 }): KanbanSyncIntent {
   const action = String(eventAction ?? "").trim().toLowerCase();
-  const { impact, severity } = extractRiskLevelsFromLabels(currentLabels);
+
+  const latestImpactRaw = pickLatestPrefixedValue(
+    currentLabels,
+    "impact:",
+    VALID_RISK_SUFFIXES,
+    issueEvents,
+    triggerLabel,
+  );
+  const latestSeverityRaw = pickLatestPrefixedValue(
+    currentLabels,
+    "severity:",
+    VALID_RISK_SUFFIXES,
+    issueEvents,
+    triggerLabel,
+  );
+  const impact: RiskLevel | "" = latestImpactRaw
+    ? normalizeRiskLevel(latestImpactRaw)
+    : "";
+  const severity: RiskLevel | "" = latestSeverityRaw
+    ? normalizeRiskLevel(latestSeverityRaw)
+    : "";
 
   if (action === "closed") {
     return {
       shouldSync: true,
       statusKey: "done",
-      impact: impact ?? "",
-      severity: severity ?? "",
-      reason: "Issue closed; syncing status:done and Kanban Done.",
+      impact,
+      severity,
+      reason: "Issue closed; switching to status:done and Kanban Done.",
     };
   }
 
@@ -329,105 +392,51 @@ export function resolveKanbanSyncIntent({
     };
   }
 
-  const trigger = String(triggerLabel ?? "").trim().toLowerCase();
-  if (!trigger) {
-    return {
-      shouldSync: false,
-      statusKey: "",
-      impact: "",
-      severity: "",
-      reason: "No trigger label provided.",
-    };
-  }
-
-  const normalizedSet = new Set(
-    currentLabels.map((l) => String(l).trim().toLowerCase()),
+  const latestStatusRaw = pickLatestPrefixedValue(
+    currentLabels,
+    "status:",
+    VALID_STATUS_KEYS,
+    issueEvents,
+    triggerLabel,
   );
-  if (!normalizedSet.has(trigger)) {
+  const statusKey = (latestStatusRaw as KanbanStatusKey) || "";
+
+  const statusLabelCount = currentLabels.filter((l) =>
+    String(l).trim().toLowerCase().startsWith("status:"),
+  ).length;
+
+  const trigger = String(triggerLabel ?? "").trim().toLowerCase();
+  const isTrackedTrigger =
+    trigger.startsWith("status:") ||
+    trigger.startsWith("impact:") ||
+    trigger.startsWith("severity:");
+
+  // Even if triggered by a non-tracked label, clean up if duplicate status:* labels exist
+  if (!isTrackedTrigger && statusLabelCount <= 1) {
     return {
       shouldSync: false,
       statusKey: "",
       impact: "",
       severity: "",
-      reason: `Trigger label "${triggerLabel}" is no longer present on the Issue (superseded).`,
+      reason: `Label "${triggerLabel}" is not a synced Kanban field label.`,
     };
   }
 
-  if (trigger === "status:ready" && hasAiLabel(currentLabels, aiLabel)) {
+  if (!statusKey && !impact && !severity) {
     return {
       shouldSync: false,
       statusKey: "",
       impact: "",
       severity: "",
-      reason: `Issue carries "${aiLabel}" and status:ready; AI Implementer owns Ready -> InProgress/Wait transition.`,
-    };
-  }
-
-  if (trigger.startsWith("status:")) {
-    const key = trigger.slice("status:".length) as KanbanStatusKey;
-    if (!VALID_STATUS_KEYS.has(key)) {
-      return {
-        shouldSync: false,
-        statusKey: "",
-        impact: "",
-        severity: "",
-        reason: `Unknown status label "${triggerLabel}".`,
-      };
-    }
-    return {
-      shouldSync: true,
-      statusKey: key,
-      impact: impact ?? "",
-      severity: severity ?? "",
-      reason: `Syncing status label "${trigger}" to Kanban.`,
-    };
-  }
-
-  if (trigger.startsWith("impact:")) {
-    const rawLevel = trigger.slice("impact:".length);
-    if (!["low", "medium", "high"].includes(rawLevel)) {
-      return {
-        shouldSync: false,
-        statusKey: "",
-        impact: "",
-        severity: "",
-        reason: `Unknown impact label "${triggerLabel}".`,
-      };
-    }
-    return {
-      shouldSync: true,
-      statusKey: extractCurrentStatusKeyFromLabels(currentLabels),
-      impact: normalizeRiskLevel(rawLevel),
-      severity: severity ?? "",
-      reason: `Syncing impact label "${trigger}" to Kanban.`,
-    };
-  }
-
-  if (trigger.startsWith("severity:")) {
-    const rawLevel = trigger.slice("severity:".length);
-    if (!["low", "medium", "high"].includes(rawLevel)) {
-      return {
-        shouldSync: false,
-        statusKey: "",
-        impact: "",
-        severity: "",
-        reason: `Unknown severity label "${triggerLabel}".`,
-      };
-    }
-    return {
-      shouldSync: true,
-      statusKey: extractCurrentStatusKeyFromLabels(currentLabels),
-      impact: impact ?? "",
-      severity: normalizeRiskLevel(rawLevel),
-      reason: `Syncing severity label "${trigger}" to Kanban.`,
+      reason: `No valid status/impact/severity labels present on the Issue.`,
     };
   }
 
   return {
-    shouldSync: false,
-    statusKey: "",
-    impact: "",
-    severity: "",
-    reason: `Label "${triggerLabel}" is not a synced Kanban field label.`,
+    shouldSync: true,
+    statusKey,
+    impact,
+    severity,
+    reason: `Syncing latest labels (status=${statusKey || "none"}, impact=${impact || "none"}, severity=${severity || "none"}) to Kanban.`,
   };
 }

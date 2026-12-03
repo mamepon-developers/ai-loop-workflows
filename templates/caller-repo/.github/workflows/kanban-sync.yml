@@ -14,8 +14,6 @@ jobs:
       github.event.action == 'closed' ||
       (
         github.event.action == 'labeled' &&
-        !(github.event.issue.state == 'closed' && github.event.label.name == 'status:done') &&
-        !(github.event.label.name == 'status:ready' && contains(github.event.issue.labels.*.name, 'AI')) &&
         (
           startsWith(github.event.label.name, 'status:') ||
           startsWith(github.event.label.name, 'impact:') ||

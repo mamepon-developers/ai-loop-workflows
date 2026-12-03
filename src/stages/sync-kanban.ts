@@ -17,13 +17,17 @@ const token = process.env.PROJECT_PAT ?? "";
 const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
 
-const issue = await gh.getIssue(repo, issueNumber);
+const [issue, issueEvents] = await Promise.all([
+  gh.getIssue(repo, issueNumber),
+  gh.listIssueEvents(repo, issueNumber),
+]);
 const currentLabels = extractLabelNames(issue.labels);
 
 const intent = resolveKanbanSyncIntent({
   eventAction,
   triggerLabel,
   currentLabels,
+  issueEvents,
   aiLabel: config.aiLabel,
 });
 
