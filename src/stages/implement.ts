@@ -77,6 +77,29 @@ try {
   const branchName = `ai/issue-${issueNumber}`;
   sh(`git checkout -B "${branchName}" "origin/${defaultBranch}"`);
 
+  // Snapshot any pre-existing linter auto-format diffs on the base branch so
+  // global `--write` linters do not pollute the PR with unrelated files.
+  const preExistingLintDiffs = new Map<string, string>();
+  if (config.commands.lint) {
+    try {
+      sh(config.commands.lint);
+      const dirtyFiles = shCapture("git diff --name-only")
+        .split("\n")
+        .map((f) => f.trim())
+        .filter(Boolean);
+      for (const filePath of dirtyFiles) {
+        preExistingLintDiffs.set(
+          filePath,
+          shCapture(`git diff -- "${filePath}"`),
+        );
+      }
+    } catch {
+      // Ignore baseline lint failures before implementation
+    } finally {
+      sh("git checkout -- .");
+    }
+  }
+
   const prompt = renderPrompt("implementer.md", {
     ISSUE_NUMBER: issueNumber,
     ISSUE_TITLE: issue.title || "",
@@ -96,6 +119,14 @@ try {
   });
 
   runQualityGates(config);
+
+  // Revert files whose diff matches pre-existing base-branch linter formatting byte-for-byte
+  for (const [filePath, baselineDiff] of preExistingLintDiffs.entries()) {
+    const currentDiff = shCapture(`git diff -- "${filePath}"`);
+    if (currentDiff && currentDiff === baselineDiff) {
+      sh(`git checkout -- "${filePath}"`);
+    }
+  }
 
   const statusPorcelain = shCapture("git status --porcelain");
   if (!statusPorcelain) {
