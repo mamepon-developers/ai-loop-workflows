@@ -1,11 +1,32 @@
-export type KanbanStatus =
-  | "Backlog"
-  | "Inprogress"
-  | "Review"
-  | "Release"
-  | "Done";
+export type KanbanStatusKey =
+  | "backlog"
+  | "inprogress"
+  | "review"
+  | "release"
+  | "done";
 
 export type RiskLevel = "Low" | "Medium" | "High";
+
+export interface BoardFieldsConfig {
+  status: string;
+  impact: string;
+  severity: string;
+}
+
+export interface BoardStatusesConfig {
+  backlog: string;
+  inprogress: string;
+  review: string;
+  release: string;
+  done: string;
+}
+
+export interface BoardConfig {
+  owner: string;
+  projectNumber: number | null;
+  fields: BoardFieldsConfig;
+  statuses: BoardStatusesConfig;
+}
 
 export interface RepoCommandsConfig {
   install: string;
@@ -30,7 +51,7 @@ export interface LoopConfig {
 }
 
 export interface AiLoopConfig {
-  projectOwner: string;
+  board: BoardConfig;
   nodeVersion: string;
   packageManager: string;
   commands: RepoCommandsConfig;
@@ -39,8 +60,15 @@ export interface AiLoopConfig {
   loop: LoopConfig;
 }
 
+export interface PartialBoardConfig {
+  owner?: string;
+  projectNumber?: number | null;
+  fields?: Partial<BoardFieldsConfig>;
+  statuses?: Partial<BoardStatusesConfig>;
+}
+
 export interface PartialAiLoopConfig {
-  projectOwner?: string;
+  board?: PartialBoardConfig;
   nodeVersion?: string;
   packageManager?: string;
   commands?: Partial<RepoCommandsConfig>;
@@ -135,9 +163,9 @@ export interface GitHubPullRequest {
 export interface KanbanSyncParams {
   repo: string;
   issueNumber: number;
-  projectOwner?: string;
-  projectNumber?: string | number;
-  status?: KanbanStatus | "";
+  board: BoardConfig;
+  projectNumberOverride?: string | number;
+  statusKey?: KanbanStatusKey | "";
   impact?: RiskLevel | "";
   severity?: RiskLevel | "";
 }

@@ -122,7 +122,6 @@ ai-loop-workflows/
 │   ├── project-sync/                        # Issue排他ラベル ⇔ GitHub Projects v2 GraphQL 同期
 │   └── guardrail-check/                     # git diff ガードレール評価アクション
 │
-├── examples/magigyaguchan/                  # 呼び出し元リポジトリへの導入サンプル一式
 └── tests/                                   # 単体テストスイート (`node --test`)
 ```
 
@@ -133,31 +132,42 @@ ai-loop-workflows/
 | AI の調査観点・実装指示・プロンプト調整 | `prompts/*.md` |
 | Issue 仕様書や PR 監査コメントのフォーマット変更 | `templates/*.md` |
 | 自動実装・自動 Release の合否判定ロジック変更 | `src/policies/risk-policy.ts` |
-| プロダクト固有の保護パス・行数上限・テストコマンド変更 | 呼び出し元リポジトリの `.github/ai-loop.config.json` |
+| **カンバンボード設定・保護パス・行数上限・コマンド定義** | **呼び出し元プロダクトリポジトリの `.github/ai-loop.config.json`** |
 
 ---
 
-## 5. プロダクトリポジトリへの導入手順
+## 5. プロダクトリポジトリへの導入手順（設定の呼び出し元集約）
 
-### Step 1: プロダクトリポジトリ専用の GitHub Projects v2（カンバン）作成
-対象プロダクトリポジトリ（例: `https://github.com/mamepone/magigyaguchan/projects`）の **Projects タブ > New project**（Board ビュー推奨）からリポジトリ紐づきのボードを作成し、以下の3つの **Single Select** フィールドを設定します：
-* `Status`: `Backlog`, `Inprogress`, `Review`, `Release`, `Done`
-* `Impact`: `Low`, `Medium`, `High`
-* `Severity`: `Low`, `Medium`, `High`
+`ai-loop-workflows` 自体は特定のボード情報やプロダクト設定を一切保持しません。どのカンバンボードを使用するかは、**呼び出し元である各プロダクトリポジトリ側の `.github/ai-loop.config.json`** で定義・管理します。
 
-> ※リポジトリの Projects タブにリンクされたオープン中のボードが1つであれば**自動的にそのプロダクト専用ボードを検出して同期**します（1つのリポジトリに複数ボードを紐づけて使い分けたい場合のみ `Variables.PROJECT_NUMBER` を指定してください）。
+### Step 1: プロダクトリポジトリ側でカンバンボードを作成
+呼び出し元リポジトリの **Projects タブ > New project** からボードを作成します。
 
-### Step 2: 呼び出し元リポジトリの Secrets / Variables 設定
-呼び出し元リポジトリの **Settings > Secrets and variables > Actions** に以下を登録します：
-* **Secrets**:
-  * `ANTHROPIC_API_KEY`: Claude Code 用 API キー
-  * `PROJECT_PAT`: `repo`, `workflow`, `project` スコープを持つ Personal Access Token
-  * *(任意・SSH実サーバーデプロイを行う場合)* `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_SSH_COMMAND`
-* **Variables** *(任意)*:
-  * `PROJECT_NUMBER`: リポジトリに複数の Project をリンクしている場合にのみ対象番号を指定（1リポジトリ1ボード運用の場合は設定不要で自動解決されます）
+### Step 2: 呼び出し元リポジトリの `.github/ai-loop.config.json` にボード情報を記述
+```json
+{
+  "board": {
+    "owner": "<github-owner>",
+    "projectNumber": 1,
+    "fields": {
+      "status": "Status",
+      "impact": "Impact",
+      "severity": "Severity"
+    },
+    "statuses": {
+      "backlog": "Backlog",
+      "inprogress": "Inprogress",
+      "review": "Review",
+      "release": "Release",
+      "done": "Done"
+    }
+  }
+}
+```
+> ※ `projectNumber` にボード番号を指定するか、`null` にした場合はその呼び出し元リポジトリの Projects タブにリンクされたアクティブなボードを自動解決します。
 
-### Step 3: 設定ファイル（`.github/ai-loop.config.json`）と Caller YAML の配置
-`examples/magigyaguchan/` を参考に、呼び出し元リポジトリへ `.github/ai-loop.config.json` と `.github/workflows/*.yml`（各20行程度の `workflow_call` 定義）を配置し、`setup-labels.sh` で初期ラベルを作成します。
+### Step 3: 呼び出し元リポジトリの Secrets 設定と Caller YAML 配置
+呼び出し元リポジトリの **Settings > Secrets and variables > Actions** に `ANTHROPIC_API_KEY` と `PROJECT_PAT`（`repo`, `workflow`, `project` スコープ）を登録し、`.github/workflows/` に `workflow_call` 呼び出し用の薄い YAML を配置します。
 
 ---
 

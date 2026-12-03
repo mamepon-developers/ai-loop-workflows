@@ -15,7 +15,6 @@ import type { SpecWriterOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
-const projectNumber = process.env.STAGE_PROJECT_NUMBER || "";
 const configPath =
   process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
 
@@ -34,9 +33,8 @@ if (hasSpecMarker(issue.body)) {
 await gh.syncIssueKanban({
   repo,
   issueNumber,
-  projectOwner: config.projectOwner,
-  projectNumber,
-  status: "Backlog",
+  board: config.board,
+  statusKey: "backlog",
 });
 
 ensureClaudeCliInstalled();
@@ -69,9 +67,8 @@ await gh.updateIssue(repo, issueNumber, { body: updatedBody });
 await gh.syncIssueKanban({
   repo,
   issueNumber,
-  projectOwner: config.projectOwner,
-  projectNumber,
-  status: "Backlog",
+  board: config.board,
+  statusKey: "backlog",
   impact,
   severity,
 });

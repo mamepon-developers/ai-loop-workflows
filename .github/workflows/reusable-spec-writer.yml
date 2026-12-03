@@ -17,13 +17,8 @@ on:
         required: false
         type: string
         default: "develop"
-      project-number:
-        description: "GitHub Projects v2 number"
-        required: false
-        type: string
-        default: ""
       config-path:
-        description: "Path to ai-loop.config.json in caller repo"
+        description: "Path to ai-loop.config.json (containing board & guardrail config) in caller repo"
         required: false
         type: string
         default: ".github/ai-loop.config.json"
@@ -62,6 +57,5 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
           STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}
-          STAGE_PROJECT_NUMBER: ${{ inputs.project-number }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
         run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/write-spec.ts"

@@ -21,7 +21,6 @@ import { evaluateImplementationEligibility } from "../policies/risk-policy.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
-const projectNumber = process.env.STAGE_PROJECT_NUMBER || "";
 const configPath =
   process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
 const token = process.env.PROJECT_PAT ?? "";
@@ -32,9 +31,8 @@ const config = loadRepoConfig(configPath);
 const { issue } = await gh.syncIssueKanban({
   repo,
   issueNumber,
-  projectOwner: config.projectOwner,
-  projectNumber,
-  status: "Inprogress",
+  board: config.board,
+  statusKey: "inprogress",
 });
 
 const labelNames = extractLabelNames(issue.labels);
@@ -118,7 +116,6 @@ if (!existingPrNum) {
 await gh.syncIssueKanban({
   repo,
   issueNumber,
-  projectOwner: config.projectOwner,
-  projectNumber,
-  status: "Review",
+  board: config.board,
+  statusKey: "review",
 });

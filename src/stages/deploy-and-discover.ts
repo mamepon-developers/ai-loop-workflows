@@ -14,7 +14,6 @@ import { evaluateDiscoveryQuota } from "../policies/risk-policy.ts";
 import type { GitHubIssue, IssueDiscoveryOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
-const projectNumber = process.env.STAGE_PROJECT_NUMBER || "";
 const configPath =
   process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
 const discoverOnly = process.env.STAGE_DISCOVER_ONLY === "true";
@@ -48,14 +47,11 @@ function runDeployAndSmokeVerification(): void {
 
   const sshHost = process.env.DEPLOY_SSH_HOST || "";
   const sshKey = process.env.DEPLOY_SSH_KEY || "";
-  if (sshHost && sshKey) {
+  const remoteCmd = process.env.DEPLOY_SSH_COMMAND || "";
+  if (sshHost && sshKey && remoteCmd) {
     const keyPath = `${process.env.RUNNER_TEMP || "/tmp"}/deploy_ssh_key`;
     writeFileSync(keyPath, sshKey, { mode: 0o600 });
     const sshUser = process.env.DEPLOY_SSH_USER || "ubuntu";
-    const targetBranch = process.env.GITHUB_REF_NAME || "develop";
-    const remoteCmd =
-      process.env.DEPLOY_SSH_COMMAND ||
-      `cd /opt/magigyaguchan && git pull origin "${targetBranch}" && docker compose -f environment/production/docker-compose.yml up -d --build`;
     sh(
       `ssh -i "${keyPath}" -o StrictHostKeyChecking=accept-new "${sshUser}@${sshHost}" "${remoteCmd}"`,
     );
@@ -77,9 +73,8 @@ if (!discoverOnly) {
       await gh.syncIssueKanban({
         repo,
         issueNumber: num,
-        projectOwner: config.projectOwner,
-        projectNumber,
-        status: "Done",
+        board: config.board,
+        statusKey: "done",
       });
     }
   } catch (err) {
@@ -95,9 +90,8 @@ if (!discoverOnly) {
       await gh.syncIssueKanban({
         repo,
         issueNumber: num,
-        projectOwner: config.projectOwner,
-        projectNumber,
-        status: "Inprogress",
+        board: config.board,
+        statusKey: "inprogress",
       });
     }
     process.exit(1);
