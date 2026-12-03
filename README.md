@@ -101,6 +101,7 @@ ai-loop-workflows/
 │   └── core/                                # [4. Core Adapter Layer] 外部I/O・実行基盤アダプタ
 │       ├── config-loader.ts
 │       ├── template-engine.ts
+│       ├── oidc-auth.ts                     # GitHub OIDC Workload Identity トークン取得・更新
 │       ├── claude-runner.ts
 │       ├── github-client.ts
 │       ├── shell-runner.ts
@@ -159,9 +160,17 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 }
 ```
 
-呼び出し元リポジトリの **Settings > Secrets and variables > Actions** には以下の2つを登録します：
-* `ANTHROPIC_API_KEY`: Claude Code 用 API キー
-* `PROJECT_PAT`: `repo`, `workflow`, `project` スコープを持つ Personal Access Token
+呼び出し元リポジトリの **Settings > Secrets and variables > Actions** には以下を登録します：
+
+* **Variables（APIキーレス OIDC 認証・推奨）**:
+  * `ANTHROPIC_FEDERATION_RULE_ID`: Anthropic Federation Rule ID (`fdrl_...`)
+  * `ANTHROPIC_ORGANIZATION_ID`: Anthropic Organization UUID
+  * `ANTHROPIC_SERVICE_ACCOUNT_ID`: Service Account ID (`svac_...`)
+  * `ANTHROPIC_WORKSPACE_ID`: Workspace ID (`wrkspc_...`)
+  * ※ Anthropic コンソールのサブジェクトパターンには `repo:<owner>@<user_id>/<repo>@<repo_id>:*` を設定します。
+* **Secrets**:
+  * `PROJECT_PAT`: `repo`, `project` スコープを持つ Personal Access Token
+  * `ANTHROPIC_API_KEY`（任意フォールバック）: OIDC を使わない場合のみ設定
 
 ---
 

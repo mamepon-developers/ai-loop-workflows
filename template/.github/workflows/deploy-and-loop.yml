@@ -11,6 +11,10 @@ on:
         type: boolean
         default: false
 
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   call-deploy-and-loop:
     uses: mamepone/ai-loop-workflows/.github/workflows/reusable-deploy-and-loop.yml@develop
@@ -18,8 +22,11 @@ jobs:
       orchestrator-repo: "mamepone/ai-loop-workflows"
       orchestrator-ref: "develop"
       discover-only: ${{ inputs.discover_only || false }}
+      anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
       DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
       DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}

@@ -4,6 +4,10 @@ on:
   pull_request:
     types: [opened, synchronize]
 
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   call-review-gate:
     if: startsWith(github.head_ref, 'ai/issue-')
@@ -12,6 +16,9 @@ jobs:
       pr-number: ${{ github.event.pull_request.number }}
       orchestrator-repo: "mamepone/ai-loop-workflows"
       orchestrator-ref: "develop"
+      anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

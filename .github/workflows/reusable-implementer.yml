@@ -22,9 +22,35 @@ on:
         required: false
         type: string
         default: ".github/ai-loop.config.json"
+      anthropic-federation-rule-id:
+        description: "Anthropic OIDC Workload Identity Federation Rule ID (fdrl_...)"
+        required: false
+        type: string
+        default: ""
+      anthropic-organization-id:
+        description: "Anthropic Organization UUID for OIDC Workload Identity"
+        required: false
+        type: string
+        default: ""
+      anthropic-service-account-id:
+        description: "Anthropic Service Account ID (svac_...)"
+        required: false
+        type: string
+        default: ""
+      anthropic-workspace-id:
+        description: "Anthropic Workspace ID (wrkspc_...)"
+        required: false
+        type: string
+        default: ""
+      anthropic-oidc-audience:
+        description: "OIDC audience requested from GitHub Actions"
+        required: false
+        type: string
+        default: "https://api.anthropic.com"
     secrets:
       ANTHROPIC_API_KEY:
-        required: true
+        description: "Optional static Anthropic API key fallback when OIDC is not used"
+        required: false
       PROJECT_PAT:
         required: true
 
@@ -33,6 +59,9 @@ jobs:
     name: "Autonomous Implementer"
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Checkout Caller Repository
         uses: actions/checkout@v4
@@ -55,6 +84,11 @@ jobs:
 
       - name: Run Implementer UseCase
         env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic-federation-rule-id }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic-organization-id }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ inputs.anthropic-service-account-id }}
+          ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic-workspace-id }}
+          ANTHROPIC_OIDC_AUDIENCE: ${{ inputs.anthropic-oidc-audience }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
           STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}

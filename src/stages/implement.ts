@@ -87,10 +87,11 @@ try {
     CMD_TEST: config.commands.test,
   });
 
-  runClaudeAgent({
+  await runClaudeAgent({
     prompt,
     allowedTools: "Read,Write,Edit,MultiEdit,Glob,Grep,Bash",
     maxTurns: 25,
+    oidcConfig: config.anthropic.oidc,
   });
 
   runQualityGates(config);
