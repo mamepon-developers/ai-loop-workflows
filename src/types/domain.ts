@@ -200,3 +200,11 @@ export interface KanbanSyncResult {
   issue: GitHubIssue;
   projectItemId: string | null;
 }
+
+export interface KanbanSyncIntent {
+  shouldSync: boolean;
+  statusKey: KanbanStatusKey | "";
+  impact: RiskLevel | "";
+  severity: RiskLevel | "";
+  reason: string;
+}
