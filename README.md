@@ -155,3 +155,9 @@ npm install
 npm run typecheck   # tsc --noEmit (strict + erasableSyntaxOnly)
 npm test            # Node native TypeScript test runner
 ```
+
+---
+
+## 7. ライセンス (License)
+
+本プロジェクトは [Apache License 2.0](./LICENSE) のもとで提供されています。
