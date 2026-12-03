@@ -61,4 +61,4 @@ jobs:
           STAGE_PR_NUMBER: ${{ inputs.pr-number }}
           STAGE_PROJECT_NUMBER: ${{ inputs.project-number }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
-        run: node "${RUNNER_TEMP}/ai-loop-engine/src/stages/04-promote-release.mjs"
+        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/04-promote-release.ts"

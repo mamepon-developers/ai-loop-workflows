@@ -52,4 +52,4 @@ runs:
         SYNC_STATUS: ${{ inputs.status }}
         SYNC_IMPACT: ${{ inputs.impact }}
         SYNC_SEVERITY: ${{ inputs.severity }}
-      run: node "${GITHUB_ACTION_PATH}/index.mjs"
+      run: node --experimental-strip-types "${GITHUB_ACTION_PATH}/index.ts"

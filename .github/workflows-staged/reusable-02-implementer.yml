@@ -65,4 +65,4 @@ jobs:
           STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}
           STAGE_PROJECT_NUMBER: ${{ inputs.project-number }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
-        run: node "${RUNNER_TEMP}/ai-loop-engine/src/stages/02-implement.mjs"
+        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/02-implement.ts"

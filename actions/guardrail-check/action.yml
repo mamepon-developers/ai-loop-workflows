@@ -39,4 +39,4 @@ runs:
         GUARDRAIL_BASE_REF: ${{ inputs.base-ref }}
         GUARDRAIL_HEAD_REF: ${{ inputs.head-ref }}
         GUARDRAIL_CONFIG_PATH: ${{ inputs.config-path }}
-      run: node "${GITHUB_ACTION_PATH}/index.mjs"
+      run: node --experimental-strip-types "${GITHUB_ACTION_PATH}/index.ts"
