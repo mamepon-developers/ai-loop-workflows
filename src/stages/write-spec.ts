@@ -19,7 +19,9 @@ const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
 const configPath =
   process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
 
-const gh = createGitHubClient(process.env.PROJECT_PAT);
+const gh = createGitHubClient(
+  process.env.GH_TOKEN || process.env.PROJECT_PAT,
+);
 const config = loadRepoConfig(configPath);
 
 const issue = await gh.getIssue(repo, issueNumber);

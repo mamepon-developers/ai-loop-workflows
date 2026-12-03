@@ -28,7 +28,7 @@ const repo = process.env.GITHUB_REPOSITORY ?? "";
 const prNumber = Number(process.env.STAGE_PR_NUMBER);
 const configPath =
   process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
-const token = process.env.PROJECT_PAT ?? "";
+const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);

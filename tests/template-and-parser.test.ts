@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { extractJsonFromModelOutput } from "../src/core/claude-runner.ts";
+import { formatGitHubNoreplyIdentity } from "../src/core/github-client.ts";
 import {
   renderMarkdownTemplate,
   renderPrompt,
@@ -103,5 +104,25 @@ describe("template-engine & claude JSON parser", () => {
     assert.equal(second.includes("/pull/45"), true);
     assert.equal((second.match(/## Pull Request/g) ?? []).length, 1);
     assert.equal(hasSpecMarker(second), true);
+  });
+
+  it("formats GitHub noreply commit identities for GitHub App bots and users", () => {
+    assert.deepEqual(
+      formatGitHubNoreplyIdentity({
+        id: 364609741,
+        login: "magigyagu-ai-loop[bot]",
+      }),
+      {
+        name: "magigyagu-ai-loop[bot]",
+        email: "364609741+magigyagu-ai-loop[bot]@users.noreply.github.com",
+      },
+    );
+    assert.deepEqual(
+      formatGitHubNoreplyIdentity({ login: "magigyagu-ai-loop[bot]" }),
+      {
+        name: "magigyagu-ai-loop[bot]",
+        email: "magigyagu-ai-loop[bot]@users.noreply.github.com",
+      },
+    );
   });
 });

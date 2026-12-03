@@ -17,16 +17,18 @@ permissions:
 
 jobs:
   call-deploy-and-loop:
-    uses: mamepone/ai-loop-workflows/.github/workflows/reusable-deploy-and-loop.yml@develop
+    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-deploy-and-loop.yml@develop
     with:
-      orchestrator-repo: "mamepone/ai-loop-workflows"
+      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
       orchestrator-ref: "develop"
       discover-only: ${{ inputs.discover_only || false }}
+      gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
       anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
       PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
       DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
       DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}

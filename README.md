@@ -170,14 +170,16 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 呼び出し元リポジトリの **Settings > Secrets and variables > Actions** には以下を登録します：
 
-* **Variables（APIキーレス OIDC 認証・推奨）**:
+* **Variables（APIキーレス OIDC ＆ GitHub App 認証・推奨）**:
+  * `GH_APP_ID`: Organization の GitHub App ID（`Contents` / `Issues` / `Pull requests` / `Organization Projects`: Read & write）
   * `ANTHROPIC_FEDERATION_RULE_ID`: Anthropic Federation Rule ID (`fdrl_...`)
   * `ANTHROPIC_ORGANIZATION_ID`: Anthropic Organization UUID
   * `ANTHROPIC_SERVICE_ACCOUNT_ID`: Service Account ID (`svac_...`)
   * `ANTHROPIC_WORKSPACE_ID`: Workspace ID (`wrkspc_...`)
-  * ※ Anthropic コンソールのサブジェクトパターンには `repo:<owner>@<user_id>/<repo>@<repo_id>:*` を設定します。
+  * ※ Anthropic コンソールのサブジェクトパターンには `repo:<owner>@<owner_id>/<repo>@<repo_id>:*` を設定します。
 * **Secrets**:
-  * `PROJECT_PAT`: `repo`, `project` スコープを持つ Personal Access Token
+  * `GH_APP_PRIVATE_KEY`: GitHub App の秘密鍵（`.pem` 全文・推奨。ジョブごとに1時間有効の短命 Bot トークンを発行し、個人の PAT を不要にします）
+  * `PROJECT_PAT`（任意フォールバック）: GitHub App を使わない場合のみ設定（`repo`, `project` スコープ）
   * `ANTHROPIC_API_KEY`（任意フォールバック）: OIDC を使わない場合のみ設定
 
 ---

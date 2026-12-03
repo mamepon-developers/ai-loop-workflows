@@ -24,7 +24,7 @@ const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
 const configPath =
   process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
-const token = process.env.PROJECT_PAT ?? "";
+const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
@@ -133,8 +133,11 @@ try {
     throw new Error("No code changes were produced by Claude Code.");
   }
 
-  sh('git config user.name "ai-loop-bot"');
-  sh('git config user.email "ai-loop-bot@users.noreply.github.com"');
+  const commitIdentity = await gh.resolveCommitIdentity(
+    process.env.GH_APP_SLUG,
+  );
+  sh(`git config user.name "${commitIdentity.name}"`);
+  sh(`git config user.email "${commitIdentity.email}"`);
   sh("git add -A");
   const safeTitle = String(issue.title || "").replace(/"/g, "'");
   sh(`git commit -m "feat: implement #${issueNumber} (${safeTitle})"`);
