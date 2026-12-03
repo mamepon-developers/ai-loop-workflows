@@ -10,26 +10,26 @@ Node.js ネイティブ TypeScript 実行（Type Stripping）に準拠してお�
 
 ```text
 ai-loop-workflows/
-├── .github/workflows/                       # [1. Workflow Layer] 宣言的オーケストレーションのみ (各64〜81行)
-│   ├── reusable-01-spec-writer.yml          # Stage 01 起動ラッパ
-│   ├── reusable-02-implementer.yml          # Stage 02 起動ラッパ
-│   ├── reusable-03-review-gate.yml          # Stage 03 起動ラッパ
-│   ├── reusable-04-approve-release.yml      # Stage 04 起動ラッパ
-│   └── reusable-05-deploy-and-loop.yml      # Stage 05 起動ラッパ
+├── .github/workflows/                       # [Workflow Layer] 宣言的オーケストレーションのみ
+│   ├── reusable-spec-writer.yml             # Backlog: 事前調査・仕様策定起動ラッパ
+│   ├── reusable-implementer.yml             # Inprogress: 自動実装起動ラッパ
+│   ├── reusable-review-gate.yml             # Review: 差分監査ゲート起動ラッパ
+│   ├── reusable-approve-release.yml         # Approve -> Release: 昇格起動ラッパ
+│   └── reusable-deploy-and-loop.yml         # Release -> Done & Loop: 疎通検証＆次期起票ラッパ
 │
 ├── src/
 │   ├── types/
 │   │   └── domain.ts                        # 全レイヤー共通のドメイン型・インターフェース定義
-│   ├── stages/                              # [2. Stage UseCases] カンバン各レーンの進行シナリオ
-│   │   ├── 01-write-spec.ts                 # Backlog: 事前調査・仕様策定・初期リスク反映
-│   │   ├── 02-implement.ts                  # Inprogress: Eligibility確認・実装・品質検証・PR作成
-│   │   ├── 03-evaluate-gate.ts              # Review: CI・機械ガードレール・AI差分監査・Gate判定
-│   │   ├── 04-promote-release.ts            # Approve -> Release: 昇格判定・自動 Squash Merge
-│   │   └── 05-deploy-and-discover.ts        # Release -> Done & Loop: スモーク検証・次期Issue起票
-│   ├── policies/                            # [3. Policy Layer] 副作用ゼロの純粋判定関数 (単体テスト対象)
-│   │   ├── risk-policy.ts                   # Gate 1/2/3 の合否判定・ループ起票クォータ判定
+│   ├── stages/                              # [Stage UseCases] カンバン各レーンの進行シナリオ
+│   │   ├── write-spec.ts                    # Backlog: 事前調査・仕様策定・初期リスク反映
+│   │   ├── implement.ts                     # Inprogress: Eligibility確認・実装・品質検証・PR作成
+│   │   ├── evaluate-gate.ts                 # Review: CI・機械ガードレール・AI差分監査・Gate判定
+│   │   ├── promote-release.ts               # Approve -> Release: 昇格判定・自動 Squash Merge
+│   │   └── deploy-and-discover.ts           # Release -> Done & Loop: スモーク検証・次期Issue起票
+│   ├── policies/                            # [Policy Layer] 副作用ゼロの純粋判定関数 (単体テスト対象)
+│   │   ├── risk-policy.ts                   # Gate 合否判定・ループ起票クォータ判定
 │   │   └── diff-guardrail-policy.ts         # 保護パスGlob・ファイル数/行数上限・既存テスト削除検知
-│   └── core/                                # [4. Core Adapter Layer] 共通インフラ抽象基盤
+│   └── core/                                # [Core Adapter Layer] 共通インフラ抽象基盤
 │       ├── config-loader.ts                 # ai-loop.config.json ローダ & デフォルト正規化
 │       ├── template-engine.ts               # 1パス安全プレースホルダ描画エンジン
 │       ├── claude-runner.ts                 # Claude Code CLI 実行 & ジェネリクス JSON 抽出アダプタ
@@ -37,8 +37,8 @@ ai-loop-workflows/
 │       ├── shell-runner.ts                  # Corepack / 品質ゲート / Git 実行ヘルパ
 │       └── paths.ts                         # エンジンルート解決
 │
-├── prompts/                                 # [5. Prompt Layer] AI 指示プロンプト定義 (Markdown)
-├── templates/                               # [6. Presentation Layer] Issue / PR 投稿用テンプレート (Markdown)
+├── prompts/                                 # [Prompt Layer] AI 指示プロンプト定義 (Markdown)
+├── templates/                               # [Presentation Layer] Issue / PR 投稿用テンプレート (Markdown)
 ├── actions/                                 # Composite Actions (project-sync / guardrail-check)
 └── tests/                                   # TypeScript 単体テストスイート (`npm test`)
     ├── guardrail-check.test.ts
