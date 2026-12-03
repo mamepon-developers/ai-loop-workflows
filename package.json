@@ -1,0 +1,13 @@
+{
+  "name": "ai-loop-workflows",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reusable GitHub Actions & Composite Actions for Claude Code Autonomous Loop Engineering with GitHub Projects v2 Kanban",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
