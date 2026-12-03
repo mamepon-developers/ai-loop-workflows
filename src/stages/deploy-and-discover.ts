@@ -52,9 +52,10 @@ function runDeployAndSmokeVerification(): void {
     const keyPath = `${process.env.RUNNER_TEMP || "/tmp"}/deploy_ssh_key`;
     writeFileSync(keyPath, sshKey, { mode: 0o600 });
     const sshUser = process.env.DEPLOY_SSH_USER || "ubuntu";
+    const targetBranch = process.env.GITHUB_REF_NAME || "develop";
     const remoteCmd =
       process.env.DEPLOY_SSH_COMMAND ||
-      "cd /opt/magigyaguchan && git pull origin main && docker compose -f environment/production/docker-compose.yml up -d --build";
+      `cd /opt/magigyaguchan && git pull origin "${targetBranch}" && docker compose -f environment/production/docker-compose.yml up -d --build`;
     sh(
       `ssh -i "${keyPath}" -o StrictHostKeyChecking=accept-new "${sshUser}@${sshHost}" "${remoteCmd}"`,
     );
