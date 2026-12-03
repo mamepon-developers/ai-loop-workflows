@@ -1,0 +1,17 @@
+name: "AI Review Gate (InReview / Wait)"
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  call-review-gate:
+    if: startsWith(github.head_ref, 'ai/issue-')
+    uses: mamepone/ai-loop-workflows/.github/workflows/reusable-review-gate.yml@develop
+    with:
+      pr-number: ${{ github.event.pull_request.number }}
+      orchestrator-repo: "mamepone/ai-loop-workflows"
+      orchestrator-ref: "develop"
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

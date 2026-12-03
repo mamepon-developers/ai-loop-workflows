@@ -1,0 +1,27 @@
+name: "Release Deploy, Verify & Autonomous Loop"
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      discover_only:
+        description: "Skip deploy and only discover/create a new Backlog issue"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  call-deploy-and-loop:
+    uses: mamepone/ai-loop-workflows/.github/workflows/reusable-deploy-and-loop.yml@develop
+    with:
+      orchestrator-repo: "mamepone/ai-loop-workflows"
+      orchestrator-ref: "develop"
+      discover-only: ${{ inputs.discover_only || false }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
+      DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+      DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_SSH_COMMAND: ${{ secrets.DEPLOY_SSH_COMMAND }}
