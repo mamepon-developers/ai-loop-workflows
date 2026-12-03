@@ -55,7 +55,7 @@ ensureClaudeCliInstalled();
 
 const defaultBranch =
   shCapture("git remote show origin | sed -n '/HEAD branch/s/.*: //p'") ||
-  "main";
+  "develop";
 const branchName = `ai/issue-${issueNumber}`;
 sh(`git checkout -B "${branchName}" "origin/${defaultBranch}"`);
 

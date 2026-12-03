@@ -55,8 +55,8 @@ flowchart TB
 | **Backlog** | `issues: [opened]` | タイトルのみで Issue を作成（または AI 自動起票分を確認）し、生成された仕様書をチェック・微修正する | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact` / `Severity` を Issue 本文とカンバンに記録 |
 | **Inprogress** | `issues: [labeled]` (`status:inprogress`) | 仕様確定の合図として Issue に `status:inprogress` ラベルを付与する | `impact:low` かつ `severity:low` であることを確認後、作業ブランチで実装・Lint/型検査/ビルド/単体テストを実行し、PR を作成して `Review` へ移動 |
 | **Review** | `pull_request` / `pull_request_review` | AI 監査レポートと PR 差分を確認し、問題なければ **Approve** する | 実差分を機械ガードレール＋AIで再評価し、Low 維持なら `auto-release:eligible`、逸脱があれば `auto-release:blocked` を付与 |
-| **Release** | PR Approved (`eligible` 時) | 操作不要（Approve により自動遷移） | カンバンを `Release` に移動し、`main` ブランチへ自動 Squash Merge を実行 |
-| **Done & Loop** | `push: [main]` / `workflow_dispatch` | カンバンの `Done` 到達と新規 Backlog Issue を確認する | 本番コンテナ起動＆疎通テスト成功で Issue を Close し `Done` へ移動（失敗時は `Inprogress` へ自動差し戻し）。続けて次の改善 Issue を1件起票し `Backlog` へ還流 |
+| **Release** | PR Approved (`eligible` 時) | 操作不要（Approve により自動遷移） | カンバンを `Release` に移動し、`develop` ブランチへ自動 Squash Merge を実行 |
+| **Done & Loop** | `push: [develop]` / `workflow_dispatch` | カンバンの `Done` 到達と新規 Backlog Issue を確認する | 本番コンテナ起動＆疎通テスト成功で Issue を Close し `Done` へ移動（失敗時は `Inprogress` へ自動差し戻し）。続けて次の改善 Issue を1件起票し `Backlog` へ還流 |
 
 ---
 

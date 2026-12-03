@@ -16,7 +16,7 @@ on:
         description: "Git ref of ai-loop-workflows"
         required: false
         type: string
-        default: "main"
+        default: "develop"
       project-number:
         description: "GitHub Projects v2 number"
         required: false
