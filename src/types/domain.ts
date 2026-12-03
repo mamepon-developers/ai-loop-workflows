@@ -1,0 +1,148 @@
+export type KanbanStatus =
+  | "Backlog"
+  | "Inprogress"
+  | "Review"
+  | "Release"
+  | "Done";
+
+export type RiskLevel = "Low" | "Medium" | "High";
+
+export interface RepoCommandsConfig {
+  install: string;
+  lint: string;
+  typecheck: string;
+  build: string;
+  test: string;
+  smokeTest: string;
+}
+
+export interface GuardrailsConfig {
+  maxChangedFiles: number;
+  maxChangedLines: number;
+  protectedGlobs: string[];
+  forbidTestDeletion: boolean;
+}
+
+export interface LoopConfig {
+  enabled: boolean;
+  maxOpenAiBacklogIssues: number;
+  focusAreas: string[];
+}
+
+export interface AiLoopConfig {
+  projectOwner: string;
+  nodeVersion: string;
+  packageManager: string;
+  commands: RepoCommandsConfig;
+  guardrails: GuardrailsConfig;
+  reviewers: string[];
+  loop: LoopConfig;
+}
+
+export interface PartialAiLoopConfig {
+  projectOwner?: string;
+  nodeVersion?: string;
+  packageManager?: string;
+  commands?: Partial<RepoCommandsConfig>;
+  guardrails?: Partial<GuardrailsConfig>;
+  reviewers?: string[];
+  loop?: Partial<LoopConfig>;
+}
+
+export interface DiffFileStat {
+  filePath: string;
+  added: number;
+  deleted: number;
+}
+
+export interface GuardrailEvaluationResult {
+  passed: boolean;
+  changedFilesCount: number;
+  totalLinesChanged: number;
+  changedFiles: string[];
+  violations: string[];
+}
+
+export interface SpecWriterOutput {
+  impact?: string;
+  severity?: string;
+  spec_markdown?: string;
+}
+
+export interface AiJudgeOutput {
+  impact?: string;
+  severity?: string;
+  spec_aligned?: boolean;
+  reason?: string;
+}
+
+export interface IssueDiscoveryOutput {
+  title?: string;
+}
+
+export interface EligibilityDecision {
+  eligible: boolean;
+  reason: string;
+}
+
+export interface ReviewGateVerdict {
+  eligible: boolean;
+  impact: RiskLevel;
+  severity: RiskLevel;
+  specAligned: boolean;
+  hardPassed: boolean;
+  verdictHeader: string;
+  nextStepGuide: string;
+}
+
+export interface ReleasePromotionDecision {
+  shouldPromote: boolean;
+  reason: string;
+}
+
+export interface DiscoveryQuotaDecision {
+  shouldDiscover: boolean;
+  reason: string;
+}
+
+export interface GitHubLabelObject {
+  name: string;
+}
+
+export type GitHubLabel = string | GitHubLabelObject;
+
+export interface GitHubIssue {
+  number: number;
+  node_id: string;
+  title: string;
+  body: string | null;
+  state: string;
+  html_url?: string;
+  labels: GitHubLabel[];
+  pull_request?: unknown;
+}
+
+export interface GitHubPullRequest {
+  number: number;
+  title: string;
+  body: string | null;
+  state: string;
+  labels: GitHubLabel[];
+  base: { ref: string };
+  head: { ref: string };
+}
+
+export interface KanbanSyncParams {
+  repo: string;
+  issueNumber: number;
+  projectOwner?: string;
+  projectNumber?: string | number;
+  status?: KanbanStatus | "";
+  impact?: RiskLevel | "";
+  severity?: RiskLevel | "";
+}
+
+export interface KanbanSyncResult {
+  issue: GitHubIssue;
+  projectItemId: string | null;
+}

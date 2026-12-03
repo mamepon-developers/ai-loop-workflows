@@ -1,0 +1,43 @@
+{
+  "projectOwner": "mamepone",
+  "nodeVersion": "24",
+  "packageManager": "pnpm@10.11.0",
+  "commands": {
+    "install": "pnpm install --frozen-lockfile",
+    "lint": "pnpm lint",
+    "typecheck": "pnpm typecheck",
+    "build": "pnpm build",
+    "test": "pnpm test",
+    "smokeTest": "bash .github/scripts/smoke-test-grpc.sh"
+  },
+  "guardrails": {
+    "maxChangedFiles": 5,
+    "maxChangedLines": 120,
+    "protectedGlobs": [
+      "packages/contracts/**/*.proto",
+      "buf.yaml",
+      "apps/migraters/**",
+      "infrastructure/database/**",
+      "apps/services/auth-service/**",
+      "packages/core/**",
+      "packages/service-shared/**",
+      ".github/**",
+      "environment/**",
+      "**/Dockerfile",
+      "package.json",
+      "pnpm-lock.yaml"
+    ],
+    "forbidTestDeletion": true
+  },
+  "reviewers": ["mamepone"],
+  "loop": {
+    "enabled": true,
+    "maxOpenAiBacklogIssues": 2,
+    "focusAreas": [
+      "apps/services/utility-service",
+      "apps/services/proxy-service",
+      "packages/contracts/messages",
+      "packages/discord-shared"
+    ]
+  }
+}
