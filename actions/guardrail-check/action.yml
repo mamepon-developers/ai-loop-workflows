@@ -3,9 +3,9 @@ description: "Evaluates git diff against repository guardrails (protected paths,
 
 inputs:
   base-ref:
-    description: "Base git ref (e.g., origin/main)"
+    description: "Base git ref (e.g., origin/develop)"
     required: false
-    default: "origin/main"
+    default: "origin/develop"
   head-ref:
     description: "Head git ref (e.g., HEAD)"
     required: false

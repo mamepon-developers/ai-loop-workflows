@@ -1,29 +1,40 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { evaluateDiffGuardrails } from "../src/policies/diff-guardrail-policy.ts";
 import type { PartialAiLoopConfig } from "../src/types/domain.ts";
 
-const magigyaguchanConfig = JSON.parse(
-  readFileSync(
-    new URL(
-      "../examples/magigyaguchan/.github/ai-loop.config.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as PartialAiLoopConfig;
+const sampleMonorepoConfig: PartialAiLoopConfig = {
+  guardrails: {
+    maxChangedFiles: 5,
+    maxChangedLines: 120,
+    protectedGlobs: [
+      "packages/contracts/**/*.proto",
+      "buf.yaml",
+      "apps/migraters/**",
+      "infrastructure/database/**",
+      "apps/services/auth-service/**",
+      "packages/core/**",
+      "packages/service-shared/**",
+      ".github/**",
+      "environment/**",
+      "**/Dockerfile",
+      "package.json",
+      "pnpm-lock.yaml",
+    ],
+    forbidTestDeletion: true,
+  },
+};
 
-describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
-  it("passes small low-risk changes in utility-service with added tests", () => {
+describe("evaluateDiffGuardrails", () => {
+  it("passes small low-risk changes in a service with added tests", () => {
     const numstatOutput = [
-      "12\t3\tapps/services/utility-service/src/logic/WaiwaiLogic.ts",
-      "20\t0\tapps/services/utility-service/tests/WaiwaiLogic.test.ts",
+      "12\t3\tapps/services/utility-service/src/logic/HealthLogic.ts",
+      "20\t0\tapps/services/utility-service/tests/HealthLogic.test.ts",
     ].join("\n");
 
-    const rawDiffOutput = `diff --git a/apps/services/utility-service/tests/WaiwaiLogic.test.ts b/apps/services/utility-service/tests/WaiwaiLogic.test.ts
---- a/apps/services/utility-service/tests/WaiwaiLogic.test.ts
-+++ b/apps/services/utility-service/tests/WaiwaiLogic.test.ts
+    const rawDiffOutput = `diff --git a/apps/services/utility-service/tests/HealthLogic.test.ts b/apps/services/utility-service/tests/HealthLogic.test.ts
+--- a/apps/services/utility-service/tests/HealthLogic.test.ts
++++ b/apps/services/utility-service/tests/HealthLogic.test.ts
 @@ -10,3 +10,8 @@
 +  it("returns enriched greeting payload", () => {
 +    expect(true).toBe(true);
@@ -33,7 +44,7 @@ describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
     const res = evaluateDiffGuardrails({
       numstatOutput,
       rawDiffOutput,
-      config: magigyaguchanConfig,
+      config: sampleMonorepoConfig,
     });
 
     assert.equal(res.passed, true);
@@ -47,7 +58,7 @@ describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
     const res = evaluateDiffGuardrails({
       numstatOutput,
       rawDiffOutput: "",
-      config: magigyaguchanConfig,
+      config: sampleMonorepoConfig,
     });
 
     assert.equal(res.passed, false);
@@ -67,7 +78,7 @@ describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
     const res = evaluateDiffGuardrails({
       numstatOutput,
       rawDiffOutput: "",
-      config: magigyaguchanConfig,
+      config: sampleMonorepoConfig,
     });
 
     assert.equal(res.passed, false);
@@ -79,7 +90,7 @@ describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
     const res = evaluateDiffGuardrails({
       numstatOutput,
       rawDiffOutput: "",
-      config: magigyaguchanConfig,
+      config: sampleMonorepoConfig,
     });
 
     assert.equal(res.passed, true);
@@ -98,7 +109,7 @@ describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
     const res = evaluateDiffGuardrails({
       numstatOutput,
       rawDiffOutput: "",
-      config: magigyaguchanConfig,
+      config: sampleMonorepoConfig,
     });
 
     assert.equal(res.passed, false);
@@ -108,10 +119,10 @@ describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
 
   it("blocks deletion of existing test cases in *.test.ts", () => {
     const numstatOutput =
-      "1\t6\tapps/services/utility-service/tests/WaiwaiLogic.test.ts\n";
-    const rawDiffOutput = `diff --git a/apps/services/utility-service/tests/WaiwaiLogic.test.ts b/apps/services/utility-service/tests/WaiwaiLogic.test.ts
---- a/apps/services/utility-service/tests/WaiwaiLogic.test.ts
-+++ b/apps/services/utility-service/tests/WaiwaiLogic.test.ts
+      "1\t6\tapps/services/utility-service/tests/HealthLogic.test.ts\n";
+    const rawDiffOutput = `diff --git a/apps/services/utility-service/tests/HealthLogic.test.ts b/apps/services/utility-service/tests/HealthLogic.test.ts
+--- a/apps/services/utility-service/tests/HealthLogic.test.ts
++++ b/apps/services/utility-service/tests/HealthLogic.test.ts
 @@ -10,6 +10,1 @@
 -  it("validates strict error handling", () => {
 -    expect(fn()).toThrow();
@@ -121,7 +132,7 @@ describe("evaluateDiffGuardrails (magigyaguchan rules)", () => {
     const res = evaluateDiffGuardrails({
       numstatOutput,
       rawDiffOutput,
-      config: magigyaguchanConfig,
+      config: sampleMonorepoConfig,
     });
 
     assert.equal(res.passed, false);

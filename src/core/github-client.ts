@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import type {
+  BoardConfig,
   GitHubIssue,
   GitHubLabel,
   KanbanSyncParams,
@@ -36,7 +37,9 @@ interface ProjectV2FieldNode {
 
 interface ProjectV2Node {
   id: string;
+  number?: number;
   title: string;
+  closed?: boolean;
   fields: {
     nodes: ProjectV2FieldNode[];
   };
@@ -212,13 +215,18 @@ export function createGitHubClient(token?: string): GitHubClient {
     });
   }
 
-  async function resolveProjectV2(
-    owner: string,
-    number: number,
+  async function resolveCallerBoard(
+    repo: string,
+    board: BoardConfig,
+    overrideNumber?: number | null,
   ): Promise<ProjectV2Node | null> {
+    const [repoOwner, repoName] = repo.split("/");
+    const targetNumber = overrideNumber ?? board.projectNumber ?? null;
     const fragment = `
       id
+      number
       title
+      closed
       fields(first: 50) {
         nodes {
           ... on ProjectV2SingleSelectField {
@@ -229,12 +237,46 @@ export function createGitHubClient(token?: string): GitHubClient {
         }
       }
     `;
+
+    // Resolve Project v2 linked to the caller repository itself
+    try {
+      const repoRes = await graphql<{
+        repository?: { projectsV2?: { nodes?: Array<ProjectV2Node | null> } };
+      }>(
+        `query($repoOwner: String!, $repoName: String!) {
+          repository(owner: $repoOwner, name: $repoName) {
+            projectsV2(first: 20) {
+              nodes { ${fragment} }
+            }
+          }
+        }`,
+        { repoOwner, repoName },
+      );
+      const repoProjects = (
+        repoRes?.repository?.projectsV2?.nodes ?? []
+      ).filter((p): p is ProjectV2Node => Boolean(p && !p.closed));
+
+      if (targetNumber) {
+        const matched = repoProjects.find((p) => p.number === targetNumber);
+        if (matched) return matched;
+      } else if (repoProjects.length > 0) {
+        return repoProjects[0];
+      }
+    } catch {
+      // Fallback if board is specified by number on owner
+    }
+
+    if (!targetNumber) {
+      return null;
+    }
+
+    const owner = board.owner || repoOwner;
     try {
       const userRes = await graphql<{ user?: { projectV2?: ProjectV2Node } }>(
         `query($owner: String!, $number: Int!) {
           user(login: $owner) { projectV2(number: $number) { ${fragment} } }
         }`,
-        { owner, number },
+        { owner, number: targetNumber },
       );
       if (userRes?.user?.projectV2) return userRes.user.projectV2;
     } catch {
@@ -246,7 +288,7 @@ export function createGitHubClient(token?: string): GitHubClient {
       `query($owner: String!, $number: Int!) {
         organization(login: $owner) { projectV2(number: $number) { ${fragment} } }
       }`,
-      { owner, number },
+      { owner, number: targetNumber },
     );
     return orgRes?.organization?.projectV2 ?? null;
   }
@@ -258,9 +300,9 @@ export function createGitHubClient(token?: string): GitHubClient {
   async function syncIssueKanban({
     repo,
     issueNumber,
-    projectOwner,
-    projectNumber,
-    status = "",
+    board,
+    projectNumberOverride,
+    statusKey = "",
     impact = "",
     severity = "",
   }: KanbanSyncParams): Promise<KanbanSyncResult> {
@@ -268,8 +310,8 @@ export function createGitHubClient(token?: string): GitHubClient {
     const currentLabels = extractLabelNames(issue.labels);
     let nextLabels = [...currentLabels];
 
-    if (status) {
-      const lbl = `status:${status.toLowerCase()}`;
+    if (statusKey) {
+      const lbl = `status:${statusKey.toLowerCase()}`;
       await ensureLabel(repo, lbl);
       nextLabels = nextLabels
         .filter((l) => !l.startsWith("status:"))
@@ -301,16 +343,13 @@ export function createGitHubClient(token?: string): GitHubClient {
       });
     }
 
-    const parsedProjectNum = projectNumber ? Number(projectNumber) : null;
-    if (!parsedProjectNum) {
-      return { issue, projectItemId: null };
-    }
-
-    const owner = projectOwner || repo.split("/")[0];
-    const project = await resolveProjectV2(owner, parsedProjectNum);
+    const overrideNum = projectNumberOverride
+      ? Number(projectNumberOverride)
+      : null;
+    const project = await resolveCallerBoard(repo, board, overrideNum);
     if (!project) {
       console.warn(
-        `[github-client] Project v2 #${parsedProjectNum} not found under "${owner}".`,
+        `[github-client] No board configured or linked on caller repository "${repo}". Skipping board sync.`,
       );
       return { issue, projectItemId: null };
     }
@@ -327,10 +366,11 @@ export function createGitHubClient(token?: string): GitHubClient {
     );
     const itemId = addData.addProjectV2ItemById.item.id;
 
+    const statusOptionName = statusKey ? board.statuses[statusKey] : "";
     const updates: Array<[string, string]> = [
-      ["Status", status],
-      ["Impact", impact],
-      ["Severity", severity],
+      [board.fields.status, statusOptionName],
+      [board.fields.impact, impact],
+      [board.fields.severity, severity],
     ];
 
     for (const [fieldName, optionValue] of updates) {

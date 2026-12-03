@@ -2,7 +2,22 @@ import { existsSync, readFileSync } from "node:fs";
 import type { AiLoopConfig, PartialAiLoopConfig } from "../types/domain.ts";
 
 export const DEFAULT_CONFIG: AiLoopConfig = {
-  projectOwner: "",
+  board: {
+    owner: "",
+    projectNumber: null,
+    fields: {
+      status: "Status",
+      impact: "Impact",
+      severity: "Severity",
+    },
+    statuses: {
+      backlog: "Backlog",
+      inprogress: "Inprogress",
+      review: "Review",
+      release: "Release",
+      done: "Done",
+    },
+  },
   nodeVersion: "24",
   packageManager: "pnpm@10.11.0",
   commands: {
@@ -37,6 +52,18 @@ export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
   return {
     ...DEFAULT_CONFIG,
     ...raw,
+    board: {
+      ...DEFAULT_CONFIG.board,
+      ...(raw.board ?? {}),
+      fields: {
+        ...DEFAULT_CONFIG.board.fields,
+        ...(raw.board?.fields ?? {}),
+      },
+      statuses: {
+        ...DEFAULT_CONFIG.board.statuses,
+        ...(raw.board?.statuses ?? {}),
+      },
+    },
     commands: {
       ...DEFAULT_CONFIG.commands,
       ...(raw.commands ?? {}),
@@ -64,6 +91,8 @@ export function loadRepoConfig(
   if (!configPath || !existsSync(configPath)) {
     return normalizeConfig({});
   }
-  const parsed = JSON.parse(readFileSync(configPath, "utf8")) as PartialAiLoopConfig;
+  const parsed = JSON.parse(
+    readFileSync(configPath, "utf8"),
+  ) as PartialAiLoopConfig;
   return normalizeConfig(parsed);
 }

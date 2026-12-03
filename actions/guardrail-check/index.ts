@@ -5,7 +5,7 @@ import { loadRepoConfig } from "../../src/core/config-loader.ts";
 import { setActionOutput } from "../../src/core/github-client.ts";
 import { evaluateDiffGuardrails } from "../../src/policies/diff-guardrail-policy.ts";
 
-const baseRef = process.env.GUARDRAIL_BASE_REF || "origin/main";
+const baseRef = process.env.GUARDRAIL_BASE_REF || "origin/develop";
 const headRef = process.env.GUARDRAIL_HEAD_REF || "HEAD";
 const configPath =
   process.env.GUARDRAIL_CONFIG_PATH || ".github/ai-loop.config.json";

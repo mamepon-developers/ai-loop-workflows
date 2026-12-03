@@ -7,6 +7,10 @@ export type TemplateVariables = Record<
   string | number | boolean | null | undefined
 >;
 
+/**
+ * Single-pass placeholder renderer for `{{VARIABLE_NAME}}`.
+ * Immune to recursive expansion and special `$` replacement patterns inside user or diff content.
+ */
 export function renderTemplateString(
   template: string,
   variables: TemplateVariables = {},

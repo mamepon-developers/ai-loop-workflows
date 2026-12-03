@@ -7,6 +7,10 @@ export interface ClaudeInvokeOptions {
   cwd?: string;
 }
 
+/**
+ * Extracts a structured JSON object from Claude Code `--output-format json` envelope
+ * or plain/fenced text output.
+ */
 export function extractJsonFromModelOutput<T = Record<string, unknown>>(
   rawStdout: string,
 ): T {
