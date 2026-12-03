@@ -139,11 +139,13 @@ ai-loop-workflows/
 
 ## 5. プロダクトリポジトリへの導入手順
 
-### Step 1: GitHub Projects v2（カンバン）の作成
-GitHub 上で Project（Board ビュー推奨）を作成し、以下の3つの **Single Select** フィールドを設定します：
+### Step 1: プロダクトリポジトリ専用の GitHub Projects v2（カンバン）作成
+対象プロダクトリポジトリ（例: `https://github.com/mamepone/magigyaguchan/projects`）の **Projects タブ > New project**（Board ビュー推奨）からリポジトリ紐づきのボードを作成し、以下の3つの **Single Select** フィールドを設定します：
 * `Status`: `Backlog`, `Inprogress`, `Review`, `Release`, `Done`
 * `Impact`: `Low`, `Medium`, `High`
 * `Severity`: `Low`, `Medium`, `High`
+
+> ※リポジトリの Projects タブにリンクされたオープン中のボードが1つであれば**自動的にそのプロダクト専用ボードを検出して同期**します（1つのリポジトリに複数ボードを紐づけて使い分けたい場合のみ `Variables.PROJECT_NUMBER` を指定してください）。
 
 ### Step 2: 呼び出し元リポジトリの Secrets / Variables 設定
 呼び出し元リポジトリの **Settings > Secrets and variables > Actions** に以下を登録します：
@@ -151,8 +153,8 @@ GitHub 上で Project（Board ビュー推奨）を作成し、以下の3つの 
   * `ANTHROPIC_API_KEY`: Claude Code 用 API キー
   * `PROJECT_PAT`: `repo`, `workflow`, `project` スコープを持つ Personal Access Token
   * *(任意・SSH実サーバーデプロイを行う場合)* `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_SSH_COMMAND`
-* **Variables**:
-  * `PROJECT_NUMBER`: GitHub Project URL 末尾の番号
+* **Variables** *(任意)*:
+  * `PROJECT_NUMBER`: リポジトリに複数の Project をリンクしている場合にのみ対象番号を指定（1リポジトリ1ボード運用の場合は設定不要で自動解決されます）
 
 ### Step 3: 設定ファイル（`.github/ai-loop.config.json`）と Caller YAML の配置
 `examples/magigyaguchan/` を参考に、呼び出し元リポジトリへ `.github/ai-loop.config.json` と `.github/workflows/*.yml`（各20行程度の `workflow_call` 定義）を配置し、`setup-labels.sh` で初期ラベルを作成します。

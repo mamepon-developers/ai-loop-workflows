@@ -36,7 +36,9 @@ interface ProjectV2FieldNode {
 
 interface ProjectV2Node {
   id: string;
+  number?: number;
   title: string;
+  closed?: boolean;
   fields: {
     nodes: ProjectV2FieldNode[];
   };
@@ -213,12 +215,16 @@ export function createGitHubClient(token?: string): GitHubClient {
   }
 
   async function resolveProjectV2(
-    owner: string,
-    number: number,
+    repo: string,
+    ownerOverride?: string,
+    number?: number | null,
   ): Promise<ProjectV2Node | null> {
+    const [repoOwner, repoName] = repo.split("/");
     const fragment = `
       id
+      number
       title
+      closed
       fields(first: 50) {
         nodes {
           ... on ProjectV2SingleSelectField {
@@ -229,6 +235,40 @@ export function createGitHubClient(token?: string): GitHubClient {
         }
       }
     `;
+
+    // 1. Primary: Resolve Project v2 linked directly to this product repository
+    try {
+      const repoRes = await graphql<{
+        repository?: { projectsV2?: { nodes?: Array<ProjectV2Node | null> } };
+      }>(
+        `query($repoOwner: String!, $repoName: String!) {
+          repository(owner: $repoOwner, name: $repoName) {
+            projectsV2(first: 20) {
+              nodes { ${fragment} }
+            }
+          }
+        }`,
+        { repoOwner, repoName },
+      );
+      const repoProjects = (repoRes?.repository?.projectsV2?.nodes ?? []).filter(
+        (p): p is ProjectV2Node => Boolean(p && !p.closed),
+      );
+      if (number) {
+        const matched = repoProjects.find((p) => p.number === number);
+        if (matched) return matched;
+      } else if (repoProjects.length > 0) {
+        return repoProjects[0];
+      }
+    } catch {
+      // Fallback to owner-level lookup if explicit project number was provided
+    }
+
+    if (!number) {
+      return null;
+    }
+
+    // 2. Fallback: Explicit project number under user or organization
+    const owner = ownerOverride || repoOwner;
     try {
       const userRes = await graphql<{ user?: { projectV2?: ProjectV2Node } }>(
         `query($owner: String!, $number: Int!) {
@@ -302,15 +342,14 @@ export function createGitHubClient(token?: string): GitHubClient {
     }
 
     const parsedProjectNum = projectNumber ? Number(projectNumber) : null;
-    if (!parsedProjectNum) {
-      return { issue, projectItemId: null };
-    }
-
-    const owner = projectOwner || repo.split("/")[0];
-    const project = await resolveProjectV2(owner, parsedProjectNum);
+    const project = await resolveProjectV2(
+      repo,
+      projectOwner,
+      parsedProjectNum,
+    );
     if (!project) {
       console.warn(
-        `[github-client] Project v2 #${parsedProjectNum} not found under "${owner}".`,
+        `[github-client] No linked Project v2 found for repository "${repo}"${parsedProjectNum ? ` (#${parsedProjectNum})` : ""}. Skipping board sync.`,
       );
       return { issue, projectItemId: null };
     }
