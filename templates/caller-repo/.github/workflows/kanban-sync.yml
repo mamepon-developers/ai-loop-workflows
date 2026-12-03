@@ -1,0 +1,33 @@
+name: "Kanban Label Sync (Label / Close -> Board)"
+
+on:
+  issues:
+    types: [labeled, closed]
+
+concurrency:
+  group: kanban-sync-${{ github.repository }}-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  call-kanban-sync:
+    if: >-
+      github.event.action == 'closed' ||
+      (
+        github.event.action == 'labeled' &&
+        !(github.event.issue.state == 'closed' && github.event.label.name == 'status:done') &&
+        !(github.event.label.name == 'status:ready' && contains(github.event.issue.labels.*.name, 'AI')) &&
+        (
+          startsWith(github.event.label.name, 'status:') ||
+          startsWith(github.event.label.name, 'impact:') ||
+          startsWith(github.event.label.name, 'severity:')
+        )
+      )
+    uses: mamepone/ai-loop-workflows/.github/workflows/reusable-kanban-sync.yml@develop
+    with:
+      issue-number: ${{ github.event.issue.number }}
+      event-action: ${{ github.event.action }}
+      trigger-label: ${{ github.event.label.name || '' }}
+      orchestrator-repo: "mamepone/ai-loop-workflows"
+      orchestrator-ref: "develop"
+    secrets:
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

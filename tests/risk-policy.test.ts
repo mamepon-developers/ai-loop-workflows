@@ -10,6 +10,7 @@ import {
   hasAiLabel,
   hasSpecMarker,
   isAiAllowedRiskMatrix,
+  resolveKanbanSyncIntent,
 } from "../src/policies/risk-policy.ts";
 import type { RiskLevel } from "../src/types/domain.ts";
 
@@ -168,5 +169,52 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       }).shouldDiscover,
       false,
     );
+  });
+
+  it("Real-time Label -> Kanban Sync: resolves status/impact/severity/closed events and avoids AI Ready race", () => {
+    // Human-owned Issue labeled status:ready -> syncs Ready immediately
+    const humanReady = resolveKanbanSyncIntent({
+      eventAction: "labeled",
+      triggerLabel: "status:ready",
+      currentLabels: ["status:backlog", "status:ready", "impact:low", "severity:medium"],
+    });
+    assert.equal(humanReady.shouldSync, true);
+    assert.equal(humanReady.statusKey, "ready");
+    assert.equal(humanReady.impact, "Low");
+    assert.equal(humanReady.severity, "Medium");
+
+    // AI-tagged Issue labeled status:ready -> skipped (implementer owns transition)
+    const aiReady = resolveKanbanSyncIntent({
+      eventAction: "labeled",
+      triggerLabel: "status:ready",
+      currentLabels: ["AI", "status:ready", "impact:low", "severity:low"],
+    });
+    assert.equal(aiReady.shouldSync, false);
+
+    // Issue closed -> moves to done
+    const closed = resolveKanbanSyncIntent({
+      eventAction: "closed",
+      currentLabels: ["AI", "status:release", "impact:low", "severity:low"],
+    });
+    assert.equal(closed.shouldSync, true);
+    assert.equal(closed.statusKey, "done");
+
+    // Impact downgrade (impact:high still on issue, user adds impact:low) -> picks trigger label Low
+    const impactDowngrade = resolveKanbanSyncIntent({
+      eventAction: "labeled",
+      triggerLabel: "impact:low",
+      currentLabels: ["status:wait", "impact:high", "impact:low", "severity:low"],
+    });
+    assert.equal(impactDowngrade.shouldSync, true);
+    assert.equal(impactDowngrade.statusKey, "wait");
+    assert.equal(impactDowngrade.impact, "Low");
+
+    // Superseded label (already removed before handler ran) -> skipped
+    const superseded = resolveKanbanSyncIntent({
+      eventAction: "labeled",
+      triggerLabel: "status:ready",
+      currentLabels: ["status:inprogress"],
+    });
+    assert.equal(superseded.shouldSync, false);
   });
 });

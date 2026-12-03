@@ -3,6 +3,8 @@ import type {
   DiscoveryQuotaDecision,
   EligibilityDecision,
   GuardrailEvaluationResult,
+  KanbanStatusKey,
+  KanbanSyncIntent,
   LoopConfig,
   ReleasePromotionDecision,
   ReviewGateVerdict,
@@ -258,5 +260,174 @@ export function evaluateDiscoveryQuota({
   return {
     shouldDiscover: true,
     reason: `Open AI backlog count (${openAiBacklogCount}/${maxAllowed}) is below threshold.`,
+  };
+}
+
+const VALID_STATUS_KEYS = new Set<KanbanStatusKey>([
+  "backlog",
+  "ready",
+  "inprogress",
+  "inreview",
+  "release",
+  "done",
+  "wait",
+]);
+
+function extractCurrentStatusKeyFromLabels(
+  labelNames: string[],
+): KanbanStatusKey | "" {
+  for (const raw of labelNames) {
+    const lower = String(raw).trim().toLowerCase();
+    if (lower.startsWith("status:")) {
+      const candidate = lower.slice("status:".length) as KanbanStatusKey;
+      if (VALID_STATUS_KEYS.has(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * Resolves real-time Issue Label / Close event -> GitHub Projects v2 Kanban sync intent.
+ * - `closed` action -> moves to `done` (`status:done` + Kanban `Done`).
+ * - `labeled` with `status:*`, `impact:*`, or `severity:*` -> deduplicates that label prefix
+ *   and syncs the corresponding Kanban field immediately.
+ * - Skips `status:ready` when `aiLabel` is present so `implement.ts` handles `Ready -> InProgress | Wait` without race conditions.
+ */
+export function resolveKanbanSyncIntent({
+  eventAction,
+  triggerLabel = "",
+  currentLabels = [],
+  aiLabel = "AI",
+}: {
+  eventAction: string;
+  triggerLabel?: string;
+  currentLabels?: string[];
+  aiLabel?: string;
+}): KanbanSyncIntent {
+  const action = String(eventAction ?? "").trim().toLowerCase();
+  const { impact, severity } = extractRiskLevelsFromLabels(currentLabels);
+
+  if (action === "closed") {
+    return {
+      shouldSync: true,
+      statusKey: "done",
+      impact: impact ?? "",
+      severity: severity ?? "",
+      reason: "Issue closed; syncing status:done and Kanban Done.",
+    };
+  }
+
+  if (action !== "labeled") {
+    return {
+      shouldSync: false,
+      statusKey: "",
+      impact: "",
+      severity: "",
+      reason: `Unsupported event action "${eventAction}".`,
+    };
+  }
+
+  const trigger = String(triggerLabel ?? "").trim().toLowerCase();
+  if (!trigger) {
+    return {
+      shouldSync: false,
+      statusKey: "",
+      impact: "",
+      severity: "",
+      reason: "No trigger label provided.",
+    };
+  }
+
+  const normalizedSet = new Set(
+    currentLabels.map((l) => String(l).trim().toLowerCase()),
+  );
+  if (!normalizedSet.has(trigger)) {
+    return {
+      shouldSync: false,
+      statusKey: "",
+      impact: "",
+      severity: "",
+      reason: `Trigger label "${triggerLabel}" is no longer present on the Issue (superseded).`,
+    };
+  }
+
+  if (trigger === "status:ready" && hasAiLabel(currentLabels, aiLabel)) {
+    return {
+      shouldSync: false,
+      statusKey: "",
+      impact: "",
+      severity: "",
+      reason: `Issue carries "${aiLabel}" and status:ready; AI Implementer owns Ready -> InProgress/Wait transition.`,
+    };
+  }
+
+  if (trigger.startsWith("status:")) {
+    const key = trigger.slice("status:".length) as KanbanStatusKey;
+    if (!VALID_STATUS_KEYS.has(key)) {
+      return {
+        shouldSync: false,
+        statusKey: "",
+        impact: "",
+        severity: "",
+        reason: `Unknown status label "${triggerLabel}".`,
+      };
+    }
+    return {
+      shouldSync: true,
+      statusKey: key,
+      impact: impact ?? "",
+      severity: severity ?? "",
+      reason: `Syncing status label "${trigger}" to Kanban.`,
+    };
+  }
+
+  if (trigger.startsWith("impact:")) {
+    const rawLevel = trigger.slice("impact:".length);
+    if (!["low", "medium", "high"].includes(rawLevel)) {
+      return {
+        shouldSync: false,
+        statusKey: "",
+        impact: "",
+        severity: "",
+        reason: `Unknown impact label "${triggerLabel}".`,
+      };
+    }
+    return {
+      shouldSync: true,
+      statusKey: extractCurrentStatusKeyFromLabels(currentLabels),
+      impact: normalizeRiskLevel(rawLevel),
+      severity: severity ?? "",
+      reason: `Syncing impact label "${trigger}" to Kanban.`,
+    };
+  }
+
+  if (trigger.startsWith("severity:")) {
+    const rawLevel = trigger.slice("severity:".length);
+    if (!["low", "medium", "high"].includes(rawLevel)) {
+      return {
+        shouldSync: false,
+        statusKey: "",
+        impact: "",
+        severity: "",
+        reason: `Unknown severity label "${triggerLabel}".`,
+      };
+    }
+    return {
+      shouldSync: true,
+      statusKey: extractCurrentStatusKeyFromLabels(currentLabels),
+      impact: impact ?? "",
+      severity: normalizeRiskLevel(rawLevel),
+      reason: `Syncing severity label "${trigger}" to Kanban.`,
+    };
+  }
+
+  return {
+    shouldSync: false,
+    statusKey: "",
+    impact: "",
+    severity: "",
+    reason: `Label "${triggerLabel}" is not a synced Kanban field label.`,
   };
 }

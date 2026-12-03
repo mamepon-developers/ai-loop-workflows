@@ -1,0 +1,72 @@
+name: "Reusable - Real-time Label to Kanban Sync"
+
+on:
+  workflow_call:
+    inputs:
+      issue-number:
+        description: "Issue number whose labels or state changed"
+        required: true
+        type: string
+      event-action:
+        description: "GitHub issues event action (labeled | closed)"
+        required: false
+        type: string
+        default: "labeled"
+      trigger-label:
+        description: "Label name added when event-action is labeled"
+        required: false
+        type: string
+        default: ""
+      orchestrator-repo:
+        description: "Repository hosting ai-loop-workflows (owner/repo)"
+        required: false
+        type: string
+        default: "mamepone/ai-loop-workflows"
+      orchestrator-ref:
+        description: "Git ref of ai-loop-workflows"
+        required: false
+        type: string
+        default: "develop"
+      config-path:
+        description: "Path to ai-loop.config.json in caller repo"
+        required: false
+        type: string
+        default: ".github/ai-loop.config.json"
+    secrets:
+      PROJECT_PAT:
+        required: true
+
+jobs:
+  sync-kanban:
+    name: "Label -> Kanban Sync"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Caller Repository Config
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PROJECT_PAT }}
+          sparse-checkout: |
+            .github
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Checkout AI Loop Engine Modules
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+        run: |
+          git clone --depth 1 --branch "${{ inputs.orchestrator-ref }}" \
+            "https://x-access-token:${GH_TOKEN}@github.com/${{ inputs.orchestrator-repo }}.git" \
+            "${RUNNER_TEMP}/ai-loop-engine"
+
+      - name: Run Real-time Kanban Sync
+        env:
+          PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
+          STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}
+          STAGE_EVENT_ACTION: ${{ inputs.event-action }}
+          STAGE_TRIGGER_LABEL: ${{ inputs.trigger-label }}
+          STAGE_CONFIG_PATH: ${{ inputs.config-path }}
+        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/sync-kanban.ts"
