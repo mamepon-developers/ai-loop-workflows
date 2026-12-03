@@ -24,7 +24,7 @@ const config = loadRepoConfig(configPath);
 
 async function collectTargetReleaseIssues(): Promise<number[]> {
   const releaseIssues = await gh.rest<GitHubIssue[]>(
-    `/repos/${repo}/issues?state=all&labels=${encodeURIComponent("status:release")}&per_page=10`,
+    `/repos/${repo}/issues?state=open&labels=${encodeURIComponent("status:release")}&per_page=10`,
   );
   const numbers = releaseIssues
     .filter((i) => !i.pull_request)
@@ -63,35 +63,35 @@ if (!discoverOnly) {
   try {
     runDeployAndSmokeVerification();
 
+    // Note: AI automatic status progression ends at `Release`.
+    // Keep Status as `Release` (do NOT move to `Done` or close the issue automatically) so humans finalize Done.
     for (const num of targetIssues) {
       await gh.commentIssue(
         repo,
         num,
-        "🚀 Production ビルド＆疎通ヘルスチェックが完了し、正常にリリースされました。Status を **Done** に移動します。",
+        "🚀 **Release デプロイ＆疎通ヘルスチェック検証に成功しました**: AI による自動進行は `Release` まで完了しました。最終確認のうえ、人間側で **`Done`** へ移動・クローズしてください。",
       );
-      await gh.updateIssue(repo, num, { state: "closed" });
       await gh.syncIssueKanban({
         repo,
         issueNumber: num,
         board: config.board,
-        statusKey: "done",
+        statusKey: "release",
       });
     }
   } catch (err) {
-    console.error("[deploy-and-discover] Deployment or smoke verification failed:", err);
+    console.error("[deploy-and-discover] Deployment or smoke verification failed; escalating to Wait:", err);
     const runUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
     for (const num of targetIssues) {
-      await gh.updateIssue(repo, num, { state: "open" });
       await gh.commentIssue(
         repo,
         num,
-        `❌ **デプロイまたは疎通検証に失敗しました**: Status を \`Inprogress\` に差し戻しました。Actions 実行ログ（${runUrl}）を確認してください。`,
+        `❌ **Release デプロイまたは疎通検証で問題が発生したため \`Wait\` に移動しました**: 人間の確認・判断をお願いします（実行ログ: ${runUrl}）。`,
       );
       await gh.syncIssueKanban({
         repo,
         issueNumber: num,
         board: config.board,
-        statusKey: "inprogress",
+        statusKey: "wait",
       });
     }
     process.exit(1);

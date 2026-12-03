@@ -7,6 +7,7 @@ import type {
   ReleasePromotionDecision,
   ReviewGateVerdict,
   RiskLevel,
+  SpecWriterOutput,
 } from "../types/domain.ts";
 
 export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
@@ -30,11 +31,30 @@ export function extractLinkedIssueNumber(
   text: string | null | undefined,
 ): number | null {
   const match = String(text ?? "").match(
-    /\b(?:Closes|Fixes|Resolves)\s+#(\d+)\b/i,
+    /\b(?:Closes|Fixes|Resolves|Refs|Issue)\s+#(\d+)\b/i,
   );
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * Determines whether a newly investigated Issue stays in Backlog (for standard human Ready transition)
+ * or escalates to Wait (when requirements are ambiguous/conflicting and require human decision).
+ * Note: AI NEVER moves Backlog -> Ready automatically.
+ */
+export function evaluateSpecInitialStatus(
+  specResult: SpecWriterOutput,
+): "backlog" | "wait" {
+  if (specResult.needs_human_decision === true) {
+    return "wait";
+  }
+  return "backlog";
+}
+
+/**
+ * Gate 1 (Ready -> InProgress | Wait):
+ * When an Issue enters Ready, only Low Impact x Low Severity tasks proceed to InProgress;
+ * Medium/High tasks escalate to Wait for human architectural/splitting decision.
+ */
 export function evaluateImplementationEligibility(
   labelNames: string[] = [],
 ): EligibilityDecision {
@@ -45,12 +65,18 @@ export function evaluateImplementationEligibility(
 
   return {
     eligible,
+    nextStatusOnReject: "wait",
     reason: eligible
       ? "Both impact:low and severity:low are present."
-      : `Requires both impact:low and severity:low (current labels: ${labelNames.join(", ") || "none"}).`,
+      : `Requires both impact:low and severity:low (current labels: ${labelNames.join(", ") || "none"}). Escalating to Wait for human decision.`,
   };
 }
 
+/**
+ * Gate 2 (InReview -> InReview | Wait):
+ * Combines mechanical diff guardrails and AI semantic re-evaluation.
+ * Any violation or risk escalation moves the Issue to Wait for human judgment.
+ */
 export function evaluateReviewGateVerdict({
   guardrailResult,
   aiJudgeResult,
@@ -68,14 +94,15 @@ export function evaluateReviewGateVerdict({
 
   const verdictHeader = eligible
     ? "✅ **AI Review Gate: Auto-Release Eligible (`Impact: Low` / `Severity: Low`)**"
-    : `🛑 **AI Review Gate: Auto-Release Blocked (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`;
+    : `🛑 **AI Review Gate: Escalated to Wait (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`;
 
   const nextStepGuide = eligible
-    ? "人間のレビュアーがこのPRを **Approve** すると、自動的に `Release` レーンへ移動し、マージ＆デプロイが実行されます。"
-    : "リスク基準を超過したため、Approve後の自動マージ・自動Releaseは停止されました。人間が慎重に確認し、手動でマージ・リリースを行ってください。";
+    ? "人間のレビュアーがこのPRを **Approve** すると、自動的に `Release` レーンへ移動し、マージ＆リリース検証が実行されます。"
+    : "リスク基準超過または仕様確認事項が検出されたため、カンバンを **`Wait`** に移動しました。人間が内容を確認・判断し、手動対応または修正を行ってください。";
 
   return {
     eligible,
+    nextIssueStatusKey: eligible ? "inreview" : "wait",
     impact,
     severity,
     specAligned,
@@ -85,6 +112,10 @@ export function evaluateReviewGateVerdict({
   };
 }
 
+/**
+ * Gate 3 (Approve: InReview -> Release | Wait):
+ * Determines whether a human-approved PR should auto-merge and move to Release.
+ */
 export function evaluateReleasePromotion({
   prState,
   labelNames = [],
@@ -95,6 +126,7 @@ export function evaluateReleasePromotion({
   if (String(prState).toUpperCase() !== "OPEN") {
     return {
       shouldPromote: false,
+      escalateToWait: false,
       reason: `PR state is "${prState}" (must be OPEN).`,
     };
   }
@@ -103,23 +135,29 @@ export function evaluateReleasePromotion({
   if (normalized.has("auto-release:blocked")) {
     return {
       shouldPromote: false,
-      reason: "PR carries auto-release:blocked; manual merge required.",
+      escalateToWait: true,
+      reason: "PR carries auto-release:blocked; escalating Issue to Wait for human release decision.",
     };
   }
 
   if (!normalized.has("auto-release:eligible")) {
     return {
       shouldPromote: false,
-      reason: "PR does not carry auto-release:eligible.",
+      escalateToWait: true,
+      reason: "PR does not carry auto-release:eligible; escalating Issue to Wait.",
     };
   }
 
   return {
     shouldPromote: true,
+    escalateToWait: false,
     reason: "PR is OPEN, approved, and marked auto-release:eligible.",
   };
 }
 
+/**
+ * Loop Quota Policy: Prevents backlog flooding when discovering next improvement issues.
+ */
 export function evaluateDiscoveryQuota({
   loopConfig = {},
   openAiBacklogCount = 0,

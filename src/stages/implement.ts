@@ -28,94 +28,116 @@ const token = process.env.PROJECT_PAT ?? "";
 const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
 
-const { issue } = await gh.syncIssueKanban({
+const issue = await gh.getIssue(repo, issueNumber);
+const labelNames = extractLabelNames(issue.labels);
+const eligibility = evaluateImplementationEligibility(labelNames);
+
+// Gate 1: Non-low-risk tasks require human judgment -> escalate to Wait
+if (!eligibility.eligible) {
+  console.log(`[implement] Escalating to Wait: ${eligibility.reason}`);
+  await gh.syncIssueKanban({
+    repo,
+    issueNumber,
+    board: config.board,
+    statusKey: eligibility.nextStatusOnReject,
+  });
+  await gh.commentIssue(
+    repo,
+    issueNumber,
+    `⏸️ **人間の判断が必要です（Status: \`Wait\` へ移動）**: 自動実装は \`impact:low\` かつ \`severity:low\` のタスクのみ対象です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が実装方針を判断するか、タスクを分割して \`impact:low\` / \`severity:low\` に更新した上で再度 \`status:ready\` を付与してください。`,
+  );
+  process.exit(0);
+}
+
+// Transition Ready -> InProgress automatically
+await gh.syncIssueKanban({
   repo,
   issueNumber,
   board: config.board,
   statusKey: "inprogress",
 });
 
-const labelNames = extractLabelNames(issue.labels);
-const eligibility = evaluateImplementationEligibility(labelNames);
+try {
+  setupPackageManagerAndDeps(config);
+  ensureClaudeCliInstalled();
 
-if (!eligibility.eligible) {
-  console.log(`[implement] Skipping implementation: ${eligibility.reason}`);
-  await gh.commentIssue(
-    repo,
-    issueNumber,
-    `⏸️ **AI自動実装スキップ**: \`impact:low\` かつ \`severity:low\` のタスクのみ自動実装対象です（現在: \`${labelNames.join(", ")}\`）。人間が実装するか、タスクを小さく分割して再度 \`status:inprogress\` を付与してください。`,
+  const defaultBranch =
+    shCapture("git remote show origin | sed -n '/HEAD branch/s/.*: //p'") ||
+    "develop";
+  const branchName = `ai/issue-${issueNumber}`;
+  sh(`git checkout -B "${branchName}" "origin/${defaultBranch}"`);
+
+  const prompt = renderPrompt("implementer.md", {
+    ISSUE_NUMBER: issueNumber,
+    ISSUE_TITLE: issue.title || "",
+    ISSUE_BODY: issue.body || "",
+    REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
+    CMD_LINT: config.commands.lint,
+    CMD_TYPECHECK: config.commands.typecheck,
+    CMD_BUILD: config.commands.build,
+    CMD_TEST: config.commands.test,
+  });
+
+  runClaudeAgent({
+    prompt,
+    allowedTools: "Read,Write,Edit,MultiEdit,Glob,Grep,Bash",
+    maxTurns: 25,
+  });
+
+  runQualityGates(config);
+
+  const statusPorcelain = shCapture("git status --porcelain");
+  if (!statusPorcelain) {
+    throw new Error("No code changes were produced by Claude Code.");
+  }
+
+  sh('git config user.name "ai-loop-bot"');
+  sh('git config user.email "ai-loop-bot@users.noreply.github.com"');
+  sh("git add -A");
+  const safeTitle = String(issue.title || "").replace(/"/g, "'");
+  sh(`git commit -m "feat: implement #${issueNumber} (${safeTitle})"`);
+  sh(`git push --force-with-lease origin "${branchName}"`);
+
+  const existingPrNum = shCapture(
+    `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
   );
-  process.exit(0);
-}
 
-setupPackageManagerAndDeps(config);
-ensureClaudeCliInstalled();
+  if (!existingPrNum) {
+    const prBodyPath = `${process.env.RUNNER_TEMP || "/tmp"}/pr-body-${issueNumber}.md`;
+    writeFileSync(
+      prBodyPath,
+      renderMarkdownTemplate("pr-body.md", { ISSUE_NUMBER: issueNumber }),
+      "utf8",
+    );
+    const reviewerFlag =
+      config.reviewers.length > 0
+        ? `--reviewer "${config.reviewers.join(",")}"`
+        : "";
+    sh(
+      `GH_TOKEN="${token}" gh pr create --repo "${repo}" --base "${defaultBranch}" --head "${branchName}" --title "feat: ${safeTitle} (#${issueNumber})" --body-file "${prBodyPath}" ${reviewerFlag}`,
+    );
+  }
 
-const defaultBranch =
-  shCapture("git remote show origin | sed -n '/HEAD branch/s/.*: //p'") ||
-  "develop";
-const branchName = `ai/issue-${issueNumber}`;
-sh(`git checkout -B "${branchName}" "origin/${defaultBranch}"`);
-
-const prompt = renderPrompt("implementer.md", {
-  ISSUE_NUMBER: issueNumber,
-  ISSUE_TITLE: issue.title || "",
-  ISSUE_BODY: issue.body || "",
-  REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
-  CMD_LINT: config.commands.lint,
-  CMD_TYPECHECK: config.commands.typecheck,
-  CMD_BUILD: config.commands.build,
-  CMD_TEST: config.commands.test,
-});
-
-runClaudeAgent({
-  prompt,
-  allowedTools: "Read,Write,Edit,MultiEdit,Glob,Grep,Bash",
-  maxTurns: 25,
-});
-
-runQualityGates(config);
-
-const statusPorcelain = shCapture("git status --porcelain");
-if (!statusPorcelain) {
+  // Transition InProgress -> InReview automatically
+  await gh.syncIssueKanban({
+    repo,
+    issueNumber,
+    board: config.board,
+    statusKey: "inreview",
+  });
+} catch (err) {
+  console.error("[implement] Autonomous implementation failed; escalating to Wait:", err);
+  const runUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
+  await gh.syncIssueKanban({
+    repo,
+    issueNumber,
+    board: config.board,
+    statusKey: "wait",
+  });
   await gh.commentIssue(
     repo,
     issueNumber,
-    "⚠️ Claude Code による実行が完了しましたが、コード差分が発生しませんでした。仕様書の内容をご確認ください。",
+    `⚠️ **自動実装または品質ゲートで問題が発生したため \`Wait\` へ移動しました**: 人間の判断・仕様確認をお願いします（実行ログ: ${runUrl}）。`,
   );
   process.exit(1);
 }
-
-sh('git config user.name "ai-loop-bot"');
-sh('git config user.email "ai-loop-bot@users.noreply.github.com"');
-sh("git add -A");
-const safeTitle = String(issue.title || "").replace(/"/g, "'");
-sh(`git commit -m "feat: implement #${issueNumber} (${safeTitle})"`);
-sh(`git push --force-with-lease origin "${branchName}"`);
-
-const existingPrNum = shCapture(
-  `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
-);
-
-if (!existingPrNum) {
-  const prBodyPath = `${process.env.RUNNER_TEMP || "/tmp"}/pr-body-${issueNumber}.md`;
-  writeFileSync(
-    prBodyPath,
-    renderMarkdownTemplate("pr-body.md", { ISSUE_NUMBER: issueNumber }),
-    "utf8",
-  );
-  const reviewerFlag =
-    config.reviewers.length > 0
-      ? `--reviewer "${config.reviewers.join(",")}"`
-      : "";
-  sh(
-    `GH_TOKEN="${token}" gh pr create --repo "${repo}" --base "${defaultBranch}" --head "${branchName}" --title "feat: ${safeTitle} (#${issueNumber})" --body-file "${prBodyPath}" ${reviewerFlag}`,
-  );
-}
-
-await gh.syncIssueKanban({
-  repo,
-  issueNumber,
-  board: config.board,
-  statusKey: "review",
-});
