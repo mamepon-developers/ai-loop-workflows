@@ -1,4 +1,4 @@
-name: "Reusable - AI Spec Writer (Backlog)"
+name: "Reusable - AI Spec Writer (Backlog / Wait)"
 
 on:
   workflow_call:

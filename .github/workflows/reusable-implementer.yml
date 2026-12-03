@@ -1,10 +1,10 @@
-name: "Reusable - AI Implementer (Inprogress -> Review)"
+name: "Reusable - AI Implementer (Ready -> InProgress -> InReview)"
 
 on:
   workflow_call:
     inputs:
       issue-number:
-        description: "Issue number moved to Inprogress"
+        description: "Issue number moved to Ready"
         required: true
         type: string
       orchestrator-repo:
