@@ -1,0 +1,66 @@
+import { existsSync, readFileSync } from "node:fs";
+
+export const DEFAULT_CONFIG = {
+  projectOwner: "",
+  nodeVersion: "24",
+  packageManager: "pnpm@10.11.0",
+  commands: {
+    install: "pnpm install --frozen-lockfile",
+    lint: "pnpm lint",
+    typecheck: "pnpm typecheck",
+    build: "pnpm build",
+    test: "pnpm test",
+    smokeTest: "",
+  },
+  guardrails: {
+    maxChangedFiles: 5,
+    maxChangedLines: 120,
+    protectedGlobs: [
+      ".github/**",
+      "**/Dockerfile",
+      "package.json",
+      "pnpm-lock.yaml",
+      "package-lock.json",
+    ],
+    forbidTestDeletion: true,
+  },
+  reviewers: [],
+  loop: {
+    enabled: true,
+    maxOpenAiBacklogIssues: 2,
+    focusAreas: [],
+  },
+};
+
+export function normalizeConfig(raw = {}) {
+  return {
+    ...DEFAULT_CONFIG,
+    ...raw,
+    commands: {
+      ...DEFAULT_CONFIG.commands,
+      ...(raw.commands ?? {}),
+    },
+    guardrails: {
+      ...DEFAULT_CONFIG.guardrails,
+      ...(raw.guardrails ?? {}),
+    },
+    reviewers: Array.isArray(raw.reviewers)
+      ? raw.reviewers
+      : DEFAULT_CONFIG.reviewers,
+    loop: {
+      ...DEFAULT_CONFIG.loop,
+      ...(raw.loop ?? {}),
+      focusAreas: Array.isArray(raw.loop?.focusAreas)
+        ? raw.loop.focusAreas
+        : DEFAULT_CONFIG.loop.focusAreas,
+    },
+  };
+}
+
+export function loadRepoConfig(configPath = ".github/ai-loop.config.json") {
+  if (!configPath || !existsSync(configPath)) {
+    return normalizeConfig({});
+  }
+  const parsed = JSON.parse(readFileSync(configPath, "utf8"));
+  return normalizeConfig(parsed);
+}
