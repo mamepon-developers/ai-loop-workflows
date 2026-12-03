@@ -2,32 +2,31 @@
 
 **GitHub Projects v2（カンバン）× GitHub Actions × Claude Code による自律型ループエンジニアリング共通ワークフロー基盤**
 
-`ai-loop-workflows` は、人間と AI エージェントがカンバンを介して協調し、**`Ready` から `Release` までのステータス進行を AI が自動実行し、人の判断が必要な事象はすべて `Wait` へエスカレーションする** Reusable Workflows ＆ TypeScript エンジンです。
+`ai-loop-workflows` は、人間と AI エージェントがカンバンを介して協調し、**`Ready` から `Release` までのステータス進行・実装・差分監査・リリース検証を AI が自動実行し、人の判断が必要な事象はすべて `Wait` へエスカレーションする** Reusable Workflows（再利用可能ワークフロー）＆ TypeScript エンジンです。
+
+カンバンボード情報や保護パスなどのリポジトリ固有ルールはすべて呼び出し元（プロダクト側リポジトリ）の `.github/ai-loop.config.json` に集約されており、本リポジトリは特定プロダクトに依存しない汎用基盤として動作します。
 
 ---
 
-## 1. カンバン 7 ステータス定義と AI / 人間の責務境界
+## 1. 開発の概要・設計原則
 
-| ステータス | 操作主体 | 役割・遷移ルール |
-| :--- | :---: | :--- |
-| **`Backlog`** | 👤 人間 (+ AI調査) | タイトルのみで Issue が置かれる初期レーン。AI が事前調査して仕様書と初期 `Impact`/`Severity` を記載する（AI は勝手に `Ready` へは進めない）。 |
-| **`Ready`** | 👤 **人間が移動** | 人間が仕様書を確認・合意し、AI 自動実行の **GO サイン** を出すレーン（`status:ready` ラベル付与で自動実装が開始）。 |
-| **`InProgress`** | 🤖 **AI 自動移動** | `Ready` のタスクが `impact:low` × `severity:low` の場合、AI が自ら `InProgress` に移動して実装・テストを実行する。 |
-| **`InReview`** | 🤖 **AI 自動移動** | 実装完了・PR 作成後に AI が `InReview` へ移動し、機械的ガードレール＋AI 実差分監査を実施して人間のレビューを待つ。 |
-| **`Release`** | 🤖 **AI 自動移動（終点）** | `auto-release:eligible` の PR を人間が **Approve** すると、AI が自動マージして `Release` へ移動し、本番スモーク検証を実行する（※AI の前方ステータス自動移動はここまで）。 |
-| **`Done`** | 👤 **人間が移動** | `Release` 検証済みの変更を人間が最終確認し、完了（Close）とする最終レーン。 |
-| **`Wait`** | 🤖 **AI エスカレーション** | **人の判断が必要な事柄が発生した際の退避レーン**（要件不明確、中〜高リスク判定、実装/テストエラー、保護パス変更・行数超過、Release 疎通検証失敗など）。 |
+1. **人間は「意思決定（`Ready` への着手判断・PR Approve・最終 `Done` 確認）」を担う**
+   - 人間がタイトルのみで Issue を作成すると AI が仕様書を調査・執筆します。人間は内容を確認して `status:ready` ラベルを付与するだけで、AI が `Ready` → `InProgress` → `InReview` → `Release` までを自動進行します。
+2. **AI が自動実行するステータス移動は `Ready` 〜 `Release` 間に限定する**
+   - `Backlog` → `Ready`（着手承認）と `Release` → `Done`（最終完了判断）は人間がオーナーシップを持ち、AI が勝手に着手したり Issue を Close して `Done` に進めたりしない安全境界を設けています。
+3. **人の判断が必要な事柄が発生した場合は即座に `Wait` へ移動する**
+   - 仕様の曖昧さ、中〜高リスク判定、実装・テストエラー、保護パス変更や変更行数超過、デプロイ検証エラーなど、AI だけで安全に判断できない事象が起きた場合はすべて自動で `Wait` ステータスへ退避させて人間に通知します。
 
 ---
 
-## 2. 状態遷移フロー図（Mermaid）
+## 2. カンバン 7 ステータス定義と状態遷移フロー
 
 ```mermaid
 flowchart LR
     B["Backlog<br/>(AI仕様調査)"] -->|"👤 人間が仕様確認し<br/>status:ready 付与"| RD["Ready"]
     RD -->|"🤖 Low×Low 確認"| IP["InProgress<br/>(AI実装・テスト)"]
     IP -->|"🤖 PR作成"| IR["InReview<br/>(AI差分監査)"]
-    IR -->|"👤 人間 Approve<br/>🤖 自動マージ"| REL["Release<br/>(スモーク検証 & 次Issue探索)"]
+    IR -->|"👤 人間 Approve<br/>🤖 自動マージ"| REL["Release<br/>(疎通検証 & 次Issue探索)"]
     REL -->|"👤 人間が最終確認"| DN["Done"]
     REL -.->|"↺ 新規改善タネ起票"| B
 
@@ -39,35 +38,75 @@ flowchart LR
     W -.->|"👤 人間が判断・修正し<br/>status:ready 再付与"| RD
 ```
 
+### 各ステータスの役割分担
+
+| ステータス | 遷移主体 | トリガー / 条件 | 実行される処理 |
+| :--- | :---: | :--- | :--- |
+| **`Backlog`** | 👤 人間 | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`Ready` へは自動移動しない）。 |
+| **`Ready`** | 👤 **人間** | `status:ready` ラベル付与 | AI 自動パイプラインの起動トリガー。`impact:low` かつ `severity:low` であることを検証する。 |
+| **`InProgress`** | 🤖 **AI** | `Ready` で Low×Low 確認時 | AI がステータスを `InProgress` に移動し、作業ブランチで実装＋品質ゲート（`lint`/`typecheck`/`build`/`test`）を実行する。 |
+| **`InReview`** | 🤖 **AI** | PR 作成・更新時 | PR 作成後に `InReview` へ移動。続けて機械的ガードレール＋AI 実差分監査を実行し、問題なければ PR に `auto-release:eligible` を付与する。 |
+| **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動。続けて本番スモーク検証を実行し、次の低リスク改善タネ Issue を `Backlog` に起票する。 |
+| **`Done`** | 👤 **人間** | リリース確認完了後 | `Release` 検証レポートを人間が確認し、`Done` へ移動・Close する。 |
+| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 | 要件不明確、中〜高リスク、CI/実装エラー、保護パス変更・行数超過、リリース疎通失敗時に自動移動し、判断依頼コメントを投稿する。 |
+
 ---
 
-## 3. アーキテクチャ・ディレクトリ構成（TypeScript 6層設計）
+## 3. 安全性を担保する「2段階リスクガードレール」
+
+* **関門①：実装着手前ゲート（`implement.ts`）**
+  * `Ready` に移動された Issue が `impact:low` × `severity:low` でない場合、自動実装を行わず `Wait` へ移動します。
+* **関門②：実装後・実差分ゲート（`diff-guardrail-policy.ts` + `evaluate-gate.ts`）**
+  * 以下の機械的ハード制約に1つでも違反した場合、強制的に `auto-release:blocked` を付与して Issue を **`Wait`** へ移動します：
+    1. **保護パス（`protectedGlobs`）の変更**: `.proto` スキーマ、DB マイグレーション、認証・認可基盤、Dockerfile、ワークフロー定義、ロックファイル等
+    2. **変更規模の上限超過**: 変更ファイル数 `> maxChangedFiles`（デフォルト 5）または変更総行数 `> maxChangedLines`（デフォルト 120行）
+    3. **既存テストの削除**: テストファイルの削除、または既存 `it()` / `test()` ケース数の減少
+
+---
+
+## 4. アーキテクチャ・ディレクトリ構成（TypeScript 6層設計）
+
+Node.js ネイティブ TypeScript 実行（Type Stripping）に準拠しており、Actions ランナー上でビルド待ち時間ゼロで直接 `.ts` モジュールを実行します。
 
 ```text
 ai-loop-workflows/
 ├── .github/workflows/                       # [1. Workflow Layer] 宣言的オーケストレーションのみ
-│   ├── reusable-spec-writer.yml             # Backlog: 事前調査・仕様策定 (不明確時は Wait)
+│   ├── reusable-spec-writer.yml             # Backlog: 事前調査・仕様策定 (要判断時は Wait)
 │   ├── reusable-implementer.yml             # Ready -> InProgress -> InReview (非Low・失敗時は Wait)
 │   ├── reusable-review-gate.yml             # InReview: CI・差分監査 (違反時は Wait)
 │   ├── reusable-approve-release.yml         # InReview -> Release: Approve による自動マージ
-│   └── reusable-deploy-and-loop.yml         # Release: 疎通検証 & Backlog への次期Issue起票 (失敗時は Wait)
+│   └── reusable-deploy-and-loop.yml         # Release: 疎通検証 & 次期Issue探索 (失敗時は Wait)
 │
 ├── src/
 │   ├── types/domain.ts                      # 全レイヤー共通のドメイン型・7ステータス定義
-│   ├── stages/                              # [2. Stage UseCases] 各フェーズ進行ロジック
-│   ├── policies/                            # [3. Policy Layer] 純粋判定ロジック (単体テスト対象)
+│   ├── stages/                              # [2. Stage UseCases] 各フェーズ進行ユースケース
+│   │   ├── write-spec.ts
+│   │   ├── implement.ts
+│   │   ├── evaluate-gate.ts
+│   │   ├── promote-release.ts
+│   │   └── deploy-and-discover.ts
+│   ├── policies/                            # [3. Policy Layer] 副作用ゼロの純粋判定関数 (単体テスト対象)
+│   │   ├── risk-policy.ts
+│   │   └── diff-guardrail-policy.ts
 │   └── core/                                # [4. Core Adapter Layer] 外部I/O・実行基盤アダプタ
-├── prompts/                                 # [5. Prompt Layer] Claude Code 指示プロンプト
+│       ├── config-loader.ts
+│       ├── template-engine.ts
+│       ├── claude-runner.ts
+│       ├── github-client.ts
+│       ├── shell-runner.ts
+│       └── paths.ts
+│
+├── prompts/                                 # [5. Prompt Layer] Claude Code 指示プロンプト (Markdown)
 ├── templates/                               # [6. Presentation Layer] Issue / PR コメントテンプレート
-├── actions/                                 # Composite Actions (project-sync / guardrail-check)
-└── tests/                                   # 単体テストスイート (`npm test`)
+├── actions/                                 # 単体利用も可能な Composite Actions
+└── tests/                                   # 単体テストスイート (`node --test`)
 ```
 
 ---
 
-## 4. 呼び出し元リポジトリの設定例（`.github/ai-loop.config.json`）
+## 5. 呼び出し元プロダクトリポジトリへの導入設定
 
-ボード情報はすべて呼び出し元リポジトリ側で保持します：
+ボード番号やカラム名・保護パスはすべて呼び出し元リポジトリの **`.github/ai-loop.config.json`** で定義します：
 
 ```json
 {
@@ -92,12 +131,16 @@ ai-loop-workflows/
 }
 ```
 
+呼び出し元リポジトリの **Settings > Secrets and variables > Actions** には以下の2つを登録します：
+* `ANTHROPIC_API_KEY`: Claude Code 用 API キー
+* `PROJECT_PAT`: `repo`, `workflow`, `project` スコープを持つ Personal Access Token
+
 ---
 
-## 5. ローカル検証コマンド
+## 6. 本リポジトリの開発・検証コマンド
 
 ```bash
 npm install
-npm run typecheck   # tsc --noEmit
+npm run typecheck   # tsc --noEmit (strict + erasableSyntaxOnly)
 npm test            # Node native TypeScript test runner
 ```
