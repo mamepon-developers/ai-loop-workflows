@@ -47,7 +47,7 @@ flowchart LR
 | **`Backlog`** | 👤 人間 | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`Ready` へは自動移動しない）。 |
 | **`Ready`** | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグが付与された Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`AI` タグなし Issue はスキップ）。 |
 | **`InProgress`** | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に移動し、作業ブランチで実装＋品質ゲート（`lint`/`typecheck`/`build`/`test`）を実行する。 |
-| **`InReview`** | 🤖 **AI** | PR 作成・更新時 | PR 作成後に `InReview` へ移動。続けて機械的ガードレール＋AI 実差分監査を実行し、問題なければ PR に `auto-release:eligible` を付与する。 |
+| **`InReview`** | 🤖 **AI** | PR 作成・更新時 | PR 作成後に Issue 最上部へ `Pull Request` リンク項目を追加して `InReview` へ移動。続けて機械的ガードレール＋AI 実差分監査を実行し、問題なければ PR に `auto-release:eligible` を付与する。 |
 | **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動。続けて本番スモーク検証を実行し、次の低リスク改善タネ Issue を `Backlog` に起票する。 |
 | **`Done`** | 👤 **人間** | リリース確認完了後 | `Release` 検証レポートを人間が確認し、`Done` へ移動・Close する。 |
 | **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 | 要件不明確、人間判定リスク領域、CI/実装エラー、保護パス変更・行数超過、リリース疎通失敗時に自動移動し、判断依頼コメントを投稿する。 |
