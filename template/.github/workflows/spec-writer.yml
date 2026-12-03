@@ -1,0 +1,16 @@
+name: "AI Spec Writer (Backlog / Wait)"
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  call-spec-writer:
+    uses: mamepone/ai-loop-workflows/.github/workflows/reusable-spec-writer.yml@develop
+    with:
+      issue-number: ${{ github.event.issue.number }}
+      orchestrator-repo: "mamepone/ai-loop-workflows"
+      orchestrator-ref: "develop"
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

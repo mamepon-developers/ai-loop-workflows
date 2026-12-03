@@ -107,23 +107,40 @@ ai-loop-workflows/
 │       └── paths.ts
 │
 ├── prompts/                                 # [5. Prompt Layer] Claude Code 指示プロンプト (Markdown)
-├── templates/                               # [6. Presentation Layer] Issue / PR コメントテンプレート
+├── templates/                               # [6. Presentation Layer] エンジン内部の Issue / PR コメントテンプレート
+├── template/                                # 呼び出し元プロダクトへそのままコピー可能な導入スターター一式
+│   ├── .github/ai-loop.config.json          # ボード・品質ゲート・保護パスの設定テンプレート
+│   ├── .github/workflows/*.yml              # 呼び出し側 GitHub Actions ワークフロー一式 (5本)
+│   ├── .github/scripts/setup-labels.sh      # 必須ラベル一括作成スクリプト
+│   ├── .github/scripts/smoke-test.sh        # リリース後スモーク検証スクリプトのひな形
+│   └── CLAUDE.md                            # プロダクト側の Claude Code 開発規約テンプレート
 ├── actions/                                 # 単体利用も可能な Composite Actions
 └── tests/                                   # 単体テストスイート (`node --test`)
 ```
 
 ---
 
-## 5. 呼び出し元プロダクトリポジトリへの導入設定
+## 5. 呼び出し元プロダクトリポジトリへの導入手順（`template/` の利用）
 
-ボード番号やカラム名・保護パスはすべて呼び出し元リポジトリの **`.github/ai-loop.config.json`** で定義します：
+新規プロダクトリポジトリへ導入する際は、本リポジトリの [`template/`](./template) ディレクトリ配下をそのまま対象リポジトリのルートへコピーして利用できます：
+
+```bash
+cp -R path/to/ai-loop-workflows/template/. /path/to/your-product-repo/
+chmod +x /path/to/your-product-repo/.github/scripts/*.sh
+```
+
+コピー後、プロダクトに合わせて以下の3箇所のみ調整します：
+
+1. **`.github/ai-loop.config.json`**: `board.owner` / `board.projectNumber`、`commands`、`guardrails.protectedGlobs`、`reviewers`、`loop.focusAreas` を設定
+2. **`CLAUDE.md` & `.github/scripts/smoke-test.sh`**: プロダクト固有の設計規約およびデプロイ後ヘルスチェックコマンドを記載
+3. **ラベル初期登録**: `bash .github/scripts/setup-labels.sh <owner/repo>` を1回実行
 
 ```json
 {
   "aiLabel": "AI",
   "board": {
     "owner": "<github-owner>",
-    "projectNumber": 2,
+    "projectNumber": 1,
     "fields": {
       "status": "Status",
       "impact": "Impact",
