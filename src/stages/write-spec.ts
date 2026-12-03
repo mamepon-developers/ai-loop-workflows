@@ -47,10 +47,11 @@ try {
     REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
   });
 
-  const specResult = runClaudeJson<SpecWriterOutput>({
+  const specResult = await runClaudeJson<SpecWriterOutput>({
     prompt,
     allowedTools: "Read,Glob,Grep",
     maxTurns: 15,
+    oidcConfig: config.anthropic.oidc,
   });
 
   const impact = normalizeRiskLevel(specResult.impact, "Medium");

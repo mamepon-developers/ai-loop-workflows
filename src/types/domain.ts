@@ -54,8 +54,19 @@ export interface LoopConfig {
   focusAreas: string[];
 }
 
+export interface AnthropicOidcConfig {
+  federationRuleId: string;
+  organizationId: string;
+  serviceAccountId: string;
+  workspaceId: string;
+  audience: string;
+}
+
 export interface AiLoopConfig {
   aiLabel: string;
+  anthropic: {
+    oidc: AnthropicOidcConfig;
+  };
   board: BoardConfig;
   nodeVersion: string;
   packageManager: string;
@@ -74,6 +85,9 @@ export interface PartialBoardConfig {
 
 export interface PartialAiLoopConfig {
   aiLabel?: string;
+  anthropic?: {
+    oidc?: Partial<AnthropicOidcConfig>;
+  };
   board?: PartialBoardConfig;
   nodeVersion?: string;
   packageManager?: string;

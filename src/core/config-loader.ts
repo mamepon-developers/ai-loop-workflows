@@ -3,6 +3,15 @@ import type { AiLoopConfig, PartialAiLoopConfig } from "../types/domain.ts";
 
 export const DEFAULT_CONFIG: AiLoopConfig = {
   aiLabel: "AI",
+  anthropic: {
+    oidc: {
+      federationRuleId: "",
+      organizationId: "",
+      serviceAccountId: "",
+      workspaceId: "",
+      audience: "https://api.anthropic.com",
+    },
+  },
   board: {
     owner: "",
     projectNumber: null,
@@ -57,6 +66,15 @@ export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
     ...DEFAULT_CONFIG,
     ...raw,
     aiLabel,
+    anthropic: {
+      oidc: {
+        ...DEFAULT_CONFIG.anthropic.oidc,
+        ...(raw.anthropic?.oidc ?? {}),
+        audience:
+          String(raw.anthropic?.oidc?.audience ?? "").trim() ||
+          DEFAULT_CONFIG.anthropic.oidc.audience,
+      },
+    },
     board: {
       ...DEFAULT_CONFIG.board,
       ...(raw.board ?? {}),

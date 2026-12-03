@@ -149,10 +149,11 @@ const discoverPrompt = renderPrompt("issue-discoverer.md", {
   RECENT_ISSUES_LIST: recentTitles || "(なし)",
 });
 
-const discovery = runClaudeJson<IssueDiscoveryOutput>({
+const discovery = await runClaudeJson<IssueDiscoveryOutput>({
   prompt: discoverPrompt,
   allowedTools: "Read,Glob,Grep",
   maxTurns: 12,
+  oidcConfig: config.anthropic.oidc,
 });
 
 const newTitle = String(discovery.title ?? "").trim();

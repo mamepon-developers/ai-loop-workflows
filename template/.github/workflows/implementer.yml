@@ -4,6 +4,10 @@ on:
   issues:
     types: [labeled]
 
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   call-implementer:
     if: >-
@@ -14,6 +18,9 @@ jobs:
       issue-number: ${{ github.event.issue.number }}
       orchestrator-repo: "mamepone/ai-loop-workflows"
       orchestrator-ref: "develop"
+      anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

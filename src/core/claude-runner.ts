@@ -1,10 +1,13 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { AnthropicOidcConfig } from "../types/domain.ts";
+import { prepareClaudeAuthEnv } from "./oidc-auth.ts";
 
 export interface ClaudeInvokeOptions {
   prompt: string;
   allowedTools?: string;
   maxTurns?: number;
   cwd?: string;
+  oidcConfig?: Partial<AnthropicOidcConfig>;
 }
 
 /**
@@ -47,67 +50,107 @@ export function extractJsonFromModelOutput<T = Record<string, unknown>>(
   return JSON.parse(stripped.slice(start, end + 1)) as T;
 }
 
-export function runClaudeJson<T = Record<string, unknown>>({
+function spawnAsync(
+  command: string,
+  args: string[],
+  options: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    inheritStdio: boolean;
+  },
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: options.inheritStdio ? "inherit" : ["ignore", "pipe", "pipe"],
+    });
+
+    let stdout = "";
+    let stderr = "";
+
+    if (!options.inheritStdio) {
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+      child.stderr?.on("data", (chunk: string) => {
+        stderr += chunk;
+      });
+    }
+
+    child.on("error", reject);
+    child.on("close", (code) => {
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
+export async function runClaudeJson<T = Record<string, unknown>>({
   prompt,
   allowedTools = "Read,Glob,Grep",
   maxTurns = 12,
   cwd = process.cwd(),
-}: ClaudeInvokeOptions): T {
-  const proc = spawnSync(
-    "claude",
-    [
-      "-p",
-      prompt,
-      "--allowedTools",
-      allowedTools,
-      "--max-turns",
-      String(maxTurns),
-      "--output-format",
-      "json",
-    ],
-    {
-      cwd,
-      encoding: "utf8",
-      maxBuffer: 25 * 1024 * 1024,
-      env: process.env,
-    },
-  );
-
-  if (proc.status !== 0) {
-    throw new Error(
-      `Claude Code CLI failed (exit ${proc.status}): ${proc.stderr || proc.stdout}`,
+  oidcConfig,
+}: ClaudeInvokeOptions): Promise<T> {
+  const auth = await prepareClaudeAuthEnv(oidcConfig);
+  try {
+    const res = await spawnAsync(
+      "claude",
+      [
+        "-p",
+        prompt,
+        "--allowedTools",
+        allowedTools,
+        "--max-turns",
+        String(maxTurns),
+        "--output-format",
+        "json",
+      ],
+      { cwd, env: auth.env, inheritStdio: false },
     );
-  }
 
-  return extractJsonFromModelOutput<T>(proc.stdout);
+    if (res.code !== 0) {
+      throw new Error(
+        `Claude Code CLI failed (exit ${res.code}): ${res.stderr || res.stdout}`,
+      );
+    }
+
+    return extractJsonFromModelOutput<T>(res.stdout);
+  } finally {
+    auth.cleanup();
+  }
 }
 
-export function runClaudeAgent({
+export async function runClaudeAgent({
   prompt,
   allowedTools = "Read,Write,Edit,MultiEdit,Glob,Grep,Bash",
   maxTurns = 25,
   cwd = process.cwd(),
-}: ClaudeInvokeOptions): void {
-  const proc = spawnSync(
-    "claude",
-    [
-      "-p",
-      prompt,
-      "--allowedTools",
-      allowedTools,
-      "--max-turns",
-      String(maxTurns),
-    ],
-    {
-      cwd,
-      stdio: "inherit",
-      env: process.env,
-    },
-  );
-
-  if (proc.status !== 0) {
-    throw new Error(
-      `Claude Code implementation agent exited with code ${proc.status}`,
+  oidcConfig,
+}: ClaudeInvokeOptions): Promise<void> {
+  const auth = await prepareClaudeAuthEnv(oidcConfig);
+  try {
+    const res = await spawnAsync(
+      "claude",
+      [
+        "-p",
+        prompt,
+        "--allowedTools",
+        allowedTools,
+        "--max-turns",
+        String(maxTurns),
+      ],
+      { cwd, env: auth.env, inheritStdio: true },
     );
+
+    if (res.code !== 0) {
+      throw new Error(
+        `Claude Code implementation agent exited with code ${res.code}`,
+      );
+    }
+  } finally {
+    auth.cleanup();
   }
 }

@@ -101,10 +101,11 @@ const judgePrompt = renderPrompt("review-judge.md", {
   PR_DIFF: rawDiffOutput.slice(0, 35000),
 });
 
-const aiJudgeResult = runClaudeJson<AiJudgeOutput>({
+const aiJudgeResult = await runClaudeJson<AiJudgeOutput>({
   prompt: judgePrompt,
   allowedTools: "Read,Grep",
   maxTurns: 8,
+  oidcConfig: config.anthropic.oidc,
 });
 
 const verdict = evaluateReviewGateVerdict({ guardrailResult, aiJudgeResult });
