@@ -1,0 +1,147 @@
+import { DEFAULT_CONFIG } from "../core/config-loader.mjs";
+
+export function globToRegExp(glob) {
+  let regex = "^";
+  let i = 0;
+  while (i < glob.length) {
+    const ch = glob[i];
+    if (ch === "*") {
+      if (glob[i + 1] === "*") {
+        if (glob[i + 2] === "/") {
+          regex += "(?:.*/)?";
+          i += 3;
+          continue;
+        }
+        regex += ".*";
+        i += 2;
+        continue;
+      }
+      regex += "[^/]*";
+      i += 1;
+      continue;
+    }
+    if (ch === "?") {
+      regex += "[^/]";
+      i += 1;
+      continue;
+    }
+    if ("\\^$+?.()|{}[]".includes(ch)) {
+      regex += `\\${ch}`;
+    } else {
+      regex += ch;
+    }
+    i += 1;
+  }
+  regex += "$";
+  return new RegExp(regex);
+}
+
+export function matchesAnyGlob(filePath, globs) {
+  const normalized = filePath.replace(/^\/+/, "");
+  return globs.filter((g) => globToRegExp(g).test(normalized));
+}
+
+export function parseNumstat(numstatOutput) {
+  return String(numstatOutput ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [addedRaw, deletedRaw, ...pathParts] = line.split("\t");
+      const filePath = pathParts.join("\t").replace(/.*\{(.*) => (.*)\}/, "$2");
+      const added = addedRaw === "-" ? 0 : Number(addedRaw) || 0;
+      const deleted = deletedRaw === "-" ? 0 : Number(deletedRaw) || 0;
+      return { filePath, added, deleted };
+    });
+}
+
+export function detectTestDeletions(rawDiffOutput) {
+  const violations = [];
+  const fileBlocks = String(rawDiffOutput ?? "")
+    .split(/^diff --git /m)
+    .slice(1);
+
+  for (const block of fileBlocks) {
+    const headerLine = block.split("\n")[0] ?? "";
+    const match = headerLine.match(/a\/(.+?) b\/(.+)/);
+    const filePath = match ? match[2] : "";
+    if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(filePath)) continue;
+
+    if (/^deleted file mode /m.test(block)) {
+      violations.push(`Deleted test file: ${filePath}`);
+      continue;
+    }
+
+    let removedTestCases = 0;
+    let addedTestCases = 0;
+    for (const line of block.split("\n")) {
+      if (line.startsWith("---") || line.startsWith("+++")) continue;
+      if (line.startsWith("-") && /^\-\s*(it|test)\s*\(/.test(line)) {
+        removedTestCases += 1;
+      } else if (line.startsWith("+") && /^\+\s*(it|test)\s*\(/.test(line)) {
+        addedTestCases += 1;
+      }
+    }
+
+    if (removedTestCases > addedTestCases) {
+      violations.push(
+        `Existing test cases removed in ${filePath} (removed: ${removedTestCases}, added: ${addedTestCases})`,
+      );
+    }
+  }
+
+  return violations;
+}
+
+export function evaluateDiffGuardrails({
+  numstatOutput,
+  rawDiffOutput,
+  config = {},
+}) {
+  const rules = {
+    ...DEFAULT_CONFIG.guardrails,
+    ...(config.guardrails ?? config),
+  };
+
+  const files = parseNumstat(numstatOutput);
+  const changedFilesCount = files.length;
+  const totalLinesChanged = files.reduce(
+    (sum, f) => sum + f.added + f.deleted,
+    0,
+  );
+
+  const violations = [];
+
+  if (changedFilesCount > rules.maxChangedFiles) {
+    violations.push(
+      `Changed files (${changedFilesCount}) exceeds maxChangedFiles (${rules.maxChangedFiles}).`,
+    );
+  }
+
+  if (totalLinesChanged > rules.maxChangedLines) {
+    violations.push(
+      `Total changed lines (${totalLinesChanged}) exceeds maxChangedLines (${rules.maxChangedLines}).`,
+    );
+  }
+
+  for (const file of files) {
+    const matchedGlobs = matchesAnyGlob(file.filePath, rules.protectedGlobs);
+    if (matchedGlobs.length > 0) {
+      violations.push(
+        `Protected path modified: \`${file.filePath}\` (matched: ${matchedGlobs.join(", ")})`,
+      );
+    }
+  }
+
+  if (rules.forbidTestDeletion && rawDiffOutput) {
+    violations.push(...detectTestDeletions(rawDiffOutput));
+  }
+
+  return {
+    passed: violations.length === 0,
+    changedFilesCount,
+    totalLinesChanged,
+    changedFiles: files.map((f) => f.filePath),
+    violations,
+  };
+}
