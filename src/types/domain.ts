@@ -165,6 +165,15 @@ export interface GitHubLabelObject {
 
 export type GitHubLabel = string | GitHubLabelObject;
 
+export interface GitHubIssueEvent {
+  id: number;
+  event: string;
+  created_at?: string;
+  label?: {
+    name?: string;
+  };
+}
+
 export interface GitHubIssue {
   number: number;
   node_id: string;
