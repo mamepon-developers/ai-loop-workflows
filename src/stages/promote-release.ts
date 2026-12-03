@@ -22,6 +22,7 @@ const config = loadRepoConfig(configPath);
 
 const pr = await gh.rest<GitHubPullRequest>(`/repos/${repo}/pulls/${prNumber}`);
 const labelNames = extractLabelNames(pr.labels || []);
+const linkedIssueNumber = extractLinkedIssueNumber(pr.body);
 
 const decision = evaluateReleasePromotion({
   prState: pr.state,
@@ -32,10 +33,22 @@ if (!decision.shouldPromote) {
   console.log(
     `[promote-release] Skipping auto-release for PR #${prNumber}: ${decision.reason}`,
   );
+  if (decision.escalateToWait && linkedIssueNumber) {
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber: linkedIssueNumber,
+      board: config.board,
+      statusKey: "wait",
+    });
+  }
   process.exit(0);
 }
 
-const linkedIssueNumber = extractLinkedIssueNumber(pr.body);
+// Merge PR and advance Kanban to Release (final automated forward status; Done is owned by humans)
+sh(
+  `GH_TOKEN="${token}" gh pr merge "${prNumber}" --repo "${repo}" --squash --delete-branch`,
+);
+
 if (linkedIssueNumber) {
   await gh.syncIssueKanban({
     repo,
@@ -44,7 +57,3 @@ if (linkedIssueNumber) {
     statusKey: "release",
   });
 }
-
-sh(
-  `GH_TOKEN="${token}" gh pr merge "${prNumber}" --repo "${repo}" --squash --delete-branch`,
-);

@@ -28,7 +28,7 @@ describe("template-engine & claude JSON parser", () => {
     assert.ok(specPrompt.includes("Add health metadata"));
 
     const prBody = renderMarkdownTemplate("pr-body.md", { ISSUE_NUMBER: 99 });
-    assert.ok(prBody.includes("Closes #99"));
+    assert.ok(prBody.includes("Refs #99"));
   });
 
   it("extracts JSON from Claude CLI envelope and fenced markdown responses", () => {

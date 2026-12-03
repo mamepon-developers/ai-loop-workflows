@@ -29,12 +29,33 @@ const token = process.env.PROJECT_PAT ?? "";
 const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
 
-setupPackageManagerAndDeps(config);
-runQualityGates(config);
-
 const prData = await gh.rest<GitHubPullRequest>(
   `/repos/${repo}/pulls/${prNumber}`,
 );
+const linkedIssueNumber = extractLinkedIssueNumber(prData.body);
+
+try {
+  setupPackageManagerAndDeps(config);
+  runQualityGates(config);
+} catch (ciErr) {
+  console.error("[evaluate-gate] CI quality check failed; escalating to Wait:", ciErr);
+  await gh.setGateLabelOnPr(repo, prNumber, false);
+  if (linkedIssueNumber) {
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber: linkedIssueNumber,
+      board: config.board,
+      statusKey: "wait",
+    });
+  }
+  await gh.commentIssue(
+    repo,
+    prNumber,
+    "❌ **CI 品質検証に失敗したため、関連 Issue を `Wait` へ移動しました**: 人間の確認・判断をお願いします。",
+  );
+  process.exit(1);
+}
+
 const baseRef = prData.base.ref;
 sh(`git fetch origin "${baseRef}"`);
 
@@ -46,7 +67,6 @@ const guardrailResult = evaluateDiffGuardrails({
   config,
 });
 
-const linkedIssueNumber = extractLinkedIssueNumber(prData.body);
 let linkedIssueTitle = "(関連Issueなし)";
 let linkedIssueBody = "";
 if (linkedIssueNumber) {
@@ -94,12 +114,13 @@ const gateComment = renderMarkdownTemplate("review-gate-comment.md", {
 
 await gh.commentIssue(repo, prNumber, gateComment);
 
+// Keep in InReview when eligible; escalate to Wait if any risk/guardrail issue requires human decision
 if (linkedIssueNumber) {
   await gh.syncIssueKanban({
     repo,
     issueNumber: linkedIssueNumber,
     board: config.board,
-    statusKey: "review",
+    statusKey: verdict.nextIssueStatusKey,
     impact: verdict.impact,
     severity: verdict.severity,
   });

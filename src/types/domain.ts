@@ -1,9 +1,11 @@
 export type KanbanStatusKey =
   | "backlog"
+  | "ready"
   | "inprogress"
-  | "review"
+  | "inreview"
   | "release"
-  | "done";
+  | "done"
+  | "wait";
 
 export type RiskLevel = "Low" | "Medium" | "High";
 
@@ -15,10 +17,12 @@ export interface BoardFieldsConfig {
 
 export interface BoardStatusesConfig {
   backlog: string;
+  ready: string;
   inprogress: string;
-  review: string;
+  inreview: string;
   release: string;
   done: string;
+  wait: string;
 }
 
 export interface BoardConfig {
@@ -94,6 +98,8 @@ export interface GuardrailEvaluationResult {
 export interface SpecWriterOutput {
   impact?: string;
   severity?: string;
+  needs_human_decision?: boolean;
+  decision_reason?: string;
   spec_markdown?: string;
 }
 
@@ -110,11 +116,13 @@ export interface IssueDiscoveryOutput {
 
 export interface EligibilityDecision {
   eligible: boolean;
+  nextStatusOnReject: "wait";
   reason: string;
 }
 
 export interface ReviewGateVerdict {
   eligible: boolean;
+  nextIssueStatusKey: "inreview" | "wait";
   impact: RiskLevel;
   severity: RiskLevel;
   specAligned: boolean;
@@ -125,6 +133,7 @@ export interface ReviewGateVerdict {
 
 export interface ReleasePromotionDecision {
   shouldPromote: boolean;
+  escalateToWait: boolean;
   reason: string;
 }
 

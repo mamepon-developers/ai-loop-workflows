@@ -9,10 +9,12 @@ import type {
 
 const LABEL_COLORS: Record<string, string> = {
   "status:backlog": "cfd3d7",
+  "status:ready": "0075ca",
   "status:inprogress": "1d76db",
-  "status:review": "fbca04",
+  "status:inreview": "fbca04",
   "status:release": "5319e7",
   "status:done": "0e8a16",
+  "status:wait": "e99695",
   "impact:low": "c2e0c6",
   "impact:medium": "fef2c0",
   "impact:high": "f9d0c4",

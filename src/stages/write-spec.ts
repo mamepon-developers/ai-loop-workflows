@@ -8,6 +8,7 @@ import {
   renderPrompt,
 } from "../core/template-engine.ts";
 import {
+  evaluateSpecInitialStatus,
   hasSpecMarker,
   normalizeRiskLevel,
 } from "../policies/risk-policy.ts";
@@ -37,42 +38,65 @@ await gh.syncIssueKanban({
   statusKey: "backlog",
 });
 
-ensureClaudeCliInstalled();
+try {
+  ensureClaudeCliInstalled();
 
-const prompt = renderPrompt("spec-writer.md", {
-  ISSUE_TITLE: issue.title || "",
-  ISSUE_NOTES: (issue.body || "").trim() || "(なし)",
-  REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
-});
+  const prompt = renderPrompt("spec-writer.md", {
+    ISSUE_TITLE: issue.title || "",
+    ISSUE_NOTES: (issue.body || "").trim() || "(なし)",
+    REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
+  });
 
-const specResult = runClaudeJson<SpecWriterOutput>({
-  prompt,
-  allowedTools: "Read,Glob,Grep",
-  maxTurns: 15,
-});
+  const specResult = runClaudeJson<SpecWriterOutput>({
+    prompt,
+    allowedTools: "Read,Glob,Grep",
+    maxTurns: 15,
+  });
 
-const impact = normalizeRiskLevel(specResult.impact, "Medium");
-const severity = normalizeRiskLevel(specResult.severity, "Medium");
-const origNotes = (issue.body || "").trim();
+  const impact = normalizeRiskLevel(specResult.impact, "Medium");
+  const severity = normalizeRiskLevel(specResult.severity, "Medium");
+  const targetStatusKey = evaluateSpecInitialStatus(specResult);
+  const origNotes = (issue.body || "").trim();
 
-const updatedBody = renderMarkdownTemplate("issue-spec-body.md", {
-  AUTHOR_NOTES_BLOCK: origNotes ? `> **作成者初期メモ**: ${origNotes}\n\n` : "",
-  IMPACT: impact,
-  SEVERITY: severity,
-  SPEC_MARKDOWN: specResult.spec_markdown || "",
-});
+  const decisionBanner =
+    targetStatusKey === "wait"
+      ? `> ⚠️ **人間の判断が必要です（Status: \`Wait\`）**: ${specResult.decision_reason || "仕様確定にあたり設計判断が必要です。内容を編集後、`status:ready` ラベルを付与してください。"}\n\n`
+      : "";
 
-await gh.updateIssue(repo, issueNumber, { body: updatedBody });
+  const updatedBody = renderMarkdownTemplate("issue-spec-body.md", {
+    AUTHOR_NOTES_BLOCK: origNotes ? `> **作成者初期メモ**: ${origNotes}\n\n` : "",
+    HUMAN_DECISION_BANNER: decisionBanner,
+    IMPACT: impact,
+    SEVERITY: severity,
+    SPEC_MARKDOWN: specResult.spec_markdown || "",
+  });
 
-await gh.syncIssueKanban({
-  repo,
-  issueNumber,
-  board: config.board,
-  statusKey: "backlog",
-  impact,
-  severity,
-});
+  await gh.updateIssue(repo, issueNumber, { body: updatedBody });
 
-console.log(
-  `[write-spec] Updated Issue #${issueNumber} spec (Impact=${impact}, Severity=${severity}).`,
-);
+  await gh.syncIssueKanban({
+    repo,
+    issueNumber,
+    board: config.board,
+    statusKey: targetStatusKey,
+    impact,
+    severity,
+  });
+
+  console.log(
+    `[write-spec] Updated Issue #${issueNumber} spec (Status=${targetStatusKey}, Impact=${impact}, Severity=${severity}).`,
+  );
+} catch (err) {
+  console.error("[write-spec] Failed to generate specification:", err);
+  await gh.commentIssue(
+    repo,
+    issueNumber,
+    "⚠️ **事前調査中にエラーが発生しました**: 人間の確認・判断が必要なため Status を **`Wait`** に移動しました。",
+  );
+  await gh.syncIssueKanban({
+    repo,
+    issueNumber,
+    board: config.board,
+    statusKey: "wait",
+  });
+  process.exit(1);
+}
