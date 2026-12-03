@@ -29,8 +29,37 @@ describe("template-engine & claude JSON parser", () => {
     });
     assert.ok(specPrompt.includes("Add health metadata"));
 
-    const prBody = renderMarkdownTemplate("pr-body.md", { ISSUE_NUMBER: 99 });
+    const specBody = renderMarkdownTemplate("github/issue/spec-body.md", {
+      AUTHOR_NOTES_BLOCK: "",
+      HUMAN_DECISION_BANNER: "",
+      AI_LABEL: "AI",
+      IMPACT: "Low",
+      SEVERITY: "Low",
+      SPEC_MARKDOWN: "## Spec",
+    });
+    assert.ok(specBody.includes("status:ready"));
+
+    const prBody = renderMarkdownTemplate("github/pull-request/body.md", {
+      ISSUE_NUMBER: 99,
+    });
     assert.ok(prBody.includes("Refs #99"));
+
+    const gateComment = renderMarkdownTemplate(
+      "github/pull-request/review-gate-comment.md",
+      {
+        VERDICT_HEADER: "Header",
+        CHANGED_FILES_COUNT: 1,
+        TOTAL_LINES_CHANGED: 10,
+        HARD_GUARDRAIL_PASSED: true,
+        AI_IMPACT: "Low",
+        AI_SEVERITY: "Low",
+        SPEC_ALIGNED: true,
+        AI_REASON: "OK",
+        VIOLATIONS_SECTION: "",
+        NEXT_STEP_GUIDE: "Approve",
+      },
+    );
+    assert.ok(gateComment.includes("Header"));
   });
 
   it("extracts JSON from Claude CLI envelope and fenced markdown responses", () => {

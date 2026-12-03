@@ -64,7 +64,7 @@ try {
       ? `> ⚠️ **人間の判断が必要です（Status: \`Wait\`）**: ${specResult.decision_reason || `仕様確定にあたり設計判断が必要です。内容を編集後、AIに実装させる場合は \`${config.aiLabel}\` と \`status:ready\` ラベルを付与してください。`}\n\n`
       : "";
 
-  const updatedBody = renderMarkdownTemplate("issue-spec-body.md", {
+  const updatedBody = renderMarkdownTemplate("github/issue/spec-body.md", {
     AUTHOR_NOTES_BLOCK: origNotes ? `> **作成者初期メモ**: ${origNotes}\n\n` : "",
     HUMAN_DECISION_BANNER: decisionBanner,
     AI_LABEL: config.aiLabel,

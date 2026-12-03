@@ -108,25 +108,31 @@ ai-loop-workflows/
 │       └── paths.ts
 │
 ├── prompts/                                 # [5. Prompt Layer] Claude Code 指示プロンプト (Markdown)
-├── templates/                               # [6. Presentation Layer] エンジン内部の Issue / PR コメントテンプレート
-├── template/                                # 呼び出し元プロダクトへそのままコピー可能な導入スターター一式
-│   ├── .github/ai-loop.config.json          # ボード・品質ゲート・保護パスの設定テンプレート
-│   ├── .github/workflows/*.yml              # 呼び出し側 GitHub Actions ワークフロー一式 (5本)
-│   ├── .github/scripts/setup-labels.sh      # 必須ラベル一括作成スクリプト
-│   ├── .github/scripts/smoke-test.sh        # リリース後スモーク検証スクリプトのひな形
-│   └── CLAUDE.md                            # プロダクト側の Claude Code 開発規約テンプレート
+├── templates/                               # [6. Templates Layer] ドメイン別に整理された全テンプレート群
+│   ├── github/                              # GitHub 自動生成ドキュメントドメイン
+│   │   ├── issue/
+│   │   │   └── spec-body.md                 # Issue 仕様書本文テンプレート
+│   │   └── pull-request/
+│   │       ├── body.md                      # PR 本文テンプレート
+│   │       └── review-gate-comment.md       # PR 差分監査コメントテンプレート
+│   └── caller-repo/                         # 呼び出し元プロダクトリポジトリ導入スタータードメイン
+│       ├── .github/ai-loop.config.json      # ボード・品質ゲート・保護パスの設定テンプレート
+│       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (5本)
+│       ├── .github/scripts/setup-labels.sh  # 必須ラベル一括作成スクリプト
+│       ├── .github/scripts/smoke-test.sh    # リリース後スモーク検証スクリプトのひな形
+│       └── CLAUDE.md                        # プロダクト側の Claude Code 開発規約テンプレート
 ├── actions/                                 # 単体利用も可能な Composite Actions
 └── tests/                                   # 単体テストスイート (`node --test`)
 ```
 
 ---
 
-## 5. 呼び出し元プロダクトリポジトリへの導入手順（`template/` の利用）
+## 5. 呼び出し元プロダクトリポジトリへの導入手順（`templates/caller-repo/` の利用）
 
-新規プロダクトリポジトリへ導入する際は、本リポジトリの [`template/`](./template) ディレクトリ配下をそのまま対象リポジトリのルートへコピーして利用できます：
+新規プロダクトリポジトリへ導入する際は、本リポジトリの [`templates/caller-repo/`](./templates/caller-repo) ディレクトリ配下をそのまま対象リポジトリのルートへコピーして利用できます：
 
 ```bash
-cp -R path/to/ai-loop-workflows/template/. /path/to/your-product-repo/
+cp -R path/to/ai-loop-workflows/templates/caller-repo/. /path/to/your-product-repo/
 chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 ```
 
