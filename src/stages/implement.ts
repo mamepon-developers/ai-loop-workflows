@@ -16,6 +16,7 @@ import {
 import {
   renderMarkdownTemplate,
   renderPrompt,
+  upsertPullRequestSection,
 } from "../core/template-engine.ts";
 import { evaluateImplementationEligibility } from "../policies/risk-policy.ts";
 
@@ -134,6 +135,12 @@ try {
 
   if (prNum) {
     await gh.addLabels(repo, Number(prNum), [config.aiLabel]);
+    const prUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/pull/${prNum}`;
+    const latestIssue = await gh.getIssue(repo, issueNumber);
+    const updatedIssueBody = upsertPullRequestSection(latestIssue.body, prUrl);
+    if (updatedIssueBody !== (latestIssue.body ?? "")) {
+      await gh.updateIssue(repo, issueNumber, { body: updatedIssueBody });
+    }
   }
 
   // Transition InProgress -> InReview automatically

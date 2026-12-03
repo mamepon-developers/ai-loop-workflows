@@ -5,7 +5,9 @@ import {
   renderMarkdownTemplate,
   renderPrompt,
   renderTemplateString,
+  upsertPullRequestSection,
 } from "../src/core/template-engine.ts";
+import { hasSpecMarker } from "../src/policies/risk-policy.ts";
 
 describe("template-engine & claude JSON parser", () => {
   it("renders placeholders safely without recursive expansion or $-pattern bugs", () => {
@@ -47,5 +49,30 @@ describe("template-engine & claude JSON parser", () => {
       extractJsonFromModelOutput<{ title: string }>(noisy).title.trim(),
       "utility-service の単体テスト追加",
     );
+  });
+
+  it("prepends and updates the Pull Request section at the top of an Issue body idempotently", () => {
+    const specBody =
+      "<!-- ai-spec-generated -->\n## 1. 概要・目的\nテスト仕様です。";
+    const first = upsertPullRequestSection(
+      specBody,
+      "https://github.com/owner/repo/pull/44",
+    );
+
+    assert.ok(
+      first.startsWith(
+        "<!-- ai-pr-link-start -->\n## Pull Request\n- https://github.com/owner/repo/pull/44\n<!-- ai-pr-link-end -->\n\n<!-- ai-spec-generated -->",
+      ),
+    );
+    assert.equal(hasSpecMarker(first), true);
+
+    const second = upsertPullRequestSection(
+      first,
+      "https://github.com/owner/repo/pull/45",
+    );
+    assert.equal(second.includes("/pull/44"), false);
+    assert.equal(second.includes("/pull/45"), true);
+    assert.equal((second.match(/## Pull Request/g) ?? []).length, 1);
+    assert.equal(hasSpecMarker(second), true);
   });
 });
