@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { loadRepoConfig } from "../core/config-loader.ts";
+import { DEFAULT_CONFIG_PATH } from "../core/constants.ts";
 import {
   createGitHubClient,
   extractLabelNames,
@@ -13,8 +14,7 @@ import type { GitHubPullRequest } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const prNumber = Number(process.env.STAGE_PR_NUMBER);
-const configPath =
-  process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);

@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
 import type { AnthropicOidcConfig } from "../types/domain.ts";
+import {
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_AGENT_WRITE,
+  CLAUDE_TOOLS_READONLY,
+  MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS,
+} from "./constants.ts";
 import { prepareClaudeAuthEnv } from "./oidc-auth.ts";
 
 export interface ClaudeInvokeOptions {
@@ -43,7 +49,7 @@ export function extractJsonFromModelOutput<T = Record<string, unknown>>(
   const end = stripped.lastIndexOf("}");
   if (start === -1 || end === -1 || end < start) {
     throw new Error(
-      `Failed to locate JSON object in model output: ${stripped.slice(0, 300)}`,
+      `Failed to locate JSON object in model output: ${stripped.slice(0, MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS)}`,
     );
   }
 
@@ -89,8 +95,8 @@ function spawnAsync(
 
 export async function runClaudeJson<T = Record<string, unknown>>({
   prompt,
-  allowedTools = "Read,Glob,Grep",
-  maxTurns = 12,
+  allowedTools = CLAUDE_TOOLS_READONLY,
+  maxTurns = CLAUDE_MAX_TURNS.DEFAULT_JSON,
   cwd = process.cwd(),
   oidcConfig,
 }: ClaudeInvokeOptions): Promise<T> {
@@ -125,8 +131,8 @@ export async function runClaudeJson<T = Record<string, unknown>>({
 
 export async function runClaudeAgent({
   prompt,
-  allowedTools = "Read,Write,Edit,MultiEdit,Glob,Grep,Bash",
-  maxTurns = 25,
+  allowedTools = CLAUDE_TOOLS_AGENT_WRITE,
+  maxTurns = CLAUDE_MAX_TURNS.IMPLEMENTER,
   cwd = process.cwd(),
   oidcConfig,
 }: ClaudeInvokeOptions): Promise<void> {

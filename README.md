@@ -170,6 +170,7 @@ ai-loop-workflows/
 │   │   ├── risk-policy.ts                   # 3×3 リスク判定・時系列ラベル優先解決・クォータ判定
 │   │   └── diff-guardrail-policy.ts         # 保護パス glob・変更行数・テスト減少の機械的判定
 │   └── core/                                # [4. Core Adapter Layer] 外部I/O・実行基盤アダプタ
+│       ├── constants.ts                     # ラベル・マーカー・プロンプト上限・API/CLI 規定値の一元定数定義
 │       ├── config-loader.ts                 # .github/ai-loop.config.json 読み込み & デフォルト補完
 │       ├── template-engine.ts               # プロンプト・Markdown テンプレート展開 & Issue PR リンク更新
 │       ├── oidc-auth.ts                     # GitHub OIDC Workload Identity トークン取得・プロファイル生成

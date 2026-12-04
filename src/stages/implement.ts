@@ -3,6 +3,17 @@ import { writeFileSync } from "node:fs";
 import { runClaudeAgent, runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
+  AI_ISSUE_BRANCH_PREFIX,
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_AGENT_WRITE,
+  CLAUDE_TOOLS_JUDGE,
+  DEFAULT_BASE_BRANCH,
+  DEFAULT_CONFIG_PATH,
+  DEFAULT_TEMP_DIR,
+  GITHUB_WEB_BASE_URL,
+  MAX_PROMPT_DIFF_CHARS,
+} from "../core/constants.ts";
+import {
   createGitHubClient,
   extractLabelNames,
 } from "../core/github-client.ts";
@@ -28,8 +39,7 @@ import type { AcceptanceCheckOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
-const configPath =
-  process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);
@@ -84,8 +94,8 @@ try {
 
   const defaultBranch =
     shCapture("git remote show origin | sed -n '/HEAD branch/s/.*: //p'") ||
-    "develop";
-  const branchName = `ai/issue-${issueNumber}`;
+    DEFAULT_BASE_BRANCH;
+  const branchName = `${AI_ISSUE_BRANCH_PREFIX}${issueNumber}`;
   sh(`git checkout -B "${branchName}" "origin/${defaultBranch}"`);
 
   // Snapshot any pre-existing linter auto-format diffs on the base branch so
@@ -124,8 +134,8 @@ try {
 
   await runClaudeAgent({
     prompt,
-    allowedTools: "Read,Write,Edit,MultiEdit,Glob,Grep,Bash",
-    maxTurns: 25,
+    allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
+    maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
     oidcConfig: config.anthropic.oidc,
   });
 
@@ -160,7 +170,7 @@ try {
 
   let prNum = existingPrNum;
   if (!prNum) {
-    const prBodyPath = `${process.env.RUNNER_TEMP || "/tmp"}/pr-body-${issueNumber}.md`;
+    const prBodyPath = `${process.env.RUNNER_TEMP || DEFAULT_TEMP_DIR}/pr-body-${issueNumber}.md`;
     writeFileSync(
       prBodyPath,
       renderMarkdownTemplate("github/pull-request/body.md", {
@@ -182,7 +192,7 @@ try {
 
   if (prNum) {
     await gh.addLabels(repo, Number(prNum), [config.aiLabel]);
-    const prUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/pull/${prNum}`;
+    const prUrl = `${process.env.GITHUB_SERVER_URL || GITHUB_WEB_BASE_URL}/${repo}/pull/${prNum}`;
     const latestIssue = await gh.getIssue(repo, issueNumber);
     let workingBody = latestIssue.body ?? "";
 
@@ -192,7 +202,7 @@ try {
     if (uncheckedItems.length > 0) {
       const implementedDiff = shCapture(
         `git diff "origin/${defaultBranch}...HEAD"`,
-      ).slice(0, 35000);
+      ).slice(0, MAX_PROMPT_DIFF_CHARS);
       const checkPrompt = renderPrompt("acceptance-checker.md", {
         ISSUE_NUMBER: issueNumber,
         ISSUE_TITLE: latestIssue.title || "",
@@ -205,8 +215,8 @@ try {
 
       const checkResult = await runClaudeJson<AcceptanceCheckOutput>({
         prompt: checkPrompt,
-        allowedTools: "Read,Grep",
-        maxTurns: 6,
+        allowedTools: CLAUDE_TOOLS_JUDGE,
+        maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
         oidcConfig: config.anthropic.oidc,
       });
 
@@ -244,7 +254,7 @@ try {
   });
 } catch (err) {
   console.error("[implement] Autonomous implementation failed; escalating to Wait:", err);
-  const runUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
+  const runUrl = `${process.env.GITHUB_SERVER_URL || GITHUB_WEB_BASE_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
   await gh.syncIssueKanban({
     repo,
     issueNumber,

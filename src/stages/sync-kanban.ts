@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
+  DEFAULT_CONFIG_PATH,
+  ISSUE_EVENT_LABELED,
+} from "../core/constants.ts";
+import {
   createGitHubClient,
   extractLabelNames,
 } from "../core/github-client.ts";
@@ -8,10 +12,9 @@ import { resolveKanbanSyncIntent } from "../policies/risk-policy.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
-const eventAction = process.env.STAGE_EVENT_ACTION ?? "labeled";
+const eventAction = process.env.STAGE_EVENT_ACTION ?? ISSUE_EVENT_LABELED;
 const triggerLabel = process.env.STAGE_TRIGGER_LABEL ?? "";
-const configPath =
-  process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);

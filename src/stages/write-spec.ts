@@ -2,6 +2,12 @@
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_READONLY,
+  DEFAULT_CONFIG_PATH,
+  LABEL_PREFIX_STATUS,
+} from "../core/constants.ts";
+import {
   createGitHubClient,
   extractLabelNames,
 } from "../core/github-client.ts";
@@ -20,8 +26,7 @@ import type { SpecWriterOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
-const configPath =
-  process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 
 const gh = createGitHubClient(
   process.env.GH_TOKEN || process.env.PROJECT_PAT,
@@ -40,7 +45,7 @@ function stripLeadingSectionHeading(text: string | undefined): string {
 
 if (hasSpecMarker(issue.body)) {
   const hasStatusLabel = currentLabels.some((l) =>
-    l.toLowerCase().startsWith("status:"),
+    l.toLowerCase().startsWith(LABEL_PREFIX_STATUS),
   );
   if (!hasStatusLabel) {
     await gh.syncIssueKanban({
@@ -83,8 +88,8 @@ try {
 
   const specResult = await runClaudeJson<SpecWriterOutput>({
     prompt,
-    allowedTools: "Read,Glob,Grep",
-    maxTurns: 15,
+    allowedTools: CLAUDE_TOOLS_READONLY,
+    maxTurns: CLAUDE_MAX_TURNS.SPEC_WRITER,
     oidcConfig: config.anthropic.oidc,
   });
 

@@ -3,6 +3,21 @@ import { writeFileSync } from "node:fs";
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
+  AI_BACKLOG_ISSUES_QUERY_LIMIT,
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_READONLY,
+  DEFAULT_CONFIG_PATH,
+  DEFAULT_SSH_DEPLOY_USER,
+  DEFAULT_TEMP_DIR,
+  GITHUB_WEB_BASE_URL,
+  LABEL_AI_DISCOVERED,
+  LABEL_STATUS_BACKLOG,
+  LABEL_STATUS_RELEASE,
+  PRIVATE_FILE_MODE,
+  RECENT_ISSUES_DISCOVERY_LIMIT,
+  RELEASE_ISSUES_QUERY_LIMIT,
+} from "../core/constants.ts";
+import {
   createGitHubClient,
   extractLabelNames,
 } from "../core/github-client.ts";
@@ -20,8 +35,7 @@ import {
 import type { GitHubIssue, IssueDiscoveryOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
-const configPath =
-  process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const discoverOnly = process.env.STAGE_DISCOVER_ONLY === "true";
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
@@ -30,7 +44,7 @@ const config = loadRepoConfig(configPath);
 
 async function collectTargetReleaseIssues(): Promise<number[]> {
   const releaseIssues = await gh.rest<GitHubIssue[]>(
-    `/repos/${repo}/issues?state=open&labels=${encodeURIComponent(`status:release,${config.aiLabel}`)}&per_page=10`,
+    `/repos/${repo}/issues?state=open&labels=${encodeURIComponent(`${LABEL_STATUS_RELEASE},${config.aiLabel}`)}&per_page=${RELEASE_ISSUES_QUERY_LIMIT}`,
   );
   const numbers = releaseIssues
     .filter((i) => !i.pull_request)
@@ -70,9 +84,9 @@ function runDeployAndSmokeVerification(): void {
   const sshKey = process.env.DEPLOY_SSH_KEY || "";
   const remoteCmd = process.env.DEPLOY_SSH_COMMAND || "";
   if (sshHost && sshKey && remoteCmd) {
-    const keyPath = `${process.env.RUNNER_TEMP || "/tmp"}/deploy_ssh_key`;
-    writeFileSync(keyPath, sshKey, { mode: 0o600 });
-    const sshUser = process.env.DEPLOY_SSH_USER || "ubuntu";
+    const keyPath = `${process.env.RUNNER_TEMP || DEFAULT_TEMP_DIR}/deploy_ssh_key`;
+    writeFileSync(keyPath, sshKey, { mode: PRIVATE_FILE_MODE });
+    const sshUser = process.env.DEPLOY_SSH_USER || DEFAULT_SSH_DEPLOY_USER;
     sh(
       `ssh -i "${keyPath}" -o StrictHostKeyChecking=accept-new "${sshUser}@${sshHost}" "${remoteCmd}"`,
     );
@@ -101,7 +115,7 @@ if (!discoverOnly) {
     }
   } catch (err) {
     console.error("[deploy-and-discover] Deployment or smoke verification failed; escalating to Wait:", err);
-    const runUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
+    const runUrl = `${process.env.GITHUB_SERVER_URL || GITHUB_WEB_BASE_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
     for (const num of targetIssues) {
       await gh.commentIssue(
         repo,
@@ -120,7 +134,7 @@ if (!discoverOnly) {
 }
 
 const openAiBacklog = await gh.rest<GitHubIssue[]>(
-  `/repos/${repo}/issues?state=open&labels=${encodeURIComponent("ai-discovered,status:backlog")}&per_page=20`,
+  `/repos/${repo}/issues?state=open&labels=${encodeURIComponent(`${LABEL_AI_DISCOVERED},${LABEL_STATUS_BACKLOG}`)}&per_page=${AI_BACKLOG_ISSUES_QUERY_LIMIT}`,
 );
 const quota = evaluateDiscoveryQuota({
   loopConfig: config.loop,
@@ -133,7 +147,7 @@ if (!quota.shouldDiscover) {
 }
 
 const recentIssues = await gh.rest<GitHubIssue[]>(
-  `/repos/${repo}/issues?state=all&per_page=25`,
+  `/repos/${repo}/issues?state=all&per_page=${RECENT_ISSUES_DISCOVERY_LIMIT}`,
 );
 const recentTitles = recentIssues
   .filter((i) => !i.pull_request)
@@ -151,8 +165,8 @@ const discoverPrompt = renderPrompt("issue-discoverer.md", {
 
 const discovery = await runClaudeJson<IssueDiscoveryOutput>({
   prompt: discoverPrompt,
-  allowedTools: "Read,Glob,Grep",
-  maxTurns: 12,
+  allowedTools: CLAUDE_TOOLS_READONLY,
+  maxTurns: CLAUDE_MAX_TURNS.ISSUE_DISCOVERER,
   oidcConfig: config.anthropic.oidc,
 });
 
@@ -161,7 +175,7 @@ if (newTitle) {
   const created = await gh.createIssue(repo, {
     title: newTitle,
     body: "",
-    labels: [config.aiLabel, "ai-discovered"],
+    labels: [config.aiLabel, LABEL_AI_DISCOVERED],
   });
   console.log(
     `[deploy-and-discover] Created next loop Issue #${created.number}: ${created.html_url}`,

@@ -7,6 +7,18 @@ import type {
   PartialRiskMatrixConfig,
   RiskMatrixConfig,
 } from "../types/domain.ts";
+import {
+  DEFAULT_AI_LABEL,
+  DEFAULT_ANTHROPIC_OIDC_AUDIENCE,
+  DEFAULT_CONFIG_PATH,
+  DEFAULT_MAX_CHANGED_FILES,
+  DEFAULT_MAX_CHANGED_LINES,
+  DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+  DEFAULT_MAX_REVIEW_ITERATIONS,
+  DEFAULT_NODE_VERSION,
+  DEFAULT_PACKAGE_MANAGER,
+  DEFAULT_PROTECTED_GLOBS,
+} from "./constants.ts";
 
 export const DEFAULT_RISK_MATRIX: RiskMatrixConfig = {
   Low: { Low: true, Medium: true, High: false },
@@ -15,14 +27,14 @@ export const DEFAULT_RISK_MATRIX: RiskMatrixConfig = {
 };
 
 export const DEFAULT_CONFIG: AiLoopConfig = {
-  aiLabel: "AI",
+  aiLabel: DEFAULT_AI_LABEL,
   anthropic: {
     oidc: {
       federationRuleId: "",
       organizationId: "",
       serviceAccountId: "",
       workspaceId: "",
-      audience: "https://api.anthropic.com",
+      audience: DEFAULT_ANTHROPIC_OIDC_AUDIENCE,
     },
   },
   board: {
@@ -43,8 +55,8 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
       wait: "Wait",
     },
   },
-  nodeVersion: "24",
-  packageManager: "pnpm@10.11.0",
+  nodeVersion: DEFAULT_NODE_VERSION,
+  packageManager: DEFAULT_PACKAGE_MANAGER,
   commands: {
     install: "pnpm install --frozen-lockfile",
     lint: "pnpm lint",
@@ -64,22 +76,16 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
       checkRiskMatrix: true,
       checkSpecAlignment: true,
     },
-    maxChangedFiles: 12,
-    maxChangedLines: 300,
-    maxReviewIterations: 3,
-    protectedGlobs: [
-      ".github/**",
-      "**/Dockerfile",
-      "package.json",
-      "pnpm-lock.yaml",
-      "package-lock.json",
-    ],
+    maxChangedFiles: DEFAULT_MAX_CHANGED_FILES,
+    maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
+    maxReviewIterations: DEFAULT_MAX_REVIEW_ITERATIONS,
+    protectedGlobs: [...DEFAULT_PROTECTED_GLOBS],
     forbidTestDeletion: true,
   },
   reviewers: [],
   loop: {
     enabled: true,
-    maxOpenAiBacklogIssues: 2,
+    maxOpenAiBacklogIssues: DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
     focusAreas: [],
   },
 };
@@ -170,7 +176,7 @@ export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
 }
 
 export function loadRepoConfig(
-  configPath: string = ".github/ai-loop.config.json",
+  configPath: string = DEFAULT_CONFIG_PATH,
 ): AiLoopConfig {
   if (!configPath || !existsSync(configPath)) {
     return normalizeConfig({});

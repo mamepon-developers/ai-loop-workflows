@@ -2,6 +2,15 @@
 import { runClaudeAgent, runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_AGENT_WRITE,
+  CLAUDE_TOOLS_JUDGE,
+  DEFAULT_CONFIG_PATH,
+  GITHUB_WEB_BASE_URL,
+  MAX_PROMPT_DIFF_CHARS,
+  REVIEW_STATE_CHANGES_REQUESTED,
+} from "../core/constants.ts";
+import {
   createGitHubClient,
   extractLabelNames,
 } from "../core/github-client.ts";
@@ -33,8 +42,7 @@ const prNumber = Number(process.env.STAGE_PR_NUMBER);
 const targetReviewId = process.env.STAGE_REVIEW_ID
   ? Number(process.env.STAGE_REVIEW_ID)
   : null;
-const configPath =
-  process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);
@@ -143,7 +151,7 @@ try {
 
   const currentPrDiff = shCapture(
     `git diff "origin/${baseBranch}...HEAD"`,
-  ).slice(0, 35000);
+  ).slice(0, MAX_PROMPT_DIFF_CHARS);
 
   const prompt = renderPrompt("pr-reviser.md", {
     PR_NUMBER: prNumber,
@@ -163,8 +171,8 @@ try {
 
   await runClaudeAgent({
     prompt,
-    allowedTools: "Read,Write,Edit,MultiEdit,Glob,Grep,Bash",
-    maxTurns: 25,
+    allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
+    maxTurns: CLAUDE_MAX_TURNS.PR_REVISER,
     oidcConfig: config.anthropic.oidc,
   });
 
@@ -201,7 +209,8 @@ try {
     : reviews
         .filter(
           (r) =>
-            String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+            String(r.state ?? "").toUpperCase() ===
+              REVIEW_STATE_CHANGES_REQUESTED &&
             !isBotLogin(r.user?.login, r.user?.type),
         )
         .at(-1);
@@ -219,7 +228,7 @@ try {
     if (uncheckedItems.length > 0) {
       const implementedDiff = shCapture(
         `git diff "origin/${baseBranch}...HEAD"`,
-      ).slice(0, 35000);
+      ).slice(0, MAX_PROMPT_DIFF_CHARS);
       const checkPrompt = renderPrompt("acceptance-checker.md", {
         ISSUE_NUMBER: linkedIssueNumber,
         ISSUE_TITLE: latestIssue.title || "",
@@ -232,8 +241,8 @@ try {
 
       const checkResult = await runClaudeJson<AcceptanceCheckOutput>({
         prompt: checkPrompt,
-        allowedTools: "Read,Grep",
-        maxTurns: 6,
+        allowedTools: CLAUDE_TOOLS_JUDGE,
+        maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
         oidcConfig: config.anthropic.oidc,
       });
 
@@ -265,7 +274,7 @@ try {
 } catch (err) {
   console.error("[revise-pr] Autonomous PR revision failed; escalating to Wait:", err);
   await gh.setGateLabelOnPr(repo, prNumber, false);
-  const runUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
+  const runUrl = `${process.env.GITHUB_SERVER_URL || GITHUB_WEB_BASE_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
   if (linkedIssueNumber) {
     await gh.syncIssueKanban({
       repo,

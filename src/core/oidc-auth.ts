@@ -2,9 +2,18 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AnthropicOidcConfig } from "../types/domain.ts";
-
-const DEFAULT_OIDC_AUDIENCE = "https://api.anthropic.com";
-const REFRESH_INTERVAL_MS = 4 * 60 * 1000;
+import {
+  DEFAULT_ANTHROPIC_OIDC_AUDIENCE,
+  DEFAULT_ANTHROPIC_PROFILE_NAME,
+  DEFAULT_TEMP_DIR,
+  OIDC_ACCEPT_HEADER,
+  OIDC_CONFIG_FINGERPRINT_HEX_LENGTH,
+  OIDC_PROFILE_AUTH_TYPE,
+  OIDC_PROFILE_SCHEMA_VERSION,
+  OIDC_TOKEN_REFRESH_INTERVAL_MS,
+  PRIVATE_DIR_MODE,
+  PRIVATE_FILE_MODE,
+} from "./constants.ts";
 
 export interface ResolvedAnthropicAuth {
   mode: "oidc" | "api-key";
@@ -50,8 +59,8 @@ export function resolveAnthropicAuth(
     (
       env.ANTHROPIC_OIDC_AUDIENCE ??
       configOidc?.audience ??
-      DEFAULT_OIDC_AUDIENCE
-    ).trim() || DEFAULT_OIDC_AUDIENCE;
+      DEFAULT_ANTHROPIC_OIDC_AUDIENCE
+    ).trim() || DEFAULT_ANTHROPIC_OIDC_AUDIENCE;
 
   const apiKey = (env.ANTHROPIC_API_KEY ?? "").trim();
 
@@ -90,7 +99,7 @@ export function resolveAnthropicAuth(
  * Fetches a short-lived GitHub Actions OIDC JWT directly from the runner's ID token endpoint.
  */
 export async function fetchGitHubOidcToken(
-  audience: string = DEFAULT_OIDC_AUDIENCE,
+  audience: string = DEFAULT_ANTHROPIC_OIDC_AUDIENCE,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<string> {
   const requestUrl = (env.ACTIONS_ID_TOKEN_REQUEST_URL ?? "").trim();
@@ -108,7 +117,7 @@ export async function fetchGitHubOidcToken(
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${requestToken}`,
-      Accept: "application/json; api-version=2.0",
+      Accept: OIDC_ACCEPT_HEADER,
     },
   });
 
@@ -148,18 +157,24 @@ export function writeOidcFederationProfile(
       ]),
     )
     .digest("hex")
-    .slice(0, 16);
+    .slice(0, OIDC_CONFIG_FINGERPRINT_HEX_LENGTH);
 
   const configDir = join(baseDir, `config-${fingerprint}`);
-  mkdirSync(join(configDir, "configs"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(configDir, "configs"), {
+    recursive: true,
+    mode: PRIVATE_DIR_MODE,
+  });
   writeFileSync(
     join(configDir, "configs", "default.json"),
     JSON.stringify(
-      { version: "1.0", authentication: { type: "oidc_federation" } },
+      {
+        version: OIDC_PROFILE_SCHEMA_VERSION,
+        authentication: { type: OIDC_PROFILE_AUTH_TYPE },
+      },
       null,
       2,
     ),
-    { mode: 0o600 },
+    { mode: PRIVATE_FILE_MODE },
   );
   return configDir;
 }
@@ -186,15 +201,15 @@ export async function prepareClaudeAuthEnv(
   delete childEnv.CLAUDE_CODE_OAUTH_TOKEN;
 
   const tokenDir = join(
-    baseEnv.RUNNER_TEMP || "/tmp",
+    baseEnv.RUNNER_TEMP || DEFAULT_TEMP_DIR,
     `claude-workload-identity-${process.pid}-${Date.now()}`,
   );
   const tokenFile = join(tokenDir, "identity-token");
 
   const writeToken = async (): Promise<void> => {
     const jwt = await fetchGitHubOidcToken(oidc.audience, baseEnv);
-    mkdirSync(tokenDir, { recursive: true, mode: 0o700 });
-    writeFileSync(tokenFile, jwt, { mode: 0o600 });
+    mkdirSync(tokenDir, { recursive: true, mode: PRIVATE_DIR_MODE });
+    writeFileSync(tokenFile, jwt, { mode: PRIVATE_FILE_MODE });
   };
 
   await writeToken();
@@ -209,13 +224,13 @@ export async function prepareClaudeAuthEnv(
   }
   childEnv.ANTHROPIC_IDENTITY_TOKEN_FILE = tokenFile;
   childEnv.ANTHROPIC_CONFIG_DIR = writeOidcFederationProfile(tokenDir, oidc);
-  childEnv.ANTHROPIC_PROFILE = "default";
+  childEnv.ANTHROPIC_PROFILE = DEFAULT_ANTHROPIC_PROFILE_NAME;
 
   const timer = setInterval(() => {
     writeToken().catch((err) => {
       console.warn("[oidc-auth] Failed to refresh GitHub OIDC token:", err);
     });
-  }, REFRESH_INTERVAL_MS);
+  }, OIDC_TOKEN_REFRESH_INTERVAL_MS);
   timer.unref();
 
   return {

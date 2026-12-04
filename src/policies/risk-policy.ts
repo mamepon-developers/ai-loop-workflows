@@ -2,6 +2,24 @@ import {
   DEFAULT_RISK_MATRIX,
   normalizeRiskMatrix,
 } from "../core/config-loader.ts";
+import {
+  BOT_LOGIN_SUFFIX,
+  DEFAULT_AI_LABEL,
+  DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+  DEFAULT_MAX_REVIEW_ITERATIONS,
+  GITHUB_BOT_USER_TYPE,
+  ISSUE_EVENT_CLOSED,
+  ISSUE_EVENT_LABELED,
+  LABEL_AUTO_RELEASE_BLOCKED,
+  LABEL_AUTO_RELEASE_ELIGIBLE,
+  LABEL_PREFIX_IMPACT,
+  LABEL_PREFIX_SEVERITY,
+  LABEL_PREFIX_STATUS,
+  MAX_INLINE_DIFF_HUNK_CHARS,
+  PR_STATE_OPEN,
+  REVIEW_STATE_CHANGES_REQUESTED,
+  SPEC_GENERATED_MARKER as SPEC_GENERATED_MARKER_CONST,
+} from "../core/constants.ts";
 import type {
   AiJudgeOutput,
   DiscoveryQuotaDecision,
@@ -24,7 +42,7 @@ import type {
   SpecWriterOutput,
 } from "../types/domain.ts";
 
-export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
+export const SPEC_GENERATED_MARKER = SPEC_GENERATED_MARKER_CONST;
 
 export function normalizeRiskLevel(
   level: string | undefined | null,
@@ -43,9 +61,9 @@ export function hasSpecMarker(issueBody: string | null | undefined): boolean {
 
 export function hasAiLabel(
   labelNames: string[] = [],
-  aiLabel: string = "AI",
+  aiLabel: string = DEFAULT_AI_LABEL,
 ): boolean {
-  const target = String(aiLabel || "AI").trim().toLowerCase();
+  const target = String(aiLabel || DEFAULT_AI_LABEL).trim().toLowerCase();
   return labelNames.some((l) => String(l).trim().toLowerCase() === target);
 }
 
@@ -134,7 +152,7 @@ export function evaluateSpecInitialStatus(
  */
 export function evaluateImplementationEligibility(
   labelNames: string[] = [],
-  aiLabel: string = "AI",
+  aiLabel: string = DEFAULT_AI_LABEL,
   options: {
     riskMatrix?: PartialRiskMatrixConfig | RiskMatrixConfig;
     gate1?: Partial<Gate1GuardrailConfig>;
@@ -240,14 +258,14 @@ export function evaluateReleasePromotion({
   prState,
   labelNames = [],
   linkedIssueLabels = [],
-  aiLabel = "AI",
+  aiLabel = DEFAULT_AI_LABEL,
 }: {
   prState: string;
   labelNames?: string[];
   linkedIssueLabels?: string[];
   aiLabel?: string;
 }): ReleasePromotionDecision {
-  if (String(prState).toUpperCase() !== "OPEN") {
+  if (String(prState).toLowerCase() !== PR_STATE_OPEN) {
     return {
       shouldPromote: false,
       escalateToWait: false,
@@ -266,26 +284,26 @@ export function evaluateReleasePromotion({
   }
 
   const normalized = new Set(labelNames.map((l) => String(l).toLowerCase()));
-  if (normalized.has("auto-release:blocked")) {
+  if (normalized.has(LABEL_AUTO_RELEASE_BLOCKED)) {
     return {
       shouldPromote: false,
       escalateToWait: true,
-      reason: "PR carries auto-release:blocked; escalating Issue to Wait for human release decision.",
+      reason: `PR carries ${LABEL_AUTO_RELEASE_BLOCKED}; escalating Issue to Wait for human release decision.`,
     };
   }
 
-  if (!normalized.has("auto-release:eligible")) {
+  if (!normalized.has(LABEL_AUTO_RELEASE_ELIGIBLE)) {
     return {
       shouldPromote: false,
       escalateToWait: true,
-      reason: "PR does not carry auto-release:eligible; escalating Issue to Wait.",
+      reason: `PR does not carry ${LABEL_AUTO_RELEASE_ELIGIBLE}; escalating Issue to Wait.`,
     };
   }
 
   return {
     shouldPromote: true,
     escalateToWait: false,
-    reason: "PR is OPEN, approved, and marked auto-release:eligible.",
+    reason: `PR is OPEN, approved, and marked ${LABEL_AUTO_RELEASE_ELIGIBLE}.`,
   };
 }
 
@@ -305,7 +323,9 @@ export function evaluateDiscoveryQuota({
       reason: "Autonomous loop discovery is disabled in ai-loop.config.json.",
     };
   }
-  const maxAllowed = Number(loopConfig.maxOpenAiBacklogIssues ?? 2);
+  const maxAllowed = Number(
+    loopConfig.maxOpenAiBacklogIssues ?? DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+  );
   if (openAiBacklogCount >= maxAllowed) {
     return {
       shouldDiscover: false,
@@ -362,7 +382,7 @@ export function pickLatestPrefixedValue(
   let highestEventId = -1;
 
   for (const ev of issueEvents) {
-    if (ev.event !== "labeled" || !ev.label?.name) continue;
+    if (ev.event !== ISSUE_EVENT_LABELED || !ev.label?.name) continue;
     const evLower = ev.label.name.trim().toLowerCase();
     if (!evLower.startsWith(prefix)) continue;
     const suffix = evLower.slice(prefix.length);
@@ -407,14 +427,14 @@ export function resolveKanbanSyncIntent({
 
   const latestImpactRaw = pickLatestPrefixedValue(
     currentLabels,
-    "impact:",
+    LABEL_PREFIX_IMPACT,
     VALID_RISK_SUFFIXES,
     issueEvents,
     triggerLabel,
   );
   const latestSeverityRaw = pickLatestPrefixedValue(
     currentLabels,
-    "severity:",
+    LABEL_PREFIX_SEVERITY,
     VALID_RISK_SUFFIXES,
     issueEvents,
     triggerLabel,
@@ -426,7 +446,7 @@ export function resolveKanbanSyncIntent({
     ? normalizeRiskLevel(latestSeverityRaw)
     : "";
 
-  if (action === "closed") {
+  if (action === ISSUE_EVENT_CLOSED) {
     return {
       shouldSync: true,
       statusKey: "done",
@@ -436,7 +456,7 @@ export function resolveKanbanSyncIntent({
     };
   }
 
-  if (action !== "labeled") {
+  if (action !== ISSUE_EVENT_LABELED) {
     return {
       shouldSync: false,
       statusKey: "",
@@ -448,7 +468,7 @@ export function resolveKanbanSyncIntent({
 
   const latestStatusRaw = pickLatestPrefixedValue(
     currentLabels,
-    "status:",
+    LABEL_PREFIX_STATUS,
     VALID_STATUS_KEYS,
     issueEvents,
     triggerLabel,
@@ -456,14 +476,14 @@ export function resolveKanbanSyncIntent({
   const statusKey = (latestStatusRaw as KanbanStatusKey) || "";
 
   const statusLabelCount = currentLabels.filter((l) =>
-    String(l).trim().toLowerCase().startsWith("status:"),
+    String(l).trim().toLowerCase().startsWith(LABEL_PREFIX_STATUS),
   ).length;
 
   const trigger = String(triggerLabel ?? "").trim().toLowerCase();
   const isTrackedTrigger =
-    trigger.startsWith("status:") ||
-    trigger.startsWith("impact:") ||
-    trigger.startsWith("severity:");
+    trigger.startsWith(LABEL_PREFIX_STATUS) ||
+    trigger.startsWith(LABEL_PREFIX_IMPACT) ||
+    trigger.startsWith(LABEL_PREFIX_SEVERITY);
 
   // Even if triggered by a non-tracked label, clean up if duplicate status:* labels exist
   if (!isTrackedTrigger && statusLabelCount <= 1) {
@@ -496,9 +516,9 @@ export function resolveKanbanSyncIntent({
 }
 
 export function isBotLogin(login?: string | null, userType?: string | null): boolean {
-  if (String(userType ?? "").toLowerCase() === "bot") return true;
+  if (String(userType ?? "").toLowerCase() === GITHUB_BOT_USER_TYPE) return true;
   const clean = String(login ?? "").trim().toLowerCase();
-  return clean.endsWith("[bot]");
+  return clean.endsWith(BOT_LOGIN_SUFFIX);
 }
 
 /**
@@ -516,7 +536,7 @@ export function formatPullRequestReviewFeedback({
 }): string {
   const humanChangesRequested = reviews.filter(
     (r) =>
-      String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+      String(r.state ?? "").toUpperCase() === REVIEW_STATE_CHANGES_REQUESTED &&
       !isBotLogin(r.user?.login, r.user?.type),
   );
 
@@ -556,7 +576,7 @@ export function formatPullRequestReviewFeedback({
       const lineInfo = c.line ?? c.original_line;
       const loc = lineInfo ? `${c.path}:${lineInfo}` : c.path;
       const hunkBlock = c.diff_hunk
-        ? `\n\`\`\`diff\n${c.diff_hunk.slice(-800)}\n\`\`\``
+        ? `\n\`\`\`diff\n${c.diff_hunk.slice(-MAX_INLINE_DIFF_HUNK_CHARS)}\n\`\`\``
         : "";
       return `#### 指摘 ${idx + 1}: \`${loc}\` (@${c.user?.login || "reviewer"})${hunkBlock}\n${c.body.trim()}`;
     });
@@ -579,8 +599,8 @@ export function evaluateReviewRevisionEligibility({
   reviews = [],
   inlineComments = [],
   targetReviewId,
-  maxReviewIterations = 3,
-  aiLabel = "AI",
+  maxReviewIterations = DEFAULT_MAX_REVIEW_ITERATIONS,
+  aiLabel = DEFAULT_AI_LABEL,
 }: {
   prState: string;
   prLabels?: string[];
@@ -591,9 +611,12 @@ export function evaluateReviewRevisionEligibility({
   maxReviewIterations?: number;
   aiLabel?: string;
 }): ReviewRevisionDecision {
-  const maxIterations = Math.max(1, Number(maxReviewIterations || 3));
+  const maxIterations = Math.max(
+    1,
+    Number(maxReviewIterations || DEFAULT_MAX_REVIEW_ITERATIONS),
+  );
 
-  if (String(prState ?? "").toLowerCase() !== "open") {
+  if (String(prState ?? "").toLowerCase() !== PR_STATE_OPEN) {
     return {
       shouldRevise: false,
       escalateToWait: false,
@@ -617,7 +640,7 @@ export function evaluateReviewRevisionEligibility({
 
   const humanChangesRequested = reviews.filter(
     (r) =>
-      String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+      String(r.state ?? "").toUpperCase() === REVIEW_STATE_CHANGES_REQUESTED &&
       !isBotLogin(r.user?.login, r.user?.type),
   );
 
