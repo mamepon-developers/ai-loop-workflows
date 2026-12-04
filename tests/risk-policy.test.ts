@@ -8,6 +8,7 @@ import {
   evaluateReviewRevisionEligibility,
   evaluateSpecInitialStatus,
   extractLinkedIssueNumber,
+  formatAllowedRiskCells,
   formatPullRequestReviewFeedback,
   hasAiLabel,
   hasSpecMarker,
@@ -394,5 +395,96 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     });
     assert.equal(nonAiDecision.shouldRevise, false);
     assert.equal(nonAiDecision.escalateToWait, false);
+  });
+
+  it("Product-configurable 3x3 riskMatrix & Gate 1 / Gate 2 toggles customize AI boundaries cleanly", () => {
+    // Default formatting
+    assert.equal(
+      formatAllowedRiskCells(),
+      "`Low × Low`・`Low × Medium`・`Medium × Low`",
+    );
+
+    // 1. Custom riskMatrix allowing Medium x Medium and High x Low, while blocking Low x Medium
+    const customMatrix = {
+      Low: { Medium: false },
+      Medium: { Medium: true },
+      High: { Low: true },
+    };
+    assert.equal(isAiAllowedRiskMatrix("Medium", "Medium", customMatrix), true);
+    assert.equal(isAiAllowedRiskMatrix("High", "Low", customMatrix), true);
+    assert.equal(isAiAllowedRiskMatrix("Low", "Medium", customMatrix), false);
+    assert.equal(
+      formatAllowedRiskCells(customMatrix),
+      "`Low × Low`・`Medium × Low`・`Medium × Medium`・`High × Low`",
+    );
+
+    const customGate1Ok = evaluateImplementationEligibility(
+      ["AI", "status:ready", "impact:medium", "severity:medium"],
+      "AI",
+      { riskMatrix: customMatrix },
+    );
+    assert.equal(customGate1Ok.eligible, true);
+
+    const customGate1Blocked = evaluateImplementationEligibility(
+      ["AI", "status:ready", "impact:low", "severity:medium"],
+      "AI",
+      { riskMatrix: customMatrix },
+    );
+    assert.equal(customGate1Blocked.eligible, false);
+    assert.equal(customGate1Blocked.nextStatusOnReject, "wait");
+
+    // 2. Gate 1 toggles: requireRiskLabels=false or gate1.enabled=false
+    const unlabeledAllowed = evaluateImplementationEligibility(
+      ["AI", "status:ready"],
+      "AI",
+      { gate1: { requireRiskLabels: false } },
+    );
+    assert.equal(unlabeledAllowed.eligible, true);
+
+    const gate1Disabled = evaluateImplementationEligibility(
+      ["AI", "status:ready", "impact:high", "severity:high"],
+      "AI",
+      { gate1: { enabled: false } },
+    );
+    assert.equal(gate1Disabled.eligible, true);
+
+    // Non-AI tasks are STILL skipped even when gate1.enabled=false
+    const humanTaskGate1Disabled = evaluateImplementationEligibility(
+      ["status:ready", "impact:low", "severity:low"],
+      "AI",
+      { gate1: { enabled: false } },
+    );
+    assert.equal(humanTaskGate1Disabled.eligible, false);
+    assert.equal(humanTaskGate1Disabled.skipWithoutEscalation, true);
+
+    // 3. Gate 2 toggles: custom riskMatrix, checkRiskMatrix=false, checkSpecAlignment=false, enabled=false
+    const customGate2Ok = evaluateReviewGateVerdict({
+      guardrailResult: { passed: true },
+      aiJudgeResult: { impact: "Medium", severity: "Medium", spec_aligned: true },
+      riskMatrix: customMatrix,
+    });
+    assert.equal(customGate2Ok.eligible, true);
+
+    const skipRiskRecheck = evaluateReviewGateVerdict({
+      guardrailResult: { passed: true },
+      aiJudgeResult: { impact: "High", severity: "High", spec_aligned: true },
+      gate2: { checkRiskMatrix: false },
+    });
+    assert.equal(skipRiskRecheck.eligible, true);
+
+    const skipSpecAlignment = evaluateReviewGateVerdict({
+      guardrailResult: { passed: true },
+      aiJudgeResult: { impact: "Low", severity: "Low", spec_aligned: false },
+      gate2: { checkSpecAlignment: false },
+    });
+    assert.equal(skipSpecAlignment.eligible, true);
+
+    const gate2Disabled = evaluateReviewGateVerdict({
+      guardrailResult: { passed: false },
+      aiJudgeResult: { impact: "High", severity: "High", spec_aligned: false },
+      gate2: { enabled: false },
+    });
+    assert.equal(gate2Disabled.eligible, true);
+    assert.equal(gate2Disabled.nextIssueStatusKey, "inreview");
   });
 });

@@ -27,11 +27,45 @@ const sampleMonorepoConfig: PartialAiLoopConfig = {
 };
 
 describe("evaluateDiffGuardrails", () => {
-  it("defaults maxChangedFiles to 12, maxChangedLines to 300, and maxReviewIterations to 3", () => {
+  it("defaults maxChangedFiles to 12, maxChangedLines to 300, maxReviewIterations to 3, and default 3x3 riskMatrix / gates", () => {
     const cfg = normalizeConfig({});
     assert.equal(cfg.guardrails.maxChangedFiles, 12);
     assert.equal(cfg.guardrails.maxChangedLines, 300);
     assert.equal(cfg.guardrails.maxReviewIterations, 3);
+    assert.equal(cfg.guardrails.gate1.enabled, true);
+    assert.equal(cfg.guardrails.gate1.requireRiskLabels, true);
+    assert.equal(cfg.guardrails.gate2.enabled, true);
+    assert.equal(cfg.guardrails.gate2.checkRiskMatrix, true);
+    assert.equal(cfg.guardrails.gate2.checkSpecAlignment, true);
+    assert.deepEqual(cfg.guardrails.riskMatrix, {
+      Low: { Low: true, Medium: true, High: false },
+      Medium: { Low: true, Medium: false, High: false },
+      High: { Low: false, Medium: false, High: false },
+    });
+  });
+
+  it("allows disabling maxChangedFiles / maxChangedLines limits by setting null or 0", () => {
+    const numstatOutput = Array.from(
+      { length: 20 },
+      (_, idx) => `30\t10\tapps/services/proxy-service/src/f${idx}.ts`,
+    ).join("\n");
+
+    const res = evaluateDiffGuardrails({
+      numstatOutput,
+      rawDiffOutput: "",
+      config: {
+        guardrails: {
+          maxChangedFiles: null,
+          maxChangedLines: 0,
+          protectedGlobs: [],
+        },
+      },
+    });
+
+    assert.equal(res.passed, true);
+    assert.equal(res.changedFilesCount, 20);
+    assert.equal(res.totalLinesChanged, 800);
+    assert.deepEqual(res.violations, []);
   });
 
   it("passes small low-risk changes in a service with added tests", () => {

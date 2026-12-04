@@ -12,6 +12,7 @@ import {
 } from "../core/template-engine.ts";
 import {
   evaluateSpecInitialStatus,
+  formatAllowedRiskCells,
   hasSpecMarker,
   normalizeRiskLevel,
 } from "../policies/risk-policy.ts";
@@ -69,8 +70,15 @@ try {
     ISSUE_TITLE: issue.title || "",
     ISSUE_NOTES: (issue.body || "").trim() || "(なし)",
     REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
-    MAX_CHANGED_FILES: config.guardrails.maxChangedFiles,
-    MAX_CHANGED_LINES: config.guardrails.maxChangedLines,
+    ALLOWED_RISK_CELLS: formatAllowedRiskCells(config.guardrails.riskMatrix),
+    MAX_CHANGED_FILES:
+      config.guardrails.maxChangedFiles && config.guardrails.maxChangedFiles > 0
+        ? String(config.guardrails.maxChangedFiles)
+        : "上限なし",
+    MAX_CHANGED_LINES:
+      config.guardrails.maxChangedLines && config.guardrails.maxChangedLines > 0
+        ? String(config.guardrails.maxChangedLines)
+        : "上限なし",
   });
 
   const specResult = await runClaudeJson<SpecWriterOutput>({

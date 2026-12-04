@@ -120,21 +120,24 @@ flowchart LR
 
 ## 4. 安全性を担保する「3×3 リスク判定マトリクス ＆ 2段階ガードレール」
 
-### Impact × Severity 判定マトリクス（`AI` タグ付き Issue 対象）
+以下の 3×3 リスク判定マトリクスおよび関門①・関門②の各チェック項目はすべて、呼び出し元プロダクトの **`.github/ai-loop.config.json`（`guardrails` セクション）** でプロダクトのフェーズ・用途に合わせて自由にカスタマイズ（緩和・厳格化・個別無効化）できます。
+
+### Impact × Severity 判定マトリクス（デフォルト設定・`guardrails.riskMatrix` で変更可）
 
 | Impact ＼ Severity | **Low** | **Medium** | **High** |
 | :---: | :---: | :---: | :---: |
-| **Low** | 🤖 **AI** | 🤖 **AI** | 👤 **人間（`Wait`）** |
-| **Medium** | 🤖 **AI** | 👤 **人間（`Wait`）** | 👤 **人間（`Wait`）** |
-| **High** | 👤 **人間（`Wait`）** | 👤 **人間（`Wait`）** | 👤 **人間（`Wait`）** |
+| **Low** | 🤖 **AI (`true`)** | 🤖 **AI (`true`)** | 👤 **人間（`Wait` / `false`）** |
+| **Medium** | 🤖 **AI (`true`)** | 👤 **人間（`Wait` / `false`）** | 👤 **人間（`Wait` / `false`）** |
+| **High** | 👤 **人間（`Wait` / `false`）** | 👤 **人間（`Wait` / `false`）** | 👤 **人間（`Wait` / `false`）** |
 
-* **関門①：実装着手前ゲート（`implement.ts`）**
-  * `AI` タグ付きで `Ready` に移動された Issue が上記マトリクスの **AI 担当領域（`Low × Low` / `Low × Medium` / `Medium × Low` の3セル）** でない場合、自動実装を行わず即座に `Wait` へ移動します。
-* **関門②：実装後・実差分ゲート（`diff-guardrail-policy.ts` + `evaluate-gate.ts`）**
-  * 実装後の実コード差分の再評価で人間領域（`Medium × Medium` 以上または `High` 含む）に引き上げられた場合、仕様逸脱と判定された場合、または以下の**機械的ハード制約**に1つでも違反した場合、強制的に `auto-release:blocked` を付与して Issue を **`Wait`** へ移動します（人間が誤って Approve しても自動マージされません）：
-    1. **保護パス（`protectedGlobs`）の変更**: `.proto` スキーマ、DB マイグレーション、認証・認可基盤、Dockerfile、`.github/**` ワークフロー定義、`package.json` / ロックファイル等
-    2. **変更規模の上限超過**: 変更ファイル数 `> maxChangedFiles`（デフォルト 12）または変更総行数 `> maxChangedLines`（デフォルト 300行）
-    3. **既存テストの削除**: テストファイルの削除、または既存 `it()` / `test()` ケース数の減少（`forbidTestDeletion: true`）
+* **関門①：実装着手前ゲート（`implement.ts` / `guardrails.gate1`）**
+  * `AI` タグ付きで `Ready` に移動された Issue が `guardrails.riskMatrix` で `true` に設定されたセル（デフォルトは `Low × Low` / `Low × Medium` / `Medium × Low`）でない場合、自動実装を行わず即座に `Wait` へ移動します。
+  * プロトタイプ開発等で事前リスクブロックを無効化したい場合は `guardrails.gate1.enabled: false`、ラベル未付与時も許容したい場合は `guardrails.gate1.requireRiskLabels: false` で制御できます。
+* **関門②：実装後・実差分ゲート（`diff-guardrail-policy.ts` + `evaluate-gate.ts` / `guardrails.gate2`）**
+  * 実装後の実コード差分の再評価で `guardrails.riskMatrix` の許容外（`false`）に引き上げられた場合（`gate2.checkRiskMatrix`）、仕様逸脱と判定された場合（`gate2.checkSpecAlignment`）、または以下の**機械的ハード制約**に1つでも違反した場合、強制的に `auto-release:blocked` を付与して Issue を **`Wait`** へ移動します（`guardrails.gate2.enabled: false` で関門②の差分・リスク監査自体をスキップすることも可能）：
+    1. **保護パス（`protectedGlobs`）の変更**: `.proto` スキーマ、DB マイグレーション、認証・認可基盤、Dockerfile、`.github/**` ワークフロー定義、`package.json` / ロックファイル等（空配列 `[]` で無効化可）
+    2. **変更規模の上限超過**: 変更ファイル数 `> maxChangedFiles`（デフォルト 12、`null` または `0` で上限解除）または変更総行数 `> maxChangedLines`（デフォルト 300行、`null` または `0` で上限解除）
+    3. **既存テストの削除**: テストファイルの削除、または既存 `it()` / `test()` ケース数の減少（`forbidTestDeletion: true`、`false` で無効化可）
 
 ---
 
@@ -435,6 +438,20 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
     "smokeTest": "bash .github/scripts/smoke-test.sh"
   },
   "guardrails": {
+    "riskMatrix": {
+      "Low": { "Low": true, "Medium": true, "High": false },
+      "Medium": { "Low": true, "Medium": false, "High": false },
+      "High": { "Low": false, "Medium": false, "High": false }
+    },
+    "gate1": {
+      "enabled": true,
+      "requireRiskLabels": true
+    },
+    "gate2": {
+      "enabled": true,
+      "checkRiskMatrix": true,
+      "checkSpecAlignment": true
+    },
     "maxChangedFiles": 12,
     "maxChangedLines": 300,
     "maxReviewIterations": 3,
@@ -467,8 +484,14 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
 | `nodeVersion` | `string` (`"24"`) | 品質ゲート実行環境の Node.js バージョン |
 | `packageManager` | `string` (`"npm"`) | Corepack で有効化するパッケージマネージャ指定（例: `"pnpm@10.11.0"`, `"npm"`） |
 | `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test`（実装・監査時に順次実行、空文字の項目はスキップ）およびリリース後の `smokeTest` |
-| `guardrails.maxChangedFiles` | `number` (`12`) | 1 PR あたりの最大変更ファイル数（超過時は `Wait` へ退避） |
-| `guardrails.maxChangedLines` | `number` (`300`) | 1 PR あたりの最大変更行数 `added + deleted`（超過時は `Wait` へ退避） |
+| `guardrails.riskMatrix` | `object` | 3×3 `Impact`（行）× `Severity`（列）ごとの AI 自動実装許容マップ（`true`: AI 実行可 / `false`: `Wait` 退避。部分指定も可） |
+| `guardrails.gate1.enabled` | `boolean` (`true`) | 関門①（`Ready` 着手前のリスクマトリクス判定）を有効にするか |
+| `guardrails.gate1.requireRiskLabels` | `boolean` (`true`) | 関門①有効時に `impact:*` / `severity:*` ラベル未付与の Issue を `Wait` へ退避するか（`false` で未付与でも着手許可） |
+| `guardrails.gate2.enabled` | `boolean` (`true`) | 関門②（PR 実差分ガードレール＆AI リスク再評価）を有効にするか |
+| `guardrails.gate2.checkRiskMatrix` | `boolean` (`true`) | 関門②で AI が再評価した `Impact × Severity` に対しても `riskMatrix` を適用するか |
+| `guardrails.gate2.checkSpecAlignment` | `boolean` (`true`) | 関門②で元 Issue 仕様との整合性（`spec_aligned`）チェックを必須とするか |
+| `guardrails.maxChangedFiles` | `number \| null` (`12`) | 1 PR あたりの最大変更ファイル数（超過時は `Wait` 退避、`null` または `0` で上限解除） |
+| `guardrails.maxChangedLines` | `number \| null` (`300`) | 1 PR あたりの最大変更行数 `added + deleted`（超過時は `Wait` 退避、`null` または `0` で上限解除） |
 | `guardrails.maxReviewIterations` | `number` (`3`) | 1 PR あたりの `Request changes` 自動手直し最大反復回数（超過時は無限ループ防止のため `Wait` へ退避） |
 | `guardrails.protectedGlobs` | `string[]` | AI による変更を禁止する glob パターン配列（1ファイルでも一致したら `Wait` へ退避） |
 | `guardrails.forbidTestDeletion` | `boolean` (`true`) | 既存テストファイルの削除や `it()` / `test()` ケース数の減少を禁止するか |

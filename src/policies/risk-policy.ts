@@ -1,7 +1,13 @@
+import {
+  DEFAULT_RISK_MATRIX,
+  normalizeRiskMatrix,
+} from "../core/config-loader.ts";
 import type {
   AiJudgeOutput,
   DiscoveryQuotaDecision,
   EligibilityDecision,
+  Gate1GuardrailConfig,
+  Gate2GuardrailConfig,
   GitHubIssueEvent,
   GitHubPullRequestReview,
   GitHubPullRequestReviewComment,
@@ -9,10 +15,12 @@ import type {
   KanbanStatusKey,
   KanbanSyncIntent,
   LoopConfig,
+  PartialRiskMatrixConfig,
   ReleasePromotionDecision,
   ReviewGateVerdict,
   ReviewRevisionDecision,
   RiskLevel,
+  RiskMatrixConfig,
   SpecWriterOutput,
 } from "../types/domain.ts";
 
@@ -41,28 +49,39 @@ export function hasAiLabel(
   return labelNames.some((l) => String(l).trim().toLowerCase() === target);
 }
 
+const RISK_LEVEL_ORDER: readonly RiskLevel[] = ["Low", "Medium", "High"];
+
 /**
- * 3x3 Impact x Severity Risk Matrix:
- * - Low    x Low    -> AI (true)
- * - Low    x Medium -> AI (true)
- * - Medium x Low    -> AI (true)
- * - Medium x Medium -> Human / Wait (false)
- * - High   x Medium -> Human / Wait (false)
- * - Medium x High   -> Human / Wait (false)
- * - High   x High   -> Human / Wait (false)
- * - Low    x High   -> Human / Wait (false)
- * - High   x Low    -> Human / Wait (false)
+ * Evaluates the configurable 3x3 Impact x Severity Risk Matrix.
+ * Defaults to allowing `(Low, Low)`, `(Low, Medium)`, and `(Medium, Low)`.
  */
 export function isAiAllowedRiskMatrix(
   impact: RiskLevel | null | undefined,
   severity: RiskLevel | null | undefined,
+  riskMatrix: PartialRiskMatrixConfig | RiskMatrixConfig = DEFAULT_RISK_MATRIX,
 ): boolean {
   if (!impact || !severity) return false;
-  return (
-    (impact === "Low" && severity === "Low") ||
-    (impact === "Low" && severity === "Medium") ||
-    (impact === "Medium" && severity === "Low")
-  );
+  const matrix = normalizeRiskMatrix(riskMatrix);
+  return Boolean(matrix[impact]?.[severity]);
+}
+
+/**
+ * Formats all allowed `(Impact, Severity)` cells in `riskMatrix` for human-readable
+ * comments and LLM prompts (e.g. "`Low × Low`・`Low × Medium`・`Medium × Low`").
+ */
+export function formatAllowedRiskCells(
+  riskMatrix: PartialRiskMatrixConfig | RiskMatrixConfig = DEFAULT_RISK_MATRIX,
+): string {
+  const matrix = normalizeRiskMatrix(riskMatrix);
+  const cells: string[] = [];
+  for (const imp of RISK_LEVEL_ORDER) {
+    for (const sev of RISK_LEVEL_ORDER) {
+      if (matrix[imp][sev]) {
+        cells.push(`\`${imp} × ${sev}\``);
+      }
+    }
+  }
+  return cells.length > 0 ? cells.join("・") : "なし（すべて人間判断）";
 }
 
 export function extractRiskLevelsFromLabels(labelNames: string[] = []): {
@@ -110,13 +129,16 @@ export function evaluateSpecInitialStatus(
 /**
  * Gate 1 (Ready -> InProgress | Wait | Skip):
  * - First checks that the Issue carries the `AI` tag (`aiLabel`). Without `AI`, AI does NOT touch or escalate the Issue (human-owned task).
- * - When `AI` is present, checks the 3x3 Impact x Severity matrix:
- *   (Low, Low), (Low, Medium), (Medium, Low) -> AI proceeds to InProgress;
- *   all other 6 combinations (or missing risk labels) -> escalate to Wait for human handling.
+ * - When `gate1.enabled === false`, skips risk-matrix gating and proceeds directly to InProgress.
+ * - Otherwise checks the configured 3x3 Impact x Severity `riskMatrix` (respecting `gate1.requireRiskLabels`).
  */
 export function evaluateImplementationEligibility(
   labelNames: string[] = [],
   aiLabel: string = "AI",
+  options: {
+    riskMatrix?: PartialRiskMatrixConfig | RiskMatrixConfig;
+    gate1?: Partial<Gate1GuardrailConfig>;
+  } = {},
 ): EligibilityDecision {
   if (!hasAiLabel(labelNames, aiLabel)) {
     return {
@@ -127,8 +149,27 @@ export function evaluateImplementationEligibility(
     };
   }
 
+  if (options.gate1?.enabled === false) {
+    return {
+      eligible: true,
+      skipWithoutEscalation: false,
+      nextStatusOnReject: null,
+      reason: `Label "${aiLabel}" confirmed and Gate 1 risk check is disabled by config.`,
+    };
+  }
+
   const { impact, severity } = extractRiskLevelsFromLabels(labelNames);
-  const eligible = isAiAllowedRiskMatrix(impact, severity);
+  if ((!impact || !severity) && options.gate1?.requireRiskLabels === false) {
+    return {
+      eligible: true,
+      skipWithoutEscalation: false,
+      nextStatusOnReject: null,
+      reason: `Label "${aiLabel}" confirmed and missing risk labels are allowed (gate1.requireRiskLabels=false).`,
+    };
+  }
+
+  const eligible = isAiAllowedRiskMatrix(impact, severity, options.riskMatrix);
+  const allowedText = formatAllowedRiskCells(options.riskMatrix);
 
   return {
     eligible,
@@ -136,29 +177,39 @@ export function evaluateImplementationEligibility(
     nextStatusOnReject: eligible ? null : "wait",
     reason: eligible
       ? `Label "${aiLabel}" and AI-eligible risk (${impact} x ${severity}) confirmed.`
-      : `Risk (${impact ?? "unset"} x ${severity ?? "unset"}) requires human handling (AI allowed only for Low x Low, Low x Medium, Medium x Low). Escalating to Wait.`,
+      : `Risk (${impact ?? "unset"} x ${severity ?? "unset"}) requires human handling (AI allowed for: ${allowedText}). Escalating to Wait.`,
   };
 }
 
 /**
  * Gate 2 (InReview -> InReview | Wait):
- * Combines mechanical diff guardrails and AI semantic re-evaluation against the 3x3 risk matrix.
- * Any violation or human-tier risk moves the Issue to Wait for human judgment.
+ * Combines mechanical diff guardrails and AI semantic re-evaluation against the configured 3x3 risk matrix.
+ * Supports product-level toggles via `gate2` (`enabled`, `checkRiskMatrix`, `checkSpecAlignment`).
  */
 export function evaluateReviewGateVerdict({
   guardrailResult,
   aiJudgeResult,
+  riskMatrix = DEFAULT_RISK_MATRIX,
+  gate2,
 }: {
   guardrailResult: Pick<GuardrailEvaluationResult, "passed">;
   aiJudgeResult: AiJudgeOutput;
+  riskMatrix?: PartialRiskMatrixConfig | RiskMatrixConfig;
+  gate2?: Partial<Gate2GuardrailConfig>;
 }): ReviewGateVerdict {
   const impact = normalizeRiskLevel(aiJudgeResult?.impact, "Medium");
   const severity = normalizeRiskLevel(aiJudgeResult?.severity, "Medium");
   const specAligned = aiJudgeResult?.spec_aligned === true;
   const hardPassed = guardrailResult?.passed === true;
 
-  const eligible =
-    hardPassed && isAiAllowedRiskMatrix(impact, severity) && specAligned;
+  const gate2Enabled = gate2?.enabled !== false;
+  const riskPassed =
+    gate2?.checkRiskMatrix === false
+      ? true
+      : isAiAllowedRiskMatrix(impact, severity, riskMatrix);
+  const specPassed = gate2?.checkSpecAlignment === false ? true : specAligned;
+
+  const eligible = gate2Enabled ? hardPassed && riskPassed && specPassed : true;
 
   const verdictHeader = eligible
     ? `✅ **AI Review Gate: Auto-Release Eligible (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`
