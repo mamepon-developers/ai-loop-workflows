@@ -137,9 +137,9 @@ flowchart LR
 
 | Impact ＼ Severity | **Low** | **Medium** | **High** |
 | :---: | :---: | :---: | :---: |
-| **Low** | 🤖 **AI (`true`)** | 🤖 **AI (`true`)** | 👤 **人間（`Wait` / `false`）** |
-| **Medium** | 🤖 **AI (`true`)** | 👤 **人間（`Wait` / `false`）** | 👤 **人間（`Wait` / `false`）** |
-| **High** | 👤 **人間（`Wait` / `false`）** | 👤 **人間（`Wait` / `false`）** | 👤 **人間（`Wait` / `false`）** |
+| **Low** | 🤖 **AI** | 🤖 **AI** | 👤 **人間** |
+| **Medium** | 🤖 **AI** | 👤 **人間** | 👤 **人間** |
+| **High** | 👤 **人間** | 👤 **人間** | 👤 **人間** |
 
 * **関門①：実装着手前ゲート（`implement.ts` / `guardrails.gate1`）**
   * `AI` タグ付きで `Ready` に移動された Issue が `guardrails.riskMatrix` で `true` に設定されたセル（デフォルトは `Low × Low` / `Low × Medium` / `Medium × Low`）でない場合、自動実装を行わず即座に `Wait` へ移動します。
