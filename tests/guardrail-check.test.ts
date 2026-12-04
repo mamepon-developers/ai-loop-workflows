@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { normalizeConfig } from "../src/core/config-loader.ts";
 import { evaluateDiffGuardrails } from "../src/policies/diff-guardrail-policy.ts";
 import type { PartialAiLoopConfig } from "../src/types/domain.ts";
 
 const sampleMonorepoConfig: PartialAiLoopConfig = {
   guardrails: {
-    maxChangedFiles: 5,
-    maxChangedLines: 120,
+    maxChangedFiles: 12,
+    maxChangedLines: 300,
     protectedGlobs: [
       "packages/contracts/**/*.proto",
       "buf.yaml",
@@ -26,6 +27,12 @@ const sampleMonorepoConfig: PartialAiLoopConfig = {
 };
 
 describe("evaluateDiffGuardrails", () => {
+  it("defaults maxChangedFiles to 12 and maxChangedLines to 300", () => {
+    const cfg = normalizeConfig({});
+    assert.equal(cfg.guardrails.maxChangedFiles, 12);
+    assert.equal(cfg.guardrails.maxChangedLines, 300);
+  });
+
   it("passes small low-risk changes in a service with added tests", () => {
     const numstatOutput = [
       "12\t3\tapps/services/utility-service/src/logic/HealthLogic.ts",
@@ -96,15 +103,11 @@ describe("evaluateDiffGuardrails", () => {
     assert.equal(res.passed, true);
   });
 
-  it("blocks diffs exceeding maxChangedLines (120) or maxChangedFiles (5)", () => {
-    const numstatOutput = [
-      "30\t10\tapps/services/proxy-service/src/a.ts",
-      "30\t10\tapps/services/proxy-service/src/b.ts",
-      "30\t10\tapps/services/proxy-service/src/c.ts",
-      "10\t0\tapps/services/proxy-service/src/d.ts",
-      "10\t0\tapps/services/proxy-service/src/e.ts",
-      "10\t0\tapps/services/proxy-service/src/f.ts",
-    ].join("\n");
+  it("blocks diffs exceeding maxChangedLines (300) or maxChangedFiles (12)", () => {
+    const numstatOutput = Array.from(
+      { length: 13 },
+      (_, idx) => `20\t5\tapps/services/proxy-service/src/f${idx}.ts`,
+    ).join("\n");
 
     const res = evaluateDiffGuardrails({
       numstatOutput,
@@ -113,6 +116,8 @@ describe("evaluateDiffGuardrails", () => {
     });
 
     assert.equal(res.passed, false);
+    assert.equal(res.changedFilesCount, 13);
+    assert.equal(res.totalLinesChanged, 325);
     assert.ok(res.violations.some((v) => v.includes("maxChangedFiles")));
     assert.ok(res.violations.some((v) => v.includes("maxChangedLines")));
   });

@@ -107,7 +107,7 @@ flowchart LR
 | **`Backlog`** | 👤 人間 / 🤖 ループ | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`spec-writer.yml`）。要判断事項があれば `Wait` へ移動。 |
 | **`Ready`** | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグ付き Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`implementer.yml`）。`AI` タグなし Issue はカンバン同期のみ行い AI 実装はスキップ。 |
 | **`InProgress`** | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する。 |
-| **`InReview`** | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成・Reviewer 自動指定・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、**監査詳細を Issue 側に記録して PR からリンク参照**したうえで、合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。 |
+| **`InReview`** | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成・Reviewer 自動指定・**Issue の実装仕様／受け入れ条件チェックリスト検収更新**・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、**監査結果を Issue 側に記録**したうえで合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。 |
 | **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
 | **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
 | **`Done`** | 👤 **人間** | Issue **Close** または `status:done` 付与 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` 付与）すると、古いステータスラベルが削除されカンバンも自動で `Done` へ移動する（`kanban-sync.yml`）。 |
@@ -132,7 +132,7 @@ flowchart LR
 * **関門②：実装後・実差分ゲート（`diff-guardrail-policy.ts` + `evaluate-gate.ts`）**
   * 実装後の実コード差分の再評価で人間領域（`Medium × Medium` 以上または `High` 含む）に引き上げられた場合、仕様逸脱と判定された場合、または以下の**機械的ハード制約**に1つでも違反した場合、強制的に `auto-release:blocked` を付与して Issue を **`Wait`** へ移動します（人間が誤って Approve しても自動マージされません）：
     1. **保護パス（`protectedGlobs`）の変更**: `.proto` スキーマ、DB マイグレーション、認証・認可基盤、Dockerfile、`.github/**` ワークフロー定義、`package.json` / ロックファイル等
-    2. **変更規模の上限超過**: 変更ファイル数 `> maxChangedFiles`（デフォルト 5）または変更総行数 `> maxChangedLines`（デフォルト 120行）
+    2. **変更規模の上限超過**: 変更ファイル数 `> maxChangedFiles`（デフォルト 12）または変更総行数 `> maxChangedLines`（デフォルト 300行）
     3. **既存テストの削除**: テストファイルの削除、または既存 `it()` / `test()` ケース数の減少（`forbidTestDeletion: true`）
 
 ---
@@ -176,12 +176,12 @@ ai-loop-workflows/
 ├── templates/                               # [6. Templates Layer] ドメイン別に整理された全テンプレート群
 │   ├── github/                              # GitHub 自動生成ドキュメントドメイン
 │   │   ├── issue/
-│   │   │   ├── spec-body.md                 # Issue 仕様書本文テンプレート
+│   │   │   ├── spec-body.md                 # Issue 仕様書本文テンプレート (5章構成)
 │   │   │   └── review-gate-comment.md       # Issue 関門②実差分監査レポートテンプレート
 │   │   └── pull-request/
-│   │       ├── body.md                      # PR 本文テンプレート
-│   │       └── review-gate-comment.md       # PR 側からの Issue 監査結果参照リンクテンプレート
+│   │       └── body.md                      # PR 本文テンプレート
 │   └── caller-repo/                         # 呼び出し元プロダクトリポジトリ導入スタータードメイン
+│       ├── .github/ISSUE_TEMPLATE/          # GitHub Issue 起票用テンプレート (task-spec.md / config.yml)
 │       ├── .github/ai-loop.config.json      # ボード・品質ゲート・保護パス・レビュアー設定テンプレート
 │       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (6本)
 │       ├── .github/scripts/setup-board.sh   # カンバン（Projects v2）自動作成・7ステータス色設定スクリプト
@@ -431,8 +431,8 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
     "smokeTest": "bash .github/scripts/smoke-test.sh"
   },
   "guardrails": {
-    "maxChangedFiles": 5,
-    "maxChangedLines": 120,
+    "maxChangedFiles": 12,
+    "maxChangedLines": 300,
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
@@ -462,8 +462,8 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
 | `nodeVersion` | `string` (`"24"`) | 品質ゲート実行環境の Node.js バージョン |
 | `packageManager` | `string` (`"npm"`) | Corepack で有効化するパッケージマネージャ指定（例: `"pnpm@10.11.0"`, `"npm"`） |
 | `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test`（実装・監査時に順次実行、空文字の項目はスキップ）およびリリース後の `smokeTest` |
-| `guardrails.maxChangedFiles` | `number` (`5`) | 1 PR あたりの最大変更ファイル数（超過時は `Wait` へ退避） |
-| `guardrails.maxChangedLines` | `number` (`120`) | 1 PR あたりの最大変更行数 `added + deleted`（超過時は `Wait` へ退避） |
+| `guardrails.maxChangedFiles` | `number` (`12`) | 1 PR あたりの最大変更ファイル数（超過時は `Wait` へ退避） |
+| `guardrails.maxChangedLines` | `number` (`300`) | 1 PR あたりの最大変更行数 `added + deleted`（超過時は `Wait` へ退避） |
 | `guardrails.protectedGlobs` | `string[]` | AI による変更を禁止する glob パターン配列（1ファイルでも一致したら `Wait` へ退避） |
 | `guardrails.forbidTestDeletion` | `boolean` (`true`) | 既存テストファイルの削除や `it()` / `test()` ケース数の減少を禁止するか |
 | `reviewers` | `string[]` (`[]`) | Bot が PR 作成時に自動で `--reviewer` 指定する人間の GitHub ユーザー名リスト |

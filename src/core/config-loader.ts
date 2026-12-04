@@ -41,8 +41,8 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
     smokeTest: "",
   },
   guardrails: {
-    maxChangedFiles: 5,
-    maxChangedLines: 120,
+    maxChangedFiles: 12,
+    maxChangedLines: 300,
     protectedGlobs: [
       ".github/**",
       "**/Dockerfile",

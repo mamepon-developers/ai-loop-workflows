@@ -116,7 +116,24 @@ export interface SpecWriterOutput {
   severity?: string;
   needs_human_decision?: boolean;
   decision_reason?: string;
+  overview?: string;
+  investigation?: string;
+  acceptance_criteria?: string;
+  test_plan?: string;
+  risk_rationale?: string;
   spec_markdown?: string;
+}
+
+export interface ChecklistItem {
+  index: number;
+  text: string;
+  details: string;
+}
+
+export interface AcceptanceCheckOutput {
+  verified_indices?: number[];
+  unmet_required_indices?: number[];
+  summary?: string;
 }
 
 export interface AiJudgeOutput {

@@ -29,8 +29,8 @@
     "smokeTest": "bash .github/scripts/smoke-test.sh"
   },
   "guardrails": {
-    "maxChangedFiles": 5,
-    "maxChangedLines": 120,
+    "maxChangedFiles": 12,
+    "maxChangedLines": 300,
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
