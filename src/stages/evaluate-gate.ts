@@ -89,6 +89,28 @@ sh(`git fetch origin "${baseRef}"`);
 
 const numstatOutput = shCapture(`git diff --numstat "origin/${baseRef}...HEAD"`);
 const rawDiffOutput = shCapture(`git diff "origin/${baseRef}...HEAD"`);
+
+if (config.guardrails.gate2.enabled === false) {
+  console.log(
+    `[evaluate-gate] guardrails.gate2.enabled is false; marking PR #${prNumber} as auto-release:eligible after CI checks.`,
+  );
+  await gh.setGateLabelOnPr(repo, prNumber, true);
+  if (linkedIssueNumber) {
+    await gh.commentIssue(
+      repo,
+      linkedIssueNumber,
+      `✅ **AI Review Gate: Auto-Release Eligible（関門② 差分・リスク監査スキップ設定）**\n\nCI 品質検証を通過し、\`.github/ai-loop.config.json\` の \`guardrails.gate2.enabled: false\` 設定に基づき PR #${prNumber} に \`auto-release:eligible\` を付与しました。`,
+    );
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber: linkedIssueNumber,
+      board: config.board,
+      statusKey: "inreview",
+    });
+  }
+  process.exit(0);
+}
+
 const guardrailResult = evaluateDiffGuardrails({
   numstatOutput,
   rawDiffOutput,
@@ -111,7 +133,12 @@ const aiJudgeResult = await runClaudeJson<AiJudgeOutput>({
   oidcConfig: config.anthropic.oidc,
 });
 
-const verdict = evaluateReviewGateVerdict({ guardrailResult, aiJudgeResult });
+const verdict = evaluateReviewGateVerdict({
+  guardrailResult,
+  aiJudgeResult,
+  riskMatrix: config.guardrails.riskMatrix,
+  gate2: config.guardrails.gate2,
+});
 
 await gh.setGateLabelOnPr(repo, prNumber, verdict.eligible);
 

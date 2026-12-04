@@ -9,6 +9,35 @@ export type KanbanStatusKey =
 
 export type RiskLevel = "Low" | "Medium" | "High";
 
+export interface RiskMatrixRow {
+  Low: boolean;
+  Medium: boolean;
+  High: boolean;
+}
+
+export interface RiskMatrixConfig {
+  Low: RiskMatrixRow;
+  Medium: RiskMatrixRow;
+  High: RiskMatrixRow;
+}
+
+export interface PartialRiskMatrixConfig {
+  Low?: Partial<RiskMatrixRow>;
+  Medium?: Partial<RiskMatrixRow>;
+  High?: Partial<RiskMatrixRow>;
+}
+
+export interface Gate1GuardrailConfig {
+  enabled: boolean;
+  requireRiskLabels: boolean;
+}
+
+export interface Gate2GuardrailConfig {
+  enabled: boolean;
+  checkRiskMatrix: boolean;
+  checkSpecAlignment: boolean;
+}
+
 export interface BoardFieldsConfig {
   status: string;
   impact: string;
@@ -42,11 +71,25 @@ export interface RepoCommandsConfig {
 }
 
 export interface GuardrailsConfig {
-  maxChangedFiles: number;
-  maxChangedLines: number;
+  riskMatrix: RiskMatrixConfig;
+  gate1: Gate1GuardrailConfig;
+  gate2: Gate2GuardrailConfig;
+  maxChangedFiles: number | null;
+  maxChangedLines: number | null;
   maxReviewIterations: number;
   protectedGlobs: string[];
   forbidTestDeletion: boolean;
+}
+
+export interface PartialGuardrailsConfig {
+  riskMatrix?: PartialRiskMatrixConfig;
+  gate1?: Partial<Gate1GuardrailConfig>;
+  gate2?: Partial<Gate2GuardrailConfig>;
+  maxChangedFiles?: number | null;
+  maxChangedLines?: number | null;
+  maxReviewIterations?: number;
+  protectedGlobs?: string[];
+  forbidTestDeletion?: boolean;
 }
 
 export interface LoopConfig {
@@ -93,7 +136,7 @@ export interface PartialAiLoopConfig {
   nodeVersion?: string;
   packageManager?: string;
   commands?: Partial<RepoCommandsConfig>;
-  guardrails?: Partial<GuardrailsConfig>;
+  guardrails?: PartialGuardrailsConfig;
   reviewers?: string[];
   loop?: Partial<LoopConfig>;
 }

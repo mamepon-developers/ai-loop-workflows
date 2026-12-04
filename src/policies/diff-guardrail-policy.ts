@@ -1,9 +1,9 @@
-import { DEFAULT_CONFIG } from "../core/config-loader.ts";
+import { normalizeGuardrailsConfig } from "../core/config-loader.ts";
 import type {
   DiffFileStat,
   GuardrailEvaluationResult,
-  GuardrailsConfig,
   PartialAiLoopConfig,
+  PartialGuardrailsConfig,
 } from "../types/domain.ts";
 
 export function globToRegExp(glob: string): RegExp {
@@ -102,7 +102,7 @@ export function detectTestDeletions(rawDiffOutput: string): string[] {
 export interface EvaluateDiffGuardrailsInput {
   numstatOutput: string;
   rawDiffOutput?: string;
-  config?: PartialAiLoopConfig | Partial<GuardrailsConfig>;
+  config?: PartialAiLoopConfig | PartialGuardrailsConfig;
 }
 
 export function evaluateDiffGuardrails({
@@ -113,12 +113,9 @@ export function evaluateDiffGuardrails({
   const partialGuardrails =
     "guardrails" in config && config.guardrails
       ? config.guardrails
-      : (config as Partial<GuardrailsConfig>);
+      : (config as PartialGuardrailsConfig);
 
-  const rules: GuardrailsConfig = {
-    ...DEFAULT_CONFIG.guardrails,
-    ...partialGuardrails,
-  };
+  const rules = normalizeGuardrailsConfig(partialGuardrails);
 
   const files = parseNumstat(numstatOutput);
   const changedFilesCount = files.length;
@@ -129,13 +126,21 @@ export function evaluateDiffGuardrails({
 
   const violations: string[] = [];
 
-  if (changedFilesCount > rules.maxChangedFiles) {
+  if (
+    rules.maxChangedFiles !== null &&
+    rules.maxChangedFiles > 0 &&
+    changedFilesCount > rules.maxChangedFiles
+  ) {
     violations.push(
       `Changed files (${changedFilesCount}) exceeds maxChangedFiles (${rules.maxChangedFiles}).`,
     );
   }
 
-  if (totalLinesChanged > rules.maxChangedLines) {
+  if (
+    rules.maxChangedLines !== null &&
+    rules.maxChangedLines > 0 &&
+    totalLinesChanged > rules.maxChangedLines
+  ) {
     violations.push(
       `Total changed lines (${totalLinesChanged}) exceeds maxChangedLines (${rules.maxChangedLines}).`,
     );

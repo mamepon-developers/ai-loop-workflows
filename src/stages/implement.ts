@@ -20,7 +20,10 @@ import {
   renderPrompt,
   upsertPullRequestSection,
 } from "../core/template-engine.ts";
-import { evaluateImplementationEligibility } from "../policies/risk-policy.ts";
+import {
+  evaluateImplementationEligibility,
+  formatAllowedRiskCells,
+} from "../policies/risk-policy.ts";
 import type { AcceptanceCheckOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
@@ -37,6 +40,10 @@ const labelNames = extractLabelNames(issue.labels);
 const eligibility = evaluateImplementationEligibility(
   labelNames,
   config.aiLabel,
+  {
+    riskMatrix: config.guardrails.riskMatrix,
+    gate1: config.guardrails.gate1,
+  },
 );
 
 // Skip cleanly without modifying status when the Issue does not carry the `AI` tag
@@ -45,7 +52,7 @@ if (!eligibility.eligible && eligibility.skipWithoutEscalation) {
   process.exit(0);
 }
 
-// Gate 1: AI-tagged tasks that are non-low-risk require human judgment -> escalate to Wait
+// Gate 1: AI-tagged tasks outside configured risk matrix require human judgment -> escalate to Wait
 if (!eligibility.eligible) {
   console.log(`[implement] Escalating to Wait: ${eligibility.reason}`);
   await gh.syncIssueKanban({
@@ -54,10 +61,11 @@ if (!eligibility.eligible) {
     board: config.board,
     statusKey: eligibility.nextStatusOnReject ?? "wait",
   });
+  const allowedCells = formatAllowedRiskCells(config.guardrails.riskMatrix);
   await gh.commentIssue(
     repo,
     issueNumber,
-    `⏸️ **人間の対応・判断が必要です（Status: \`Wait\` へ移動）**: \`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行うのは \`Low × Low\`・\`Low × Medium\`・\`Medium × Low\` の組み合わせのみです（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスクを分割してリスクを引き下げた上で再度 \`status:ready\` を付与してください。`,
+    `⏸️ **人間の対応・判断が必要です（Status: \`Wait\` へ移動）**: \`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行う設定は ${allowedCells} です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスク分割または \`.github/ai-loop.config.json\` の \`guardrails.riskMatrix\` 設定を見直した上で再度 \`status:ready\` を付与してください。`,
   );
   process.exit(0);
 }

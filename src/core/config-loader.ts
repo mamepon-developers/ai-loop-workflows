@@ -1,5 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
-import type { AiLoopConfig, PartialAiLoopConfig } from "../types/domain.ts";
+import type {
+  AiLoopConfig,
+  GuardrailsConfig,
+  PartialAiLoopConfig,
+  PartialGuardrailsConfig,
+  PartialRiskMatrixConfig,
+  RiskMatrixConfig,
+} from "../types/domain.ts";
+
+export const DEFAULT_RISK_MATRIX: RiskMatrixConfig = {
+  Low: { Low: true, Medium: true, High: false },
+  Medium: { Low: true, Medium: false, High: false },
+  High: { Low: false, Medium: false, High: false },
+};
 
 export const DEFAULT_CONFIG: AiLoopConfig = {
   aiLabel: "AI",
@@ -41,6 +54,16 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
     smokeTest: "",
   },
   guardrails: {
+    riskMatrix: DEFAULT_RISK_MATRIX,
+    gate1: {
+      enabled: true,
+      requireRiskLabels: true,
+    },
+    gate2: {
+      enabled: true,
+      checkRiskMatrix: true,
+      checkSpecAlignment: true,
+    },
     maxChangedFiles: 12,
     maxChangedLines: 300,
     maxReviewIterations: 3,
@@ -60,6 +83,46 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
     focusAreas: [],
   },
 };
+
+export function normalizeRiskMatrix(
+  raw?: PartialRiskMatrixConfig,
+): RiskMatrixConfig {
+  return {
+    Low: {
+      ...DEFAULT_RISK_MATRIX.Low,
+      ...(raw?.Low ?? {}),
+    },
+    Medium: {
+      ...DEFAULT_RISK_MATRIX.Medium,
+      ...(raw?.Medium ?? {}),
+    },
+    High: {
+      ...DEFAULT_RISK_MATRIX.High,
+      ...(raw?.High ?? {}),
+    },
+  };
+}
+
+export function normalizeGuardrailsConfig(
+  raw?: PartialGuardrailsConfig,
+): GuardrailsConfig {
+  return {
+    ...DEFAULT_CONFIG.guardrails,
+    ...(raw ?? {}),
+    riskMatrix: normalizeRiskMatrix(raw?.riskMatrix),
+    gate1: {
+      ...DEFAULT_CONFIG.guardrails.gate1,
+      ...(raw?.gate1 ?? {}),
+    },
+    gate2: {
+      ...DEFAULT_CONFIG.guardrails.gate2,
+      ...(raw?.gate2 ?? {}),
+    },
+    protectedGlobs: Array.isArray(raw?.protectedGlobs)
+      ? raw.protectedGlobs
+      : DEFAULT_CONFIG.guardrails.protectedGlobs,
+  };
+}
 
 export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
   const aiLabel = String(raw.aiLabel ?? "").trim() || DEFAULT_CONFIG.aiLabel;
@@ -92,10 +155,7 @@ export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
       ...DEFAULT_CONFIG.commands,
       ...(raw.commands ?? {}),
     },
-    guardrails: {
-      ...DEFAULT_CONFIG.guardrails,
-      ...(raw.guardrails ?? {}),
-    },
+    guardrails: normalizeGuardrailsConfig(raw.guardrails),
     reviewers: Array.isArray(raw.reviewers)
       ? raw.reviewers
       : DEFAULT_CONFIG.reviewers,
