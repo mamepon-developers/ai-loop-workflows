@@ -112,7 +112,7 @@ flowchart LR
 
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
-| **`Backlog`** | 👤 / 🤖 | Issue 作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issue に追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
+| **`Backlog`** | 👤/🤖 | Issue 作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issue に追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
 | **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issue だけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issue に記録し、合格なら PR に `auto-release:eligible`（`review-gate.yml`）。 |
