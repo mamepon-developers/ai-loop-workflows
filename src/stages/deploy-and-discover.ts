@@ -23,7 +23,7 @@ const repo = process.env.GITHUB_REPOSITORY ?? "";
 const configPath =
   process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
 const discoverOnly = process.env.STAGE_DISCOVER_ONLY === "true";
-const token = process.env.PROJECT_PAT ?? "";
+const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);

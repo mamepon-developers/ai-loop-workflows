@@ -99,12 +99,29 @@ export interface GitHubClient {
     prNumber: number,
     eligible: boolean,
   ) => Promise<void>;
+  resolveCommitIdentity: (
+    appSlug?: string,
+  ) => Promise<{ name: string; email: string }>;
   syncIssueKanban: (params: KanbanSyncParams) => Promise<KanbanSyncResult>;
+}
+
+export function formatGitHubNoreplyIdentity(actor: {
+  id?: number;
+  login: string;
+}): { name: string; email: string } {
+  const name = actor.login.trim();
+  const email =
+    typeof actor.id === "number" && actor.id > 0
+      ? `${actor.id}+${name}@users.noreply.github.com`
+      : `${name}@users.noreply.github.com`;
+  return { name, email };
 }
 
 export function createGitHubClient(token?: string): GitHubClient {
   if (!token) {
-    throw new Error("GitHub token is required to initialize GitHubClient.");
+    throw new Error(
+      "GitHub token is required. Configure GH_APP_ID + GH_APP_PRIVATE_KEY (recommended) or PROJECT_PAT.",
+    );
   }
 
   const headers: Record<string, string> = {
@@ -480,6 +497,45 @@ export function createGitHubClient(token?: string): GitHubClient {
     return { issue, projectItemId: itemId };
   }
 
+  async function resolveCommitIdentity(
+    appSlug?: string,
+  ): Promise<{ name: string; email: string }> {
+    const cleanSlug = appSlug?.trim();
+    if (cleanSlug) {
+      const botLogin = cleanSlug.endsWith("[bot]")
+        ? cleanSlug
+        : `${cleanSlug}[bot]`;
+      try {
+        const botUser = await rest<{ id?: number; login?: string }>(
+          `/users/${encodeURIComponent(botLogin)}`,
+        );
+        return formatGitHubNoreplyIdentity({
+          id: botUser?.id,
+          login: botUser?.login || botLogin,
+        });
+      } catch {
+        return formatGitHubNoreplyIdentity({ login: botLogin });
+      }
+    }
+
+    try {
+      const currentUser = await rest<{ id?: number; login?: string }>("/user");
+      if (currentUser?.login) {
+        return formatGitHubNoreplyIdentity({
+          id: currentUser.id,
+          login: currentUser.login,
+        });
+      }
+    } catch {
+      // GitHub App installation tokens without appSlug fall through to default bot identity
+    }
+
+    return {
+      name: "ai-loop-bot",
+      email: "ai-loop-bot@users.noreply.github.com",
+    };
+  }
+
   return {
     rest,
     graphql,
@@ -491,6 +547,7 @@ export function createGitHubClient(token?: string): GitHubClient {
     commentIssue,
     addLabels,
     setGateLabelOnPr,
+    resolveCommitIdentity,
     syncIssueKanban,
   };
 }

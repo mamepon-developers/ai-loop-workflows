@@ -9,10 +9,12 @@ jobs:
     if: >-
       github.event.review.state == 'approved' &&
       (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
-    uses: mamepone/ai-loop-workflows/.github/workflows/reusable-approve-release.yml@develop
+    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-approve-release.yml@develop
     with:
       pr-number: ${{ github.event.pull_request.number }}
-      orchestrator-repo: "mamepone/ai-loop-workflows"
+      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
       orchestrator-ref: "develop"
+      gh-app-id: ${{ vars.GH_APP_ID }}
     secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
       PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

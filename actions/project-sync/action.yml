@@ -3,7 +3,7 @@ description: "Synchronizes exclusive status/impact/severity labels on an Issue a
 
 inputs:
   github-token:
-    description: "PAT with repo and project scopes (PROJECT_PAT)"
+    description: "GitHub App installation token or PAT with repo and project scopes"
     required: true
   repository:
     description: "Target repository in owner/repo format"

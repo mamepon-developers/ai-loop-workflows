@@ -11,7 +11,7 @@ on:
         description: "Repository hosting ai-loop-workflows (owner/repo)"
         required: false
         type: string
-        default: "mamepone/ai-loop-workflows"
+        default: "mamepon-developers/ai-loop-workflows"
       orchestrator-ref:
         description: "Git ref of ai-loop-workflows"
         required: false
@@ -22,6 +22,11 @@ on:
         required: false
         type: string
         default: ".github/ai-loop.config.json"
+      gh-app-id:
+        description: "GitHub App ID for short-lived installation token generation (recommended)"
+        required: false
+        type: string
+        default: ""
       anthropic-federation-rule-id:
         description: "Anthropic OIDC Workload Identity Federation Rule ID (fdrl_...)"
         required: false
@@ -51,8 +56,12 @@ on:
       ANTHROPIC_API_KEY:
         description: "Optional static Anthropic API key fallback when OIDC is not used"
         required: false
+      GH_APP_PRIVATE_KEY:
+        description: "GitHub App Private Key (.pem) for short-lived installation token generation"
+        required: false
       PROJECT_PAT:
-        required: true
+        description: "Optional Personal Access Token fallback when GitHub App is not configured"
+        required: false
 
 jobs:
   write-spec:
@@ -63,10 +72,19 @@ jobs:
       id-token: write
       contents: read
     steps:
+      - name: Generate GitHub App Installation Token
+        id: app-token
+        if: ${{ inputs.gh-app-id != '' && secrets.GH_APP_PRIVATE_KEY != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.gh-app-id }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
       - name: Checkout Caller Repository
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.PROJECT_PAT }}
+          token: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT || github.token }}
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -75,11 +93,22 @@ jobs:
 
       - name: Checkout AI Loop Engine Modules
         env:
-          GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+          ORCHESTRATOR_REPO: ${{ inputs.orchestrator-repo }}
+          ORCHESTRATOR_REF: ${{ inputs.orchestrator-ref }}
+          FALLBACK_PAT: ${{ secrets.PROJECT_PAT }}
         run: |
-          git clone --depth 1 --branch "${{ inputs.orchestrator-ref }}" \
-            "https://x-access-token:${GH_TOKEN}@github.com/${{ inputs.orchestrator-repo }}.git" \
-            "${RUNNER_TEMP}/ai-loop-engine"
+          if ! git clone --depth 1 --branch "${ORCHESTRATOR_REF}" \
+            "https://github.com/${ORCHESTRATOR_REPO}.git" \
+            "${RUNNER_TEMP}/ai-loop-engine"; then
+            if [ -n "${FALLBACK_PAT}" ]; then
+              rm -rf "${RUNNER_TEMP}/ai-loop-engine"
+              git clone --depth 1 --branch "${ORCHESTRATOR_REF}" \
+                "https://x-access-token:${FALLBACK_PAT}@github.com/${ORCHESTRATOR_REPO}.git" \
+                "${RUNNER_TEMP}/ai-loop-engine"
+            else
+              exit 1
+            fi
+          fi
 
       - name: Run Spec Writer UseCase
         env:
@@ -89,7 +118,8 @@ jobs:
           ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic-workspace-id }}
           ANTHROPIC_OIDC_AUDIENCE: ${{ inputs.anthropic-oidc-audience }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
+          PROJECT_PAT: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
           STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
         run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/write-spec.ts"
