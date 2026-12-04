@@ -11,11 +11,13 @@ import {
   evaluateSpecInitialStatus,
   extractLinkedIssueNumber,
   formatAllowedRiskCells,
+  formatHumanIssueComments,
   formatPullRequestReviewFeedback,
   hasAiLabel,
   hasSpecMarker,
   hasUnresolvedConflictMarkers,
   isAiAllowedRiskMatrix,
+  isAutomatedSystemComment,
   isBotLogin,
   resolveKanbanSyncIntent,
 } from "../src/policies/risk-policy.ts";
@@ -565,5 +567,66 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       ),
       false,
     );
+  });
+
+  it("Human Issue Comments Context: filters out bots & system banners, preserves chronological human instructions, and truncates oldest first", () => {
+    assert.equal(formatHumanIssueComments([]), "(補足コメントなし)");
+    assert.equal(
+      isAutomatedSystemComment(
+        "⏸️ **人間の対応・判断が必要です（Status: `Wait` へ移動）**: ...",
+      ),
+      true,
+    );
+    assert.equal(
+      isAutomatedSystemComment(
+        "✅ **AI Review Gate: Auto-Release Eligible (`Impact: Low` / `Severity: Low`)**",
+      ),
+      true,
+    );
+    assert.equal(
+      isAutomatedSystemComment("オプションBの方針で実装を進めてください。"),
+      false,
+    );
+
+    const mixedComments = [
+      {
+        id: 1,
+        body: "初期補足: エラー時は例外ではなく null を返してください。",
+        created_at: "2026-12-04T01:00:00Z",
+        user: { login: "architect-user", type: "User" },
+      },
+      {
+        id: 2,
+        body: "⏸️ **人間の対応・判断が必要です（Status: `Wait` へ移動）**: 空文字の扱いを教えてください。",
+        created_at: "2026-12-04T01:05:00Z",
+        user: { login: "example-ai-loop[bot]", type: "Bot" },
+      },
+      {
+        id: 3,
+        body: "✅ **AI Review Gate: Auto-Release Eligible** (posted via PAT account)",
+        created_at: "2026-12-04T01:06:00Z",
+        user: { login: "machine-pat-user", type: "User" },
+      },
+      {
+        id: 4,
+        body: "回答: 空文字や空白のみの文字列も null として扱う仕様でお願いします。",
+        created_at: "2026-12-04T01:10:00Z",
+        user: { login: "architect-user", type: "User" },
+      },
+    ];
+
+    const formatted = formatHumanIssueComments(mixedComments);
+    assert.ok(formatted.includes("### コメント 1: @architect-user"));
+    assert.ok(formatted.includes("エラー時は例外ではなく null"));
+    assert.ok(formatted.includes("### コメント 2: @architect-user"));
+    assert.ok(formatted.includes("空文字や空白のみの文字列も null"));
+    assert.equal(formatted.includes("example-ai-loop[bot]"), false);
+    assert.equal(formatted.includes("AI Review Gate"), false);
+
+    // Truncation keeps the NEWEST human comment intact when maxTotalChars is tight
+    const tight = formatHumanIssueComments(mixedComments, 120);
+    assert.ok(tight.includes("古いコメント 1 件は文字数上限のため省略されました"));
+    assert.ok(tight.includes("空文字や空白のみの文字列も null"));
+    assert.equal(tight.includes("初期補足"), false);
   });
 });

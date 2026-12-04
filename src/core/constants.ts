@@ -160,7 +160,19 @@ export const MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS = 300;
  */
 export const MAX_PROMPT_DIFF_CHARS = 35_000;
 export const MAX_INLINE_DIFF_HUNK_CHARS = 800;
+export const MAX_ISSUE_COMMENTS_CONTEXT_CHARS = 12_000;
+export const MAX_SINGLE_ISSUE_COMMENT_CHARS = 4_000;
 export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;
+
+export const AUTOMATED_SYSTEM_COMMENT_PREFIXES: readonly string[] = [
+  "⏸️ **",
+  "⚠️ **",
+  "❌ **",
+  "✅ **AI Review Gate",
+  "🛑 **AI Review Gate",
+  "🔄 **PR #",
+  "🚀 **Release",
+];
 
 export const DEFAULT_NODE_VERSION = "24";
 export const DEFAULT_PACKAGE_MANAGER = "pnpm@10.11.0";

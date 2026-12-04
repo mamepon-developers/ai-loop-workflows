@@ -29,6 +29,7 @@ import {
 import {
   evaluateReviewRevisionEligibility,
   extractLinkedIssueNumber,
+  formatHumanIssueComments,
   formatPullRequestReviewFeedback,
   isBotLogin,
 } from "../policies/risk-policy.ts";
@@ -60,11 +61,16 @@ const linkedIssueNumber = extractLinkedIssueNumber(prData.body);
 let linkedIssueTitle = prData.title || "";
 let linkedIssueBody = "";
 let linkedIssueLabels: string[] = [];
+let linkedIssueHumanComments = "(補足コメントなし)";
 if (linkedIssueNumber) {
-  const linkedIssue = await gh.getIssue(repo, linkedIssueNumber);
+  const [linkedIssue, issueComments] = await Promise.all([
+    gh.getIssue(repo, linkedIssueNumber),
+    gh.listIssueComments(repo, linkedIssueNumber),
+  ]);
   linkedIssueTitle = linkedIssue.title || linkedIssueTitle;
   linkedIssueBody = linkedIssue.body || "";
   linkedIssueLabels = extractLabelNames(linkedIssue.labels);
+  linkedIssueHumanComments = formatHumanIssueComments(issueComments);
 }
 
 const decision = evaluateReviewRevisionEligibility({
@@ -158,6 +164,7 @@ try {
     ISSUE_NUMBER: linkedIssueNumber ?? "N/A",
     ISSUE_TITLE: linkedIssueTitle,
     ISSUE_BODY: linkedIssueBody || "(関連Issue本文なし)",
+    HUMAN_COMMENTS: linkedIssueHumanComments,
     ITERATION: decision.iteration,
     MAX_ITERATIONS: decision.maxIterations,
     REVIEW_FEEDBACK_MARKDOWN: reviewFeedbackMarkdown,
@@ -233,6 +240,7 @@ try {
         ISSUE_NUMBER: linkedIssueNumber,
         ISSUE_TITLE: latestIssue.title || "",
         ISSUE_BODY: workingBody,
+        HUMAN_COMMENTS: linkedIssueHumanComments,
         CHECKLIST_ITEMS_JSON: JSON.stringify(uncheckedItems, null, 2),
         QUALITY_GATES_STATUS:
           "lint / typecheck / build / test の全品質ゲートコマンドがエラーゼロ（exit code 0）で通過済み",

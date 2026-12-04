@@ -82,6 +82,10 @@ export interface GitHubClient {
   ) => Promise<T>;
   ensureLabel: (repo: string, labelName: string) => Promise<void>;
   getIssue: (repo: string, issueNumber: number) => Promise<GitHubIssue>;
+  listIssueComments: (
+    repo: string,
+    issueNumber: number,
+  ) => Promise<GitHubComment[]>;
   listIssueEvents: (
     repo: string,
     issueNumber: number,
@@ -396,6 +400,34 @@ export function createGitHubClient(
     issueNumber: number,
   ): Promise<GitHubIssue> {
     return rest<GitHubIssue>(`/repos/${repo}/issues/${issueNumber}`);
+  }
+
+  async function listIssueComments(
+    repo: string,
+    issueNumber: number,
+  ): Promise<GitHubComment[]> {
+    const firstPath = `/repos/${repo}/issues/${issueNumber}/comments?per_page=${GITHUB_MAX_PER_PAGE}`;
+    const { res, bodyText } = await requestWithRetry(
+      `${GITHUB_API_BASE_URL}${firstPath}`,
+      { headers },
+      `REST GET ${firstPath}`,
+    );
+    if (!res.ok) {
+      return [];
+    }
+    const linkHeader = res.headers.get("link") ?? "";
+    const lastMatch = linkHeader.match(/<([^>]+)>;\s*rel="last"/);
+    if (lastMatch?.[1]) {
+      const lastPage = await requestWithRetry(
+        lastMatch[1],
+        { headers },
+        `REST GET ${firstPath} (last page)`,
+      );
+      if (lastPage.res.ok && lastPage.bodyText) {
+        return JSON.parse(lastPage.bodyText) as GitHubComment[];
+      }
+    }
+    return bodyText ? (JSON.parse(bodyText) as GitHubComment[]) : [];
   }
 
   async function listIssueEvents(
@@ -823,6 +855,7 @@ export function createGitHubClient(
     graphql,
     ensureLabel,
     getIssue,
+    listIssueComments,
     listIssueEvents,
     updateIssue,
     createIssue,

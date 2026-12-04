@@ -6,6 +6,10 @@ Pull Request の実コード差分（`git diff`）と、元の Issue 仕様書�
 
 {{ISSUE_BODY}}
 
+## Issue コメント欄での人間の補足指示・仕様回答
+※ コメント欄で人間が仕様変更・方針回答を行っている場合は、その指示内容も正当な合意仕様として `spec_aligned` 判定に含めてください。
+{{HUMAN_COMMENTS}}
+
 ## 機械的ガードレール検査結果
 ```json
 {{GUARDRAIL_REPORT_JSON}}

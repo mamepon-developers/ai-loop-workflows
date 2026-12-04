@@ -3,6 +3,10 @@
 ## 対象 Issue #{{ISSUE_NUMBER}}: {{ISSUE_TITLE}}
 {{ISSUE_BODY}}
 
+## Issue コメント欄での人間の補足指示・仕様回答（時系列）
+※ `Wait` 退避後の人間からの回答や追加指示がある場合は、上記本文に対する最新の決定事項として最優先で反映してください。
+{{HUMAN_COMMENTS}}
+
 ## 厳守すべきガードレール設定 (`ai-loop.config.json`)
 ```json
 {{REPO_CONFIG_JSON}}

@@ -34,6 +34,7 @@ import {
 import {
   evaluateImplementationEligibility,
   formatAllowedRiskCells,
+  formatHumanIssueComments,
 } from "../policies/risk-policy.ts";
 import type { AcceptanceCheckOutput } from "../types/domain.ts";
 
@@ -121,10 +122,14 @@ try {
     }
   }
 
+  const issueComments = await gh.listIssueComments(repo, issueNumber);
+  const humanComments = formatHumanIssueComments(issueComments);
+
   const prompt = renderPrompt("implementer.md", {
     ISSUE_NUMBER: issueNumber,
     ISSUE_TITLE: issue.title || "",
     ISSUE_BODY: issue.body || "",
+    HUMAN_COMMENTS: humanComments,
     REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
     CMD_LINT: config.commands.lint,
     CMD_TYPECHECK: config.commands.typecheck,
@@ -207,6 +212,7 @@ try {
         ISSUE_NUMBER: issueNumber,
         ISSUE_TITLE: latestIssue.title || "",
         ISSUE_BODY: workingBody,
+        HUMAN_COMMENTS: humanComments,
         CHECKLIST_ITEMS_JSON: JSON.stringify(uncheckedItems, null, 2),
         QUALITY_GATES_STATUS:
           "lint / typecheck / build / test の全品質ゲートコマンドがエラーゼロ（exit code 0）で通過済み",

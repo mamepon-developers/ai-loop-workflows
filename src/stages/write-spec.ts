@@ -19,6 +19,7 @@ import {
 import {
   evaluateSpecInitialStatus,
   formatAllowedRiskCells,
+  formatHumanIssueComments,
   hasSpecMarker,
   normalizeRiskLevel,
 } from "../policies/risk-policy.ts";
@@ -71,9 +72,13 @@ await gh.syncIssueKanban({
 try {
   ensureClaudeCliInstalled();
 
+  const issueComments = await gh.listIssueComments(repo, issueNumber);
+  const humanComments = formatHumanIssueComments(issueComments);
+
   const prompt = renderPrompt("spec-writer.md", {
     ISSUE_TITLE: issue.title || "",
     ISSUE_NOTES: (issue.body || "").trim() || "(なし)",
+    HUMAN_COMMENTS: humanComments,
     REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
     ALLOWED_RISK_CELLS: formatAllowedRiskCells(config.guardrails.riskMatrix),
     MAX_CHANGED_FILES:
