@@ -1,0 +1,170 @@
+/**
+ * Repository & workflow file path / branch conventions
+ */
+export const DEFAULT_CONFIG_PATH = ".github/ai-loop.config.json";
+export const DEFAULT_BASE_BRANCH = "develop";
+export const DEFAULT_GUARDRAIL_BASE_REF = `origin/${DEFAULT_BASE_BRANCH}`;
+export const DEFAULT_GUARDRAIL_HEAD_REF = "HEAD";
+export const DEFAULT_GUARDRAIL_REPORT_PATH = "/tmp/guardrail-report.json";
+export const DEFAULT_TEMP_DIR = "/tmp";
+export const AI_ISSUE_BRANCH_PREFIX = "ai/issue-";
+export const DEFAULT_SSH_DEPLOY_USER = "ubuntu";
+
+export const PRIVATE_DIR_MODE = 0o700;
+export const PRIVATE_FILE_MODE = 0o600;
+
+/**
+ * GitHub Labels, prefixes, bot suffixes, and standard palette colors
+ */
+export const DEFAULT_AI_LABEL = "AI";
+
+export const LABEL_PREFIX_STATUS = "status:" as const;
+export const LABEL_PREFIX_IMPACT = "impact:" as const;
+export const LABEL_PREFIX_SEVERITY = "severity:" as const;
+export const LABEL_PREFIX_AUTO_RELEASE = "auto-release:" as const;
+
+export const LABEL_STATUS_BACKLOG = `${LABEL_PREFIX_STATUS}backlog`;
+export const LABEL_STATUS_READY = `${LABEL_PREFIX_STATUS}ready`;
+export const LABEL_STATUS_INPROGRESS = `${LABEL_PREFIX_STATUS}inprogress`;
+export const LABEL_STATUS_INREVIEW = `${LABEL_PREFIX_STATUS}inreview`;
+export const LABEL_STATUS_RELEASE = `${LABEL_PREFIX_STATUS}release`;
+export const LABEL_STATUS_WAIT = `${LABEL_PREFIX_STATUS}wait`;
+export const LABEL_STATUS_DONE = `${LABEL_PREFIX_STATUS}done`;
+
+export const LABEL_IMPACT_LOW = `${LABEL_PREFIX_IMPACT}low`;
+export const LABEL_IMPACT_MEDIUM = `${LABEL_PREFIX_IMPACT}medium`;
+export const LABEL_IMPACT_HIGH = `${LABEL_PREFIX_IMPACT}high`;
+
+export const LABEL_SEVERITY_LOW = `${LABEL_PREFIX_SEVERITY}low`;
+export const LABEL_SEVERITY_MEDIUM = `${LABEL_PREFIX_SEVERITY}medium`;
+export const LABEL_SEVERITY_HIGH = `${LABEL_PREFIX_SEVERITY}high`;
+
+export const LABEL_AUTO_RELEASE_ELIGIBLE = `${LABEL_PREFIX_AUTO_RELEASE}eligible`;
+export const LABEL_AUTO_RELEASE_BLOCKED = `${LABEL_PREFIX_AUTO_RELEASE}blocked`;
+export const LABEL_AI_DISCOVERED = "ai-discovered";
+export const LABEL_HUMAN_DECISION_REQUIRED = "human-decision-required";
+
+export const DEFAULT_FALLBACK_LABEL_COLOR = "ededed";
+
+export const LABEL_COLORS: Readonly<Record<string, string>> = {
+  [DEFAULT_AI_LABEL]: "7057ff",
+  [LABEL_STATUS_BACKLOG]: "cfd3d7",
+  [LABEL_STATUS_READY]: "0969da",
+  [LABEL_STATUS_INPROGRESS]: "1a7f37",
+  [LABEL_STATUS_INREVIEW]: "fbca04",
+  [LABEL_STATUS_RELEASE]: "8250df",
+  [LABEL_STATUS_WAIT]: "cf222e",
+  [LABEL_STATUS_DONE]: "f778ba",
+  [LABEL_IMPACT_LOW]: "c2e0c6",
+  [LABEL_IMPACT_MEDIUM]: "fef2c0",
+  [LABEL_IMPACT_HIGH]: "f9d0c4",
+  [LABEL_SEVERITY_LOW]: "bfdadc",
+  [LABEL_SEVERITY_MEDIUM]: "f9c513",
+  [LABEL_SEVERITY_HIGH]: "d93f0b",
+  [LABEL_AUTO_RELEASE_ELIGIBLE]: "0e8a16",
+  [LABEL_AUTO_RELEASE_BLOCKED]: "d93f0b",
+  [LABEL_AI_DISCOVERED]: "0052cc",
+  [LABEL_HUMAN_DECISION_REQUIRED]: "b60205",
+};
+
+export const BOT_LOGIN_SUFFIX = "[bot]";
+export const GITHUB_BOT_USER_TYPE = "bot";
+export const DEFAULT_BOT_FALLBACK_NAME = "ai-loop-bot";
+export const GITHUB_NOREPLY_EMAIL_DOMAIN = "users.noreply.github.com";
+
+/**
+ * Issue & PR Markdown structural markers
+ */
+export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
+export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
+export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
+
+/**
+ * GitHub event actions & PR / Review states
+ */
+export const ISSUE_EVENT_LABELED = "labeled";
+export const ISSUE_EVENT_CLOSED = "closed";
+export const PR_STATE_OPEN = "open";
+export const REVIEW_STATE_CHANGES_REQUESTED = "CHANGES_REQUESTED";
+
+/**
+ * GitHub REST / GraphQL endpoints, headers, pagination, and retry defaults
+ */
+export const GITHUB_WEB_BASE_URL = "https://github.com";
+export const GITHUB_API_BASE_URL = "https://api.github.com";
+export const GITHUB_GRAPHQL_URL = `${GITHUB_API_BASE_URL}/graphql`;
+export const GITHUB_API_VERSION = "2022-11-28";
+export const GITHUB_ACCEPT_HEADER = "application/vnd.github+json";
+export const GITHUB_USER_AGENT = "ai-loop-workflows-engine";
+
+export const HTTP_STATUS_NO_CONTENT = 204;
+export const HTTP_STATUS_FORBIDDEN = 403;
+export const RETRYABLE_HTTP_STATUS_CODES = [
+  408, 429, 500, 502, 503, 504,
+] as const;
+
+export const DEFAULT_GITHUB_MAX_RETRIES = 3;
+export const DEFAULT_GITHUB_RETRY_BASE_DELAY_MS = 1_000;
+export const DEFAULT_GITHUB_RETRY_MAX_DELAY_MS = 15_000;
+export const MS_PER_SECOND = 1_000;
+export const MAX_GRAPHQL_ERROR_PREVIEW_CHARS = 500;
+
+export const GITHUB_MAX_PER_PAGE = 100;
+export const RELEASE_ISSUES_QUERY_LIMIT = 10;
+export const AI_BACKLOG_ISSUES_QUERY_LIMIT = 20;
+export const RECENT_ISSUES_DISCOVERY_LIMIT = 25;
+export const PROJECT_V2_FIELDS_QUERY_LIMIT = 50;
+export const REPO_PROJECTS_V2_QUERY_LIMIT = 20;
+
+/**
+ * Anthropic OIDC & Claude Code CLI execution constants
+ */
+export const DEFAULT_ANTHROPIC_OIDC_AUDIENCE = "https://api.anthropic.com";
+export const OIDC_TOKEN_REFRESH_INTERVAL_MS = 4 * 60 * MS_PER_SECOND;
+export const OIDC_ACCEPT_HEADER = "application/json; api-version=2.0";
+export const OIDC_CONFIG_FINGERPRINT_HEX_LENGTH = 16;
+export const OIDC_PROFILE_SCHEMA_VERSION = "1.0";
+export const OIDC_PROFILE_AUTH_TYPE = "oidc_federation";
+export const DEFAULT_ANTHROPIC_PROFILE_NAME = "default";
+
+export const COREPACK_NPM_PACKAGE = "corepack@latest";
+export const CLAUDE_CLI_NPM_PACKAGE = "@anthropic-ai/claude-code";
+
+export const CLAUDE_TOOLS_READONLY = "Read,Glob,Grep";
+export const CLAUDE_TOOLS_JUDGE = "Read,Grep";
+export const CLAUDE_TOOLS_AGENT_WRITE =
+  "Read,Write,Edit,MultiEdit,Glob,Grep,Bash";
+
+export const CLAUDE_MAX_TURNS = {
+  DEFAULT_JSON: 12,
+  SPEC_WRITER: 15,
+  IMPLEMENTER: 25,
+  PR_REVISER: 25,
+  ACCEPTANCE_CHECKER: 6,
+  REVIEW_JUDGE: 8,
+  ISSUE_DISCOVERER: 12,
+} as const;
+
+export const MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS = 300;
+
+/**
+ * Prompt context truncation, shell buffer sizes, and default guardrail thresholds
+ */
+export const MAX_PROMPT_DIFF_CHARS = 35_000;
+export const MAX_INLINE_DIFF_HUNK_CHARS = 800;
+export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;
+
+export const DEFAULT_NODE_VERSION = "24";
+export const DEFAULT_PACKAGE_MANAGER = "pnpm@10.11.0";
+export const DEFAULT_MAX_CHANGED_FILES = 12;
+export const DEFAULT_MAX_CHANGED_LINES = 300;
+export const DEFAULT_MAX_REVIEW_ITERATIONS = 3;
+export const DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES = 2;
+
+export const DEFAULT_PROTECTED_GLOBS: readonly string[] = [
+  ".github/**",
+  "**/Dockerfile",
+  "package.json",
+  "pnpm-lock.yaml",
+  "package-lock.json",
+];

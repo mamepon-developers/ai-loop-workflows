@@ -10,27 +10,35 @@ import type {
   KanbanSyncParams,
   KanbanSyncResult,
 } from "../types/domain.ts";
-
-const LABEL_COLORS: Record<string, string> = {
-  AI: "7057ff",
-  "status:backlog": "cfd3d7",
-  "status:ready": "0969da",
-  "status:inprogress": "1a7f37",
-  "status:inreview": "fbca04",
-  "status:release": "8250df",
-  "status:wait": "cf222e",
-  "status:done": "f778ba",
-  "impact:low": "c2e0c6",
-  "impact:medium": "fef2c0",
-  "impact:high": "f9d0c4",
-  "severity:low": "bfdadc",
-  "severity:medium": "f9c513",
-  "severity:high": "d93f0b",
-  "auto-release:eligible": "0e8a16",
-  "auto-release:blocked": "d93f0b",
-  "ai-discovered": "0052cc",
-  "human-decision-required": "b60205",
-};
+import {
+  BOT_LOGIN_SUFFIX,
+  DEFAULT_BOT_FALLBACK_NAME,
+  DEFAULT_FALLBACK_LABEL_COLOR,
+  DEFAULT_GITHUB_MAX_RETRIES,
+  DEFAULT_GITHUB_RETRY_BASE_DELAY_MS,
+  DEFAULT_GITHUB_RETRY_MAX_DELAY_MS,
+  GITHUB_ACCEPT_HEADER,
+  GITHUB_API_BASE_URL,
+  GITHUB_API_VERSION,
+  GITHUB_GRAPHQL_URL,
+  GITHUB_MAX_PER_PAGE,
+  GITHUB_NOREPLY_EMAIL_DOMAIN,
+  GITHUB_USER_AGENT,
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_NO_CONTENT,
+  LABEL_AUTO_RELEASE_BLOCKED,
+  LABEL_AUTO_RELEASE_ELIGIBLE,
+  LABEL_COLORS,
+  LABEL_PREFIX_AUTO_RELEASE,
+  LABEL_PREFIX_IMPACT,
+  LABEL_PREFIX_SEVERITY,
+  LABEL_PREFIX_STATUS,
+  MAX_GRAPHQL_ERROR_PREVIEW_CHARS,
+  MS_PER_SECOND,
+  PROJECT_V2_FIELDS_QUERY_LIMIT,
+  REPO_PROJECTS_V2_QUERY_LIMIT,
+  RETRYABLE_HTTP_STATUS_CODES,
+} from "./constants.ts";
 
 interface ProjectV2FieldOption {
   id: string;
@@ -129,8 +137,8 @@ export function formatGitHubNoreplyIdentity(actor: {
   const name = actor.login.trim();
   const email =
     typeof actor.id === "number" && actor.id > 0
-      ? `${actor.id}+${name}@users.noreply.github.com`
-      : `${name}@users.noreply.github.com`;
+      ? `${actor.id}+${name}@${GITHUB_NOREPLY_EMAIL_DOMAIN}`
+      : `${name}@${GITHUB_NOREPLY_EMAIL_DOMAIN}`;
   return { name, email };
 }
 
@@ -143,7 +151,7 @@ export interface GitHubClientOptions {
   randomImpl?: () => number;
 }
 
-const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const RETRYABLE_HTTP_STATUSES = new Set<number>(RETRYABLE_HTTP_STATUS_CODES);
 
 const TRANSIENT_GRAPHQL_MESSAGE_RE =
   /something went wrong while executing your query|service unavailable|bad gateway|gateway timeout|timed? out|internal server error|temporarily unavailable|secondary rate limit|abuse detection/i;
@@ -158,7 +166,10 @@ export function isRetryableHttpStatus(status: number, bodyText = ""): boolean {
   if (RETRYABLE_HTTP_STATUSES.has(status)) {
     return true;
   }
-  if (status === 403 && /secondary rate limit/i.test(bodyText)) {
+  if (
+    status === HTTP_STATUS_FORBIDDEN &&
+    /secondary rate limit/i.test(bodyText)
+  ) {
     return true;
   }
   return false;
@@ -199,7 +210,7 @@ export function computeBackoffDelayMs(params: {
   if (retryAfterHeader) {
     const retryAfterSec = Number(retryAfterHeader.trim());
     if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
-      return Math.min(retryAfterSec * 1000, maxDelayMs);
+      return Math.min(retryAfterSec * MS_PER_SECOND, maxDelayMs);
     }
   }
 
@@ -218,9 +229,11 @@ export function createGitHubClient(
     );
   }
 
-  const maxRetries = clientOptions.maxRetries ?? 3;
-  const baseDelayMs = clientOptions.baseDelayMs ?? 1000;
-  const maxDelayMs = clientOptions.maxDelayMs ?? 15000;
+  const maxRetries = clientOptions.maxRetries ?? DEFAULT_GITHUB_MAX_RETRIES;
+  const baseDelayMs =
+    clientOptions.baseDelayMs ?? DEFAULT_GITHUB_RETRY_BASE_DELAY_MS;
+  const maxDelayMs =
+    clientOptions.maxDelayMs ?? DEFAULT_GITHUB_RETRY_MAX_DELAY_MS;
   const fetchFn = clientOptions.fetchImpl ?? fetch;
   const sleepFn =
     clientOptions.sleepImpl ??
@@ -229,10 +242,10 @@ export function createGitHubClient(
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
+    Accept: GITHUB_ACCEPT_HEADER,
     "Content-Type": "application/json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "ai-loop-workflows-engine",
+    "X-GitHub-Api-Version": GITHUB_API_VERSION,
+    "User-Agent": GITHUB_USER_AGENT,
   };
 
   async function requestWithRetry(
@@ -245,7 +258,8 @@ export function createGitHubClient(
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const res = await fetchFn(url, init);
-        const bodyText = res.status === 204 ? "" : await res.text();
+        const bodyText =
+          res.status === HTTP_STATUS_NO_CONTENT ? "" : await res.text();
 
         if (
           !res.ok &&
@@ -294,7 +308,7 @@ export function createGitHubClient(
   ): Promise<T> {
     const method = options.method ?? "GET";
     const { res, bodyText } = await requestWithRetry(
-      `https://api.github.com${path}`,
+      `${GITHUB_API_BASE_URL}${path}`,
       {
         ...options,
         headers: {
@@ -309,7 +323,7 @@ export function createGitHubClient(
         `GitHub REST ${method} ${path} failed (${res.status}): ${bodyText}`,
       );
     }
-    if (res.status === 204 || !bodyText) return null as T;
+    if (res.status === HTTP_STATUS_NO_CONTENT || !bodyText) return null as T;
     return JSON.parse(bodyText) as T;
   }
 
@@ -319,7 +333,7 @@ export function createGitHubClient(
   ): Promise<T> {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const { res, bodyText } = await requestWithRetry(
-        "https://api.github.com/graphql",
+        GITHUB_GRAPHQL_URL,
         {
           method: "POST",
           headers,
@@ -335,7 +349,7 @@ export function createGitHubClient(
           : null;
       } catch {
         throw new Error(
-          `GitHub GraphQL error (${res.status}): ${bodyText.slice(0, 500)}`,
+          `GitHub GraphQL error (${res.status}): ${bodyText.slice(0, MAX_GRAPHQL_ERROR_PREVIEW_CHARS)}`,
         );
       }
 
@@ -369,7 +383,7 @@ export function createGitHubClient(
     try {
       await rest(`/repos/${repo}/labels/${encodeURIComponent(labelName)}`);
     } catch {
-      const color = LABEL_COLORS[labelName] ?? "ededed";
+      const color = LABEL_COLORS[labelName] ?? DEFAULT_FALLBACK_LABEL_COLOR;
       await rest(`/repos/${repo}/labels`, {
         method: "POST",
         body: JSON.stringify({ name: labelName, color }),
@@ -388,9 +402,9 @@ export function createGitHubClient(
     repo: string,
     issueNumber: number,
   ): Promise<GitHubIssueEvent[]> {
-    const firstPath = `/repos/${repo}/issues/${issueNumber}/events?per_page=100`;
+    const firstPath = `/repos/${repo}/issues/${issueNumber}/events?per_page=${GITHUB_MAX_PER_PAGE}`;
     const { res, bodyText } = await requestWithRetry(
-      `https://api.github.com${firstPath}`,
+      `${GITHUB_API_BASE_URL}${firstPath}`,
       { headers },
       `REST GET ${firstPath}`,
     );
@@ -474,12 +488,16 @@ export function createGitHubClient(
     prNumber: number,
     eligible: boolean,
   ): Promise<void> {
-    await ensureLabel(repo, "auto-release:eligible");
-    await ensureLabel(repo, "auto-release:blocked");
+    await ensureLabel(repo, LABEL_AUTO_RELEASE_ELIGIBLE);
+    await ensureLabel(repo, LABEL_AUTO_RELEASE_BLOCKED);
     const pr = await getIssue(repo, prNumber);
     const current = extractLabelNames(pr.labels);
-    const filtered = current.filter((l) => !l.startsWith("auto-release:"));
-    filtered.push(eligible ? "auto-release:eligible" : "auto-release:blocked");
+    const filtered = current.filter(
+      (l) => !l.startsWith(LABEL_PREFIX_AUTO_RELEASE),
+    );
+    filtered.push(
+      eligible ? LABEL_AUTO_RELEASE_ELIGIBLE : LABEL_AUTO_RELEASE_BLOCKED,
+    );
     await rest(`/repos/${repo}/issues/${prNumber}/labels`, {
       method: "PUT",
       body: JSON.stringify({ labels: filtered }),
@@ -498,7 +516,7 @@ export function createGitHubClient(
       number
       title
       closed
-      fields(first: 50) {
+      fields(first: ${PROJECT_V2_FIELDS_QUERY_LIMIT}) {
         nodes {
           ... on ProjectV2SingleSelectField {
             id
@@ -516,7 +534,7 @@ export function createGitHubClient(
       }>(
         `query($repoOwner: String!, $repoName: String!) {
           repository(owner: $repoOwner, name: $repoName) {
-            projectsV2(first: 20) {
+            projectsV2(first: ${REPO_PROJECTS_V2_QUERY_LIMIT}) {
               nodes { ${fragment} }
             }
           }
@@ -617,8 +635,8 @@ export function createGitHubClient(
         repo,
         issueNumber,
         currentLabels,
-        "status:",
-        `status:${statusKey.toLowerCase()}`,
+        LABEL_PREFIX_STATUS,
+        `${LABEL_PREFIX_STATUS}${statusKey.toLowerCase()}`,
       );
     }
     if (impact) {
@@ -626,8 +644,8 @@ export function createGitHubClient(
         repo,
         issueNumber,
         currentLabels,
-        "impact:",
-        `impact:${impact.toLowerCase()}`,
+        LABEL_PREFIX_IMPACT,
+        `${LABEL_PREFIX_IMPACT}${impact.toLowerCase()}`,
       );
     }
     if (severity) {
@@ -635,8 +653,8 @@ export function createGitHubClient(
         repo,
         issueNumber,
         currentLabels,
-        "severity:",
-        `severity:${severity.toLowerCase()}`,
+        LABEL_PREFIX_SEVERITY,
+        `${LABEL_PREFIX_SEVERITY}${severity.toLowerCase()}`,
       );
     }
 
@@ -705,9 +723,9 @@ export function createGitHubClient(
   ): Promise<{ name: string; email: string }> {
     const cleanSlug = appSlug?.trim();
     if (cleanSlug) {
-      const botLogin = cleanSlug.endsWith("[bot]")
+      const botLogin = cleanSlug.endsWith(BOT_LOGIN_SUFFIX)
         ? cleanSlug
-        : `${cleanSlug}[bot]`;
+        : `${cleanSlug}${BOT_LOGIN_SUFFIX}`;
       try {
         const botUser = await rest<{ id?: number; login?: string }>(
           `/users/${encodeURIComponent(botLogin)}`,
@@ -734,8 +752,8 @@ export function createGitHubClient(
     }
 
     return {
-      name: "ai-loop-bot",
-      email: "ai-loop-bot@users.noreply.github.com",
+      name: DEFAULT_BOT_FALLBACK_NAME,
+      email: `${DEFAULT_BOT_FALLBACK_NAME}@${GITHUB_NOREPLY_EMAIL_DOMAIN}`,
     };
   }
 
@@ -746,7 +764,7 @@ export function createGitHubClient(
     const pr = await getIssue(repo, prNumber);
     const current = extractLabelNames(pr.labels);
     const gateLabels = current.filter((l) =>
-      l.toLowerCase().startsWith("auto-release:"),
+      l.toLowerCase().startsWith(LABEL_PREFIX_AUTO_RELEASE),
     );
     for (const stale of gateLabels) {
       await rest(
@@ -761,7 +779,7 @@ export function createGitHubClient(
     prNumber: number,
   ): Promise<GitHubPullRequestReview[]> {
     return rest<GitHubPullRequestReview[]>(
-      `/repos/${repo}/pulls/${prNumber}/reviews?per_page=100`,
+      `/repos/${repo}/pulls/${prNumber}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
   }
 
@@ -770,7 +788,7 @@ export function createGitHubClient(
     prNumber: number,
   ): Promise<GitHubPullRequestReviewComment[]> {
     return rest<GitHubPullRequestReviewComment[]>(
-      `/repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
+      `/repos/${repo}/pulls/${prNumber}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
   }
 
@@ -783,7 +801,9 @@ export function createGitHubClient(
       ...new Set(
         reviewers
           .map((r) => r.trim())
-          .filter((r) => Boolean(r) && !r.toLowerCase().endsWith("[bot]")),
+          .filter(
+            (r) => Boolean(r) && !r.toLowerCase().endsWith(BOT_LOGIN_SUFFIX),
+          ),
       ),
     ];
     if (unique.length === 0) return;

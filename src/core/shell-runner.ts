@@ -1,5 +1,10 @@
 import { execSync, spawnSync } from "node:child_process";
 import type { AiLoopConfig, RepoCommandsConfig } from "../types/domain.ts";
+import {
+  CLAUDE_CLI_NPM_PACKAGE,
+  COREPACK_NPM_PACKAGE,
+  SHELL_CAPTURE_MAX_BUFFER_BYTES,
+} from "./constants.ts";
 
 export interface ShellOptions {
   cwd?: string;
@@ -29,7 +34,7 @@ export function shCapture(
     cwd,
     env,
     encoding: "utf8",
-    maxBuffer: 25 * 1024 * 1024,
+    maxBuffer: SHELL_CAPTURE_MAX_BUFFER_BYTES,
   }).trim();
 }
 
@@ -38,7 +43,7 @@ export function setupPackageManagerAndDeps(config: AiLoopConfig): void {
     ...process.env,
     COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
   };
-  sh("npm install -g corepack@latest", { env });
+  sh(`npm install -g ${COREPACK_NPM_PACKAGE}`, { env });
   sh("corepack enable", { env });
   sh(`corepack prepare "${config.packageManager}" --activate`, { env });
   sh(config.commands.install, { env });
@@ -63,6 +68,6 @@ export function ensureClaudeCliInstalled(): void {
   try {
     shCapture("command -v claude");
   } catch {
-    sh("npm install -g @anthropic-ai/claude-code");
+    sh(`npm install -g ${CLAUDE_CLI_NPM_PACKAGE}`);
   }
 }

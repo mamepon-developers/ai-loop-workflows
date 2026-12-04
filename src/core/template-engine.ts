@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ChecklistItem } from "../types/domain.ts";
+import {
+  PR_SECTION_END_MARKER,
+  PR_SECTION_START_MARKER,
+} from "./constants.ts";
 import { PROMPTS_DIR, TEMPLATES_DIR } from "./paths.ts";
 
 export type TemplateVariables = Record<
@@ -42,8 +46,8 @@ export function renderMarkdownTemplate(
   return renderTemplateString(raw, variables);
 }
 
-export const PR_SECTION_START = "<!-- ai-pr-link-start -->";
-export const PR_SECTION_END = "<!-- ai-pr-link-end -->";
+export const PR_SECTION_START = PR_SECTION_START_MARKER;
+export const PR_SECTION_END = PR_SECTION_END_MARKER;
 
 /**
  * Inserts or updates a `## Pull Request` section at the very top of an Issue body

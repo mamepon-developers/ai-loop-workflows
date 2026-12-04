@@ -2,6 +2,12 @@
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_JUDGE,
+  DEFAULT_CONFIG_PATH,
+  MAX_PROMPT_DIFF_CHARS,
+} from "../core/constants.ts";
+import {
   createGitHubClient,
   extractLabelNames,
 } from "../core/github-client.ts";
@@ -26,8 +32,7 @@ import type { AiJudgeOutput, GitHubPullRequest } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const prNumber = Number(process.env.STAGE_PR_NUMBER);
-const configPath =
-  process.env.STAGE_CONFIG_PATH || ".github/ai-loop.config.json";
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
 const gh = createGitHubClient(token);
@@ -123,13 +128,13 @@ const judgePrompt = renderPrompt("review-judge.md", {
   ISSUE_TITLE: linkedIssueTitle,
   ISSUE_BODY: linkedIssueBody,
   GUARDRAIL_REPORT_JSON: JSON.stringify(guardrailResult, null, 2),
-  PR_DIFF: rawDiffOutput.slice(0, 35000),
+  PR_DIFF: rawDiffOutput.slice(0, MAX_PROMPT_DIFF_CHARS),
 });
 
 const aiJudgeResult = await runClaudeJson<AiJudgeOutput>({
   prompt: judgePrompt,
-  allowedTools: "Read,Grep",
-  maxTurns: 8,
+  allowedTools: CLAUDE_TOOLS_JUDGE,
+  maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
   oidcConfig: config.anthropic.oidc,
 });
 
