@@ -7,6 +7,7 @@ import {
   BOT_LOGIN_SUFFIX,
   DEFAULT_AI_LABEL,
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
+  DEFAULT_KANBAN_RECONCILE_MODE,
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
   DEFAULT_MAX_REVIEW_ITERATIONS,
   GITHUB_BOT_USER_TYPE,
@@ -23,11 +24,13 @@ import {
   PR_MERGEABLE_STATE_BEHIND,
   PR_MERGEABLE_STATE_DIRTY,
   PR_STATE_OPEN,
+  RECONCILE_IN_FLIGHT_GRACE_MS,
   REVIEW_STATE_CHANGES_REQUESTED,
   SPEC_GENERATED_MARKER as SPEC_GENERATED_MARKER_CONST,
 } from "../core/constants.ts";
 import type {
   AiJudgeOutput,
+  BoardStatusesConfig,
   DiscoveryQuotaDecision,
   EligibilityDecision,
   Gate1GuardrailConfig,
@@ -37,6 +40,8 @@ import type {
   GitHubPullRequestReview,
   GitHubPullRequestReviewComment,
   GuardrailEvaluationResult,
+  KanbanDriftDecision,
+  KanbanReconcileMode,
   KanbanStatusKey,
   KanbanSyncIntent,
   LoopConfig,
@@ -862,4 +867,225 @@ export function formatHumanIssueComments(
   return omittedCount > 0
     ? `*(古いコメント ${omittedCount} 件は文字数上限のため省略されました)*\n\n${joined}`
     : joined;
+}
+
+function normalizeStatusComparisonKey(value: string): string {
+  return String(value ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+}
+
+/**
+ * Maps a Projects v2 `Status` single-select option display name (e.g. `"InReview"` or `"Ready"`)
+ * back to the canonical `KanbanStatusKey` (`"inreview"` | `"ready"` | ...).
+ */
+export function resolveStatusKeyFromBoardOption(
+  optionName: string | null | undefined,
+  statuses: BoardStatusesConfig,
+): KanbanStatusKey | "" {
+  const clean = normalizeStatusComparisonKey(optionName ?? "");
+  if (!clean) return "";
+
+  const entries = Object.entries(statuses) as Array<[KanbanStatusKey, string]>;
+  for (const [key, displayName] of entries) {
+    if (
+      normalizeStatusComparisonKey(displayName) === clean ||
+      normalizeStatusComparisonKey(key) === clean
+    ) {
+      return key;
+    }
+  }
+  return "";
+}
+
+/**
+ * Evaluates drift between an Open Issue's `status:*` label and its Projects v2 `Status` column,
+ * determining an idempotent, loop-free reconciliation direction (`none` | `board_to_label` | `label_to_board`).
+ */
+export function evaluateKanbanDriftItem({
+  issueNumber,
+  issueState,
+  currentLabels = [],
+  issueEvents = [],
+  boardStatusOptionName = "",
+  boardStatusUpdatedAt,
+  statuses,
+  reconcileMode = DEFAULT_KANBAN_RECONCILE_MODE,
+  nowMs = Date.now(),
+  graceMs = RECONCILE_IN_FLIGHT_GRACE_MS,
+}: {
+  issueNumber: number;
+  issueState: string;
+  currentLabels?: string[];
+  issueEvents?: GitHubIssueEvent[];
+  boardStatusOptionName?: string;
+  boardStatusUpdatedAt?: string;
+  statuses: BoardStatusesConfig;
+  reconcileMode?: KanbanReconcileMode;
+  nowMs?: number;
+  graceMs?: number;
+}): KanbanDriftDecision {
+  if (String(issueState ?? "").toLowerCase() !== PR_STATE_OPEN) {
+    return {
+      issueNumber,
+      direction: "none",
+      targetStatusKey: "",
+      issueStatusKey: "",
+      boardStatusKey: "",
+      reason: `Issue #${issueNumber} is not open (state="${issueState}").`,
+    };
+  }
+
+  const latestStatusRaw = pickLatestPrefixedValue(
+    currentLabels,
+    LABEL_PREFIX_STATUS,
+    VALID_STATUS_KEYS,
+    issueEvents,
+  );
+  const issueStatusKey = (latestStatusRaw as KanbanStatusKey) || "";
+  const boardStatusKey = resolveStatusKeyFromBoardOption(
+    boardStatusOptionName,
+    statuses,
+  );
+
+  if (!issueStatusKey && !boardStatusKey) {
+    return {
+      issueNumber,
+      direction: "none",
+      targetStatusKey: "",
+      issueStatusKey: "",
+      boardStatusKey: "",
+      reason: `Issue #${issueNumber} has neither a status:* label nor a board Status.`,
+    };
+  }
+
+  const statusLabelCount = currentLabels.filter((l) =>
+    String(l).trim().toLowerCase().startsWith(LABEL_PREFIX_STATUS),
+  ).length;
+
+  if (issueStatusKey === boardStatusKey) {
+    if (statusLabelCount > 1) {
+      return {
+        issueNumber,
+        direction: "board_to_label",
+        targetStatusKey: issueStatusKey,
+        issueStatusKey,
+        boardStatusKey,
+        reason: `Issue #${issueNumber} matches board Status "${boardStatusKey}" but has ${statusLabelCount} status:* labels; pruning stale status labels.`,
+      };
+    }
+    return {
+      issueNumber,
+      direction: "none",
+      targetStatusKey: issueStatusKey,
+      issueStatusKey,
+      boardStatusKey,
+      reason: `Issue #${issueNumber} label and board Status ("${boardStatusKey}") are aligned.`,
+    };
+  }
+
+  // Missing on board (or board Status unset) while Issue has a status:* label -> populate board
+  if (issueStatusKey && !boardStatusKey) {
+    return {
+      issueNumber,
+      direction: "label_to_board",
+      targetStatusKey: issueStatusKey,
+      issueStatusKey,
+      boardStatusKey,
+      reason: `Issue #${issueNumber} has label "status:${issueStatusKey}" while board Status is unset; syncing label -> board.`,
+    };
+  }
+
+  // Board has Status while Issue has no status:* label -> populate Issue label
+  if (!issueStatusKey && boardStatusKey) {
+    return {
+      issueNumber,
+      direction: "board_to_label",
+      targetStatusKey: boardStatusKey,
+      issueStatusKey,
+      boardStatusKey,
+      reason: `Issue #${issueNumber} has board Status "${boardStatusKey}" while Issue has no status:* label; syncing board -> label.`,
+    };
+  }
+
+  // Both exist and differ: check in-flight grace window on recent Issue label changes
+  const targetLabelLower = `${LABEL_PREFIX_STATUS}${issueStatusKey}`;
+  let latestLabelTimeMs = Number.NaN;
+  for (const ev of issueEvents) {
+    if (
+      ev.event === ISSUE_EVENT_LABELED &&
+      ev.label?.name?.trim().toLowerCase() === targetLabelLower &&
+      ev.created_at
+    ) {
+      const parsed = Date.parse(ev.created_at);
+      if (
+        Number.isFinite(parsed) &&
+        (!Number.isFinite(latestLabelTimeMs) || parsed > latestLabelTimeMs)
+      ) {
+        latestLabelTimeMs = parsed;
+      }
+    }
+  }
+
+  if (
+    graceMs > 0 &&
+    Number.isFinite(latestLabelTimeMs) &&
+    Math.abs(nowMs - latestLabelTimeMs) <= graceMs
+  ) {
+    return {
+      issueNumber,
+      direction: "none",
+      targetStatusKey: "",
+      issueStatusKey,
+      boardStatusKey,
+      reason: `Issue #${issueNumber} had a recent status label update within grace window (${graceMs}ms); skipping to avoid racing in-flight sync.`,
+    };
+  }
+
+  if (reconcileMode === "label-wins") {
+    return {
+      issueNumber,
+      direction: "label_to_board",
+      targetStatusKey: issueStatusKey,
+      issueStatusKey,
+      boardStatusKey,
+      reason: `Drift detected on Issue #${issueNumber} (label="${issueStatusKey}", board="${boardStatusKey}"); mode="label-wins" -> restoring board Status to "${issueStatusKey}".`,
+    };
+  }
+
+  if (reconcileMode === "latest-wins") {
+    const boardTimeMs = boardStatusUpdatedAt
+      ? Date.parse(boardStatusUpdatedAt)
+      : Number.NaN;
+    if (
+      Number.isFinite(latestLabelTimeMs) &&
+      Number.isFinite(boardTimeMs) &&
+      latestLabelTimeMs > boardTimeMs
+    ) {
+      return {
+        issueNumber,
+        direction: "label_to_board",
+        targetStatusKey: issueStatusKey,
+        issueStatusKey,
+        boardStatusKey,
+        reason: `Drift detected on Issue #${issueNumber} (label="${issueStatusKey}" newer than board="${boardStatusKey}"); mode="latest-wins" -> syncing label -> board.`,
+      };
+    }
+    return {
+      issueNumber,
+      direction: "board_to_label",
+      targetStatusKey: boardStatusKey,
+      issueStatusKey,
+      boardStatusKey,
+      reason: `Drift detected on Issue #${issueNumber} (board="${boardStatusKey}" newer than label="${issueStatusKey}"); mode="latest-wins" -> reverse-syncing board -> label.`,
+    };
+  }
+
+  // Default: "board-wins" (direct card drag on Kanban updates Issue status:* label)
+  return {
+    issueNumber,
+    direction: "board_to_label",
+    targetStatusKey: boardStatusKey,
+    issueStatusKey,
+    boardStatusKey,
+    reason: `Drift detected on Issue #${issueNumber} (board="${boardStatusKey}", label="${issueStatusKey}"); mode="board-wins" -> reverse-syncing board -> label.`,
+  };
 }

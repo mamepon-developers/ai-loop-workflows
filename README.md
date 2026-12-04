@@ -57,7 +57,7 @@ flowchart LR
 | コンポーネント | 公開範囲・配置推奨 | 役割・保持するもの |
 | :--- | :---: | :--- |
 | **`ai-loop-workflows`（本リポジトリ）** | **Public**<br/>（基盤用 Org） | ワークフロー定義・TypeScript エンジン・プロンプト・テンプレートを保持。Public のため、**別 Organization の Private リポジトリからも追加トークンなしで `workflow_call` および `git clone` が可能**です。 |
-| **プロダクトリポジトリ（呼び出し元）** | **Private / Public**<br/>（プロダクト用 Org） | `.github/workflows/*.yml`（呼び出しラッパー7本）と `.github/ai-loop.config.json` のみを配置。アプリケーションコードと AI ループ設定を同一リポジトリでバージョン管理します。 |
+| **プロダクトリポジトリ（呼び出し元）** | **Private / Public**<br/>（プロダクト用 Org） | `.github/workflows/*.yml`（呼び出しラッパー8本）と `.github/ai-loop.config.json` のみを配置。アプリケーションコードと AI ループ設定を同一リポジトリでバージョン管理します。 |
 | **GitHub Projects v2（カンバン）** | **Organization 所有** | プロダクト側 Organization 配下に作成し、プロダクトリポジトリとリンクします。Organization 所有にすることで、個人の PAT を使わず **GitHub App の `Organization Projects` 権限のみ**で自動更新できます。 |
 | **GitHub App（`<app>[bot]`）** | **プロダクト用 Org 所有** | 各ジョブ開始時に `actions/create-github-app-token@v2` で **1時間有効（ジョブ終了時即時失効）の短命トークン**を発行。PR 作成・コミット・コメント・ラベル変更・自動マージすべてが `<app>[bot]` 名義で記録されるため、**人間自身が PR を `Approve` 可能**になります。 |
 | **Anthropic OIDC 連携** | **Anthropic Console** | GitHub Actions が発行する OIDC トークン（`sub = repo:<org>@<org_id>/<repo>@<repo_id>:*`）を検証して Claude Code CLI 用の一時認証情報を生成。固定の `ANTHROPIC_API_KEY` 管理・ローテーションが不要です。 |
@@ -70,8 +70,9 @@ flowchart LR
    - 人間自身が実装する通常の Issue と明確に区別するため、**`AI` ラベル（`aiLabel`、デフォルト `"AI"`）が付与された Issue のみ** AI 自動実装・自動マージの対象になります。`AI` ラベルがない Issue は、どのステータスへ移動しても AI は一切介入しません（カンバン同期のみ動作します）。
 2. **人間は「意思決定（`AI` + `Ready` 着手承認・PR `Approve`・最終 `Done` 判断）」のみを担う**
    - `Backlog` → `Ready`（着手承認）と `Release` → `Done`（最終完了判断・Issue Close）は人間がオーナーシップを持ち、AI が自動進行する範囲は **`Ready` → `InProgress` → `InReview` → `Release`（および異常時の `Wait` 退避）** に厳格に制限されています。
-3. **ラベルを正（Single Source of Truth）としたリアルタイム「ラベル → カンバン」片方向同期 ＆ 単一 `status:*` 排他制御**
-   - 「誰が・いつ・どのステータスに変更したか」を GitHub Issue のタイムライン上に改ざん不能なイベント証跡として残すため、ステータス変更はラベル操作（または Issue Close）を起点としてカンバンへリアルタイム同期します。
+3. **リアルタイム「ラベル → カンバン」同期 ＆ カンバン直接ドラッグ時の逆同期・乖離補正（単一 `status:*` 排他制御）**
+   - 「誰が・いつ・どのステータスに変更したか」を GitHub Issue のタイムライン上に証跡として残すため、通常はラベル操作（または Issue Close）を起点としてカンバンへリアルタイム同期します。
+   - あわせて定期バッチ／手動実行（`kanban-reconcile.yml`）により、**カンバン上で直接ドラッグ移動されたカードのステータス乖離を自動検知し、`board.reconcileMode`（`board-wins`：カンバン→ラベル逆同期 / `label-wins`：ラベルを正としてカンバン位置補正 / `latest-wins`：更新時刻が新しい方を採用）に従ってべき等に整合**させます。
    - **単一 `status:*` ラベル保証**: 既存の `status:*` ラベルを外さずに新しい `status:*` ラベルを追加した場合でも、Issue イベント履歴の時系列順（`labeled` イベントID）から**後から付けたラベルを自動判定し、古い `status:*` ラベルを即時削除**して1つだけに切り替えます（`impact:*` / `severity:*` も同様に1つへ排他制御されます）。
    - Issue を **Close** した場合は自動的に `status:done` へ切り替わり、カンバンも `Done` カラムへ移動します。
 4. **PR 作成時の Issue 最上部への `## Pull Request` リンク自動挿入**
@@ -149,8 +150,9 @@ Node.js 24 ネイティブ TypeScript 実行（`--experimental-strip-types`）�
 
 ```text
 ai-loop-workflows/
-├── .github/workflows/                       # [1. Workflow Layer] Reusable Workflows (全7本)
+├── .github/workflows/                       # [1. Workflow Layer] Reusable Workflows (全8本)
 │   ├── reusable-kanban-sync.yml             # Label / Issue Close -> 単一ラベル排他制御 & カンバン同期
+│   ├── reusable-kanban-reconcile.yml        # Board <-> Label: カンバンドラッグ移動の逆同期・定期乖離補正
 │   ├── reusable-spec-writer.yml             # Backlog: 事前調査・仕様策定 (要判断時は Wait)
 │   ├── reusable-implementer.yml             # Ready -> InProgress -> InReview (非AI領域・失敗時は Wait)
 │   ├── reusable-review-gate.yml             # InReview: 品質ゲート・実差分監査 (違反時は Wait)
@@ -162,6 +164,7 @@ ai-loop-workflows/
 │   ├── types/domain.ts                      # 全レイヤー共通のドメイン型・7ステータス定義
 │   ├── stages/                              # [2. Stage UseCases] 各フェーズ進行ユースケース
 │   │   ├── sync-kanban.ts
+│   │   ├── reconcile-kanban.ts
 │   │   ├── write-spec.ts
 │   │   ├── implement.ts
 │   │   ├── evaluate-gate.ts
@@ -192,7 +195,7 @@ ai-loop-workflows/
 │   └── caller-repo/                         # 呼び出し元プロダクトリポジトリ導入スタータードメイン
 │       ├── .github/ISSUE_TEMPLATE/          # GitHub Issue 起票用テンプレート (task-spec.md / config.yml)
 │       ├── .github/ai-loop.config.json      # ボード・品質ゲート・保護パス・レビュアー設定テンプレート
-│       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (7本)
+│       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (8本)
 │       ├── .github/scripts/setup-board.sh   # カンバン（Projects v2）自動作成・7ステータス色設定スクリプト
 │       ├── .github/scripts/setup-labels.sh  # 必須ラベル（全18個）一括作成スクリプト
 │       ├── .github/scripts/smoke-test.sh    # リリース後スモーク検証スクリプトのひな形
@@ -224,6 +227,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 コピーされるファイル一式：
 - `.github/workflows/kanban-sync.yml`（ラベル変更・Issue Close 時の排他制御＆カンバンリアルタイム同期）
+- `.github/workflows/kanban-reconcile.yml`（カンバン直接ドラッグ時の逆同期・定期乖離検知＆補正）
 - `.github/workflows/spec-writer.yml`（Issue 起票時の仕様書自動執筆）
 - `.github/workflows/implementer.yml`（`AI` + `status:ready` 付与時の自動実装・PR作成）
 - `.github/workflows/review-gate.yml`（`ai/issue-*` PR 作成・更新時の実差分ガードレール＆AI監査）
@@ -415,6 +419,7 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
   "board": {
     "owner": "<product-org>",
     "projectNumber": 1,
+    "reconcileMode": "board-wins",
     "fields": {
       "status": "Status",
       "impact": "Impact",
@@ -484,6 +489,7 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
 | `aiLabel` | `string` (`"AI"`) | AI 自動実装・自動マージの対象とするゲートラベル名 |
 | `board.owner` | `string` | カンバン（Projects v2）を所有する Organization 名（またはユーザー名） |
 | `board.projectNumber` | `number` | Projects v2 のボード番号（URL 末尾 `.../projects/<N>` の数値） |
+| `board.reconcileMode` | `string` (`"board-wins"`) | カンバン乖離補正モード（`"board-wins"`: カンバンドラッグ変更をラベルへ逆同期 / `"label-wins"`: ラベルを正としてボード位置を戻す / `"latest-wins"`: 更新時刻が新しい方を正とする） |
 | `board.fields` / `statuses` | `object` | カンバン上のカスタムフィールド名および7ステータスの選択肢名（`setup-board.sh` と一致） |
 | `nodeVersion` | `string` (`"24"`) | 品質ゲート実行環境の Node.js バージョン |
 | `packageManager` | `string` (`"npm"`) | Corepack で有効化するパッケージマネージャ指定（例: `"pnpm@10.11.0"`, `"npm"`） |

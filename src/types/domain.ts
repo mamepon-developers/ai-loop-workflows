@@ -54,9 +54,15 @@ export interface BoardStatusesConfig {
   wait: string;
 }
 
+export type KanbanReconcileMode =
+  | "board-wins"
+  | "label-wins"
+  | "latest-wins";
+
 export interface BoardConfig {
   owner: string;
   projectNumber: number | null;
+  reconcileMode: KanbanReconcileMode;
   fields: BoardFieldsConfig;
   statuses: BoardStatusesConfig;
 }
@@ -125,6 +131,7 @@ export interface AiLoopConfig {
 export interface PartialBoardConfig {
   owner?: string;
   projectNumber?: number | null;
+  reconcileMode?: KanbanReconcileMode;
   fields?: Partial<BoardFieldsConfig>;
   statuses?: Partial<BoardStatusesConfig>;
 }
@@ -336,5 +343,27 @@ export interface KanbanSyncIntent {
   statusKey: KanbanStatusKey | "";
   impact: RiskLevel | "";
   severity: RiskLevel | "";
+  reason: string;
+}
+
+export interface BoardIssueSnapshot {
+  itemId: string;
+  issueNumber: number;
+  issueNodeId: string;
+  issueTitle: string;
+  issueState: string;
+  labels: string[];
+  boardStatusOptionName: string;
+  boardStatusUpdatedAt?: string;
+}
+
+export type KanbanDriftDirection = "none" | "board_to_label" | "label_to_board";
+
+export interface KanbanDriftDecision {
+  issueNumber: number;
+  direction: KanbanDriftDirection;
+  targetStatusKey: KanbanStatusKey | "";
+  issueStatusKey: KanbanStatusKey | "";
+  boardStatusKey: KanbanStatusKey | "";
   reason: string;
 }

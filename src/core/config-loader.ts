@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type {
   AiLoopConfig,
   GuardrailsConfig,
+  KanbanReconcileMode,
   PartialAiLoopConfig,
   PartialGuardrailsConfig,
   PartialRiskMatrixConfig,
@@ -12,6 +13,7 @@ import {
   DEFAULT_ANTHROPIC_OIDC_AUDIENCE,
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
   DEFAULT_CONFIG_PATH,
+  DEFAULT_KANBAN_RECONCILE_MODE,
   DEFAULT_MAX_CHANGED_FILES,
   DEFAULT_MAX_CHANGED_LINES,
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
@@ -41,6 +43,7 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
   board: {
     owner: "",
     projectNumber: null,
+    reconcileMode: DEFAULT_KANBAN_RECONCILE_MODE,
     fields: {
       status: "Status",
       impact: "Impact",
@@ -132,6 +135,21 @@ export function normalizeGuardrailsConfig(
   };
 }
 
+const VALID_RECONCILE_MODES = new Set<KanbanReconcileMode>([
+  "board-wins",
+  "label-wins",
+  "latest-wins",
+]);
+
+export function normalizeReconcileMode(
+  raw?: string | null,
+): KanbanReconcileMode {
+  const clean = String(raw ?? "").trim().toLowerCase() as KanbanReconcileMode;
+  return VALID_RECONCILE_MODES.has(clean)
+    ? clean
+    : DEFAULT_KANBAN_RECONCILE_MODE;
+}
+
 export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
   const aiLabel = String(raw.aiLabel ?? "").trim() || DEFAULT_CONFIG.aiLabel;
   return {
@@ -150,6 +168,7 @@ export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
     board: {
       ...DEFAULT_CONFIG.board,
       ...(raw.board ?? {}),
+      reconcileMode: normalizeReconcileMode(raw.board?.reconcileMode),
       fields: {
         ...DEFAULT_CONFIG.board.fields,
         ...(raw.board?.fields ?? {}),
