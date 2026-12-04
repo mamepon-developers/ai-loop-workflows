@@ -1,12 +1,12 @@
 # `ai-loop-workflows`
 
-**Issue にラベルを付けるだけで、AI（Claude Code）が実装 → PR 作成 → 修正 → マージまで進めてくれる、GitHub Actions の共通ワークフロー集です。**
+**Issueにラベルを付けるだけで、AI（Claude Code）が実装 → PR作成 → 修正 → マージまで進めてくれる、GitHub Actions の共通ワークフロー集です。**
 
 ## ざっくり言うと
 
-- **人がやるのは「判断」だけ**: 「この Issue を AI に任せる」「PR を Approve する」「Issue を閉じる」
-- **AI がやるのは「作業」**: 仕様の下書き、実装、PR 作成、レビュー指摘の修正、マージ、リリース後の動作確認、次の改善案の起票
-- **AI が迷ったとき・危ない変更になりそうなときは止まる**: 作業を中断して `Wait` に移し、Issue コメントで人に確認します
+- **人がやるのは「判断」**: 「IssueをAIに任せる」「PRをApproveする」「Issueを閉じる」
+- **AIがやるのは「作業」**: 仕様の下書き、実装、検証、レビューの修正、マージ、改善案の起票
+- **AIが迷ったときは「止まる」**: 作業を中断して `Wait` に移しIssueコメントで人に確認
 
 進み具合は GitHub Projects のカンバンで確認できます。
 
@@ -36,13 +36,13 @@
 flowchart LR
     Human["👤 Developer"]
 
-    subgraph ProductOrg["Product Org"]
+    subgraph ProductOrg["ProductOrg"]
         Repo["📦 Product Repo"]
         Board["📋 Projects v2"]
         Bot["🤖 GitHub App"]
     end
 
-    subgraph EngineOrg["Workflow Org"]
+    subgraph EngineOrg["WorkflowOrg"]
         Engine["⚙️ ai-loop-workflows (Public)"]
     end
 
@@ -50,10 +50,10 @@ flowchart LR
         Claude["🧠 Claude OIDC"]
     end
 
-    Human -->|"Issue / Review / Close"| Repo
+    Human -->|"Issue/ Review / Close"| Repo
     Human -.->|"Card Drag"| Board
     Repo -->|"workflow_call"| Engine
-    Repo <-->|"PR / Labels"| Bot
+    Repo <-->|"PR/ Labels"| Bot
     Bot <-->|"GraphQL"| Board
     Bot -.->|"Review Request"| Human
     Repo -->|"OIDC JWT"| Claude
@@ -61,10 +61,10 @@ flowchart LR
 
 | 登場するもの | 置き場所 | 役割 |
 | :--- | :--- | :--- |
-| **このリポジトリ** | Public | ワークフロー本体・TypeScript のコード・プロンプト・テンプレート。Public なので、別 Org の Private リポジトリからもトークンなしで呼び出せます。 |
+| **このリポジトリ** | Public | ワークフロー本体・TypeScript のコード・プロンプト・テンプレート。Public なので、別Orgの Private リポジトリからもトークンなしで呼び出せます。 |
 | **プロダクトのリポジトリ** | Private / Public | 呼び出し用のワークフロー（8本）と設定ファイル `.github/ai-loop.config.json` を置くだけです。 |
-| **カンバン（GitHub Projects v2）** | Organization | プロダクト側の Org に作ります。Org 所有にすると GitHub App の権限だけで更新でき、個人の PAT が不要になります。 |
-| **GitHub App（Bot）** | プロダクト側の Org | AI の操作を行う Bot アカウントです。ジョブごとに1時間だけ有効なトークンを発行します。PR やコミットは Bot 名義になるので、**人が自分で PR を Approve できます**（自分が作った PR は Approve できないため）。 |
+| **カンバン（GitHub Projects v2）** |Organization | プロダクト側のOrgに作ります。Org所有にすると GitHub App の権限だけで更新でき、個人の PAT が不要になります。 |
+| **GitHub App（Bot）** | プロダクト側のOrg| AI の操作を行う Bot アカウントです。ジョブごとに1時間だけ有効なトークンを発行します。PRやコミットは Bot 名義になるので、**人が自分で PRを Approve できます**（自分が作った PRは Approve できないため）。 |
 | **Anthropic（OIDC 認証）** | Anthropic Console | API キーを置かずに Claude を使うための仕組みです。GitHub Actions が発行する一時トークンを Anthropic 側で確認し、その場限りの認証情報を出します。API キーの管理やローテーションが要りません。 |
 
 ---
@@ -91,34 +91,34 @@ flowchart LR
     W -.->|"👤 コメント回答 + status:ready"| RD
 ```
 
-### 1つの Issue が完了するまで
+### 1つの Issueが完了するまで
 
 | # | 誰が | やること | ステータス |
 | :---: | :---: | :--- | :--- |
-| 1 | 👤 | Issue を作る（タイトルだけでも OK） | `Backlog` |
-| 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue 本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
+| 1 | 👤 | Issueを作る（タイトルだけでも OK） | `Backlog` |
+| 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
 | 3 | 👤 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
 | 4 | 🤖 | ブランチ `ai/issue-<番号>` で実装し、lint / typecheck / build / test を実行 | `InProgress` |
-| 5 | 🤖 | PR を作ってレビュアーを指定。Issue の受け入れ条件にチェックを入れ、Issue の先頭に PR リンクを追加 | `InReview` |
-| 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PR に `auto-release:eligible` ラベルを付ける | `InReview` |
-| 7 | 👤 | PR をレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
-| 8 | 🤖 | PR を Squash Merge する | `Release` |
-| 9 | 🤖 | マージ後にスモークテストを実行し、次の改善案を新しい Issue として起票 | `Release` |
-| 10 | 👤 | 結果を確認して Issue を Close | `Done` |
+| 5 | 🤖 | PRを作ってレビュアーを指定。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
+| 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PRに `auto-release:eligible` ラベルを付ける | `InReview` |
+| 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
+| 8 | 🤖 | PRを Squash Merge する | `Release` |
+| 9 | 🤖 | マージ後にスモークテストを実行し、次の改善案を新しい Issueとして起票 | `Release` |
+| 10 | 👤 | 結果を確認して Issueを Close | `Done` |
 
-**途中で問題が起きたら**、AI は `Wait` に移して Issue に理由をコメントします。人が Issue コメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
+**途中で問題が起きたら**、AI は `Wait` に移して Issueに理由をコメントします。人が Issueコメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
 
 ### ステータスごとの詳細
 
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
-| **`Backlog`** | 👤/🤖 | Issue 作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issue に追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
-| **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issue だけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
+| **`Backlog`** | 👤🤖 | Issue作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issueに追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
+| **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
-| **`InReview`** | 🤖 | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issue に記録し、合格なら PR に `auto-release:eligible`（`review-gate.yml`）。 |
-| **`Release`** | 🤖 | 人が PR を Approve | Squash Merge（`approve-release.yml`）。他の PR と競合していれば自動でリベースして再チェック。マージ後にスモークテストと次の Issue 起票（`deploy-and-loop.yml`）。 |
-| **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issue にコメントします（下記参照）。 |
-| **`Done`** | 👤 | Issue を Close / `status:done` を付ける | ラベルとカンバンを `Done` に更新（`kanban-sync.yml`）。 |
+| **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
+| **`Release`** | 🤖 | 人が PRを Approve | Squash Merge（`approve-release.yml`）。他の PRと競合していれば自動でリベースして再チェック。マージ後にスモークテストと次の Issue起票（`deploy-and-loop.yml`）。 |
+| **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issueにコメントします（下記参照）。 |
+| **`Done`** | 👤 | Issueを Close / `status:done` を付ける | ラベルとカンバンを `Done` に更新（`kanban-sync.yml`）。 |
 
 `Wait` になる主なケース:
 
@@ -131,19 +131,19 @@ flowchart LR
 - リリース後のスモークテストが失敗した
 
 > [!NOTE]
-> **Issue の作り方は2通りあります**
+> **Issueの作り方は2通りあります**
 > - **タイトルだけで作る場合**: ステータスラベルを付けずに作成してください。AI が仕様を追記し、Impact / Severity ラベルを付けたのを確認してから `AI` + `status:ready` を付けます。作成と同時に `status:ready` を付けると、仕様の追記と実装開始がぶつかって止まってしまいます。
-> - **最初から自分で仕様を書く場合**: Issue テンプレート `.github/ISSUE_TEMPLATE/task-spec.md` を使ってください。AI は仕様を上書きせず、書かれた内容をそのまま使います。
+> - **最初から自分で仕様を書く場合**: Issueテンプレート `.github/ISSUE_TEMPLATE/task-spec.md` を使ってください。AI は仕様を上書きせず、書かれた内容をそのまま使います。
 
 ---
 
 ## 3. 安全のための仕組み
 
-AI が危ない変更をしないよう、**実装前**と **PR 作成後**の2回チェックします。どのチェックも `.github/ai-loop.config.json` の `guardrails` で緩めたり、厳しくしたり、無効にしたりできます。
+AI が危ない変更をしないよう、**実装前**と **PR作成後**の2回チェックします。どのチェックも `.github/ai-loop.config.json` の `guardrails` で緩めたり、厳しくしたり、無効にしたりできます。
 
 ### リスク表
 
-Issue には **Impact（システムへの影響の大きさ）** と **Severity（機能・ビジネス上の深刻さ）** をそれぞれ Low / Medium / High で付けます。その組み合わせで AI に任せるかどうかが決まります。
+Issueには **Impact（システムへの影響の大きさ）** と **Severity（機能・ビジネス上の深刻さ）** をそれぞれ Low / Medium / High で付けます。その組み合わせで AI に任せるかどうかが決まります。
 
 | Impact ＼ Severity | **Low** | **Medium** | **High** |
 | :---: | :---: | :---: | :---: |
@@ -155,13 +155,13 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 ### チェック①: 実装を始める前（`guardrails.gate1`）
 
-- Issue の Impact × Severity が上の表で「人間」なら、実装せずに `Wait` へ移します。
+- IssueのImpact × Severityが上の表で「人間」なら、実装せずに `Wait` へ移します。
 - Impact / Severity のラベルが付いていない場合も `Wait` へ移します。
 - 無効にしたいとき: チェック自体を止めるなら `gate1.enabled: false`、ラベルなしでも進めたいなら `gate1.requireRiskLabels: false`。
 
-### チェック②: PR を作った後（`guardrails.gate2`）
+### チェック②: PRを作った後（`guardrails.gate2`）
 
-実際の差分を見て、次のどれかに当てはまれば PR に `auto-release:blocked` を付け、Issue を `Wait` へ移します。
+実際の差分を見て、次のどれかに当てはまれば PRに `auto-release:blocked` を付け、Issueを `Wait` へ移します。
 
 | チェック内容 | デフォルト | 無効にするには |
 | :--- | :--- | :--- |
@@ -169,8 +169,8 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 | **変更ファイル数が多すぎる** | 12 ファイルまで（`maxChangedFiles`） | `null` または `0` |
 | **変更行数が多すぎる** | 300 行まで（`maxChangedLines`） | `null` または `0` |
 | **既存のテストを消した**（テストファイルの削除、`it()` / `test()` の数が減った） | 禁止（`forbidTestDeletion: true`） | `false` |
-| **差分を見直すとリスクが高かった**（AI が差分から Impact × Severity を付け直し、リスク表で判定） | 有効（`checkRiskMatrix`） | `false` |
-| **Issue の仕様からずれている** | 有効（`checkSpecAlignment`） | `false` |
+| **差分を見直すとリスクが高かった**（AI が差分からImpact × Severityを付け直し、リスク表で判定） | 有効（`checkRiskMatrix`） | `false` |
+| **Issueの仕様からずれている** | 有効（`checkSpecAlignment`） | `false` |
 
 チェック② をまるごと止めるときは `gate2.enabled: false` にします。
 
@@ -178,20 +178,20 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 ## 4. その他の挙動
 
-- **`AI` ラベルが付いた Issue だけが対象**
-  `AI` ラベル（名前は `aiLabel` で変更可）がない Issue には、どのステータスにしても AI は手を出しません。カンバンの同期だけ行います。
+- **`AI` ラベルが付いた Issueだけが対象**
+  `AI` ラベル（名前は `aiLabel` で変更可）がない Issueには、どのステータスにしても AI は手を出しません。カンバンの同期だけ行います。
 
 - **ラベルとカンバンは自動で同期する**
-  - ステータスは基本的に `status:*` ラベルで変更します。誰がいつ変えたかが Issue の履歴に残るためです。
+  - ステータスは基本的に `status:*` ラベルで変更します。誰がいつ変えたかが Issueの履歴に残るためです。
   - カンバンのカードを直接ドラッグしても、`kanban-reconcile.yml`（定期実行・手動実行）がラベルと揃えます。どちらに合わせるかは `board.reconcileMode` で選べます（`board-wins`: カンバンに合わせる / `label-wins`: ラベルに合わせる / `latest-wins`: 新しく変更された方に合わせる）。
   - `status:*` ラベルが2つ付いた場合は、後から付けた方だけを残します。`impact:*` / `severity:*` も同じです。
-  - Issue を Close すると、自動で `status:done` になりカンバンも `Done` に移ります。
+  - Issueを Close すると、自動で `status:done` になりカンバンも `Done` に移ります。
 
-- **PR 同士の競合を自動で解消する**
-  複数の PR を並行で進めていて、Approve 時にベースブランチが進んでいた場合は、1つずつ順番に最新のベースブランチへリベースします。競合があれば AI が解消し（触ってはいけないファイルは除く）、テストとチェック② をやり直してからマージします。解消できなければ、理由と競合ファイルを書いて `Wait` へ移します。
+- **PR同士の競合を自動で解消する**
+  複数の PRを並行で進めていて、Approve 時にベースブランチが進んでいた場合は、1つずつ順番に最新のベースブランチへリベースします。競合があれば AI が解消し（触ってはいけないファイルは除く）、テストとチェック② をやり直してからマージします。解消できなければ、理由と競合ファイルを書いて `Wait` へ移します。
 
-- **Issue コメントの指示を AI が読む**
-  `Wait` への回答や追加の指示を Issue コメントに書けば、AI は次の作業（仕様作成・実装・チェック・修正）でそれを参考にします。Issue 本文を書き直す必要はありません。Bot の自動コメントは読み飛ばします。
+- **Issueコメントの指示を AI が読む**
+  `Wait` への回答や追加の指示を Issueコメントに書けば、AI は次の作業（仕様作成・実装・チェック・修正）でそれを参考にします。Issue本文を書き直す必要はありません。Bot の自動コメントは読み飛ばします。
 
 - **フォーマッタによる関係ない差分を除外する**
   Biome / Prettier などのフォーマッタは、AI が触っていないファイルまで書き換えることがあります。これを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存の差分を記録しておき、AI が編集していないファイルの差分はコミット前に元に戻します。関係ない設定ファイルが変わってチェック② に引っかかる、ということを防げます。
@@ -211,11 +211,11 @@ ai-loop-workflows/
 │   ├── reusable-kanban-sync.yml       # ラベル変更・Close → カンバンに反映
 │   ├── reusable-kanban-reconcile.yml  # カンバンを直接動かしたときのズレを修正
 │   ├── reusable-spec-writer.yml       # Backlog: 仕様を書く
-│   ├── reusable-implementer.yml       # Ready → InProgress → InReview: 実装して PR 作成
+│   ├── reusable-implementer.yml       # Ready → InProgress → InReview: 実装して PR作成
 │   ├── reusable-review-gate.yml       # InReview: 差分チェック
 │   ├── reusable-revise-pr.yml         # Request changes → 修正
 │   ├── reusable-approve-release.yml   # Approve → マージ
-│   └── reusable-deploy-and-loop.yml   # Release: スモークテスト・次の Issue 起票
+│   └── reusable-deploy-and-loop.yml   # Release: スモークテスト・次の Issue起票
 │
 ├── src/
 │   ├── types/domain.ts                # 共通の型・7ステータスの定義
@@ -251,12 +251,12 @@ ai-loop-workflows/
 │   └── issue-discoverer.md            # 次の改善案を探す
 │
 ├── templates/
-│   ├── github/                        # AI が作る Issue / PR の本文テンプレート
+│   ├── github/                        # AI が作る Issue/ PRの本文テンプレート
 │   │   ├── issue/spec-body.md
 │   │   ├── issue/review-gate-comment.md
 │   │   └── pull-request/body.md
 │   └── caller-repo/                   # プロダクト側にコピーするファイル一式
-│       ├── .github/ISSUE_TEMPLATE/    # Issue テンプレート
+│       ├── .github/ISSUE_TEMPLATE/    # Issueテンプレート
 │       ├── .github/ai-loop.config.json
 │       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（8本）
 │       ├── .github/scripts/setup-board.sh   # カンバン作成
@@ -274,11 +274,11 @@ ai-loop-workflows/
 プロダクトのリポジトリ（`<product-org>/<product-repo>`）に導入する手順です。Step 1〜7 を順番に進めてください。
 
 > [!TIP]
-> リポジトリとカンバンは **GitHub Organization の下**に置くのがおすすめです（Free プランで OK）。Org の下なら GitHub App にカンバンの権限を付けられるので、個人の PAT を発行せずに済みます。個人アカウントで使う場合は、この章の最後の補足を見てください。
+> リポジトリとカンバンは **GitHubOrganization の下**に置くのがおすすめです（Free プランで OK）。Orgの下なら GitHub App にカンバンの権限を付けられるので、個人の PAT を発行せずに済みます。個人アカウントで使う場合は、この章の最後の補足を見てください。
 
 ### Step 1. Actions の権限確認とファイルのコピー
 
-1. プロダクト側 Org の **Settings > Actions > General** を開き、**Allow all actions and reusable workflows** が選ばれていることを確認します（他の Org のワークフローを呼び出すため）。
+1. プロダクト側Orgの **Settings > Actions > General** を開き、**Allow all actions and reusable workflows** が選ばれていることを確認します（他のOrgのワークフローを呼び出すため）。
 2. このリポジトリの [`templates/caller-repo/`](./templates/caller-repo) をプロダクトのリポジトリにコピーします。
 
 ```bash
@@ -290,15 +290,15 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 | ファイル | 動くタイミング |
 | :--- | :--- |
-| `.github/workflows/kanban-sync.yml` | ラベル変更・Issue Close |
+| `.github/workflows/kanban-sync.yml` | ラベル変更・IssueClose |
 | `.github/workflows/kanban-reconcile.yml` | 定期実行・手動実行 |
-| `.github/workflows/spec-writer.yml` | Issue 作成 |
+| `.github/workflows/spec-writer.yml` | Issue作成 |
 | `.github/workflows/implementer.yml` | `AI` + `status:ready` を付けたとき |
-| `.github/workflows/review-gate.yml` | `ai/issue-*` の PR 作成・更新 |
-| `.github/workflows/revise-pr.yml` | PR に Request changes |
-| `.github/workflows/approve-release.yml` | PR を Approve |
+| `.github/workflows/review-gate.yml` | `ai/issue-*` の PR作成・更新 |
+| `.github/workflows/revise-pr.yml` | PRに Request changes |
+| `.github/workflows/approve-release.yml` | PRを Approve |
 | `.github/workflows/deploy-and-loop.yml` | デフォルトブランチへの push |
-| `.github/ISSUE_TEMPLATE/{task-spec.md,config.yml}` | Issue テンプレート |
+| `.github/ISSUE_TEMPLATE/{task-spec.md,config.yml}` | Issueテンプレート |
 | `.github/ai-loop.config.json` / `.github/scripts/*.sh` / `CLAUDE.md` | 設定・スクリプト・開発ルール |
 
 > [!NOTE]
@@ -308,13 +308,13 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 ### Step 2. プロダクト用の設定（3ファイル）
 
 1. **`.github/ai-loop.config.json`**（詳しくは [7. 設定リファレンス](#7-設定リファレンス)）
-   - `board.owner`: プロダクト側の Org 名
+   - `board.owner`: プロダクト側のOrg名
    - `packageManager` / `nodeVersion` / `commands`: install / lint / typecheck / build / test / smokeTest のコマンド
    - `guardrails.protectedGlobs`: AI に触らせたくないファイル（DB マイグレーション、認証まわり、スキーマ定義、`.github/**`、ロックファイルなど）
-   - `reviewers`: PR のレビュアー（GitHub ユーザー名）
+   - `reviewers`: PRのレビュアー（GitHub ユーザー名）
    - `loop.focusAreas`: リリース後に AI が改善案を探すディレクトリ
 2. **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守ってほしいルールを書きます。
-3. **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（コンテナ起動確認、`/health` へのリクエストなど）を書きます。失敗（終了コードが 0 以外）すると Issue が `Wait` に移ります。
+3. **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（コンテナ起動確認、`/health` へのリクエストなど）を書きます。失敗（終了コードが 0 以外）すると Issueが `Wait` に移ります。
 
 ### Step 3. ラベルとカンバンの作成
 
@@ -340,7 +340,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 | 種類 | ラベル | 色 | 用途 |
 | :--- | :--- | :---: | :--- |
-| **AI 対象** | `AI` | `#7057ff` | AI に任せる Issue に付ける |
+| **AI 対象** | `AI` | `#7057ff` | AI に任せる Issueに付ける |
 | **ステータス**（1つだけ） | `status:backlog` | `#cfd3d7` | カンバン `Backlog`（Gray） |
 | | `status:ready` | `#0969da` | カンバン `Ready`（Blue）。`AI` と一緒に付けると実装開始 |
 | | `status:inprogress` | `#1a7f37` | カンバン `InProgress`（Green） |
@@ -353,23 +353,23 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 | **差分チェック結果** | `auto-release:eligible` | `#0e8a16` | 合格。Approve すると自動マージされる |
 | | `auto-release:blocked` | `#d93f0b` | 不合格。自動マージしない |
 | **その他** | `ai-discovered` | `#0052cc` | リリース後に AI が起票した改善案 |
-| | `human-decision-required` | `#b60205` | 仕様作成時に人の判断が必要だった Issue |
+| | `human-decision-required` | `#b60205` | 仕様作成時に人の判断が必要だった Issue|
 
 </details>
 
 ### Step 4. GitHub App（Bot）の作成
 
-AI が操作するときの Bot アカウントを、プロダクト側の Org に作ります。
+AI が操作するときの Bot アカウントを、プロダクト側のOrgに作ります。
 
-1. **Org の Settings > Developer settings > GitHub Apps > New GitHub App** を開きます。
+1. **Orgの Settings > Developer settings > GitHub Apps > New GitHub App** を開きます。
 2. 次のように設定して作成します。
-   - **GitHub App name**: 任意（例: `<product>-ai-loop`。PR などには `<product>-ai-loop[bot]` と表示されます）
+   - **GitHub App name**: 任意（例: `<product>-ai-loop`。PRなどには `<product>-ai-loop[bot]` と表示されます）
    - **Homepage URL**: `https://github.com/<product-org>/<product-repo>`
    - **Webhook**: **`Active` のチェックを外す**（イベントは GitHub Actions で受け取るため不要）
    - **Repository permissions**:
      - `Contents`: Read and write（ブランチへの push、リベース、マージ）
      - `Issues`: Read and write（仕様の追記、チェックリスト更新、コメント、ラベル）
-     - `Pull requests`: Read and write（PR 作成、レビューの取得、レビュアー指定、マージ）
+     - `Pull requests`: Read and write（PR作成、レビューの取得、レビュアー指定、マージ）
      - `Metadata`: Read-only（自動で選ばれます）
    - **Organization permissions**:
      - `Projects`: Read and write（カンバンの更新）
@@ -377,16 +377,16 @@ AI が操作するときの Bot アカウントを、プロダクト側の Org �
 3. 作成後に次の3つを行います。
    - 画面上部の **App ID**（数字）を控える
    - **Private keys > Generate a private key** で `.pem` ファイルをダウンロードして保管する
-   - **Install App** から Org にインストールする（全リポジトリ、または対象リポジトリを選択）
+   - **Install App** からOrgにインストールする（全リポジトリ、または対象リポジトリを選択）
 
 ### Step 5. Anthropic の認証設定（API キーなし）
 
 API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code を使えるようにします。
 
-1. **GitHub の Org とリポジトリの数値 ID を調べる**
+1. **GitHub のOrgとリポジトリの数値 ID を調べる**
 
    ```bash
-   gh api orgs/<product-org> --jq '{login, id}'
+   gh apiOrgs/<product-org> --jq '{login, id}'
    gh api repos/<product-org>/<product-repo> --jq '{full_name, id}'
    ```
 
@@ -397,7 +397,7 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
    ```
 
    > [!IMPORTANT]
-   > リポジトリを別の Org に移管すると `<product-org>@<org_id>` の部分が変わります。移管したときは、Anthropic 側の **Subject Pattern** と **Claim Conditions** の両方を更新してください。
+   > リポジトリを別のOrgに移管すると `<product-org>@<org_id>` の部分が変わります。移管したときは、Anthropic 側の **Subject Pattern** と **Claim Conditions** の両方を更新してください。
 
 2. **Anthropic Console で Federation Rule を作る**
    - Anthropic Console（`https://platform.claude.com/keys/workload-identity`）で Workspace と Service Account を用意し、Workload Identity Federation Rule を作ります。
@@ -416,7 +416,7 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 プロダクトのリポジトリの **Settings > Secrets and variables > Actions** で登録します。
 
 > [!WARNING]
-> GitHub の Free プランの Org では、Private リポジトリから **Organization secrets を読めません**。Private リポジトリの場合は、必ずリポジトリ単位の **Repository secrets / variables** に登録してください。
+> GitHub の Free プランのOrgでは、Private リポジトリから **Organization secrets を読めません**。Private リポジトリの場合は、必ずリポジトリ単位の **Repository secrets / variables** に登録してください。
 
 #### Variables
 
@@ -424,7 +424,7 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 | :--- | :---: | :--- |
 | `GH_APP_ID` | ✅ | Step 4 の App ID |
 | `ANTHROPIC_FEDERATION_RULE_ID` | ✅ | Step 5 の Federation Rule ID |
-| `ANTHROPIC_ORGANIZATION_ID` | ✅ | Step 5 の Organization ID |
+| `ANTHROPIC_ORGANIZATION_ID` | ✅ | Step 5 のOrganization ID |
 | `ANTHROPIC_SERVICE_ACCOUNT_ID` | ✅ | Step 5 の Service Account ID |
 | `ANTHROPIC_WORKSPACE_ID` | ✅ | Step 5 の Workspace ID |
 
@@ -441,19 +441,19 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 
 ワークフローは **デフォルトブランチにマージされてから** 動き始めます。
 
-1. Step 1〜2 のファイルを PR でデフォルトブランチにマージします。
+1. Step 1〜2 のファイルを PRでデフォルトブランチにマージします。
 2. 次の順で動作を確認します。
 
 | # | やること | 確認すること |
 | :---: | :--- | :--- |
-| 1 | 小さなタスク（例:「〇〇関数の境界値テストを追加」）を**タイトルだけ**で Issue 作成 | 本文に仕様が追記され、`status:backlog` が付き、カンバンの `Backlog` に入る |
-| 2 | 仕様を確認して `AI` と `status:ready` を付ける | `Ready` → `InProgress` → `InReview` と進み、Bot が PR を作ってあなたをレビュアーに指定する。Issue の受け入れ条件にチェックが入り、先頭に PR リンクが付く。差分チェック結果が Issue に記録され、PR に `auto-release:eligible` が付く |
-| 3 | （任意）PR に Request changes で軽い修正を依頼 | 一度 `InProgress` に戻り、修正が push されて再レビュー依頼が来る |
-| 4 | PR を Approve | Bot が Squash Merge し、`Release` に移る。スモークテストと次の Issue 起票が実行される |
-| 5 | Issue を Close | `status:done` になり、カンバンの `Done` に移る |
+| 1 | 小さなタスク（例:「〇〇関数の境界値テストを追加」）を**タイトルだけ**で Issue作成 | 本文に仕様が追記され、`status:backlog` が付き、カンバンの `Backlog` に入る |
+| 2 | 仕様を確認して `AI` と `status:ready` を付ける | `Ready` → `InProgress` → `InReview` と進み、Bot が PRを作ってあなたをレビュアーに指定する。Issueの受け入れ条件にチェックが入り、先頭に PRリンクが付く。差分チェック結果が Issueに記録され、PRに `auto-release:eligible` が付く |
+| 3 | （任意）PRに Request changes で軽い修正を依頼 | 一度 `InProgress` に戻り、修正が push されて再レビュー依頼が来る |
+| 4 | PRを Approve | Bot が Squash Merge し、`Release` に移る。スモークテストと次の Issue起票が実行される |
+| 5 | Issueを Close | `status:done` になり、カンバンの `Done` に移る |
 
 <details>
-<summary>💡 補足: Organization を使わず、個人アカウントで使う場合</summary>
+<summary>💡 補足:Organization を使わず、個人アカウントで使う場合</summary>
 
 個人アカウントのカンバン（`users/<username>/projects/<N>`）には GitHub App の権限を付けられません。その場合は、**自動化専用の GitHub アカウント**を用意して PAT で動かします。
 
@@ -542,9 +542,9 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 
 | キー | 型（デフォルト） | 説明 |
 | :--- | :--- | :--- |
-| `aiLabel` | `string`（`"AI"`） | AI に任せる Issue に付けるラベル名 |
+| `aiLabel` | `string`（`"AI"`） | AI に任せる Issueに付けるラベル名 |
 | `anthropic.oidc.*` | `object`（任意） | `federationRuleId` / `organizationId` / `serviceAccountId` / `workspaceId` / `audience`。通常は Variables で渡すので不要。Variables がないときの代わりとして使えます |
-| `board.owner` | `string`（`""`） | カンバンを持つ Org 名（またはユーザー名）。空ならリポジトリのオーナー |
+| `board.owner` | `string`（`""`） | カンバンを持つOrg名（またはユーザー名）。空ならリポジトリのオーナー |
 | `board.projectNumber` | `number \| null`（`null`） | カンバンの番号（URL の `.../projects/<N>`）。`null` ならリポジトリにリンクされたカンバンを自動で探す |
 | `board.reconcileMode` | `string`（`"board-wins"`） | ラベルとカンバンがずれたときにどちらに合わせるか。`"board-wins"`: カンバン / `"label-wins"`: ラベル / `"latest-wins"`: 新しく変更された方 |
 | `board.fields` / `statuses` | `object` | カンバンの項目名とステータス名（`setup-board.sh` で作ったものと合わせる） |
@@ -553,19 +553,19 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 | `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test` は実装・チェック時に順番に実行（空文字ならスキップ）。`smokeTest` はリリース後に実行 |
 | `guardrails.riskMatrix` | `object` | リスク表。Impact（行）× Severity（列）ごとに `true`: AI に任せる / `false`: `Wait` へ。一部だけ書いても OK |
 | `guardrails.gate1.enabled` | `boolean`（`true`） | チェック①（実装前のリスク表チェック）を使うか |
-| `guardrails.gate1.requireRiskLabels` | `boolean`（`true`） | Impact / Severity ラベルがない Issue を `Wait` に移すか |
-| `guardrails.gate2.enabled` | `boolean`（`true`） | チェック②（PR 作成後の差分チェック）を使うか |
+| `guardrails.gate1.requireRiskLabels` | `boolean`（`true`） | Impact / Severity ラベルがない Issueを `Wait` に移すか |
+| `guardrails.gate2.enabled` | `boolean`（`true`） | チェック②（PR作成後の差分チェック）を使うか |
 | `guardrails.gate2.checkRiskMatrix` | `boolean`（`true`） | 差分を見て AI が付け直した Impact × Severity でもリスク表を判定するか |
-| `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issue の仕様からずれていないかを確認するか |
-| `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PR で変更できるファイル数の上限。`null` か `0` で無制限 |
-| `guardrails.maxChangedLines` | `number \| null`（`300`） | 1 PR で変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
+| `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issueの仕様からずれていないかを確認するか |
+| `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PRで変更できるファイル数の上限。`null` か `0` で無制限 |
+| `guardrails.maxChangedLines` | `number \| null`（`300`） | 1 PRで変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
 | `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ |
 | `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
 | `guardrails.protectedGlobs` | `string[]` | AI に変更させないファイルのパターン。1つでも変更されたら `Wait` へ |
 | `guardrails.forbidTestDeletion` | `boolean`（`true`） | 既存テストの削除（ファイル削除・`it()` / `test()` の減少）を禁止するか |
-| `reviewers` | `string[]`（`[]`） | PR を作ったときにレビュアーに指定する GitHub ユーザー名 |
-| `loop.enabled` | `boolean`（`true`） | リリース後に次の改善案を探して Issue を起票するか |
-| `loop.maxOpenAiBacklogIssues` | `number`（`2`） | AI が起票した未着手の Issue の上限数（作りすぎ防止） |
+| `reviewers` | `string[]`（`[]`） | PRを作ったときにレビュアーに指定する GitHub ユーザー名 |
+| `loop.enabled` | `boolean`（`true`） | リリース後に次の改善案を探して Issueを起票するか |
+| `loop.maxOpenAiBacklogIssues` | `number`（`2`） | AI が起票した未着手の Issueの上限数（作りすぎ防止） |
 | `loop.focusAreas` | `string[]` | 改善案を探すときに優先して見るディレクトリ |
 
 ---
