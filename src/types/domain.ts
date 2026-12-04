@@ -44,6 +44,7 @@ export interface RepoCommandsConfig {
 export interface GuardrailsConfig {
   maxChangedFiles: number;
   maxChangedLines: number;
+  maxReviewIterations: number;
   protectedGlobs: string[];
   forbidTestDeletion: boolean;
 }
@@ -216,6 +217,41 @@ export interface GitHubPullRequest {
   labels: GitHubLabel[];
   base: { ref: string };
   head: { ref: string };
+}
+
+export interface GitHubPullRequestReview {
+  id: number;
+  state: string;
+  body: string | null;
+  submitted_at?: string;
+  html_url?: string;
+  user?: {
+    login?: string;
+    type?: string;
+  };
+}
+
+export interface GitHubPullRequestReviewComment {
+  id: number;
+  pull_request_review_id?: number | null;
+  path: string;
+  line?: number | null;
+  original_line?: number | null;
+  diff_hunk?: string;
+  body: string;
+  created_at?: string;
+  user?: {
+    login?: string;
+    type?: string;
+  };
+}
+
+export interface ReviewRevisionDecision {
+  shouldRevise: boolean;
+  escalateToWait: boolean;
+  iteration: number;
+  maxIterations: number;
+  reason: string;
 }
 
 export interface KanbanSyncParams {

@@ -57,7 +57,7 @@ flowchart LR
 | コンポーネント | 公開範囲・配置推奨 | 役割・保持するもの |
 | :--- | :---: | :--- |
 | **`ai-loop-workflows`（本リポジトリ）** | **Public**<br/>（基盤用 Org） | ワークフロー定義・TypeScript エンジン・プロンプト・テンプレートを保持。Public のため、**別 Organization の Private リポジトリからも追加トークンなしで `workflow_call` および `git clone` が可能**です。 |
-| **プロダクトリポジトリ（呼び出し元）** | **Private / Public**<br/>（プロダクト用 Org） | `.github/workflows/*.yml`（呼び出しラッパー6本）と `.github/ai-loop.config.json` のみを配置。アプリケーションコードと AI ループ設定を同一リポジトリでバージョン管理します。 |
+| **プロダクトリポジトリ（呼び出し元）** | **Private / Public**<br/>（プロダクト用 Org） | `.github/workflows/*.yml`（呼び出しラッパー7本）と `.github/ai-loop.config.json` のみを配置。アプリケーションコードと AI ループ設定を同一リポジトリでバージョン管理します。 |
 | **GitHub Projects v2（カンバン）** | **Organization 所有** | プロダクト側 Organization 配下に作成し、プロダクトリポジトリとリンクします。Organization 所有にすることで、個人の PAT を使わず **GitHub App の `Organization Projects` 権限のみ**で自動更新できます。 |
 | **GitHub App（`<app>[bot]`）** | **プロダクト用 Org 所有** | 各ジョブ開始時に `actions/create-github-app-token@v2` で **1時間有効（ジョブ終了時即時失効）の短命トークン**を発行。PR 作成・コミット・コメント・ラベル変更・自動マージすべてが `<app>[bot]` 名義で記録されるため、**人間自身が PR を `Approve` 可能**になります。 |
 | **Anthropic OIDC 連携** | **Anthropic Console** | GitHub Actions が発行する OIDC トークン（`sub = repo:<org>@<org_id>/<repo>@<repo_id>:*`）を検証して Claude Code CLI 用の一時認証情報を生成。固定の `ANTHROPIC_API_KEY` 管理・ローテーションが不要です。 |
@@ -87,7 +87,8 @@ flowchart LR
 flowchart LR
     B["Backlog"] -->|"👤 AI + status:ready"| RD["Ready"]
     RD -->|"🤖 AI領域"| IP["InProgress"]
-    IP -->|"🤖 PR作成"| IR["InReview"]
+    IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
+    IR -->|"👤 Request changes"| IP
     IR -->|"👤 Approve"| REL["Release"]
     REL -->|"👤 Close"| DN["Done"]
     REL -.->|"↺ 次Issue起票"| B
@@ -95,7 +96,7 @@ flowchart LR
     B -.->|"⚠️ 要判断"| W["Wait"]
     RD -.->|"⚠️ 人間領域"| W
     IP -.->|"⚠️ 失敗"| W
-    IR -.->|"🛑 違反"| W
+    IR -.->|"🛑 違反 / 手直し上限超過"| W
     REL -.->|"❌ 疎通失敗"| W
     W -.->|"👤 status:ready"| RD
 ```
@@ -106,10 +107,10 @@ flowchart LR
 | :--- | :---: | :--- | :--- |
 | **`Backlog`** | 👤 人間 / 🤖 ループ | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`spec-writer.yml`）。要判断事項があれば `Wait` へ移動。 |
 | **`Ready`** | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグ付き Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`implementer.yml`）。`AI` タグなし Issue はカンバン同期のみ行い AI 実装はスキップ。 |
-| **`InProgress`** | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する。 |
-| **`InReview`** | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成・Reviewer 自動指定・**Issue の実装仕様／受け入れ条件チェックリスト検収更新**・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、**監査結果を Issue 側に記録**したうえで合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。 |
+| **`InProgress`** | 🤖 **AI** | `Ready` 着手時 / PR **Request changes** 時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装（またはレビュー指摘の手直し修正）＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する（`implementer.yml` / `revise-pr.yml`）。 |
+| **`InReview`** | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成（または修正 Push・再レビュー依頼）・Reviewer 自動指定・**Issue の実装仕様／受け入れ条件チェックリスト検収更新**・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、**監査結果を Issue 側に記録**したうえで合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。人間が **Request changes** を送信した場合は最大 `maxReviewIterations` 回まで `InProgress` へ戻って自動手直しを実行。 |
 | **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
-| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
+| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、レビュー手直し上限（`maxReviewIterations`）超過、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
 | **`Done`** | 👤 **人間** | Issue **Close** または `status:done` 付与 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` 付与）すると、古いステータスラベルが削除されカンバンも自動で `Done` へ移動する（`kanban-sync.yml`）。 |
 
 > [!NOTE]
@@ -143,11 +144,12 @@ Node.js 24 ネイティブ TypeScript 実行（`--experimental-strip-types`）�
 
 ```text
 ai-loop-workflows/
-├── .github/workflows/                       # [1. Workflow Layer] Reusable Workflows (全6本)
+├── .github/workflows/                       # [1. Workflow Layer] Reusable Workflows (全7本)
 │   ├── reusable-kanban-sync.yml             # Label / Issue Close -> 単一ラベル排他制御 & カンバン同期
 │   ├── reusable-spec-writer.yml             # Backlog: 事前調査・仕様策定 (要判断時は Wait)
 │   ├── reusable-implementer.yml             # Ready -> InProgress -> InReview (非AI領域・失敗時は Wait)
 │   ├── reusable-review-gate.yml             # InReview: 品質ゲート・実差分監査 (違反時は Wait)
+│   ├── reusable-revise-pr.yml               # InReview -> InProgress -> InReview: Request changes 自動手直し
 │   ├── reusable-approve-release.yml         # InReview -> Release: 人間 Approve による自動 Squash Merge
 │   └── reusable-deploy-and-loop.yml         # Release: 疎通検証 & 次期改善タネ Issue 起票 (失敗時は Wait)
 │
@@ -158,6 +160,7 @@ ai-loop-workflows/
 │   │   ├── write-spec.ts
 │   │   ├── implement.ts
 │   │   ├── evaluate-gate.ts
+│   │   ├── revise-pr.ts
 │   │   ├── promote-release.ts
 │   │   └── deploy-and-discover.ts
 │   ├── policies/                            # [3. Policy Layer] 副作用ゼロの純粋判定関数 (単体テスト対象)
@@ -183,7 +186,7 @@ ai-loop-workflows/
 │   └── caller-repo/                         # 呼び出し元プロダクトリポジトリ導入スタータードメイン
 │       ├── .github/ISSUE_TEMPLATE/          # GitHub Issue 起票用テンプレート (task-spec.md / config.yml)
 │       ├── .github/ai-loop.config.json      # ボード・品質ゲート・保護パス・レビュアー設定テンプレート
-│       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (6本)
+│       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (7本)
 │       ├── .github/scripts/setup-board.sh   # カンバン（Projects v2）自動作成・7ステータス色設定スクリプト
 │       ├── .github/scripts/setup-labels.sh  # 必須ラベル（全18個）一括作成スクリプト
 │       ├── .github/scripts/smoke-test.sh    # リリース後スモーク検証スクリプトのひな形
@@ -218,6 +221,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 - `.github/workflows/spec-writer.yml`（Issue 起票時の仕様書自動執筆）
 - `.github/workflows/implementer.yml`（`AI` + `status:ready` 付与時の自動実装・PR作成）
 - `.github/workflows/review-gate.yml`（`ai/issue-*` PR 作成・更新時の実差分ガードレール＆AI監査）
+- `.github/workflows/revise-pr.yml`（人間の PR `Request changes` 時の自動手直し・再レビュー依頼）
 - `.github/workflows/approve-release.yml`（人間の PR Approve 時の自動 Squash Merge ＆ `Release` 遷移）
 - `.github/workflows/deploy-and-loop.yml`（デフォルトブランチ push 時のスモーク検証＆次期タネ Issue 起票）
 - `.github/ai-loop.config.json` / `.github/scripts/{setup-board.sh,setup-labels.sh,smoke-test.sh}` / `CLAUDE.md`
@@ -433,6 +437,7 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
   "guardrails": {
     "maxChangedFiles": 12,
     "maxChangedLines": 300,
+    "maxReviewIterations": 3,
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
@@ -464,6 +469,7 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
 | `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test`（実装・監査時に順次実行、空文字の項目はスキップ）およびリリース後の `smokeTest` |
 | `guardrails.maxChangedFiles` | `number` (`12`) | 1 PR あたりの最大変更ファイル数（超過時は `Wait` へ退避） |
 | `guardrails.maxChangedLines` | `number` (`300`) | 1 PR あたりの最大変更行数 `added + deleted`（超過時は `Wait` へ退避） |
+| `guardrails.maxReviewIterations` | `number` (`3`) | 1 PR あたりの `Request changes` 自動手直し最大反復回数（超過時は無限ループ防止のため `Wait` へ退避） |
 | `guardrails.protectedGlobs` | `string[]` | AI による変更を禁止する glob パターン配列（1ファイルでも一致したら `Wait` へ退避） |
 | `guardrails.forbidTestDeletion` | `boolean` (`true`) | 既存テストファイルの削除や `it()` / `test()` ケース数の減少を禁止するか |
 | `reviewers` | `string[]` (`[]`) | Bot が PR 作成時に自動で `--reviewer` 指定する人間の GitHub ユーザー名リスト |

@@ -5,11 +5,14 @@ import {
   evaluateImplementationEligibility,
   evaluateReleasePromotion,
   evaluateReviewGateVerdict,
+  evaluateReviewRevisionEligibility,
   evaluateSpecInitialStatus,
   extractLinkedIssueNumber,
+  formatPullRequestReviewFeedback,
   hasAiLabel,
   hasSpecMarker,
   isAiAllowedRiskMatrix,
+  isBotLogin,
   resolveKanbanSyncIntent,
 } from "../src/policies/risk-policy.ts";
 import type { RiskLevel } from "../src/types/domain.ts";
@@ -234,5 +237,162 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(impactDowngrade.shouldSync, true);
     assert.equal(impactDowngrade.statusKey, "wait");
     assert.equal(impactDowngrade.impact, "Low");
+  });
+
+  it("Review Revision Loop (Request changes -> InProgress -> InReview | Wait): formats feedback, enforces maxReviewIterations, and ignores bots", () => {
+    assert.equal(isBotLogin("example-ai-loop[bot]", "Bot"), true);
+    assert.equal(isBotLogin("example-ai-loop[bot]", "User"), true);
+    assert.equal(isBotLogin("human-reviewer", "User"), false);
+
+    // 1. Round 1 with both summary body and inline file/line comment -> shouldRevise: true
+    const round1Reviews = [
+      {
+        id: 101,
+        state: "CHANGES_REQUESTED",
+        body: "異常系入力時のテストケースも追加してください。",
+        user: { login: "human-reviewer", type: "User" },
+      },
+    ];
+    const round1Inline = [
+      {
+        id: 501,
+        pull_request_review_id: 101,
+        path: "src/utils/formatter.ts",
+        line: 42,
+        diff_hunk: "@@ -40,3 +40,5 @@\n+  return String(val);",
+        body: "null や undefined の場合は空文字を返すようにしてください。",
+        user: { login: "human-reviewer", type: "User" },
+      },
+    ];
+
+    const formatted = formatPullRequestReviewFeedback({
+      reviews: round1Reviews,
+      inlineComments: round1Inline,
+      targetReviewId: 101,
+    });
+    assert.ok(formatted.includes("### レビュー全体コメント (@human-reviewer)"));
+    assert.ok(formatted.includes("src/utils/formatter.ts:42"));
+    assert.ok(formatted.includes("null や undefined の場合は空文字"));
+
+    const round1Decision = evaluateReviewRevisionEligibility({
+      prState: "open",
+      prLabels: ["AI"],
+      reviews: round1Reviews,
+      inlineComments: round1Inline,
+      targetReviewId: 101,
+      maxReviewIterations: 3,
+    });
+    assert.equal(round1Decision.shouldRevise, true);
+    assert.equal(round1Decision.escalateToWait, false);
+    assert.equal(round1Decision.iteration, 1);
+
+    // 2. Round 3 (at limit = 3) with inline-only comment (empty summary body) -> still allowed
+    const round3Reviews = [
+      ...round1Reviews,
+      {
+        id: 102,
+        state: "CHANGES_REQUESTED",
+        body: "もう1点修正お願いします。",
+        user: { login: "human-reviewer", type: "User" },
+      },
+      {
+        id: 103,
+        state: "CHANGES_REQUESTED",
+        body: "",
+        user: { login: "human-reviewer", type: "User" },
+      },
+    ];
+    const round3Inline = [
+      {
+        id: 503,
+        pull_request_review_id: 103,
+        path: "tests/formatter.test.ts",
+        line: 18,
+        body: "アサーション名を分かりやすく修正してください。",
+        user: { login: "human-reviewer", type: "User" },
+      },
+    ];
+    const round3Decision = evaluateReviewRevisionEligibility({
+      prState: "open",
+      prLabels: ["AI"],
+      reviews: round3Reviews,
+      inlineComments: round3Inline,
+      targetReviewId: 103,
+      maxReviewIterations: 3,
+    });
+    assert.equal(round3Decision.shouldRevise, true);
+    assert.equal(round3Decision.iteration, 3);
+
+    // 3. Round 4 (> maxReviewIterations: 3) -> escalates to Wait
+    const round4Reviews = [
+      ...round3Reviews,
+      {
+        id: 104,
+        state: "CHANGES_REQUESTED",
+        body: "設計方針から見直したいです。",
+        user: { login: "human-reviewer", type: "User" },
+      },
+    ];
+    const round4Decision = evaluateReviewRevisionEligibility({
+      prState: "open",
+      prLabels: ["AI"],
+      reviews: round4Reviews,
+      inlineComments: [],
+      targetReviewId: 104,
+      maxReviewIterations: 3,
+    });
+    assert.equal(round4Decision.shouldRevise, false);
+    assert.equal(round4Decision.escalateToWait, true);
+    assert.equal(round4Decision.iteration, 4);
+
+    // 4. Bot-submitted review -> ignored without escalation
+    const botDecision = evaluateReviewRevisionEligibility({
+      prState: "open",
+      prLabels: ["AI"],
+      reviews: [
+        {
+          id: 201,
+          state: "CHANGES_REQUESTED",
+          body: "Automated check",
+          user: { login: "example-ai-loop[bot]", type: "Bot" },
+        },
+      ],
+      targetReviewId: 201,
+      maxReviewIterations: 3,
+    });
+    assert.equal(botDecision.shouldRevise, false);
+    assert.equal(botDecision.escalateToWait, false);
+
+    // 5. Empty feedback (no summary body and no inline comments) -> escalates to Wait
+    const emptyFeedbackDecision = evaluateReviewRevisionEligibility({
+      prState: "open",
+      prLabels: ["AI"],
+      reviews: [
+        {
+          id: 301,
+          state: "CHANGES_REQUESTED",
+          body: "   ",
+          user: { login: "human-reviewer", type: "User" },
+        },
+      ],
+      inlineComments: [],
+      targetReviewId: 301,
+      maxReviewIterations: 3,
+    });
+    assert.equal(emptyFeedbackDecision.shouldRevise, false);
+    assert.equal(emptyFeedbackDecision.escalateToWait, true);
+
+    // 6. Non-AI PR -> skipped cleanly without escalation
+    const nonAiDecision = evaluateReviewRevisionEligibility({
+      prState: "open",
+      prLabels: [],
+      linkedIssueLabels: ["status:inreview"],
+      reviews: round1Reviews,
+      inlineComments: round1Inline,
+      targetReviewId: 101,
+      maxReviewIterations: 3,
+    });
+    assert.equal(nonAiDecision.shouldRevise, false);
+    assert.equal(nonAiDecision.escalateToWait, false);
   });
 });
