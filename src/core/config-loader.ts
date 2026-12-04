@@ -10,6 +10,7 @@ import type {
 import {
   DEFAULT_AI_LABEL,
   DEFAULT_ANTHROPIC_OIDC_AUDIENCE,
+  DEFAULT_AUTO_REBASE_ON_CONFLICT,
   DEFAULT_CONFIG_PATH,
   DEFAULT_MAX_CHANGED_FILES,
   DEFAULT_MAX_CHANGED_LINES,
@@ -79,6 +80,7 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
     maxChangedFiles: DEFAULT_MAX_CHANGED_FILES,
     maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
     maxReviewIterations: DEFAULT_MAX_REVIEW_ITERATIONS,
+    autoRebaseOnConflict: DEFAULT_AUTO_REBASE_ON_CONFLICT,
     protectedGlobs: [...DEFAULT_PROTECTED_GLOBS],
     forbidTestDeletion: true,
   },

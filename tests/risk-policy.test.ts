@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  canAttemptAiConflictResolution,
   evaluateDiscoveryQuota,
   evaluateImplementationEligibility,
+  evaluateMergeConflictAction,
   evaluateReleasePromotion,
   evaluateReviewGateVerdict,
   evaluateReviewRevisionEligibility,
@@ -12,6 +14,7 @@ import {
   formatPullRequestReviewFeedback,
   hasAiLabel,
   hasSpecMarker,
+  hasUnresolvedConflictMarkers,
   isAiAllowedRiskMatrix,
   isBotLogin,
   resolveKanbanSyncIntent,
@@ -486,5 +489,81 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     });
     assert.equal(gate2Disabled.eligible, true);
     assert.equal(gate2Disabled.nextIssueStatusKey, "inreview");
+  });
+
+  it("Parallel PR Merge Conflict Policy: selects direct merge, auto-rebase, AI conflict safety, or explicit Wait escalation", () => {
+    // 1. Clean PR -> merge_direct
+    assert.equal(
+      evaluateMergeConflictAction({
+        mergeable: true,
+        mergeableState: "clean",
+        autoRebaseOnConflict: true,
+      }).action,
+      "merge_direct",
+    );
+
+    // 2. Dirty / Behind PR with autoRebaseOnConflict=true -> rebase_and_merge
+    assert.equal(
+      evaluateMergeConflictAction({
+        mergeable: false,
+        mergeableState: "dirty",
+        autoRebaseOnConflict: true,
+      }).action,
+      "rebase_and_merge",
+    );
+    assert.equal(
+      evaluateMergeConflictAction({
+        mergeable: true,
+        mergeableState: "behind",
+        autoRebaseOnConflict: true,
+      }).action,
+      "rebase_and_merge",
+    );
+
+    // 3. Dirty / Behind PR with autoRebaseOnConflict=false -> escalate_wait
+    const disabledWait = evaluateMergeConflictAction({
+      mergeable: false,
+      mergeableState: "dirty",
+      autoRebaseOnConflict: false,
+    });
+    assert.equal(disabledWait.action, "escalate_wait");
+    assert.ok(disabledWait.reason.includes("Wait"));
+
+    // 4. AI conflict resolution guardrails: blocks protected paths or missing Anthropic auth
+    const safeConflict = canAttemptAiConflictResolution({
+      conflictedFiles: ["src/utils/formatter.test.ts"],
+      protectedGlobs: [".github/**", "package.json"],
+      hasAnthropicAuth: true,
+    });
+    assert.equal(safeConflict.allowed, true);
+
+    const protectedConflict = canAttemptAiConflictResolution({
+      conflictedFiles: ["src/utils/formatter.ts", "package.json"],
+      protectedGlobs: [".github/**", "package.json"],
+      hasAnthropicAuth: true,
+    });
+    assert.equal(protectedConflict.allowed, false);
+    assert.ok(protectedConflict.reason.includes("package.json"));
+
+    const noAuthConflict = canAttemptAiConflictResolution({
+      conflictedFiles: ["src/utils/formatter.test.ts"],
+      protectedGlobs: [".github/**"],
+      hasAnthropicAuth: false,
+    });
+    assert.equal(noAuthConflict.allowed, false);
+
+    // 5. Leftover Git conflict marker detection
+    assert.equal(
+      hasUnresolvedConflictMarkers(
+        "const a = 1;\n<<<<<<< HEAD\nconst b = 2;\n=======\nconst b = 3;\n>>>>>>> branch\n",
+      ),
+      true,
+    );
+    assert.equal(
+      hasUnresolvedConflictMarkers(
+        'const divider = "=== section ===";\nconst arrow = "a => b";\n',
+      ),
+      false,
+    );
   });
 });

@@ -5,6 +5,7 @@ import {
 import {
   BOT_LOGIN_SUFFIX,
   DEFAULT_AI_LABEL,
+  DEFAULT_AUTO_REBASE_ON_CONFLICT,
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
   DEFAULT_MAX_REVIEW_ITERATIONS,
   GITHUB_BOT_USER_TYPE,
@@ -16,6 +17,8 @@ import {
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
   MAX_INLINE_DIFF_HUNK_CHARS,
+  PR_MERGEABLE_STATE_BEHIND,
+  PR_MERGEABLE_STATE_DIRTY,
   PR_STATE_OPEN,
   REVIEW_STATE_CHANGES_REQUESTED,
   SPEC_GENERATED_MARKER as SPEC_GENERATED_MARKER_CONST,
@@ -33,6 +36,7 @@ import type {
   KanbanStatusKey,
   KanbanSyncIntent,
   LoopConfig,
+  MergeConflictActionDecision,
   PartialRiskMatrixConfig,
   ReleasePromotionDecision,
   ReviewGateVerdict,
@@ -41,6 +45,7 @@ import type {
   RiskMatrixConfig,
   SpecWriterOutput,
 } from "../types/domain.ts";
+import { matchesAnyGlob } from "./diff-guardrail-policy.ts";
 
 export const SPEC_GENERATED_MARKER = SPEC_GENERATED_MARKER_CONST;
 
@@ -691,4 +696,92 @@ export function evaluateReviewRevisionEligibility({
     maxIterations,
     reason: `Proceeding with AI PR revision (round ${iteration}/${maxIterations}).`,
   };
+}
+
+/**
+ * Determines whether an approved PR can be squash-merged immediately, should attempt
+ * automatic rebase onto the latest base branch, or must escalate directly to `Wait`.
+ */
+export function evaluateMergeConflictAction({
+  mergeable,
+  mergeableState = "",
+  autoRebaseOnConflict = DEFAULT_AUTO_REBASE_ON_CONFLICT,
+}: {
+  mergeable?: boolean | null;
+  mergeableState?: string | null;
+  autoRebaseOnConflict?: boolean;
+}): MergeConflictActionDecision {
+  const state = String(mergeableState ?? "").trim().toLowerCase();
+  const isConflicted =
+    mergeable === false || state === PR_MERGEABLE_STATE_DIRTY;
+  const isBehind = state === PR_MERGEABLE_STATE_BEHIND;
+
+  if (isConflicted || isBehind) {
+    if (autoRebaseOnConflict) {
+      return {
+        action: "rebase_and_merge",
+        reason: isConflicted
+          ? `PR has merge conflicts (mergeable=${String(mergeable)}, mergeable_state="${state}"); attempting automatic rebase and verification.`
+          : `PR branch is behind base branch (mergeable_state="${state}"); attempting automatic rebase and verification.`,
+      };
+    }
+    return {
+      action: "escalate_wait",
+      reason: isConflicted
+        ? "ベースブランチとのマージコンフリクトが検出され、自動リベース（`guardrails.autoRebaseOnConflict`）が無効のため `Wait` へ退避しました。"
+        : "ベースブランチの更新取り込みが必要ですが、自動リベース（`guardrails.autoRebaseOnConflict`）が無効のため `Wait` へ退避しました。",
+    };
+  }
+
+  return {
+    action: "merge_direct",
+    reason: `PR appears mergeable (mergeable=${String(mergeable)}, mergeable_state="${state || "clean"}").`,
+  };
+}
+
+/**
+ * Checks whether AI-assisted textual conflict resolution during `git rebase` is safe to attempt:
+ * requires non-empty conflicted files, active Anthropic credentials, and ZERO protected paths.
+ */
+export function canAttemptAiConflictResolution({
+  conflictedFiles,
+  protectedGlobs = [],
+  hasAnthropicAuth,
+}: {
+  conflictedFiles: string[];
+  protectedGlobs?: string[];
+  hasAnthropicAuth: boolean;
+}): { allowed: boolean; reason: string } {
+  if (conflictedFiles.length === 0) {
+    return { allowed: false, reason: "No conflicted files reported." };
+  }
+
+  for (const filePath of conflictedFiles) {
+    const matched = matchesAnyGlob(filePath, protectedGlobs);
+    if (matched.length > 0) {
+      return {
+        allowed: false,
+        reason: `保護パス（\`${filePath}\`: ${matched.join(", ")}）にコンフリクトが発生しているため、AI による自動解消を行わず人間の判断へ委ねます。`,
+      };
+    }
+  }
+
+  if (!hasAnthropicAuth) {
+    return {
+      allowed: false,
+      reason:
+        "同一箇所のテキスト競合が発生し、`approve-release` ワークフローに Anthropic 認証情報が未設定のため自動競合解消をスキップしました。",
+    };
+  }
+
+  return {
+    allowed: true,
+    reason: `All ${conflictedFiles.length} conflicted file(s) are outside protectedGlobs and Anthropic auth is available.`,
+  };
+}
+
+const CONFLICT_MARKER_LINE_RE = /^(?:<{7}|={7}|>{7})(?:\s|$)/m;
+
+export function hasUnresolvedConflictMarkers(content: string): boolean {
+  return CONFLICT_MARKER_LINE_RE.test(String(content ?? ""));
 }

@@ -4,6 +4,14 @@ on:
   pull_request_review:
     types: [submitted]
 
+concurrency:
+  group: approve-release-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   call-approve-release:
     if: >-
@@ -15,6 +23,10 @@ jobs:
       orchestrator-repo: "mamepon-developers/ai-loop-workflows"
       orchestrator-ref: "develop"
       gh-app-id: ${{ vars.GH_APP_ID }}
+      anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     secrets:
       GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
       PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

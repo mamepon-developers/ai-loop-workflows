@@ -87,6 +87,13 @@ export const ISSUE_EVENT_CLOSED = "closed";
 export const PR_STATE_OPEN = "open";
 export const REVIEW_STATE_CHANGES_REQUESTED = "CHANGES_REQUESTED";
 
+export const PR_MERGEABLE_STATE_DIRTY = "dirty";
+export const PR_MERGEABLE_STATE_BEHIND = "behind";
+export const PR_MERGEABLE_STATE_UNKNOWN = "unknown";
+export const MERGEABLE_POLL_MAX_ATTEMPTS = 4;
+export const MERGEABLE_POLL_INTERVAL_MS = 2_000;
+export const POST_REBASE_PUSH_SETTLE_MS = 3_000;
+
 /**
  * GitHub REST / GraphQL endpoints, headers, pagination, and retry defaults
  */
@@ -140,6 +147,7 @@ export const CLAUDE_MAX_TURNS = {
   SPEC_WRITER: 15,
   IMPLEMENTER: 25,
   PR_REVISER: 25,
+  CONFLICT_RESOLVER: 15,
   ACCEPTANCE_CHECKER: 6,
   REVIEW_JUDGE: 8,
   ISSUE_DISCOVERER: 12,
@@ -159,6 +167,7 @@ export const DEFAULT_PACKAGE_MANAGER = "pnpm@10.11.0";
 export const DEFAULT_MAX_CHANGED_FILES = 12;
 export const DEFAULT_MAX_CHANGED_LINES = 300;
 export const DEFAULT_MAX_REVIEW_ITERATIONS = 3;
+export const DEFAULT_AUTO_REBASE_ON_CONFLICT = true;
 export const DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES = 2;
 
 export const DEFAULT_PROTECTED_GLOBS: readonly string[] = [

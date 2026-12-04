@@ -109,8 +109,8 @@ flowchart LR
 | **`Ready`** | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグ付き Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`implementer.yml`）。`AI` タグなし Issue はカンバン同期のみ行い AI 実装はスキップ。 |
 | **`InProgress`** | 🤖 **AI** | `Ready` 着手時 / PR **Request changes** 時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装（またはレビュー指摘の手直し修正）＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成（または修正 Push・再レビュー依頼）・Reviewer 自動指定・**Issue の実装仕様／受け入れ条件チェックリスト検収更新**・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、**監査結果を Issue 側に記録**したうえで合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。人間が **Request changes** を送信した場合は最大 `maxReviewIterations` 回まで `InProgress` へ戻って自動手直しを実行。 |
-| **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
-| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、レビュー手直し上限（`maxReviewIterations`）超過、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
+| **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。並行 PR マージによるコンフリクト発生時は最新ベースブランチへの自動リベース＋品質ゲート・ガードレール再検証を行い、自動解消不可時は理由を明示して `Wait` へ退避。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
+| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、レビュー手直し上限（`maxReviewIterations`）超過、自動解消不能なマージコンフリクト、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
 | **`Done`** | 👤 **人間** | Issue **Close** または `status:done` 付与 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` 付与）すると、古いステータスラベルが削除されカンバンも自動で `Done` へ移動する（`kanban-sync.yml`）。 |
 
 > [!NOTE]
@@ -456,6 +456,7 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
     "maxChangedFiles": 12,
     "maxChangedLines": 300,
     "maxReviewIterations": 3,
+    "autoRebaseOnConflict": true,
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
@@ -494,6 +495,7 @@ GitHub の仕様上、個人アカウント所有の Projects v2（`users/<usern
 | `guardrails.maxChangedFiles` | `number \| null` (`12`) | 1 PR あたりの最大変更ファイル数（超過時は `Wait` 退避、`null` または `0` で上限解除） |
 | `guardrails.maxChangedLines` | `number \| null` (`300`) | 1 PR あたりの最大変更行数 `added + deleted`（超過時は `Wait` 退避、`null` または `0` で上限解除） |
 | `guardrails.maxReviewIterations` | `number` (`3`) | 1 PR あたりの `Request changes` 自動手直し最大反復回数（超過時は無限ループ防止のため `Wait` へ退避） |
+| `guardrails.autoRebaseOnConflict` | `boolean` (`true`) | PR Approve 時にベースブランチとの競合・遅れがある場合、自動リベース（および非保護パスの競合解消）＋品質ゲート再検証を試行するか（`false` または解消不能時は明示コメント付きで `Wait` へ退避） |
 | `guardrails.protectedGlobs` | `string[]` | AI による変更を禁止する glob パターン配列（1ファイルでも一致したら `Wait` へ退避） |
 | `guardrails.forbidTestDeletion` | `boolean` (`true`) | 既存テストファイルの削除や `it()` / `test()` ケース数の減少を禁止するか |
 | `reviewers` | `string[]` (`[]`) | Bot が PR 作成時に自動で `--reviewer` 指定する人間の GitHub ユーザー名リスト |
