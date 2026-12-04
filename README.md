@@ -76,7 +76,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     B["Backlog"] -->|"👤 AI + status:ready / ドラッグ"| RD["Ready"]
-    RD -->|"🤖 AI領域"| IP["InProgress"]
+    RD -->|"🤖領域"| IP["InProgress"]
     IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
     IR -->|"👤 Request changes"| IP
     IR -->|"👤 Approve"| REL["Release"]
@@ -95,16 +95,16 @@ flowchart LR
 
 | # | 誰が | やること | ステータス |
 | :---: | :---: | :--- | :--- |
-| 1 | 👤 人 | Issue を作る（タイトルだけでも OK） | `Backlog` |
-| 2 | 🤖 AI | コードを読んで、仕様・受け入れ条件を Issue 本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
-| 3 | 👤 人 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
-| 4 | 🤖 AI | ブランチ `ai/issue-<番号>` で実装し、lint / typecheck / build / test を実行 | `InProgress` |
-| 5 | 🤖 AI | PR を作ってレビュアーを指定。Issue の受け入れ条件にチェックを入れ、Issue の先頭に PR リンクを追加 | `InReview` |
-| 6 | 🤖 AI | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PR に `auto-release:eligible` ラベルを付ける | `InReview` |
-| 7 | 👤 人 | PR をレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
-| 8 | 🤖 AI | PR を Squash Merge する | `Release` |
-| 9 | 🤖 AI | マージ後にスモークテストを実行し、次の改善案を新しい Issue として起票 | `Release` |
-| 10 | 👤 人 | 結果を確認して Issue を Close | `Done` |
+| 1 | 👤 | Issue を作る（タイトルだけでも OK） | `Backlog` |
+| 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue 本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
+| 3 | 👤 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
+| 4 | 🤖 | ブランチ `ai/issue-<番号>` で実装し、lint / typecheck / build / test を実行 | `InProgress` |
+| 5 | 🤖 | PR を作ってレビュアーを指定。Issue の受け入れ条件にチェックを入れ、Issue の先頭に PR リンクを追加 | `InReview` |
+| 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PR に `auto-release:eligible` ラベルを付ける | `InReview` |
+| 7 | 👤 | PR をレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
+| 8 | 🤖 | PR を Squash Merge する | `Release` |
+| 9 | 🤖 | マージ後にスモークテストを実行し、次の改善案を新しい Issue として起票 | `Release` |
+| 10 | 👤 | 結果を確認して Issue を Close | `Done` |
 
 **途中で問題が起きたら**、AI は `Wait` に移して Issue に理由をコメントします。人が Issue コメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
 
@@ -112,13 +112,13 @@ flowchart LR
 
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
-| **`Backlog`** | 👤 人 / 🤖 AI | Issue 作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issue に追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
-| **`Ready`** | 👤 人 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issue だけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
-| **`InProgress`** | 🤖 AI | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
-| **`InReview`** | 🤖 AI | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issue に記録し、合格なら PR に `auto-release:eligible`（`review-gate.yml`）。 |
-| **`Release`** | 🤖 AI | 人が PR を Approve | Squash Merge（`approve-release.yml`）。他の PR と競合していれば自動でリベースして再チェック。マージ後にスモークテストと次の Issue 起票（`deploy-and-loop.yml`）。 |
-| **`Wait`** | 🤖 AI | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issue にコメントします（下記参照）。 |
-| **`Done`** | 👤 人 | Issue を Close / `status:done` を付ける | ラベルとカンバンを `Done` に更新（`kanban-sync.yml`）。 |
+| **`Backlog`** | 👤 / 🤖 | Issue 作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issue に追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
+| **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issue だけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
+| **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
+| **`InReview`** | 🤖 | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issue に記録し、合格なら PR に `auto-release:eligible`（`review-gate.yml`）。 |
+| **`Release`** | 🤖 | 人が PR を Approve | Squash Merge（`approve-release.yml`）。他の PR と競合していれば自動でリベースして再チェック。マージ後にスモークテストと次の Issue 起票（`deploy-and-loop.yml`）。 |
+| **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issue にコメントします（下記参照）。 |
+| **`Done`** | 👤 | Issue を Close / `status:done` を付ける | ラベルとカンバンを `Done` に更新（`kanban-sync.yml`）。 |
 
 `Wait` になる主なケース:
 
