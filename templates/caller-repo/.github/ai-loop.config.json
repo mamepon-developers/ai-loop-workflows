@@ -46,6 +46,7 @@
     "maxChangedFiles": 12,
     "maxChangedLines": 300,
     "maxReviewIterations": 3,
+    "autoRebaseOnConflict": true,
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",

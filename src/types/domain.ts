@@ -77,6 +77,7 @@ export interface GuardrailsConfig {
   maxChangedFiles: number | null;
   maxChangedLines: number | null;
   maxReviewIterations: number;
+  autoRebaseOnConflict: boolean;
   protectedGlobs: string[];
   forbidTestDeletion: boolean;
 }
@@ -88,6 +89,7 @@ export interface PartialGuardrailsConfig {
   maxChangedFiles?: number | null;
   maxChangedLines?: number | null;
   maxReviewIterations?: number;
+  autoRebaseOnConflict?: boolean;
   protectedGlobs?: string[];
   forbidTestDeletion?: boolean;
 }
@@ -257,9 +259,21 @@ export interface GitHubPullRequest {
   title: string;
   body: string | null;
   state: string;
+  mergeable?: boolean | null;
+  mergeable_state?: string;
   labels: GitHubLabel[];
   base: { ref: string };
-  head: { ref: string };
+  head: { ref: string; sha?: string };
+}
+
+export type MergeConflictAction =
+  | "merge_direct"
+  | "rebase_and_merge"
+  | "escalate_wait";
+
+export interface MergeConflictActionDecision {
+  action: MergeConflictAction;
+  reason: string;
 }
 
 export interface GitHubPullRequestReview {
