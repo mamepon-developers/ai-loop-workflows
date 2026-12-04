@@ -118,12 +118,98 @@ export function formatGitHubNoreplyIdentity(actor: {
   return { name, email };
 }
 
-export function createGitHubClient(token?: string): GitHubClient {
+export interface GitHubClientOptions {
+  maxRetries?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  fetchImpl?: typeof fetch;
+  sleepImpl?: (ms: number) => Promise<void>;
+  randomImpl?: () => number;
+}
+
+const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+const TRANSIENT_GRAPHQL_MESSAGE_RE =
+  /something went wrong while executing your query|service unavailable|bad gateway|gateway timeout|timed? out|internal server error|temporarily unavailable|secondary rate limit|abuse detection/i;
+
+const TRANSIENT_GRAPHQL_TYPES = new Set([
+  "INTERNAL",
+  "SERVICE_UNAVAILABLE",
+  "RATE_LIMITED",
+]);
+
+export function isRetryableHttpStatus(status: number, bodyText = ""): boolean {
+  if (RETRYABLE_HTTP_STATUSES.has(status)) {
+    return true;
+  }
+  if (status === 403 && /secondary rate limit/i.test(bodyText)) {
+    return true;
+  }
+  return false;
+}
+
+export function isTransientGraphQLError(errors: unknown): boolean {
+  if (!Array.isArray(errors) || errors.length === 0) {
+    return false;
+  }
+  return errors.every((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    const errObj = entry as { message?: unknown; type?: unknown };
+    const msg = typeof errObj.message === "string" ? errObj.message : "";
+    const errType =
+      typeof errObj.type === "string" ? errObj.type.toUpperCase() : "";
+    return (
+      TRANSIENT_GRAPHQL_TYPES.has(errType) ||
+      TRANSIENT_GRAPHQL_MESSAGE_RE.test(msg)
+    );
+  });
+}
+
+export function computeBackoffDelayMs(params: {
+  attempt: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+  retryAfterHeader?: string | null;
+  randomImpl?: () => number;
+}): number {
+  const {
+    attempt,
+    baseDelayMs,
+    maxDelayMs,
+    retryAfterHeader,
+    randomImpl = Math.random,
+  } = params;
+
+  if (retryAfterHeader) {
+    const retryAfterSec = Number(retryAfterHeader.trim());
+    if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
+      return Math.min(retryAfterSec * 1000, maxDelayMs);
+    }
+  }
+
+  const exponential = baseDelayMs * 2 ** attempt;
+  const jitter = Math.floor(randomImpl() * Math.max(1, Math.floor(baseDelayMs / 2)));
+  return Math.min(exponential + jitter, maxDelayMs);
+}
+
+export function createGitHubClient(
+  token?: string,
+  clientOptions: GitHubClientOptions = {},
+): GitHubClient {
   if (!token) {
     throw new Error(
       "GitHub token is required. Configure GH_APP_ID + GH_APP_PRIVATE_KEY (recommended) or PROJECT_PAT.",
     );
   }
+
+  const maxRetries = clientOptions.maxRetries ?? 3;
+  const baseDelayMs = clientOptions.baseDelayMs ?? 1000;
+  const maxDelayMs = clientOptions.maxDelayMs ?? 15000;
+  const fetchFn = clientOptions.fetchImpl ?? fetch;
+  const sleepFn =
+    clientOptions.sleepImpl ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const randomFn = clientOptions.randomImpl ?? Math.random;
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
@@ -133,43 +219,134 @@ export function createGitHubClient(token?: string): GitHubClient {
     "User-Agent": "ai-loop-workflows-engine",
   };
 
+  async function requestWithRetry(
+    url: string,
+    init: RequestInit,
+    label: string,
+  ): Promise<{ res: Response; bodyText: string }> {
+    let lastNetworkErr: unknown;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const res = await fetchFn(url, init);
+        const bodyText = res.status === 204 ? "" : await res.text();
+
+        if (
+          !res.ok &&
+          attempt < maxRetries &&
+          isRetryableHttpStatus(res.status, bodyText)
+        ) {
+          const delayMs = computeBackoffDelayMs({
+            attempt,
+            baseDelayMs,
+            maxDelayMs,
+            retryAfterHeader: res.headers.get("retry-after"),
+            randomImpl: randomFn,
+          });
+          console.warn(
+            `[github-client] Transient HTTP ${res.status} on ${label} (attempt ${attempt + 1}/${maxRetries + 1}); retrying in ${delayMs}ms...`,
+          );
+          await sleepFn(delayMs);
+          continue;
+        }
+
+        return { res, bodyText };
+      } catch (networkErr) {
+        lastNetworkErr = networkErr;
+        if (attempt >= maxRetries) {
+          throw networkErr;
+        }
+        const delayMs = computeBackoffDelayMs({
+          attempt,
+          baseDelayMs,
+          maxDelayMs,
+          randomImpl: randomFn,
+        });
+        console.warn(
+          `[github-client] Network error on ${label} (attempt ${attempt + 1}/${maxRetries + 1}): ${networkErr instanceof Error ? networkErr.message : String(networkErr)}; retrying in ${delayMs}ms...`,
+        );
+        await sleepFn(delayMs);
+      }
+    }
+
+    throw lastNetworkErr ?? new Error(`GitHub request failed: ${label}`);
+  }
+
   async function rest<T = unknown>(
     path: string,
     options: RequestInit = {},
   ): Promise<T> {
-    const res = await fetch(`https://api.github.com${path}`, {
-      ...options,
-      headers: {
-        ...headers,
-        ...((options.headers as Record<string, string> | undefined) ?? {}),
+    const method = options.method ?? "GET";
+    const { res, bodyText } = await requestWithRetry(
+      `https://api.github.com${path}`,
+      {
+        ...options,
+        headers: {
+          ...headers,
+          ...((options.headers as Record<string, string> | undefined) ?? {}),
+        },
       },
-    });
+      `REST ${method} ${path}`,
+    );
     if (!res.ok) {
-      const body = await res.text();
       throw new Error(
-        `GitHub REST ${options.method ?? "GET"} ${path} failed (${res.status}): ${body}`,
+        `GitHub REST ${method} ${path} failed (${res.status}): ${bodyText}`,
       );
     }
-    if (res.status === 204) return null as T;
-    return (await res.json()) as T;
+    if (res.status === 204 || !bodyText) return null as T;
+    return JSON.parse(bodyText) as T;
   }
 
   async function graphql<T = Record<string, unknown>>(
     query: string,
     variables: Record<string, unknown> = {},
   ): Promise<T> {
-    const res = await fetch("https://api.github.com/graphql", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ query, variables }),
-    });
-    const json = (await res.json()) as { data?: T; errors?: unknown };
-    if (!res.ok || json.errors || !json.data) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const { res, bodyText } = await requestWithRetry(
+        "https://api.github.com/graphql",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ query, variables }),
+        },
+        "GraphQL POST /graphql",
+      );
+
+      let json: { data?: T; errors?: unknown } | null = null;
+      try {
+        json = bodyText
+          ? (JSON.parse(bodyText) as { data?: T; errors?: unknown })
+          : null;
+      } catch {
+        throw new Error(
+          `GitHub GraphQL error (${res.status}): ${bodyText.slice(0, 500)}`,
+        );
+      }
+
+      if (res.ok && json && !json.errors && json.data) {
+        return json.data;
+      }
+
+      if (attempt < maxRetries && isTransientGraphQLError(json?.errors)) {
+        const delayMs = computeBackoffDelayMs({
+          attempt,
+          baseDelayMs,
+          maxDelayMs,
+          randomImpl: randomFn,
+        });
+        console.warn(
+          `[github-client] Transient GraphQL error (attempt ${attempt + 1}/${maxRetries + 1}); retrying in ${delayMs}ms...`,
+        );
+        await sleepFn(delayMs);
+        continue;
+      }
+
       throw new Error(
-        `GitHub GraphQL error: ${JSON.stringify(json.errors ?? json)}`,
+        `GitHub GraphQL error: ${JSON.stringify(json?.errors ?? json ?? bodyText)}`,
       );
     }
-    return json.data;
+
+    throw new Error("GitHub GraphQL request exhausted retries.");
   }
 
   async function ensureLabel(repo: string, labelName: string): Promise<void> {
@@ -195,9 +372,11 @@ export function createGitHubClient(token?: string): GitHubClient {
     repo: string,
     issueNumber: number,
   ): Promise<GitHubIssueEvent[]> {
-    const res = await fetch(
-      `https://api.github.com/repos/${repo}/issues/${issueNumber}/events?per_page=100`,
+    const firstPath = `/repos/${repo}/issues/${issueNumber}/events?per_page=100`;
+    const { res, bodyText } = await requestWithRetry(
+      `https://api.github.com${firstPath}`,
       { headers },
+      `REST GET ${firstPath}`,
     );
     if (!res.ok) {
       return [];
@@ -205,12 +384,16 @@ export function createGitHubClient(token?: string): GitHubClient {
     const linkHeader = res.headers.get("link") ?? "";
     const lastMatch = linkHeader.match(/<([^>]+)>;\s*rel="last"/);
     if (lastMatch?.[1]) {
-      const lastRes = await fetch(lastMatch[1], { headers });
-      if (lastRes.ok) {
-        return (await lastRes.json()) as GitHubIssueEvent[];
+      const lastPage = await requestWithRetry(
+        lastMatch[1],
+        { headers },
+        `REST GET ${firstPath} (last page)`,
+      );
+      if (lastPage.res.ok && lastPage.bodyText) {
+        return JSON.parse(lastPage.bodyText) as GitHubIssueEvent[];
       }
     }
-    return (await res.json()) as GitHubIssueEvent[];
+    return bodyText ? (JSON.parse(bodyText) as GitHubIssueEvent[]) : [];
   }
 
   async function updateIssue(
