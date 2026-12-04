@@ -27,30 +27,29 @@
 本システムは、**「共通ワークフロー基盤リポジトリ（Public）」** と **「各プロダクトリポジトリ（Private / Public）」** を明確に分離して運用するマルチリポジトリ（およびマルチ Organization）構成を前提としています。
 
 ```mermaid
-flowchart TB
-    subgraph EngineOrg["共通基盤側 Organization (例: mamepon-developers)"]
-        EngineRepo["ai-loop-workflows (Public)\n・Reusable Workflows (6本)\n・TypeScript 実行エンジン (src/)\n・Claude プロンプト群 (prompts/)\n・導入スターター雛形 (templates/caller-repo/)"]
+flowchart LR
+    Human["👤 Developer"]
+
+    subgraph ProductOrg["Product Org"]
+        Repo["📦 Product Repo"]
+        Board["📋 Projects v2"]
+        Bot["🤖 GitHub App"]
     end
 
-    subgraph ProductOrg["プロダクト側 Organization (例: product-org)"]
-        ProductRepo["プロダクトリポジトリ (Private / Public)\n・薄い呼び出し Workflow 6本 (.github/workflows/)\n・リポジトリ固有設定 (.github/ai-loop.config.json)\n・開発規約 (CLAUDE.md) / スモーク検証スクリプト"]
-        Kanban["Organization Projects v2 カンバン\nStatus (7色) / Impact / Severity"]
-        GHApp["GitHub App (app-name[bot])\nジョブ毎に1時間有効の短命トークン発行"]
+    subgraph EngineOrg["Workflow Org"]
+        Engine["⚙️ ai-loop-workflows (Public)"]
     end
 
-    subgraph AnthropicCloud["Anthropic Cloud"]
-        OIDC["Workload Identity Federation\nGitHub OIDC JWT 検証 → 一時トークン発行"]
+    subgraph Anthropic["Anthropic"]
+        Claude["🧠 Claude OIDC"]
     end
 
-    Human["👤 人間開発者\n1. Issue 仕様確認 & AI + status:ready 付与\n2. Bot 作成 PR の Approve\n3. Release 確認 & Issue Close (Done)"]
-
-    ProductRepo -->|"1. workflow_call / HTTPS git clone\n(Public のため Org 間認証不要)"| EngineRepo
-    ProductRepo -->|"2. GH_APP_ID + GH_APP_PRIVATE_KEY"| GHApp
-    GHApp -->|"3. Bot 名義で PR作成・ラベル排他更新・マージ"| ProductRepo
-    GHApp -->|"4. GraphQL API でカンバン同期"| Kanban
-    ProductRepo -->|"5. GitHub OIDC (id-token: write)\n固定 API キー不要"| OIDC
-    Human -->|"ラベル操作 / PR Approve / Close"| ProductRepo
-    GHApp -->|"自動で Reviewer 指定"| Human
+    Human -->|"Issue / Approve / Close"| Repo
+    Repo -->|"workflow_call"| Engine
+    Repo <-->|"PR / Labels"| Bot
+    Bot -->|"GraphQL"| Board
+    Bot -.->|"Review Request"| Human
+    Repo -->|"OIDC JWT"| Claude
 ```
 
 ### 各コンポーネントの責務と認証境界
@@ -86,32 +85,32 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    B["Backlog (Gray)\nAI仕様調査"] -->|"👤 人間が仕様確認し\nAI + status:ready 付与"| RD["Ready (Blue)\nAIタグ対象"]
-    RD -->|"🤖 AI判定領域\nLow×Low / Low×Med / Med×Low"| IP["InProgress (Green)\nAI実装・テスト"]
-    IP -->|"🤖 PR作成 &\nIssue最上部リンク追加"| IR["InReview (Yellow)\nAI差分監査"]
-    IR -->|"👤 人間 Approve\n🤖 自動マージ"| REL["Release (Purple)\n疎通検証 & 次Issue探索"]
-    REL -->|"👤 人間が最終確認・Close"| DN["Done (Pink)"]
-    REL -.->|"↺ 新規改善タネ起票 (AIタグ)"| B
+    B["Backlog"] -->|"👤 AI + status:ready"| RD["Ready"]
+    RD -->|"🤖 AI領域"| IP["InProgress"]
+    IP -->|"🤖 PR作成"| IR["InReview"]
+    IR -->|"👤 Approve"| REL["Release"]
+    REL -->|"👤 Close"| DN["Done"]
+    REL -.->|"↺ 次Issue起票"| B
 
-    B -.->|"⚠️ 仕様に要判断事項"| W["Wait (Red)\n人の判断待ち"]
-    RD -.->|"⚠️ 人間判定領域\nMed×Med または High含む"| W
-    IP -.->|"⚠️ 実装/テスト失敗"| W
-    IR -.->|"🛑 保護パス変更・差分拡大"| W
-    REL -.->|"❌ デプロイ疎通失敗"| W
-    W -.->|"👤 人間が判断・修正し\nstatus:ready 再付与"| RD
+    B -.->|"⚠️ 要判断"| W["Wait"]
+    RD -.->|"⚠️ 人間領域"| W
+    IP -.->|"⚠️ 失敗"| W
+    IR -.->|"🛑 違反"| W
+    REL -.->|"❌ 疎通失敗"| W
+    W -.->|"👤 status:ready"| RD
 ```
 
-### 各ステータスのカラー・役割分担と起動ワークフロー
+### 各ステータスの役割分担と起動ワークフロー
 
-| ステータス | ボード色 | ラベル名 (`#HEX`) | 遷移主体 | トリガー / 条件 | 実行される処理（対応ワークフロー） |
-| :--- | :---: | :--- | :---: | :--- | :--- |
-| **`Backlog`** | `Gray` | `status:backlog` (`#cfd3d7`) | 👤 人間 / 🤖 ループ | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`spec-writer.yml`）。要判断事項があれば `Wait` へ移動。 |
-| **`Ready`** | `Blue` | `status:ready` (`#0969da`) | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグ付き Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`implementer.yml`）。`AI` タグなし Issue はカンバン同期のみ行い AI 実装はスキップ。 |
-| **`InProgress`** | `Green` | `status:inprogress` (`#1a7f37`) | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する。 |
-| **`InReview`** | `Yellow` | `status:inreview` (`#fbca04`) | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成・Reviewer 自動指定・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。 |
-| **`Release`** | `Purple` | `status:release` (`#8250df`) | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
-| **`Wait`** | `Red` | `status:wait` (`#cf222e`) | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
-| **`Done`** | `Pink` | `status:done` (`#f778ba`) | 👤 **人間** | Issue **Close** または `status:done` 付与 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` 付与）すると、古いステータスラベルが削除されカンバンも自動で `Done` へ移動する（`kanban-sync.yml`）。 |
+| ステータス | 遷移主体 | トリガー / 条件 | 実行される処理（対応ワークフロー） |
+| :--- | :---: | :--- | :--- |
+| **`Backlog`** | 👤 人間 / 🤖 ループ | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`spec-writer.yml`）。要判断事項があれば `Wait` へ移動。 |
+| **`Ready`** | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグ付き Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`implementer.yml`）。`AI` タグなし Issue はカンバン同期のみ行い AI 実装はスキップ。 |
+| **`InProgress`** | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する。 |
+| **`InReview`** | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成・Reviewer 自動指定・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。 |
+| **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
+| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
+| **`Done`** | 👤 **人間** | Issue **Close** または `status:done` 付与 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` 付与）すると、古いステータスラベルが削除されカンバンも自動で `Done` へ移動する（`kanban-sync.yml`）。 |
 
 ---
 
@@ -228,7 +227,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 ### Step 2. プロダクト固有設定（3ファイル）の調整
 
 1. **`.github/ai-loop.config.json`**（各キーの詳細は [7. 設定リファレンス](#7-githubai-loopconfigjson-設定リファレンス) を参照）
-   - `board.owner`: プロダクト側 Organization 名（例: `"magigyagu-developers"`）
+   - `board.owner`: プロダクト側 Organization 名（例: `"<product-org>"`）
    - `packageManager` / `nodeVersion` / `commands`: プロダクトの `install` / `lint` / `typecheck` / `build` / `test` / `smokeTest` コマンドを設定
    - `guardrails.protectedGlobs`: AI に絶対変更させたくないパス（DB マイグレーション、認証基盤、スキーマ定義、`.github/**`、ロックファイル等）を列挙
    - `reviewers`: Bot が作成した PR のレビュー依頼先となる人間の GitHub ユーザー名配列（例: `["your-username"]`）
@@ -319,10 +318,10 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
    gh api repos/<product-org>/<product-repo> --jq '{full_name, id}'
    ```
 
-   たとえば `<product-org>` の `id` が `364606707`、`<product-repo>` の `id` が `1458592570` の場合、許可するサブジェクトパターンは以下の形式になります：
+   取得した `<product-org>` の数値 `id`（例: `*********`）と `<product-repo>` の数値 `id`（例: `**********`）を使い、以下の形式でサブジェクトパターンを指定します：
 
    ```text
-   repo:<product-org>@364606707/<product-repo>@1458592570:*
+   repo:<product-org>@*********/<product-repo>@**********:*
    ```
 
    > [!IMPORTANT]
@@ -334,10 +333,10 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
      - **Audience**: `https://api.anthropic.com`
      - **Subject Pattern**: 上記で確認した `repo:<product-org>@<org_id>/<product-repo>@<repo_id>:*`
    - 以下の4つの ID を控えます：
-     - `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`)
-     - `ANTHROPIC_ORGANIZATION_ID` (Organization UUID)
-     - `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`)
-     - `ANTHROPIC_WORKSPACE_ID` (`wrkspc_...`)
+     - `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_************************`)
+     - `ANTHROPIC_ORGANIZATION_ID` (`********-****-****-****-************`)
+     - `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_************************`)
+     - `ANTHROPIC_WORKSPACE_ID` (`wrkspc_************************`)
 
 ---
 
@@ -353,20 +352,20 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 | 変数名 | 設定値の例 | 必須 | 説明 |
 | :--- | :--- | :---: | :--- |
-| `GH_APP_ID` | `6050119` | ✅ | Step 4 で作成した GitHub App の数値 App ID |
-| `ANTHROPIC_FEDERATION_RULE_ID` | `fdrl_01...` | ✅ | Step 5 の Anthropic Federation Rule ID |
-| `ANTHROPIC_ORGANIZATION_ID` | `67190f71-...` | ✅ | Anthropic Organization UUID |
-| `ANTHROPIC_SERVICE_ACCOUNT_ID` | `svac_01...` | ✅ | Anthropic Service Account ID |
-| `ANTHROPIC_WORKSPACE_ID` | `wrkspc_01...` | ✅ | Anthropic Workspace ID |
+| `GH_APP_ID` | `*******` | ✅ | Step 4 で作成した GitHub App の数値 App ID |
+| `ANTHROPIC_FEDERATION_RULE_ID` | `fdrl_************************` | ✅ | Step 5 の Anthropic Federation Rule ID |
+| `ANTHROPIC_ORGANIZATION_ID` | `********-****-****-****-************` | ✅ | Anthropic Organization UUID |
+| `ANTHROPIC_SERVICE_ACCOUNT_ID` | `svac_************************` | ✅ | Anthropic Service Account ID |
+| `ANTHROPIC_WORKSPACE_ID` | `wrkspc_************************` | ✅ | Anthropic Workspace ID |
 
 #### Repository secrets（`Secrets` タブ）
 
 | シークレット名 | 内容 | 必須 | 説明 |
 | :--- | :--- | :---: | :--- |
-| `GH_APP_PRIVATE_KEY` | `-----BEGIN RSA PRIVATE KEY-----\n...` | ✅ | Step 4 でダウンロードした GitHub App `.pem` ファイルの全文 |
-| `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | SSH 接続情報 | 任意 | `deploy-and-loop` でリモート SSH デプロイも同時実行する場合のみ設定 |
-| `PROJECT_PAT` | `ghp_...` | 任意 | GitHub App を使わず PAT（`repo` + `project`）で動かす場合のみ設定 |
-| `ANTHROPIC_API_KEY` | `sk-ant-...` | 任意 | OIDC を使わず固定 API キーで動かす場合のみ設定 |
+| `GH_APP_PRIVATE_KEY` | `-----BEGIN RSA PRIVATE KEY-----\n********` | ✅ | Step 4 でダウンロードした GitHub App `.pem` ファイルの全文 |
+| `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | `********` | 任意 | `deploy-and-loop` でリモート SSH デプロイも同時実行する場合のみ設定 |
+| `PROJECT_PAT` | `ghp_************************` | 任意 | GitHub App を使わず PAT（`repo` + `project`）で動かす場合のみ設定 |
+| `ANTHROPIC_API_KEY` | `sk-ant-************************` | 任意 | OIDC を使わず固定 API キーで動かす場合のみ設定 |
 
 ---
 
