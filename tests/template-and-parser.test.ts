@@ -45,10 +45,11 @@ describe("template-engine & claude JSON parser", () => {
     });
     assert.ok(prBody.includes("Refs #99"));
 
-    const gateComment = renderMarkdownTemplate(
-      "github/pull-request/review-gate-comment.md",
+    const issueGateComment = renderMarkdownTemplate(
+      "github/issue/review-gate-comment.md",
       {
         VERDICT_HEADER: "Header",
+        PR_NUMBER: 46,
         CHANGED_FILES_COUNT: 1,
         TOTAL_LINES_CHANGED: 10,
         HARD_GUARDRAIL_PASSED: true,
@@ -60,7 +61,25 @@ describe("template-engine & claude JSON parser", () => {
         NEXT_STEP_GUIDE: "Approve",
       },
     );
-    assert.ok(gateComment.includes("Header"));
+    assert.ok(issueGateComment.includes("Header"));
+    assert.ok(issueGateComment.includes("#46"));
+
+    const prRefComment = renderMarkdownTemplate(
+      "github/pull-request/review-gate-comment.md",
+      {
+        VERDICT_HEADER: "Header",
+        ISSUE_NUMBER: 45,
+        ISSUE_COMMENT_URL:
+          "https://github.com/owner/repo/issues/45#issuecomment-123",
+        NEXT_STEP_GUIDE: "Approve",
+      },
+    );
+    assert.ok(prRefComment.includes("#45"));
+    assert.ok(
+      prRefComment.includes(
+        "https://github.com/owner/repo/issues/45#issuecomment-123",
+      ),
+    );
   });
 
   it("extracts JSON from Claude CLI envelope and fenced markdown responses", () => {

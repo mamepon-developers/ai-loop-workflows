@@ -1,6 +1,7 @@
 import { appendFileSync } from "node:fs";
 import type {
   BoardConfig,
+  GitHubComment,
   GitHubIssue,
   GitHubIssueEvent,
   GitHubLabel,
@@ -88,7 +89,7 @@ export interface GitHubClient {
     repo: string,
     issueOrPrNumber: number,
     body: string,
-  ) => Promise<unknown>;
+  ) => Promise<GitHubComment>;
   addLabels: (
     repo: string,
     issueOrPrNumber: number,
@@ -244,11 +245,14 @@ export function createGitHubClient(token?: string): GitHubClient {
     repo: string,
     issueOrPrNumber: number,
     body: string,
-  ): Promise<unknown> {
-    return rest(`/repos/${repo}/issues/${issueOrPrNumber}/comments`, {
-      method: "POST",
-      body: JSON.stringify({ body }),
-    });
+  ): Promise<GitHubComment> {
+    return rest<GitHubComment>(
+      `/repos/${repo}/issues/${issueOrPrNumber}/comments`,
+      {
+        method: "POST",
+        body: JSON.stringify({ body }),
+      },
+    );
   }
 
   async function addLabels(

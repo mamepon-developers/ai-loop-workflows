@@ -174,6 +174,12 @@ export interface GitHubIssueEvent {
   };
 }
 
+export interface GitHubComment {
+  id: number;
+  html_url?: string;
+  body?: string;
+}
+
 export interface GitHubIssue {
   number: number;
   node_id: string;
