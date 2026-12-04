@@ -109,19 +109,19 @@ describe("template-engine & claude JSON parser", () => {
   it("formats GitHub noreply commit identities for GitHub App bots and users", () => {
     assert.deepEqual(
       formatGitHubNoreplyIdentity({
-        id: 364609741,
-        login: "magigyagu-ai-loop[bot]",
+        id: 12345678,
+        login: "example-ai-loop[bot]",
       }),
       {
-        name: "magigyagu-ai-loop[bot]",
-        email: "364609741+magigyagu-ai-loop[bot]@users.noreply.github.com",
+        name: "example-ai-loop[bot]",
+        email: "12345678+example-ai-loop[bot]@users.noreply.github.com",
       },
     );
     assert.deepEqual(
-      formatGitHubNoreplyIdentity({ login: "magigyagu-ai-loop[bot]" }),
+      formatGitHubNoreplyIdentity({ login: "example-ai-loop[bot]" }),
       {
-        name: "magigyagu-ai-loop[bot]",
-        email: "magigyagu-ai-loop[bot]@users.noreply.github.com",
+        name: "example-ai-loop[bot]",
+        email: "example-ai-loop[bot]@users.noreply.github.com",
       },
     );
   });
