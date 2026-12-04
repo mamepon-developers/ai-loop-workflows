@@ -43,7 +43,7 @@ jobs:
     steps:
       - name: Generate GitHub App Installation Token
         id: app-token
-        if: ${{ inputs.gh-app-id != '' && secrets.GH_APP_PRIVATE_KEY != '' }}
+        if: ${{ inputs.gh-app-id != '' }}
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ inputs.gh-app-id }}
