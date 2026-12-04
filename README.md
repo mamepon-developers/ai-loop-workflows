@@ -42,15 +42,15 @@ flowchart LR
 
 ### 各ステータスの役割分担
 
-| ステータス | 遷移主体 | トリガー / 条件 | 実行される処理 |
-| :--- | :---: | :--- | :--- |
-| **`Backlog`** | 👤 人間 | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`Ready` へは自動移動しない）。 |
-| **`Ready`** | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグが付与された Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`AI` タグなし Issue はスキップ）。 |
-| **`InProgress`** | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に移動し、作業ブランチで実装＋品質ゲート（`lint`/`typecheck`/`build`/`test`）を実行する。 |
-| **`InReview`** | 🤖 **AI** | PR 作成・更新時 | PR 作成後に Issue 最上部へ `Pull Request` リンク項目を追加して `InReview` へ移動。続けて機械的ガードレール＋AI 実差分監査を実行し、問題なければ PR に `auto-release:eligible` を付与する。 |
-| **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動。続けて本番スモーク検証を実行し、次の低リスク改善タネ Issue を `Backlog` に起票する。 |
-| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 要件不明確、人間判定リスク領域、CI/実装エラー、保護パス変更・行数超過、リリース疎通失敗時に自動移動し、判断依頼コメントを投稿する。 |
-| **`Done`** | 👤 **人間** | `status:done` 付与 または Issue **Close** 時 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` ラベル付与）すると、カンバンも自動で `Done` カラムへ同期される。 |
+| ステータス | カラー | 遷移主体 | トリガー / 条件 | 実行される処理 |
+| :--- | :---: | :---: | :--- | :--- |
+| **`Backlog`** | `Gray` | 👤 人間 | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`Ready` へは自動移動しない）。 |
+| **`Ready`** | `Blue` | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグが付与された Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`AI` タグなし Issue はスキップ）。 |
+| **`InProgress`** | `Green` | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に移動し、作業ブランチで実装＋品質ゲート（`lint`/`typecheck`/`build`/`test`）を実行する。 |
+| **`InReview`** | `Yellow` | 🤖 **AI** | PR 作成・更新時 | PR 作成後に Issue 最上部へ `Pull Request` リンク項目を追加して `InReview` へ移動。続けて機械的ガードレール＋AI 実差分監査を実行し、問題なければ PR に `auto-release:eligible` を付与する。 |
+| **`Release`** | `Purple` | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動。続けて本番スモーク検証を実行し、次の低リスク改善タネ Issue を `Backlog` に起票する。 |
+| **`Wait`** | `Red` | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 要件不明確、人間判定リスク領域、CI/実装エラー、保護パス変更・行数超過、リリース疎通失敗時に自動移動し、判断依頼コメントを投稿する。 |
+| **`Done`** | `Pink` | 👤 **人間** | `status:done` 付与 または Issue **Close** 時 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` ラベル付与）すると、カンバンも自動で `Done` カラムへ同期される。 |
 
 ---
 
@@ -120,6 +120,7 @@ ai-loop-workflows/
 │   └── caller-repo/                         # 呼び出し元プロダクトリポジトリ導入スタータードメイン
 │       ├── .github/ai-loop.config.json      # ボード・品質ゲート・保護パスの設定テンプレート
 │       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (6本)
+│       ├── .github/scripts/setup-board.sh   # カンバン（Projects v2）自動作成・7ステータス色設定スクリプト
 │       ├── .github/scripts/setup-labels.sh  # 必須ラベル一括作成スクリプト
 │       ├── .github/scripts/smoke-test.sh    # リリース後スモーク検証スクリプトのひな形
 │       └── CLAUDE.md                        # プロダクト側の Claude Code 開発規約テンプレート
@@ -142,7 +143,9 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 1. **`.github/ai-loop.config.json`**: `board.owner` / `board.projectNumber`、`commands`、`guardrails.protectedGlobs`、`reviewers`、`loop.focusAreas` を設定
 2. **`CLAUDE.md` & `.github/scripts/smoke-test.sh`**: プロダクト固有の設計規約およびデプロイ後ヘルスチェックコマンドを記載
-3. **ラベル初期登録**: `bash .github/scripts/setup-labels.sh <owner/repo>` を1回実行
+3. **カンバン・ラベル初期構築**:
+   - カンバン作成・7ステータス色設定: `bash .github/scripts/setup-board.sh <owner/repo>`
+   - ラベル一括登録: `bash .github/scripts/setup-labels.sh <owner/repo>`
 
 ```json
 {
