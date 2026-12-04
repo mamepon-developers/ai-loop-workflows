@@ -1,60 +1,121 @@
 # `ai-loop-workflows`
 
-**GitHub Projects v2（カンバン）× GitHub Actions × Claude Code による自律型ループエンジニアリング共通ワークフロー基盤**
+**GitHub Projects v2（カンバン）× GitHub Actions × GitHub App × Claude Code（Keyless OIDC）による自律型ループエンジニアリング共通ワークフロー基盤**
 
-`ai-loop-workflows` は、人間と AI エージェントがカンバンを介して協調し、**`Ready` から `Release` までのステータス進行・実装・差分監査・リリース検証を AI が自動実行し、人の判断が必要な事象はすべて `Wait` へエスカレーションする** Reusable Workflows（再利用可能ワークフロー）＆ TypeScript エンジンです。
+`ai-loop-workflows` は、人間と AI エージェントがカンバンを介して協調し、**`Ready` から `Release` までのステータス進行・実装・品質検証・実差分監査・自動マージ・リリース疎通検証・次期改善タネ探索を AI Bot が自動実行し、人の判断が必要な事象はすべて `Wait` へエスカレーションする** Reusable Workflows（再利用可能ワークフロー）＆ TypeScript エンジンです。
 
-カンバンボード情報や保護パスなどのリポジトリ固有ルールはすべて呼び出し元（プロダクト側リポジトリ）の `.github/ai-loop.config.json` に集約されており、本リポジトリは特定プロダクトに依存しない汎用基盤として動作します。
-
----
-
-## 1. 開発の概要・設計原則
-
-1. **AI が自動実装を進める対象は `AI` タグ（ラベル）が付与された Issue のみに限定する**
-   - 人間自身が実装する通常の Issue と明確に区別するため、**`AI` ラベル（`aiLabel`）が付与されたタスクのみ** AI 自動実装パイプライン（`Ready` → `Release`）の対象になります。`AI` ラベルがない Issue は `Ready` に移動しても AI は一切介入・変更しません。
-2. **人間は「意思決定（`AI` + `Ready` への着手判断・PR Approve・最終 `Done` 確認）」を担う**
-   - 人間がタイトルのみで Issue を作成すると AI が仕様書を調査・執筆します。人間は内容を確認して `AI` と `status:ready` ラベルを付与するだけで、AI が `Ready` → `InProgress` → `InReview` → `Release` までを自動進行します。
-3. **AI が自動実行するステータス移動は `Ready` 〜 `Release` 間に限定する**
-   - `Backlog` → `Ready`（着手承認）と `Release` → `Done`（最終完了判断）は人間がオーナーシップを持ち、AI が勝手に着手したり Issue を Close して `Done` に進めたりしない安全境界を設けています。
-4. **人の判断が必要な事柄が発生した場合は即座に `Wait` へ移動する**
-   - 仕様の曖昧さ、中〜高リスク判定、実装・テストエラー、保護パス変更や変更行数超過、デプロイ検証エラーなど、AI だけで安全に判断できない事象が起きた場合はすべて自動で `Wait` ステータスへ退避させて人間に通知します。
+カンバンボード情報・実行コマンド・保護パス・レビュアーなどのプロダクト固有ルールはすべて呼び出し元（プロダクト側リポジトリ）の `.github/ai-loop.config.json` に集約されており、本リポジトリ自体は特定プロダクトや特定テナントに一切依存しない汎用基盤として動作します。
 
 ---
 
-## 2. カンバン 7 ステータス定義と状態遷移フロー
+## 目次
+
+1. [全体構成・リポジトリ／Organization 間の関係](#1-全体構成リポジトリorganization-間の関係)
+2. [開発の概要・設計原則と主要仕様](#2-開発の概要設計原則と主要仕様)
+3. [カンバン 7 ステータス定義と状態遷移フロー](#3-カンバン-7-ステータス定義と状態遷移フロー)
+4. [安全性を担保する「3×3 リスク判定マトリクス ＆ 2段階ガードレール」](#4-安全性を担保する33-リスク判定マトリクス--2段階ガードレール)
+5. [内部アーキテクチャ・ディレクトリ構成（TypeScript 6層設計）](#5-内部アーキテクチャディレクトリ構成typescript-6層設計)
+6. [プロダクトリポジトリへの導入手順書（ゼロからの完全ガイド）](#6-プロダクトリポジトリへの導入手順書ゼロからの完全ガイド)
+7. [`.github/ai-loop.config.json` 設定リファレンス](#7-githubai-loopconfigjson-設定リファレンス)
+8. [本リポジトリ自体の開発・検証コマンド](#8-本リポジトリ自体の開発検証コマンド)
+9. [ライセンス (License)](#9-ライセンス-license)
+
+---
+
+## 1. 全体構成・リポジトリ／Organization 間の関係
+
+本システムは、**「共通ワークフロー基盤リポジトリ（Public）」** と **「各プロダクトリポジトリ（Private / Public）」** を明確に分離して運用するマルチリポジトリ（およびマルチ Organization）構成を前提としています。
+
+```mermaid
+flowchart TB
+    subgraph EngineOrg["共通基盤側 Organization (例: mamepon-developers)"]
+        EngineRepo["ai-loop-workflows (Public)\n・Reusable Workflows (6本)\n・TypeScript 実行エンジン (src/)\n・Claude プロンプト群 (prompts/)\n・導入スターター雛形 (templates/caller-repo/)"]
+    end
+
+    subgraph ProductOrg["プロダクト側 Organization (例: product-org)"]
+        ProductRepo["プロダクトリポジトリ (Private / Public)\n・薄い呼び出し Workflow 6本 (.github/workflows/)\n・リポジトリ固有設定 (.github/ai-loop.config.json)\n・開発規約 (CLAUDE.md) / スモーク検証スクリプト"]
+        Kanban["Organization Projects v2 カンバン\nStatus (7色) / Impact / Severity"]
+        GHApp["GitHub App (app-name[bot])\nジョブ毎に1時間有効の短命トークン発行"]
+    end
+
+    subgraph AnthropicCloud["Anthropic Cloud"]
+        OIDC["Workload Identity Federation\nGitHub OIDC JWT 検証 → 一時トークン発行"]
+    end
+
+    Human["👤 人間開発者\n1. Issue 仕様確認 & AI + status:ready 付与\n2. Bot 作成 PR の Approve\n3. Release 確認 & Issue Close (Done)"]
+
+    ProductRepo -->|"1. workflow_call / HTTPS git clone\n(Public のため Org 間認証不要)"| EngineRepo
+    ProductRepo -->|"2. GH_APP_ID + GH_APP_PRIVATE_KEY"| GHApp
+    GHApp -->|"3. Bot 名義で PR作成・ラベル排他更新・マージ"| ProductRepo
+    GHApp -->|"4. GraphQL API でカンバン同期"| Kanban
+    ProductRepo -->|"5. GitHub OIDC (id-token: write)\n固定 API キー不要"| OIDC
+    Human -->|"ラベル操作 / PR Approve / Close"| ProductRepo
+    GHApp -->|"自動で Reviewer 指定"| Human
+```
+
+### 各コンポーネントの責務と認証境界
+
+| コンポーネント | 公開範囲・配置推奨 | 役割・保持するもの |
+| :--- | :---: | :--- |
+| **`ai-loop-workflows`（本リポジトリ）** | **Public**<br/>（基盤用 Org） | ワークフロー定義・TypeScript エンジン・プロンプト・テンプレートを保持。Public のため、**別 Organization の Private リポジトリからも追加トークンなしで `workflow_call` および `git clone` が可能**です。 |
+| **プロダクトリポジトリ（呼び出し元）** | **Private / Public**<br/>（プロダクト用 Org） | `.github/workflows/*.yml`（呼び出しラッパー6本）と `.github/ai-loop.config.json` のみを配置。アプリケーションコードと AI ループ設定を同一リポジトリでバージョン管理します。 |
+| **GitHub Projects v2（カンバン）** | **Organization 所有** | プロダクト側 Organization 配下に作成し、プロダクトリポジトリとリンクします。Organization 所有にすることで、個人の PAT を使わず **GitHub App の `Organization Projects` 権限のみ**で自動更新できます。 |
+| **GitHub App（`<app>[bot]`）** | **プロダクト用 Org 所有** | 各ジョブ開始時に `actions/create-github-app-token@v2` で **1時間有効（ジョブ終了時即時失効）の短命トークン**を発行。PR 作成・コミット・コメント・ラベル変更・自動マージすべてが `<app>[bot]` 名義で記録されるため、**人間自身が PR を `Approve` 可能**になります。 |
+| **Anthropic OIDC 連携** | **Anthropic Console** | GitHub Actions が発行する OIDC トークン（`sub = repo:<org>@<org_id>/<repo>@<repo_id>:*`）を検証して Claude Code CLI 用の一時認証情報を生成。固定の `ANTHROPIC_API_KEY` 管理・ローテーションが不要です。 |
+
+---
+
+## 2. 開発の概要・設計原則と主要仕様
+
+1. **AI 自動実装の対象は `AI` タグ（ラベル）付き Issue のみに限定**
+   - 人間自身が実装する通常の Issue と明確に区別するため、**`AI` ラベル（`aiLabel`、デフォルト `"AI"`）が付与された Issue のみ** AI 自動実装・自動マージの対象になります。`AI` ラベルがない Issue は、どのステータスへ移動しても AI は一切介入しません（カンバン同期のみ動作します）。
+2. **人間は「意思決定（`AI` + `Ready` 着手承認・PR `Approve`・最終 `Done` 判断）」のみを担う**
+   - `Backlog` → `Ready`（着手承認）と `Release` → `Done`（最終完了判断・Issue Close）は人間がオーナーシップを持ち、AI が自動進行する範囲は **`Ready` → `InProgress` → `InReview` → `Release`（および異常時の `Wait` 退避）** に厳格に制限されています。
+3. **ラベルを正（Single Source of Truth）としたリアルタイム「ラベル → カンバン」片方向同期 ＆ 単一 `status:*` 排他制御**
+   - 「誰が・いつ・どのステータスに変更したか」を GitHub Issue のタイムライン上に改ざん不能なイベント証跡として残すため、ステータス変更はラベル操作（または Issue Close）を起点としてカンバンへリアルタイム同期します。
+   - **単一 `status:*` ラベル保証**: 既存の `status:*` ラベルを外さずに新しい `status:*` ラベルを追加した場合でも、Issue イベント履歴の時系列順（`labeled` イベントID）から**後から付けたラベルを自動判定し、古い `status:*` ラベルを即時削除**して1つだけに切り替えます（`impact:*` / `severity:*` も同様に1つへ排他制御されます）。
+   - Issue を **Close** した場合は自動的に `status:done` へ切り替わり、カンバンも `Done` カラムへ移動します。
+4. **PR 作成時の Issue 最上部への `## Pull Request` リンク自動挿入**
+   - AI が実装ブランチ（`ai/issue-<番号>`）から Pull Request を作成・更新すると、対象 Issue 本文の**最上部**に `## Pull Request` セクションと PR URL リンクをべき等に自動挿入します。Issue を開いた瞬間に該当 PR へワンクリックで遷移できます。
+5. **全体書き換え型 Linter（Biome / Prettier 等）の既存未整形差分の自動除外**
+   - 実装開始前にベースブランチ上で `commands.lint` を一度実行して既存の未整形差分をスナップショットし、Claude が編集していない無関係なファイルのフォーマット差分はコミット前に自動復元します。これにより無関係な保護パス（設定ファイル等）の巻き込みによるガードレール誤検知を防ぎます。
+
+---
+
+## 3. カンバン 7 ステータス定義と状態遷移フロー
 
 ```mermaid
 flowchart LR
-    B["Backlog<br/>(AI仕様調査)"] -->|"👤 人間が仕様確認し<br/>AI + status:ready 付与"| RD["Ready<br/>(AIタグ対象)"]
-    RD -->|"🤖 AI判定領域<br/>(Low×Low / Low×Med / Med×Low)"| IP["InProgress<br/>(AI実装・テスト)"]
-    IP -->|"🤖 PR作成"| IR["InReview<br/>(AI差分監査)"]
-    IR -->|"👤 人間 Approve<br/>🤖 自動マージ"| REL["Release<br/>(疎通検証 & 次Issue探索)"]
-    REL -->|"👤 人間が最終確認"| DN["Done"]
+    B["Backlog (Gray)\nAI仕様調査"] -->|"👤 人間が仕様確認し\nAI + status:ready 付与"| RD["Ready (Blue)\nAIタグ対象"]
+    RD -->|"🤖 AI判定領域\nLow×Low / Low×Med / Med×Low"| IP["InProgress (Green)\nAI実装・テスト"]
+    IP -->|"🤖 PR作成 &\nIssue最上部リンク追加"| IR["InReview (Yellow)\nAI差分監査"]
+    IR -->|"👤 人間 Approve\n🤖 自動マージ"| REL["Release (Purple)\n疎通検証 & 次Issue探索"]
+    REL -->|"👤 人間が最終確認・Close"| DN["Done (Pink)"]
     REL -.->|"↺ 新規改善タネ起票 (AIタグ)"| B
 
-    B -.->|"⚠️ 仕様に要判断事項"| W["Wait<br/>(人の判断待ち)"]
-    RD -.->|"⚠️ 人間判定領域<br/>(Med×Med または High含む)"| W
+    B -.->|"⚠️ 仕様に要判断事項"| W["Wait (Red)\n人の判断待ち"]
+    RD -.->|"⚠️ 人間判定領域\nMed×Med または High含む"| W
     IP -.->|"⚠️ 実装/テスト失敗"| W
     IR -.->|"🛑 保護パス変更・差分拡大"| W
     REL -.->|"❌ デプロイ疎通失敗"| W
-    W -.->|"👤 人間が判断・修正し<br/>status:ready 再付与"| RD
+    W -.->|"👤 人間が判断・修正し\nstatus:ready 再付与"| RD
 ```
 
-### 各ステータスの役割分担
+### 各ステータスのカラー・役割分担と起動ワークフロー
 
-| ステータス | カラー | 遷移主体 | トリガー / 条件 | 実行される処理 |
-| :--- | :---: | :---: | :--- | :--- |
-| **`Backlog`** | `Gray` | 👤 人間 | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`Ready` へは自動移動しない）。 |
-| **`Ready`** | `Blue` | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグが付与された Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`AI` タグなし Issue はスキップ）。 |
-| **`InProgress`** | `Green` | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に移動し、作業ブランチで実装＋品質ゲート（`lint`/`typecheck`/`build`/`test`）を実行する。 |
-| **`InReview`** | `Yellow` | 🤖 **AI** | PR 作成・更新時 | PR 作成後に Issue 最上部へ `Pull Request` リンク項目を追加して `InReview` へ移動。続けて機械的ガードレール＋AI 実差分監査を実行し、問題なければ PR に `auto-release:eligible` を付与する。 |
-| **`Release`** | `Purple` | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動。続けて本番スモーク検証を実行し、次の低リスク改善タネ Issue を `Backlog` に起票する。 |
-| **`Wait`** | `Red` | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 要件不明確、人間判定リスク領域、CI/実装エラー、保護パス変更・行数超過、リリース疎通失敗時に自動移動し、判断依頼コメントを投稿する。 |
-| **`Done`** | `Pink` | 👤 **人間** | `status:done` 付与 または Issue **Close** 時 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` ラベル付与）すると、カンバンも自動で `Done` カラムへ同期される。 |
+| ステータス | ボード色 | ラベル名 (`#HEX`) | 遷移主体 | トリガー / 条件 | 実行される処理（対応ワークフロー） |
+| :--- | :---: | :--- | :---: | :--- | :--- |
+| **`Backlog`** | `Gray` | `status:backlog` (`#cfd3d7`) | 👤 人間 / 🤖 ループ | `issues: [opened]` | コードベースを Read-Only 調査し、実装仕様・受け入れ条件・初期 `Impact`/`Severity` を Issue 本文へ追記する（`spec-writer.yml`）。要判断事項があれば `Wait` へ移動。 |
+| **`Ready`** | `Blue` | `status:ready` (`#0969da`) | 👤 **人間** | **`AI`** + `status:ready` 付与 | **`AI` タグ付き Issue のみ** AI 自動実装が起動し、3×3 リスク判定マトリクスを検証する（`implementer.yml`）。`AI` タグなし Issue はカンバン同期のみ行い AI 実装はスキップ。 |
+| **`InProgress`** | `Green` | `status:inprogress` (`#1a7f37`) | 🤖 **AI** | `Ready` で AI 担当領域確認時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する。 |
+| **`InReview`** | `Yellow` | `status:inreview` (`#fbca04`) | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成・Reviewer 自動指定・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。 |
+| **`Release`** | `Purple` | `status:release` (`#8250df`) | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
+| **`Wait`** | `Red` | `status:wait` (`#cf222e`) | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
+| **`Done`** | `Pink` | `status:done` (`#f778ba`) | 👤 **人間** | Issue **Close** または `status:done` 付与 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` 付与）すると、古いステータスラベルが削除されカンバンも自動で `Done` へ移動する（`kanban-sync.yml`）。 |
 
 ---
 
-## 3. 安全性を担保する「3×3 リスク判定マトリクス ＆ 2段階ガードレール」
+## 4. 安全性を担保する「3×3 リスク判定マトリクス ＆ 2段階ガードレール」
 
 ### Impact × Severity 判定マトリクス（`AI` タグ付き Issue 対象）
 
@@ -65,28 +126,28 @@ flowchart LR
 | **High** | 👤 **人間（`Wait`）** | 👤 **人間（`Wait`）** | 👤 **人間（`Wait`）** |
 
 * **関門①：実装着手前ゲート（`implement.ts`）**
-  * `AI` タグ付きで `Ready` に移動された Issue が上記マトリクスの **AI 担当領域（`Low × Low` / `Low × Medium` / `Medium × Low`）** でない場合、自動実装を行わず `Wait` へ移動します。
+  * `AI` タグ付きで `Ready` に移動された Issue が上記マトリクスの **AI 担当領域（`Low × Low` / `Low × Medium` / `Medium × Low` の3セル）** でない場合、自動実装を行わず即座に `Wait` へ移動します。
 * **関門②：実装後・実差分ゲート（`diff-guardrail-policy.ts` + `evaluate-gate.ts`）**
-  * 実コード差分の再評価で上記マトリクスの人間領域（`Medium × Medium` または `High` 含む）に引き上げられた場合、または以下の機械的ハード制約に1つでも違反した場合、強制的に `auto-release:blocked` を付与して Issue を **`Wait`** へ移動します：
-    1. **保護パス（`protectedGlobs`）の変更**: `.proto` スキーマ、DB マイグレーション、認証・認可基盤、Dockerfile、ワークフロー定義、ロックファイル等
+  * 実装後の実コード差分の再評価で人間領域（`Medium × Medium` 以上または `High` 含む）に引き上げられた場合、仕様逸脱と判定された場合、または以下の**機械的ハード制約**に1つでも違反した場合、強制的に `auto-release:blocked` を付与して Issue を **`Wait`** へ移動します（人間が誤って Approve しても自動マージされません）：
+    1. **保護パス（`protectedGlobs`）の変更**: `.proto` スキーマ、DB マイグレーション、認証・認可基盤、Dockerfile、`.github/**` ワークフロー定義、`package.json` / ロックファイル等
     2. **変更規模の上限超過**: 変更ファイル数 `> maxChangedFiles`（デフォルト 5）または変更総行数 `> maxChangedLines`（デフォルト 120行）
-    3. **既存テストの削除**: テストファイルの削除、または既存 `it()` / `test()` ケース数の減少
+    3. **既存テストの削除**: テストファイルの削除、または既存 `it()` / `test()` ケース数の減少（`forbidTestDeletion: true`）
 
 ---
 
-## 4. アーキテクチャ・ディレクトリ構成（TypeScript 6層設計）
+## 5. 内部アーキテクチャ・ディレクトリ構成（TypeScript 6層設計）
 
-Node.js ネイティブ TypeScript 実行（Type Stripping）に準拠しており、Actions ランナー上でビルド待ち時間ゼロで直接 `.ts` モジュールを実行します。
+Node.js 24 ネイティブ TypeScript 実行（`--experimental-strip-types`）に準拠しており、Actions ランナー上でトランスパイル待ち時間ゼロで直接 `.ts` モジュールを実行します。
 
 ```text
 ai-loop-workflows/
-├── .github/workflows/                       # [1. Workflow Layer] 宣言的オーケストレーションのみ
-│   ├── reusable-kanban-sync.yml             # Label / Issue Close -> カンバン リアルタイム自動同期
+├── .github/workflows/                       # [1. Workflow Layer] Reusable Workflows (全6本)
+│   ├── reusable-kanban-sync.yml             # Label / Issue Close -> 単一ラベル排他制御 & カンバン同期
 │   ├── reusable-spec-writer.yml             # Backlog: 事前調査・仕様策定 (要判断時は Wait)
-│   ├── reusable-implementer.yml             # Ready -> InProgress -> InReview (非Low・失敗時は Wait)
-│   ├── reusable-review-gate.yml             # InReview: CI・差分監査 (違反時は Wait)
-│   ├── reusable-approve-release.yml         # InReview -> Release: Approve による自動マージ
-│   └── reusable-deploy-and-loop.yml         # Release: 疎通検証 & 次期Issue探索 (失敗時は Wait)
+│   ├── reusable-implementer.yml             # Ready -> InProgress -> InReview (非AI領域・失敗時は Wait)
+│   ├── reusable-review-gate.yml             # InReview: 品質ゲート・実差分監査 (違反時は Wait)
+│   ├── reusable-approve-release.yml         # InReview -> Release: 人間 Approve による自動 Squash Merge
+│   └── reusable-deploy-and-loop.yml         # Release: 疎通検証 & 次期改善タネ Issue 起票 (失敗時は Wait)
 │
 ├── src/
 │   ├── types/domain.ts                      # 全レイヤー共通のドメイン型・7ステータス定義
@@ -98,15 +159,15 @@ ai-loop-workflows/
 │   │   ├── promote-release.ts
 │   │   └── deploy-and-discover.ts
 │   ├── policies/                            # [3. Policy Layer] 副作用ゼロの純粋判定関数 (単体テスト対象)
-│   │   ├── risk-policy.ts
-│   │   └── diff-guardrail-policy.ts
+│   │   ├── risk-policy.ts                   # 3×3 リスク判定・時系列ラベル優先解決・クォータ判定
+│   │   └── diff-guardrail-policy.ts         # 保護パス glob・変更行数・テスト減少の機械的判定
 │   └── core/                                # [4. Core Adapter Layer] 外部I/O・実行基盤アダプタ
-│       ├── config-loader.ts
-│       ├── template-engine.ts
-│       ├── oidc-auth.ts                     # GitHub OIDC Workload Identity トークン取得・更新
-│       ├── claude-runner.ts
-│       ├── github-client.ts
-│       ├── shell-runner.ts
+│       ├── config-loader.ts                 # .github/ai-loop.config.json 読み込み & デフォルト補完
+│       ├── template-engine.ts               # プロンプト・Markdown テンプレート展開 & Issue PR リンク更新
+│       ├── oidc-auth.ts                     # GitHub OIDC Workload Identity トークン取得・プロファイル生成
+│       ├── claude-runner.ts                 # Claude Code CLI 実行ラッパー & JSON レスポンス抽出
+│       ├── github-client.ts                 # GitHub REST / GraphQL API・排他ラベル更新・Bot コミット名義解決
+│       ├── shell-runner.ts                  # パッケージマネージャ初期化・品質ゲート実行
 │       └── paths.ts
 │
 ├── prompts/                                 # [5. Prompt Layer] Claude Code 指示プロンプト (Markdown)
@@ -118,40 +179,228 @@ ai-loop-workflows/
 │   │       ├── body.md                      # PR 本文テンプレート
 │   │       └── review-gate-comment.md       # PR 差分監査コメントテンプレート
 │   └── caller-repo/                         # 呼び出し元プロダクトリポジトリ導入スタータードメイン
-│       ├── .github/ai-loop.config.json      # ボード・品質ゲート・保護パスの設定テンプレート
+│       ├── .github/ai-loop.config.json      # ボード・品質ゲート・保護パス・レビュアー設定テンプレート
 │       ├── .github/workflows/*.yml          # 呼び出し側 GitHub Actions ワークフロー一式 (6本)
 │       ├── .github/scripts/setup-board.sh   # カンバン（Projects v2）自動作成・7ステータス色設定スクリプト
-│       ├── .github/scripts/setup-labels.sh  # 必須ラベル一括作成スクリプト
+│       ├── .github/scripts/setup-labels.sh  # 必須ラベル（全18個）一括作成スクリプト
 │       ├── .github/scripts/smoke-test.sh    # リリース後スモーク検証スクリプトのひな形
 │       └── CLAUDE.md                        # プロダクト側の Claude Code 開発規約テンプレート
-├── actions/                                 # 単体利用も可能な Composite Actions
+├── actions/                                 # 単体利用も可能な Composite Actions (guardrail-check / project-sync)
 └── tests/                                   # 単体テストスイート (`node --test`)
 ```
 
 ---
 
-## 5. 呼び出し元プロダクトリポジトリへの導入手順（`templates/caller-repo/` の利用）
+## 6. プロダクトリポジトリへの導入手順書（ゼロからの完全ガイド）
 
-新規プロダクトリポジトリへ導入する際は、本リポジトリの [`templates/caller-repo/`](./templates/caller-repo) ディレクトリ配下をそのまま対象リポジトリのルートへコピーして利用できます：
+新規プロダクトリポジトリ（`<product-org>/<product-repo>`）へ AI ループを導入する際は、以下の **Step 1 〜 Step 7** を順番に実施します。
+
+> [!TIP]
+> **推奨構成**: プロダクトリポジトリとカンバンは **GitHub Organization（無料 Free プラン可）** 配下に配置することを推奨します。Organization 配下であれば GitHub App に `Organization Projects` 権限を付与できるため、**個人の PAT（Personal Access Token）を一切発行せずに運用**できます（※個人アカウント配下で運用する場合の代替手順は末尾の補足をご参照ください）。
+
+---
+
+### Step 1. Organization の Actions 権限確認とスターターテンプレートのコピー
+
+1. プロダクト側 Organization の **Organization Settings > Actions > General**（`https://github.com/organizations/<product-org>/settings/actions`）を開き、外部 Organization（`mamepon-developers/ai-loop-workflows`）の Reusable Workflows を実行できるよう **Allow all actions and reusable workflows** が選択されていることを確認します。
+2. 本リポジトリの [`templates/caller-repo/`](./templates/caller-repo) 配下を対象プロダクトリポジトリのルートへコピーし、スクリプトに実行権限を付与します：
 
 ```bash
 cp -R path/to/ai-loop-workflows/templates/caller-repo/. /path/to/your-product-repo/
 chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 ```
 
-コピー後、プロダクトに合わせて以下の3箇所のみ調整します：
+コピーされるファイル一式：
+- `.github/workflows/kanban-sync.yml`（ラベル変更・Issue Close 時の排他制御＆カンバンリアルタイム同期）
+- `.github/workflows/spec-writer.yml`（Issue 起票時の仕様書自動執筆）
+- `.github/workflows/implementer.yml`（`AI` + `status:ready` 付与時の自動実装・PR作成）
+- `.github/workflows/review-gate.yml`（`ai/issue-*` PR 作成・更新時の実差分ガードレール＆AI監査）
+- `.github/workflows/approve-release.yml`（人間の PR Approve 時の自動 Squash Merge ＆ `Release` 遷移）
+- `.github/workflows/deploy-and-loop.yml`（デフォルトブランチ push 時のスモーク検証＆次期タネ Issue 起票）
+- `.github/ai-loop.config.json` / `.github/scripts/{setup-board.sh,setup-labels.sh,smoke-test.sh}` / `CLAUDE.md`
 
-1. **`.github/ai-loop.config.json`**: `board.owner` / `board.projectNumber`、`commands`、`guardrails.protectedGlobs`、`reviewers`、`loop.focusAreas` を設定
-2. **`CLAUDE.md` & `.github/scripts/smoke-test.sh`**: プロダクト固有の設計規約およびデプロイ後ヘルスチェックコマンドを記載
-3. **カンバン・ラベル初期構築**:
-   - カンバン作成・7ステータス色設定: `bash .github/scripts/setup-board.sh <owner/repo>`
-   - ラベル一括登録: `bash .github/scripts/setup-labels.sh <owner/repo>`
+> [!NOTE]
+> **デフォルトブランチ名が `develop` 以外（`main` 等）の場合**:
+> `templates/caller-repo/.github/workflows/deploy-and-loop.yml` の `on.push.branches: [develop]` を、対象プロダクトのデフォルトブランチ名（例: `[main]`）に変更してください。また、独自に fork した `ai-loop-workflows` を参照する場合は各 `.github/workflows/*.yml` の `uses:` と `orchestrator-repo:` を書き換えてください。
+
+---
+
+### Step 2. プロダクト固有設定（3ファイル）の調整
+
+1. **`.github/ai-loop.config.json`**（各キーの詳細は [7. 設定リファレンス](#7-githubai-loopconfigjson-設定リファレンス) を参照）
+   - `board.owner`: プロダクト側 Organization 名（例: `"magigyagu-developers"`）
+   - `packageManager` / `nodeVersion` / `commands`: プロダクトの `install` / `lint` / `typecheck` / `build` / `test` / `smokeTest` コマンドを設定
+   - `guardrails.protectedGlobs`: AI に絶対変更させたくないパス（DB マイグレーション、認証基盤、スキーマ定義、`.github/**`、ロックファイル等）を列挙
+   - `reviewers`: Bot が作成した PR のレビュー依頼先となる人間の GitHub ユーザー名配列（例: `["your-username"]`）
+   - `loop.focusAreas`: リリース後に AI が次の改善タネ（単体テスト拡充・エッジケース防御等）を探索する対象ディレクトリ配列
+2. **`CLAUDE.md`**
+   - アーキテクチャ方針、ディレクトリ責務、コーディング規約、テスト方針など Claude Code が実装・レビュー時に遵守すべき規約を記載します。
+3. **`.github/scripts/smoke-test.sh`**
+   - リリース後のヘルスチェック処理（Docker コンテナ起動確認、HTTP `/health` や gRPC ヘルスチェック等）を記述します（非ゼロ終了コードで失敗すると自動で対象 Issue が `Wait` に退避し人間へ通知されます）。
+
+---
+
+### Step 3. 必須ラベル（全18個）とカンバン（Projects v2）の初期構築
+
+ローカル環境で `gh` CLI（`repo`・`project` スコープで認証済み）を使い、以下2つのスクリプトを1回ずつ実行します：
+
+```bash
+cd /path/to/your-product-repo
+
+# 1. 必須ラベル（全18個）の一括作成・カラー設定
+bash .github/scripts/setup-labels.sh <product-org>/<product-repo>
+
+# 2. Organization Projects v2 カンバンの作成・リポジトリリンク・7ステータス色設定
+bash .github/scripts/setup-board.sh <product-org>/<product-repo>
+```
+
+* `setup-board.sh` 完了時に出力される `projectNumber`（例: `1`）を `.github/ai-loop.config.json` の `"board.projectNumber"` に記載します（すでに記載済みの番号があればそのボードが更新されます）。
+* 作成されたカンバンの Web UI（`https://github.com/orgs/<product-org>/projects/<N>`）を開き、以下を確認・保存しておくと視認性が高まります：
+  1. レイアウトを **Board** ビューにする（テーブル形式で作られた場合は View 切り替えで `Board` を選択）
+  2. ビューの **Fields** メニューから **`Labels`・`Impact`・`Severity`** を ON にし、右上の **Save** でビューを保存する
+
+<details>
+<summary>📋 <code>setup-labels.sh</code> で登録される全 18 ラベル一覧（クリックで展開）</summary>
+
+| カテゴリ | ラベル名 | カラー | 用途 |
+| :--- | :--- | :---: | :--- |
+| **AI 対象制御** | `AI` | `#7057ff` | AI 自動実装・自動マージの対象タスクであることを示すゲートラベル |
+| **ステータス（排他）** | `status:backlog` | `#cfd3d7` | カンバン `Backlog` (`Gray`) と同期 |
+| | `status:ready` | `#0969da` | カンバン `Ready` (`Blue`) と同期（`AI` 併用時に実装起動） |
+| | `status:inprogress` | `#1a7f37` | カンバン `InProgress` (`Green`) と同期 |
+| | `status:inreview` | `#fbca04` | カンバン `InReview` (`Yellow`) と同期 |
+| | `status:release` | `#8250df` | カンバン `Release` (`Purple`) と同期 |
+| | `status:wait` | `#cf222e` | カンバン `Wait` (`Red`) と同期 |
+| | `status:done` | `#f778ba` | カンバン `Done` (`Pink`) と同期 |
+| **影響度（排他）** | `impact:low` / `medium` / `high` | 緑/黄/赤系 | システム影響度（カンバン `Impact` と同期） |
+| **深刻度（排他）** | `severity:low` / `medium` / `high` | 青/黄/赤系 | ビジネス・機能深刻度（カンバン `Severity` と同期） |
+| **PR 監査結果** | `auto-release:eligible` | `#0e8a16` | 実差分監査合格（人間の Approve で自動マージ許可） |
+| | `auto-release:blocked` | `#d93f0b` | ガードレール違反または中〜高リスク（自動マージ抑止） |
+| **補助証跡** | `ai-discovered` | `#0052cc` | リリース後の自律ループで AI が起票した改善タネ Issue |
+| | `human-decision-required` | `#b60205` | 仕様策定時に人間の意思決定が必要と判定された Issue |
+
+</details>
+
+---
+
+### Step 4. GitHub App（実行用 Bot）の発行とインストール
+
+個人のアカウント名義と分離し、短命トークンでセキュアに動作させるための GitHub App をプロダクト側 Organization に作成します。
+
+1. `https://github.com/organizations/<product-org>/settings/apps/new`（**Organization Settings > Developer settings > GitHub Apps > New GitHub App**）を開きます。
+2. 以下の設定で作成します：
+   - **GitHub App name**: グローバルで一意な任意の名前（例: `<product>-ai-loop` → PR 等では `<product>-ai-loop[bot]` と表示）
+   - **Homepage URL**: `https://github.com/<product-org>/<product-repo>`
+   - **Webhook**: **`Active` のチェックを外す**（イベント購読は GitHub Actions 側で行うため不要）
+   - **Repository permissions**:
+     - `Contents`: **Read and write**（作業ブランチ Push・PR Squash Merge 用）
+     - `Issues`: **Read and write**（仕様書追記・PR リンク挿入・排他ラベル更新・コメント用）
+     - `Pull requests`: **Read and write**（PR 作成・レビュアー指定・監査コメント用）
+     - `Metadata`: **Read-only**（自動選択）
+   - **Organization permissions**:
+     - `Projects`: **Read and write**（Organization カンバンのカード追加・フィールド更新用）
+   - **Where can this GitHub App be installed?**: `Only on this account`
+3. 作成後の App 管理画面で以下を実施します：
+   - 画面上部に表示される **`App ID`**（数値）を控えます。
+   - 画面下部の **Private keys > Generate a private key** を押し、ダウンロードされた `.pem` ファイルを保管します。
+   - 左メニューの **Install App** を開き、`<product-org>` にインストールします（`All repositories` または対象 `<product-repo>` を選択）。
+
+---
+
+### Step 5. Anthropic OIDC Workload Identity Federation（API キーレス認証）の設定
+
+固定の `ANTHROPIC_API_KEY` を発行せず、GitHub Actions の OIDC トークンで Claude Code を認証する設定を行います。
+
+1. **GitHub 側の数値 ID（`<org_id>` と `<repo_id>`）を確認する**
+   GitHub Actions が発行する OIDC `sub` クレームには「Organization の数値 ID」と「リポジトリの数値 ID」が含まれます。以下のコマンドで確認します：
+
+   ```bash
+   gh api orgs/<product-org> --jq '{login, id}'
+   gh api repos/<product-org>/<product-repo> --jq '{full_name, id}'
+   ```
+
+   たとえば `<product-org>` の `id` が `364606707`、`<product-repo>` の `id` が `1458592570` の場合、許可するサブジェクトパターンは以下の形式になります：
+
+   ```text
+   repo:<product-org>@364606707/<product-repo>@1458592570:*
+   ```
+
+   > [!IMPORTANT]
+   > 後からリポジトリを別 Organization へ Transfer（移管）した場合、`<repo_id>` は変わりませんが `<product-org>@<org_id>` の部分が変わるため、移管時は Anthropic 側のサブジェクトパターンも必ず更新してください。
+
+2. **Anthropic Console 側で Federation Rule を構成する**
+   - Anthropic Console で対象 **Workspace** と **Service Account** を用意し、Workload Identity Federation Rule を作成します：
+     - **Issuer URL**: `https://token.actions.githubusercontent.com`
+     - **Audience**: `https://api.anthropic.com`
+     - **Subject Pattern**: 上記で確認した `repo:<product-org>@<org_id>/<product-repo>@<repo_id>:*`
+   - 以下の4つの ID を控えます：
+     - `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`)
+     - `ANTHROPIC_ORGANIZATION_ID` (Organization UUID)
+     - `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`)
+     - `ANTHROPIC_WORKSPACE_ID` (`wrkspc_...`)
+
+---
+
+### Step 6. リポジトリの Variables ＆ Secrets 登録
+
+対象プロダクトリポジトリの **`https://github.com/<product-org>/<product-repo>/settings/secrets/actions`** を開き、以下を登録します。
+
+> [!WARNING]
+> **無料（Free）Organization プランでの重要な注意点**
+> GitHub の無料 Organization プランでは、Organization レベルの「Organization secrets」は **Private リポジトリから読み取ることができません**。プロダクトリポジトリが Private の場合は、必ず対象リポジトリ内の **Repository secrets**（および **Repository variables**）に登録してください。
+
+#### Repository variables（`Variables` タブ）
+
+| 変数名 | 設定値の例 | 必須 | 説明 |
+| :--- | :--- | :---: | :--- |
+| `GH_APP_ID` | `6050119` | ✅ | Step 4 で作成した GitHub App の数値 App ID |
+| `ANTHROPIC_FEDERATION_RULE_ID` | `fdrl_01...` | ✅ | Step 5 の Anthropic Federation Rule ID |
+| `ANTHROPIC_ORGANIZATION_ID` | `67190f71-...` | ✅ | Anthropic Organization UUID |
+| `ANTHROPIC_SERVICE_ACCOUNT_ID` | `svac_01...` | ✅ | Anthropic Service Account ID |
+| `ANTHROPIC_WORKSPACE_ID` | `wrkspc_01...` | ✅ | Anthropic Workspace ID |
+
+#### Repository secrets（`Secrets` タブ）
+
+| シークレット名 | 内容 | 必須 | 説明 |
+| :--- | :--- | :---: | :--- |
+| `GH_APP_PRIVATE_KEY` | `-----BEGIN RSA PRIVATE KEY-----\n...` | ✅ | Step 4 でダウンロードした GitHub App `.pem` ファイルの全文 |
+| `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | SSH 接続情報 | 任意 | `deploy-and-loop` でリモート SSH デプロイも同時実行する場合のみ設定 |
+| `PROJECT_PAT` | `ghp_...` | 任意 | GitHub App を使わず PAT（`repo` + `project`）で動かす場合のみ設定 |
+| `ANTHROPIC_API_KEY` | `sk-ant-...` | 任意 | OIDC を使わず固定 API キーで動かす場合のみ設定 |
+
+---
+
+### Step 7. デフォルトブランチへのマージと初回動作確認（E2E テスト）
+
+GitHub Actions の `issues` イベント等は、**ワークフローファイルがデフォルトブランチ（`develop` 等）にマージされてから**有効になります。
+
+1. Step 1〜2 で追加・編集したファイルをプロダクトリポジトリのデフォルトブランチへ PR 経由でマージします。
+2. **疎通テスト手順**:
+   1. **仕様策定テスト（`Backlog`）**: 小規模なタスク（例：「〇〇ユーティリティの境界値単体テスト追加」）のタイトルだけで新規 Issue を作成します → `AI Spec Writer` が起動し、本文への仕様書追記・`status:backlog` 付与・カンバン `Backlog`（`Gray`）へのカード追加が自動で行われることを確認します。
+   2. **自動実装・差分監査テスト（`Ready` → `InProgress` → `InReview`）**: Issue の仕様を確認し、**`AI`** ラベルと **`status:ready`** ラベルを付与します → 即座に `status:backlog` が削除されて `Ready`（`Blue`）→ `InProgress`（`Green`）へ遷移し、Bot（`<app>[bot]`）による PR 作成・あなたへの Reviewer 指定・Issue 最上部への `## Pull Request` リンク追加・`InReview`（`Yellow`）遷移・`AI Review Gate` による `auto-release:eligible` ラベル付与まで自動で進むことを確認します。
+   3. **承認リリース・自律ループテスト（`Release` → 次期 Issue 起票）**: 作成された PR の Files changed を確認し、**Approve** レビューを送信します → Bot が自動で Squash Merge し、Issue が `Release`（`Purple`）へ遷移してスモーク検証および次の改善タネ Issue 起票が走ることを確認します。
+   4. **完了確認テスト（`Done`）**: 問題なければ Issue を **Close** します → 自動で `status:release` が削除されて `status:done` に切り替わり、カンバンが `Done`（`Pink`）へ移動することを確認します。
+
+<details>
+<summary>💡 補足：Organization を使わず「個人アカウント所有リポジトリ＋個人 Project v2」で導入する場合</summary>
+
+GitHub の仕様上、個人アカウント所有の Projects v2（`users/<username>/projects/<N>`）には GitHub App の `Projects` 権限を付与できません。個人アカウント配下のまま Bot 名義で動かしたい場合は **マシンユーザー（自動化専用の別 GitHub アカウント）方式** を利用できます：
+
+1. 自動化専用の GitHub アカウントを1つ作成し、対象リポジトリの **Collaborators** と個人 Project v2 の **Manage access（Write 権限）** に招待・承認する。
+2. 専用アカウント側で `repo` と `project` スコープを持つ Personal Access Token (Classic) を発行する。
+3. `GH_APP_ID` / `GH_APP_PRIVATE_KEY` の代わりに、Repository Secret **`PROJECT_PAT`** にそのトークンを登録する（ワークフロー側の書き換えは不要で自動的に `PROJECT_PAT` フォールバックで動作します）。
+
+</details>
+
+---
+
+## 7. `.github/ai-loop.config.json` 設定リファレンス
 
 ```json
 {
   "aiLabel": "AI",
   "board": {
-    "owner": "<github-owner>",
+    "owner": "<product-org>",
     "projectNumber": 1,
     "fields": {
       "status": "Status",
@@ -164,39 +413,73 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
       "inprogress": "InProgress",
       "inreview": "InReview",
       "release": "Release",
-      "done": "Done",
-      "wait": "Wait"
+      "wait": "Wait",
+      "done": "Done"
     }
+  },
+  "nodeVersion": "24",
+  "packageManager": "pnpm@10.11.0",
+  "commands": {
+    "install": "pnpm install --frozen-lockfile",
+    "lint": "pnpm lint",
+    "typecheck": "pnpm typecheck",
+    "build": "pnpm build",
+    "test": "pnpm test",
+    "smokeTest": "bash .github/scripts/smoke-test.sh"
+  },
+  "guardrails": {
+    "maxChangedFiles": 5,
+    "maxChangedLines": 120,
+    "protectedGlobs": [
+      ".github/**",
+      "**/Dockerfile",
+      "migrations/**",
+      "src/auth/**",
+      "package.json",
+      "pnpm-lock.yaml",
+      "package-lock.json"
+    ],
+    "forbidTestDeletion": true
+  },
+  "reviewers": ["<your-github-username>"],
+  "loop": {
+    "enabled": true,
+    "maxOpenAiBacklogIssues": 2,
+    "focusAreas": ["src"]
   }
 }
 ```
 
-呼び出し元リポジトリの **Settings > Secrets and variables > Actions** には以下を登録します：
-
-* **Variables（APIキーレス OIDC ＆ GitHub App 認証・推奨）**:
-  * `GH_APP_ID`: Organization の GitHub App ID（`Contents` / `Issues` / `Pull requests` / `Organization Projects`: Read & write）
-  * `ANTHROPIC_FEDERATION_RULE_ID`: Anthropic Federation Rule ID (`fdrl_...`)
-  * `ANTHROPIC_ORGANIZATION_ID`: Anthropic Organization UUID
-  * `ANTHROPIC_SERVICE_ACCOUNT_ID`: Service Account ID (`svac_...`)
-  * `ANTHROPIC_WORKSPACE_ID`: Workspace ID (`wrkspc_...`)
-  * ※ Anthropic コンソールのサブジェクトパターンには `repo:<owner>@<owner_id>/<repo>@<repo_id>:*` を設定します。
-* **Secrets**:
-  * `GH_APP_PRIVATE_KEY`: GitHub App の秘密鍵（`.pem` 全文・推奨。ジョブごとに1時間有効の短命 Bot トークンを発行し、個人の PAT を不要にします）
-  * `PROJECT_PAT`（任意フォールバック）: GitHub App を使わない場合のみ設定（`repo`, `project` スコープ）
-  * `ANTHROPIC_API_KEY`（任意フォールバック）: OIDC を使わない場合のみ設定
+| キー | 型 / デフォルト | 説明 |
+| :--- | :--- | :--- |
+| `aiLabel` | `string` (`"AI"`) | AI 自動実装・自動マージの対象とするゲートラベル名 |
+| `board.owner` | `string` | カンバン（Projects v2）を所有する Organization 名（またはユーザー名） |
+| `board.projectNumber` | `number` | Projects v2 のボード番号（URL 末尾 `.../projects/<N>` の数値） |
+| `board.fields` / `statuses` | `object` | カンバン上のカスタムフィールド名および7ステータスの選択肢名（`setup-board.sh` と一致） |
+| `nodeVersion` | `string` (`"24"`) | 品質ゲート実行環境の Node.js バージョン |
+| `packageManager` | `string` (`"npm"`) | Corepack で有効化するパッケージマネージャ指定（例: `"pnpm@10.11.0"`, `"npm"`） |
+| `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test`（実装・監査時に順次実行、空文字の項目はスキップ）およびリリース後の `smokeTest` |
+| `guardrails.maxChangedFiles` | `number` (`5`) | 1 PR あたりの最大変更ファイル数（超過時は `Wait` へ退避） |
+| `guardrails.maxChangedLines` | `number` (`120`) | 1 PR あたりの最大変更行数 `added + deleted`（超過時は `Wait` へ退避） |
+| `guardrails.protectedGlobs` | `string[]` | AI による変更を禁止する glob パターン配列（1ファイルでも一致したら `Wait` へ退避） |
+| `guardrails.forbidTestDeletion` | `boolean` (`true`) | 既存テストファイルの削除や `it()` / `test()` ケース数の減少を禁止するか |
+| `reviewers` | `string[]` (`[]`) | Bot が PR 作成時に自動で `--reviewer` 指定する人間の GitHub ユーザー名リスト |
+| `loop.enabled` | `boolean` (`true`) | リリース検証成功後に次の改善タネ Issue の自動探索・起票を行うか |
+| `loop.maxOpenAiBacklogIssues` | `number` (`2`) | 未着手の AI 起票 `Backlog` Issue の同時上限数（過剰起票防止スロットリング） |
+| `loop.focusAreas` | `string[]` | 次期改善タネ探索時に優先調査するディレクトリパス配列 |
 
 ---
 
-## 6. 本リポジトリの開発・検証コマンド
+## 8. 本リポジトリ自体の開発・検証コマンド
 
 ```bash
 npm install
 npm run typecheck   # tsc --noEmit (strict + erasableSyntaxOnly)
-npm test            # Node native TypeScript test runner
+npm test            # Node native TypeScript test runner (--experimental-strip-types)
 ```
 
 ---
 
-## 7. ライセンス (License)
+## 9. ライセンス (License)
 
 本プロジェクトは [Apache License 2.0](./LICENSE) のもとで提供されています。

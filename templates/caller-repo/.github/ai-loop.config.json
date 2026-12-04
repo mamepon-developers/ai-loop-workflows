@@ -14,8 +14,8 @@
       "inprogress": "InProgress",
       "inreview": "InReview",
       "release": "Release",
-      "done": "Done",
-      "wait": "Wait"
+      "wait": "Wait",
+      "done": "Done"
     }
   },
   "nodeVersion": "24",
