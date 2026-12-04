@@ -1,12 +1,14 @@
 import { appendFileSync } from "node:fs";
 import type {
   BoardConfig,
+  BoardIssueSnapshot,
   GitHubComment,
   GitHubIssue,
   GitHubIssueEvent,
   GitHubLabel,
   GitHubPullRequestReview,
   GitHubPullRequestReviewComment,
+  KanbanStatusKey,
   KanbanSyncParams,
   KanbanSyncResult,
 } from "../types/domain.ts";
@@ -33,9 +35,12 @@ import {
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
+  MAX_BOARD_ITEMS_PAGES,
   MAX_GRAPHQL_ERROR_PREVIEW_CHARS,
   MS_PER_SECOND,
   PROJECT_V2_FIELDS_QUERY_LIMIT,
+  PROJECT_V2_ISSUE_LABELS_LIMIT,
+  PROJECT_V2_ITEM_FIELD_VALUES_LIMIT,
   REPO_PROJECTS_V2_QUERY_LIMIT,
   RETRYABLE_HTTP_STATUS_CODES,
 } from "./constants.ts";
@@ -131,6 +136,16 @@ export interface GitHubClient {
   resolveCommitIdentity: (
     appSlug?: string,
   ) => Promise<{ name: string; email: string }>;
+  listBoardIssueSnapshots: (
+    repo: string,
+    board: BoardConfig,
+  ) => Promise<BoardIssueSnapshot[]>;
+  applyExclusiveStatusLabel: (
+    repo: string,
+    issueNumber: number,
+    currentLabels: string[],
+    targetStatusKey: KanbanStatusKey,
+  ) => Promise<boolean>;
   syncIssueKanban: (params: KanbanSyncParams) => Promise<KanbanSyncResult>;
 }
 
@@ -850,23 +865,179 @@ export function createGitHubClient(
     });
   }
 
-  return {
-    rest,
-    graphql,
-    ensureLabel,
-    getIssue,
-    listIssueComments,
-    listIssueEvents,
-    updateIssue,
-    createIssue,
-    commentIssue,
-    addLabels,
-    setGateLabelOnPr,
-    clearGateLabelsOnPr,
-    listPullRequestReviews,
-    listPullRequestReviewComments,
-    requestPullRequestReviewers,
-    resolveCommitIdentity,
-    syncIssueKanban,
-  };
+  async function applyExclusiveStatusLabel(
+    repo: string,
+    issueNumber: number,
+    currentLabels: string[],
+    targetStatusKey: KanbanStatusKey,
+  ): Promise<boolean> {
+    const targetLabel = `${LABEL_PREFIX_STATUS}${targetStatusKey.toLowerCase()}`;
+    const targetLower = targetLabel.toLowerCase();
+    const statusLabels = currentLabels.filter((l) =>
+      l.toLowerCase().startsWith(LABEL_PREFIX_STATUS),
+    );
+    if (
+      statusLabels.length === 1 &&
+      statusLabels[0].toLowerCase() === targetLower
+    ) {
+      return false;
+    }
+    await applyExclusivePrefixedLabel(
+      repo,
+      issueNumber,
+      currentLabels,
+      LABEL_PREFIX_STATUS,
+      targetLabel,
+    );
+    return true;
+  }
+
+  async function listBoardIssueSnapshots(
+    repo: string,
+    board: BoardConfig,
+  ): Promise<BoardIssueSnapshot[]> {
+    const project = await resolveCallerBoard(repo, board);
+    if (!project) {
+      return [];
+    }
+
+    interface GraphQLBoardItemNode {
+      id?: string;
+      fieldValues?: {
+        nodes?: Array<{
+          name?: string | null;
+          updatedAt?: string | null;
+          field?: { name?: string | null } | null;
+        } | null>;
+      };
+      content?: {
+        number?: number;
+        id?: string;
+        title?: string;
+        state?: string;
+        repository?: { nameWithOwner?: string };
+        labels?: { nodes?: Array<{ name?: string } | null> };
+      } | null;
+    }
+
+    const snapshots: BoardIssueSnapshot[] = [];
+    const targetRepoLower = repo.toLowerCase();
+    const statusFieldKey = normalizeKey(board.fields.status);
+    let cursor: string | null = null;
+
+    for (let page = 0; page < MAX_BOARD_ITEMS_PAGES; page++) {
+      const data: {
+        node?: {
+          items?: {
+            pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+            nodes?: Array<GraphQLBoardItemNode | null>;
+          };
+        };
+      } = await graphql(
+        `query($projectId: ID!, $cursor: String) {
+          node(id: $projectId) {
+            ... on ProjectV2 {
+              items(first: ${GITHUB_MAX_PER_PAGE}, after: $cursor) {
+                pageInfo {
+                  hasNextPage
+                  endCursor
+                }
+                nodes {
+                  id
+                  fieldValues(first: ${PROJECT_V2_ITEM_FIELD_VALUES_LIMIT}) {
+                    nodes {
+                      ... on ProjectV2ItemFieldSingleSelectValue {
+                        name
+                        updatedAt
+                        field {
+                          ... on ProjectV2SingleSelectField {
+                            name
+                          }
+                        }
+                      }
+                    }
+                  }
+                  content {
+                    ... on Issue {
+                      number
+                      id
+                      title
+                      state
+                      repository {
+                        nameWithOwner
+                      }
+                      labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) {
+                        nodes {
+                          name
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }`,
+        { projectId: project.id, cursor },
+      );
+
+      const itemsConn = data?.node?.items;
+      for (const itemNode of itemsConn?.nodes ?? []) {
+        if (!itemNode?.id || !itemNode.content?.number) continue;
+        const itemRepo =
+          itemNode.content.repository?.nameWithOwner?.toLowerCase() ?? "";
+        if (itemRepo !== targetRepoLower) continue;
+
+        const statusValueNode = (itemNode.fieldValues?.nodes ?? []).find(
+          (fv) =>
+            fv?.field?.name &&
+            normalizeKey(fv.field.name) === statusFieldKey,
+        );
+
+        const labels = (itemNode.content.labels?.nodes ?? [])
+          .map((l) => l?.name ?? "")
+          .filter(Boolean);
+
+        snapshots.push({
+          itemId: itemNode.id,
+          issueNumber: itemNode.content.number,
+          issueNodeId: itemNode.content.id ?? "",
+          issueTitle: itemNode.content.title ?? "",
+          issueState: itemNode.content.state ?? "",
+          labels,
+          boardStatusOptionName: statusValueNode?.name ?? "",
+          boardStatusUpdatedAt: statusValueNode?.updatedAt ?? undefined,
+        });
+      }
+
+      if (!itemsConn?.pageInfo?.hasNextPage || !itemsConn.pageInfo.endCursor) {
+        break;
+      }
+      cursor = itemsConn.pageInfo.endCursor;
+    }
+
+    return snapshots;
+  }
+
+    return {
+      rest,
+      graphql,
+      ensureLabel,
+      getIssue,
+      listIssueComments,
+      listIssueEvents,
+      updateIssue,
+      createIssue,
+      commentIssue,
+      addLabels,
+      setGateLabelOnPr,
+      clearGateLabelsOnPr,
+      listPullRequestReviews,
+      listPullRequestReviewComments,
+      requestPullRequestReviewers,
+      resolveCommitIdentity,
+      listBoardIssueSnapshots,
+      applyExclusiveStatusLabel,
+      syncIssueKanban,
+    };
 }
