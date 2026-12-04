@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { writeFileSync } from "node:fs";
-import { runClaudeAgent } from "../core/claude-runner.ts";
+import { runClaudeAgent, runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
   createGitHubClient,
@@ -14,11 +14,14 @@ import {
   shCapture,
 } from "../core/shell-runner.ts";
 import {
+  applyVerifiedChecklistIndices,
+  extractUncheckedChecklistItems,
   renderMarkdownTemplate,
   renderPrompt,
   upsertPullRequestSection,
 } from "../core/template-engine.ts";
 import { evaluateImplementationEligibility } from "../policies/risk-policy.ts";
+import type { AcceptanceCheckOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
@@ -173,7 +176,52 @@ try {
     await gh.addLabels(repo, Number(prNum), [config.aiLabel]);
     const prUrl = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}/pull/${prNum}`;
     const latestIssue = await gh.getIssue(repo, issueNumber);
-    const updatedIssueBody = upsertPullRequestSection(latestIssue.body, prUrl);
+    let workingBody = latestIssue.body ?? "";
+
+    // Before transitioning InProgress -> InReview, verify acceptance criteria checkboxes
+    // against the implemented diff & passing quality gates and check off satisfied items.
+    const uncheckedItems = extractUncheckedChecklistItems(workingBody);
+    if (uncheckedItems.length > 0) {
+      const implementedDiff = shCapture(
+        `git diff "origin/${defaultBranch}...HEAD"`,
+      ).slice(0, 35000);
+      const checkPrompt = renderPrompt("acceptance-checker.md", {
+        ISSUE_NUMBER: issueNumber,
+        ISSUE_TITLE: latestIssue.title || "",
+        ISSUE_BODY: workingBody,
+        CHECKLIST_ITEMS_JSON: JSON.stringify(uncheckedItems, null, 2),
+        QUALITY_GATES_STATUS:
+          "lint / typecheck / build / test の全品質ゲートコマンドがエラーゼロ（exit code 0）で通過済み",
+        IMPLEMENTED_DIFF: implementedDiff,
+      });
+
+      const checkResult = await runClaudeJson<AcceptanceCheckOutput>({
+        prompt: checkPrompt,
+        allowedTools: "Read,Grep",
+        maxTurns: 6,
+        oidcConfig: config.anthropic.oidc,
+      });
+
+      const verifiedIndices = Array.isArray(checkResult.verified_indices)
+        ? checkResult.verified_indices.filter((n) => Number.isInteger(n))
+        : [];
+      workingBody = applyVerifiedChecklistIndices(workingBody, verifiedIndices);
+
+      const unmetIndices = Array.isArray(checkResult.unmet_required_indices)
+        ? checkResult.unmet_required_indices.filter((n) => Number.isInteger(n))
+        : [];
+      if (unmetIndices.length > 0) {
+        const partialBody = upsertPullRequestSection(workingBody, prUrl);
+        if (partialBody !== (latestIssue.body ?? "")) {
+          await gh.updateIssue(repo, issueNumber, { body: partialBody });
+        }
+        throw new Error(
+          `Unmet required acceptance criteria indices: [${unmetIndices.join(", ")}] (${checkResult.summary || ""})`,
+        );
+      }
+    }
+
+    const updatedIssueBody = upsertPullRequestSection(workingBody, prUrl);
     if (updatedIssueBody !== (latestIssue.body ?? "")) {
       await gh.updateIssue(repo, issueNumber, { body: updatedIssueBody });
     }

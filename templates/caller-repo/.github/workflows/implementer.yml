@@ -4,6 +4,10 @@ on:
   issues:
     types: [labeled]
 
+concurrency:
+  group: implementer-${{ github.repository }}-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
 permissions:
   id-token: write
   contents: read

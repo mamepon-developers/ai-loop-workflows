@@ -15,9 +15,16 @@
 
 ## リスク初期判定ルール・人間判断フラグ
 - AI 自動実装の対象となるリスク組み合わせは **`(Impact, Severity)` が `(Low, Low)`・`(Low, Medium)`・`(Medium, Low)` の3パターンのみ** であり、`Medium × Medium` または片方でも `High` を含む6パターンは人間担当（`Wait`）となります。
-- `protectedGlobs` に該当するパス（`.proto` スキーマ、DBマイグレーション、認証・認可基盤、共有コア、インフラ設定等）の変更が必要な場合、または変更ファイル数が `maxChangedFiles`・変更行数が `maxChangedLines` を超える見込みの場合は、必ず **`impact: "High"` または両方 `"Medium"` 以上** にしてください。
+- `protectedGlobs` に該当するパス（`.proto` スキーマ、DBマイグレーション、認証・認可基盤、共有コア、インフラ設定等）の変更が必要な場合、または変更ファイル数が `maxChangedFiles`（{{MAX_CHANGED_FILES}}）・変更行数が `maxChangedLines`（{{MAX_CHANGED_LINES}}）を超える見込みの場合は、必ず **`impact: "High"` または両方 `"Medium"` 以上** にしてください。
 - 保護パスに一切触れず、上限ファイル数・行数以内で安全に完結する場合は、影響範囲と機能重要度に応じて `(Low, Low)`・`(Low, Medium)`・`(Medium, Low)` のいずれかに判定してください。
 - 要件自体に重大な曖昧さや複数の設計選択肢があり、人間の判断・意思決定なしには仕様を一意に定められない場合は `needs_human_decision: true` とし、`decision_reason` に判断してほしい論点を記載してください（明確に仕様案を策定できる場合は `needs_human_decision: false`）。
+
+## 各セクションの記述ガイドライン（各フィールドには `## 1.` 等の大見出しを含めず本文のみを記載）
+- `overview`: 対象モジュールの現状の挙動・課題と、本 Issue で達成する目的を簡潔に記載する。
+- `investigation`: 調査した実装ファイル（該当行番号・挙動）、関連する型定義、変更対象ファイル一覧（変更しないファイルとの区別を含む）を具体的に記載する。
+- `acceptance_criteria`: 実装後に機械的・客観的に検収できるよう、必ず **`- [ ] ...` 形式の Markdown チェックリスト** で各仕様・テストケース（入力と期待値）・非機能条件（既存テスト非削除、品質ゲート通過など）を列挙する。
+- `test_plan`: 実行すべきテストコマンドと合格基準を記載する。
+- `risk_rationale`: 変更ファイル数・変更行数の見積もり（`maxChangedFiles` / `maxChangedLines` との比較）、保護パス非接触の確認、および `Impact` / `Severity` 判定理由を箇条書きで記載する。
 
 ## 出力フォーマット（厳守）
 以下の JSON オブジェクト「のみ」を出力してください（前後の説明文や Markdown コードブロックは付けないでください）：
@@ -26,5 +33,9 @@
   "severity": "Low | Medium | High",
   "needs_human_decision": false,
   "decision_reason": "",
-  "spec_markdown": "## 1. 概要・目的\n...\n\n## 2. 事前調査結果・変更対象ファイル候補\n...\n\n## 3. 実装仕様・受け入れ条件 (Acceptance Criteria)\n- [ ] ...\n\n## 4. テスト計画\n...\n\n## 5. AI初期リスク評価根拠\n..."
+  "overview": "...",
+  "investigation": "...",
+  "acceptance_criteria": "- [ ] ...\n- [ ] ...",
+  "test_plan": "- ...",
+  "risk_rationale": "- ..."
 }

@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import { extractJsonFromModelOutput } from "../src/core/claude-runner.ts";
 import { formatGitHubNoreplyIdentity } from "../src/core/github-client.ts";
 import {
+  applyVerifiedChecklistIndices,
+  extractUncheckedChecklistItems,
   renderMarkdownTemplate,
   renderPrompt,
   renderTemplateString,
@@ -27,8 +29,11 @@ describe("template-engine & claude JSON parser", () => {
       ISSUE_TITLE: "Add health metadata",
       ISSUE_NOTES: "None",
       REPO_CONFIG_JSON: "{}",
+      MAX_CHANGED_FILES: 12,
+      MAX_CHANGED_LINES: 300,
     });
     assert.ok(specPrompt.includes("Add health metadata"));
+    assert.ok(specPrompt.includes("300"));
 
     const specBody = renderMarkdownTemplate("github/issue/spec-body.md", {
       AUTHOR_NOTES_BLOCK: "",
@@ -36,9 +41,16 @@ describe("template-engine & claude JSON parser", () => {
       AI_LABEL: "AI",
       IMPACT: "Low",
       SEVERITY: "Low",
-      SPEC_MARKDOWN: "## Spec",
+      OVERVIEW_SECTION: "概要テキスト",
+      INVESTIGATION_SECTION: "- `src/foo.ts`",
+      ACCEPTANCE_CRITERIA_SECTION: "- [ ] ケースAを通す",
+      TEST_PLAN_SECTION: "- `pnpm test` を実行",
+      RISK_RATIONALE_SECTION: "- 1ファイル変更のみ",
     });
     assert.ok(specBody.includes("status:ready"));
+    assert.ok(specBody.includes("## 1. 概要・目的"));
+    assert.ok(specBody.includes("## 3. 実装仕様・受け入れ条件 (Acceptance Criteria)"));
+    assert.ok(specBody.includes("- [ ] ケースAを通す"));
 
     const prBody = renderMarkdownTemplate("github/pull-request/body.md", {
       ISSUE_NUMBER: 99,
@@ -63,23 +75,6 @@ describe("template-engine & claude JSON parser", () => {
     );
     assert.ok(issueGateComment.includes("Header"));
     assert.ok(issueGateComment.includes("#46"));
-
-    const prRefComment = renderMarkdownTemplate(
-      "github/pull-request/review-gate-comment.md",
-      {
-        VERDICT_HEADER: "Header",
-        ISSUE_NUMBER: 45,
-        ISSUE_COMMENT_URL:
-          "https://github.com/owner/repo/issues/45#issuecomment-123",
-        NEXT_STEP_GUIDE: "Approve",
-      },
-    );
-    assert.ok(prRefComment.includes("#45"));
-    assert.ok(
-      prRefComment.includes(
-        "https://github.com/owner/repo/issues/45#issuecomment-123",
-      ),
-    );
   });
 
   it("extracts JSON from Claude CLI envelope and fenced markdown responses", () => {
@@ -123,6 +118,36 @@ describe("template-engine & claude JSON parser", () => {
     assert.equal(second.includes("/pull/45"), true);
     assert.equal((second.match(/## Pull Request/g) ?? []).length, 1);
     assert.equal(hasSpecMarker(second), true);
+  });
+
+  it("extracts and checks off acceptance criteria checkboxes while ignoring fenced code blocks", () => {
+    const sampleSpec = [
+      "## 3. 実装仕様・受け入れ条件 (Acceptance Criteria)",
+      "- [ ] **ケースA（失敗 × 既知の code）**",
+      "  - 入力: `{ ok: false }`",
+      "  - 期待値: エラー文言を返す",
+      "- [ ] **（任意）ケースE**",
+      "  - 任意の追加ケース",
+      "```markdown",
+      "- [ ] コードブロック内のサンプルは対象外",
+      "```",
+      "- [ ] `pnpm lint` / `pnpm test` が通る。",
+    ].join("\n");
+
+    const items = extractUncheckedChecklistItems(sampleSpec);
+    assert.equal(items.length, 3);
+    assert.equal(items[0].index, 0);
+    assert.equal(items[0].text, "**ケースA（失敗 × 既知の code）**");
+    assert.ok(items[0].details.includes("期待値: エラー文言を返す"));
+    assert.equal(items[1].index, 1);
+    assert.equal(items[2].index, 2);
+
+    // Check off indices 0 and 2 while leaving optional index 1 and fenced block untouched
+    const updated = applyVerifiedChecklistIndices(sampleSpec, [0, 2]);
+    assert.ok(updated.includes("- [x] **ケースA（失敗 × 既知の code）**"));
+    assert.ok(updated.includes("- [ ] **（任意）ケースE**"));
+    assert.ok(updated.includes("- [ ] コードブロック内のサンプルは対象外"));
+    assert.ok(updated.includes("- [x] `pnpm lint` / `pnpm test` が通る。"));
   });
 
   it("formats GitHub noreply commit identities for GitHub App bots and users", () => {

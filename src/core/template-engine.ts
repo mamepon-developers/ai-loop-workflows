@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { ChecklistItem } from "../types/domain.ts";
 import { PROMPTS_DIR, TEMPLATES_DIR } from "./paths.ts";
 
 export type TemplateVariables = Record<
@@ -67,4 +68,93 @@ export function upsertPullRequestSection(
 
   const trimmedCurrent = current.replace(/^\r?\n+/, "");
   return trimmedCurrent ? `${block}\n\n${trimmedCurrent}` : block;
+}
+
+const UNCHECKED_BOX_RE = /^(\s*[-*]\s+)\[ \](\s+.+)$/;
+const ANY_LIST_ITEM_RE = /^(\s*)[-*]\s+/;
+const HEADING_RE = /^\s*#{1,6}\s+/;
+const FENCE_RE = /^\s*(`{3,}|~{3,})/;
+
+/**
+ * Extracts all unchecked Markdown checklist items (`- [ ] ...`) outside fenced code blocks,
+ * capturing indented sub-bullets immediately beneath each item for accurate verification.
+ */
+export function extractUncheckedChecklistItems(
+  markdown: string | null | undefined,
+): ChecklistItem[] {
+  const lines = String(markdown ?? "").split(/\r?\n/);
+  const items: ChecklistItem[] = [];
+  let inFence = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (FENCE_RE.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    const match = line.match(UNCHECKED_BOX_RE);
+    if (!match) continue;
+
+    const baseIndent = match[1].match(/^\s*/)?.[0].length ?? 0;
+    const itemText = match[2].trim();
+    const detailLines: string[] = [];
+
+    for (let j = i + 1; j < lines.length; j++) {
+      const next = lines[j];
+      if (FENCE_RE.test(next) || HEADING_RE.test(next)) break;
+      if (!next.trim()) break;
+      const listMatch = next.match(ANY_LIST_ITEM_RE);
+      if (listMatch && listMatch[1].length <= baseIndent) break;
+      const nextIndent = next.match(/^\s*/)?.[0].length ?? 0;
+      if (!listMatch && nextIndent <= baseIndent) break;
+      detailLines.push(next.trim());
+    }
+
+    items.push({
+      index: items.length,
+      text: itemText,
+      details: detailLines.join("\n"),
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Checks off (`- [ ]` -> `- [x]`) the specified 0-based unchecked checklist item indices
+ * outside fenced code blocks while preserving all formatting and indentation.
+ */
+export function applyVerifiedChecklistIndices(
+  markdown: string | null | undefined,
+  verifiedIndices: number[] = [],
+): string {
+  const verifiedSet = new Set(verifiedIndices);
+  if (verifiedSet.size === 0) {
+    return String(markdown ?? "");
+  }
+
+  const lines = String(markdown ?? "").split("\n");
+  let inFence = false;
+  let currentIndex = 0;
+
+  const updated = lines.map((line) => {
+    if (FENCE_RE.test(line)) {
+      inFence = !inFence;
+      return line;
+    }
+    if (inFence) return line;
+
+    const match = line.match(UNCHECKED_BOX_RE);
+    if (!match) return line;
+
+    const idx = currentIndex++;
+    if (verifiedSet.has(idx)) {
+      return `${match[1]}[x]${match[2]}`;
+    }
+    return line;
+  });
+
+  return updated.join("\n");
 }

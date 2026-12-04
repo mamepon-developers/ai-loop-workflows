@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
-import { createGitHubClient } from "../core/github-client.ts";
+import {
+  createGitHubClient,
+  extractLabelNames,
+} from "../core/github-client.ts";
 import { ensureClaudeCliInstalled } from "../core/shell-runner.ts";
 import {
   renderMarkdownTemplate,
@@ -25,10 +28,29 @@ const gh = createGitHubClient(
 const config = loadRepoConfig(configPath);
 
 const issue = await gh.getIssue(repo, issueNumber);
+const currentLabels = extractLabelNames(issue.labels);
+
+function stripLeadingSectionHeading(text: string | undefined): string {
+  return String(text ?? "")
+    .trim()
+    .replace(/^##\s*\d+\..*\r?\n+/, "")
+    .trim();
+}
 
 if (hasSpecMarker(issue.body)) {
+  const hasStatusLabel = currentLabels.some((l) =>
+    l.toLowerCase().startsWith("status:"),
+  );
+  if (!hasStatusLabel) {
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber,
+      board: config.board,
+      statusKey: "backlog",
+    });
+  }
   console.log(
-    `[write-spec] Spec already generated for Issue #${issueNumber}. Skipping.`,
+    `[write-spec] Spec already present for Issue #${issueNumber}. Skipping AI spec generation.`,
   );
   process.exit(0);
 }
@@ -47,6 +69,8 @@ try {
     ISSUE_TITLE: issue.title || "",
     ISSUE_NOTES: (issue.body || "").trim() || "(なし)",
     REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
+    MAX_CHANGED_FILES: config.guardrails.maxChangedFiles,
+    MAX_CHANGED_LINES: config.guardrails.maxChangedLines,
   });
 
   const specResult = await runClaudeJson<SpecWriterOutput>({
@@ -72,7 +96,20 @@ try {
     AI_LABEL: config.aiLabel,
     IMPACT: impact,
     SEVERITY: severity,
-    SPEC_MARKDOWN: specResult.spec_markdown || "",
+    OVERVIEW_SECTION:
+      stripLeadingSectionHeading(specResult.overview) ||
+      stripLeadingSectionHeading(specResult.spec_markdown),
+    INVESTIGATION_SECTION:
+      stripLeadingSectionHeading(specResult.investigation) || "（調査結果なし）",
+    ACCEPTANCE_CRITERIA_SECTION:
+      stripLeadingSectionHeading(specResult.acceptance_criteria) ||
+      `- [ ] \`${config.commands.lint}\` / \`${config.commands.typecheck}\` / \`${config.commands.build}\` / \`${config.commands.test}\` がすべてエラーなしで通る。`,
+    TEST_PLAN_SECTION:
+      stripLeadingSectionHeading(specResult.test_plan) ||
+      `- \`${config.commands.test}\` を実行し、全テストケースが pass することを確認します。`,
+    RISK_RATIONALE_SECTION:
+      stripLeadingSectionHeading(specResult.risk_rationale) ||
+      `- Impact: ${impact} / Severity: ${severity}`,
   });
 
   await gh.updateIssue(repo, issueNumber, { body: updatedBody });
