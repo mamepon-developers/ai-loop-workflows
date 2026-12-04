@@ -6,6 +6,9 @@
 ### 元 Issue 仕様書
 {{ISSUE_BODY}}
 
+### Issue コメント欄での人間の補足指示・仕様回答
+{{HUMAN_COMMENTS}}
+
 ---
 
 ## レビュアーからの変更要求（Round {{ITERATION}} / {{MAX_ITERATIONS}}）

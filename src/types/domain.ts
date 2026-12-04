@@ -240,7 +240,12 @@ export interface GitHubIssueEvent {
 export interface GitHubComment {
   id: number;
   html_url?: string;
-  body?: string;
+  body?: string | null;
+  created_at?: string;
+  user?: {
+    login?: string;
+    type?: string;
+  };
 }
 
 export interface GitHubIssue {

@@ -4,6 +4,9 @@ GitHub Issue の「実装仕様・受け入れ条件」に含まれる未チェ�
 ## 対象 Issue #{{ISSUE_NUMBER}}: {{ISSUE_TITLE}}
 {{ISSUE_BODY}}
 
+## Issue コメント欄での人間の補足指示・仕様回答
+{{HUMAN_COMMENTS}}
+
 ## 未チェックのチェックリスト項目一覧（インデックス付き JSON）
 ```json
 {{CHECKLIST_ITEMS_JSON}}

@@ -78,6 +78,8 @@ flowchart LR
    - AI が実装ブランチ（`ai/issue-<番号>`）から Pull Request を作成・更新すると、対象 Issue 本文の**最上部**に `## Pull Request` セクションと PR URL リンクをべき等に自動挿入します。Issue を開いた瞬間に該当 PR へワンクリックで遷移できます。
 5. **全体書き換え型 Linter（Biome / Prettier 等）の既存未整形差分の自動除外**
    - 実装開始前にベースブランチ上で `commands.lint` を一度実行して既存の未整形差分をスナップショットし、Claude が編集していない無関係なファイルのフォーマット差分はコミット前に自動復元します。これにより無関係な保護パス（設定ファイル等）の巻き込みによるガードレール誤検知を防ぎます。
+6. **Issue コメント欄での人間の補足指示・`Wait` 回答のプロンプト自動引き継ぎ**
+   - `Wait` 退避時の確認事項に対する人間のコメント回答や追記指示を（Bot の自動ステータス通知を除いて）時系列で自動抽出し、事前調査・実装・検収・関門②監査・PR 手直しの全プロンプトへ引き継ぎます。Issue 本文を直接書き直さなくてもコメント返信＋`status:ready` 再付与だけでスムーズに再開できます。
 
 ---
 
@@ -110,7 +112,7 @@ flowchart LR
 | **`InProgress`** | 🤖 **AI** | `Ready` 着手時 / PR **Request changes** 時 | AI がステータスを `InProgress` に更新し、作業ブランチ `ai/issue-<N>` で実装（またはレビュー指摘の手直し修正）＋品質ゲート（`lint` / `typecheck` / `build` / `test`）を実行する（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 **AI** | PR 作成・更新時 (`pull_request`) | PR 作成（または修正 Push・再レビュー依頼）・Reviewer 自動指定・**Issue の実装仕様／受け入れ条件チェックリスト検収更新**・Issue 最上部への PR リンク挿入を行い `InReview` へ移動。続けて実差分ガードレール＋AI 監査を実行し、**監査結果を Issue 側に記録**したうえで合格なら PR に `auto-release:eligible` を付与（`review-gate.yml`）。人間が **Request changes** を送信した場合は最大 `maxReviewIterations` 回まで `InProgress` へ戻って自動手直しを実行。 |
 | **`Release`** | 🤖 **AI（終点）** | 人間の PR **Approve** 時 | `auto-release:eligible` の PR を自動 Squash Merge して `Release` へ移動（`approve-release.yml`）。並行 PR マージによるコンフリクト発生時は最新ベースブランチへの自動リベース＋品質ゲート・ガードレール再検証を行い、自動解消不可時は理由を明示して `Wait` へ退避。マージ後の push でスモーク検証＋次の低リスク改善タネ Issue 起票を実行（`deploy-and-loop.yml`）。 |
-| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、レビュー手直し上限（`maxReviewIterations`）超過、自動解消不能なマージコンフリクト、疎通失敗時に自動退避し、判断依頼コメントを投稿する。解消後に人間が `status:ready` を付け直せば再開可能。 |
+| **`Wait`** | 🤖 **AI 退避** | 要判断・異常検知時 / `status:wait` 付与 | 仕様不明確、人間判定リスク領域、品質ゲート失敗、保護パス変更・行数超過、レビュー手直し上限（`maxReviewIterations`）超過、自動解消不能なマージコンフリクト、疎通失敗時に自動退避し、判断依頼コメントを投稿する。人間が Issue コメント欄で方針を回答（または本文編集）して `status:ready` を付け直せば、コメント文脈を引き継いで自動再開。 |
 | **`Done`** | 👤 **人間** | Issue **Close** または `status:done` 付与 | `Release` 検証レポートを人間が確認して Issue を Close（または `status:done` 付与）すると、古いステータスラベルが削除されカンバンも自動で `Done` へ移動する（`kanban-sync.yml`）。 |
 
 > [!NOTE]

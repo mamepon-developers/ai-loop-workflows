@@ -26,6 +26,7 @@ import { evaluateDiffGuardrails } from "../policies/diff-guardrail-policy.ts";
 import {
   evaluateReviewGateVerdict,
   extractLinkedIssueNumber,
+  formatHumanIssueComments,
   hasAiLabel,
 } from "../policies/risk-policy.ts";
 import type { AiJudgeOutput, GitHubPullRequest } from "../types/domain.ts";
@@ -47,11 +48,16 @@ const linkedIssueNumber = extractLinkedIssueNumber(prData.body);
 let linkedIssueTitle = "(関連Issueなし)";
 let linkedIssueBody = "";
 let linkedIssueLabels: string[] = [];
+let linkedIssueHumanComments = "(補足コメントなし)";
 if (linkedIssueNumber) {
-  const linkedIssue = await gh.getIssue(repo, linkedIssueNumber);
+  const [linkedIssue, issueComments] = await Promise.all([
+    gh.getIssue(repo, linkedIssueNumber),
+    gh.listIssueComments(repo, linkedIssueNumber),
+  ]);
   linkedIssueTitle = linkedIssue.title || "(関連Issueなし)";
   linkedIssueBody = linkedIssue.body || "";
   linkedIssueLabels = extractLabelNames(linkedIssue.labels);
+  linkedIssueHumanComments = formatHumanIssueComments(issueComments);
 }
 
 if (
@@ -127,6 +133,7 @@ ensureClaudeCliInstalled();
 const judgePrompt = renderPrompt("review-judge.md", {
   ISSUE_TITLE: linkedIssueTitle,
   ISSUE_BODY: linkedIssueBody,
+  HUMAN_COMMENTS: linkedIssueHumanComments,
   GUARDRAIL_REPORT_JSON: JSON.stringify(guardrailResult, null, 2),
   PR_DIFF: rawDiffOutput.slice(0, MAX_PROMPT_DIFF_CHARS),
 });
