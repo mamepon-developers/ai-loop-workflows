@@ -59,6 +59,8 @@ if (
   process.exit(0);
 }
 
+const serverUrl = process.env.GITHUB_SERVER_URL || "https://github.com";
+
 try {
   setupPackageManagerAndDeps(config);
   runQualityGates(config);
@@ -72,12 +74,26 @@ try {
       board: config.board,
       statusKey: "wait",
     });
+    const issueComment = await gh.commentIssue(
+      repo,
+      linkedIssueNumber,
+      `❌ **関門②（PR #${prNumber} CI 品質検証）に失敗したため \`Wait\` へ移動しました**: 人間の確認・判断をお願いします。`,
+    );
+    const issueCommentUrl =
+      issueComment?.html_url ||
+      `${serverUrl}/${repo}/issues/${linkedIssueNumber}`;
+    await gh.commentIssue(
+      repo,
+      prNumber,
+      `❌ **関門② CI 品質検証に失敗しました**。詳細は関連 Issue（#${linkedIssueNumber}）の記載を参照してください：\n- ${issueCommentUrl}`,
+    );
+  } else {
+    await gh.commentIssue(
+      repo,
+      prNumber,
+      "❌ **CI 品質検証に失敗しました**: 人間の確認・判断をお願いします。",
+    );
   }
-  await gh.commentIssue(
-    repo,
-    prNumber,
-    "❌ **CI 品質検証に失敗したため、関連 Issue を `Wait` へ移動しました**: 人間の確認・判断をお願いします。",
-  );
   process.exit(1);
 }
 
@@ -117,25 +133,45 @@ const violationsSection =
     ? `\n**検出されたガードレール違反**:\n${guardrailResult.violations.map((v) => `- ${v}`).join("\n")}\n`
     : "";
 
-const gateComment = renderMarkdownTemplate(
-  "github/pull-request/review-gate-comment.md",
+const issueGateComment = renderMarkdownTemplate(
+  "github/issue/review-gate-comment.md",
   {
-  VERDICT_HEADER: verdict.verdictHeader,
-  CHANGED_FILES_COUNT: guardrailResult.changedFilesCount,
-  TOTAL_LINES_CHANGED: guardrailResult.totalLinesChanged,
-  HARD_GUARDRAIL_PASSED: guardrailResult.passed,
-  AI_IMPACT: verdict.impact,
-  AI_SEVERITY: verdict.severity,
-  SPEC_ALIGNED: verdict.specAligned,
-  AI_REASON: aiJudgeResult.reason || "",
-  VIOLATIONS_SECTION: violationsSection,
-  NEXT_STEP_GUIDE: verdict.nextStepGuide,
-});
+    VERDICT_HEADER: verdict.verdictHeader,
+    PR_NUMBER: prNumber,
+    CHANGED_FILES_COUNT: guardrailResult.changedFilesCount,
+    TOTAL_LINES_CHANGED: guardrailResult.totalLinesChanged,
+    HARD_GUARDRAIL_PASSED: guardrailResult.passed,
+    AI_IMPACT: verdict.impact,
+    AI_SEVERITY: verdict.severity,
+    SPEC_ALIGNED: verdict.specAligned,
+    AI_REASON: aiJudgeResult.reason || "",
+    VIOLATIONS_SECTION: violationsSection,
+    NEXT_STEP_GUIDE: verdict.nextStepGuide,
+  },
+);
 
-await gh.commentIssue(repo, prNumber, gateComment);
-
-// Keep in InReview when eligible; escalate to Wait if any risk/guardrail issue requires human decision
 if (linkedIssueNumber) {
+  const issueComment = await gh.commentIssue(
+    repo,
+    linkedIssueNumber,
+    issueGateComment,
+  );
+  const issueCommentUrl =
+    issueComment?.html_url ||
+    `${serverUrl}/${repo}/issues/${linkedIssueNumber}`;
+
+  const prRefComment = renderMarkdownTemplate(
+    "github/pull-request/review-gate-comment.md",
+    {
+      VERDICT_HEADER: verdict.verdictHeader,
+      ISSUE_NUMBER: linkedIssueNumber,
+      ISSUE_COMMENT_URL: issueCommentUrl,
+      NEXT_STEP_GUIDE: verdict.nextStepGuide,
+    },
+  );
+  await gh.commentIssue(repo, prNumber, prRefComment);
+
+  // Keep in InReview when eligible; escalate to Wait if any risk/guardrail issue requires human decision
   await gh.syncIssueKanban({
     repo,
     issueNumber: linkedIssueNumber,
@@ -144,4 +180,6 @@ if (linkedIssueNumber) {
     impact: verdict.impact,
     severity: verdict.severity,
   });
+} else {
+  await gh.commentIssue(repo, prNumber, issueGateComment);
 }
