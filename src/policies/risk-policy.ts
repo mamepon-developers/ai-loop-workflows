@@ -3,12 +3,15 @@ import type {
   DiscoveryQuotaDecision,
   EligibilityDecision,
   GitHubIssueEvent,
+  GitHubPullRequestReview,
+  GitHubPullRequestReviewComment,
   GuardrailEvaluationResult,
   KanbanStatusKey,
   KanbanSyncIntent,
   LoopConfig,
   ReleasePromotionDecision,
   ReviewGateVerdict,
+  ReviewRevisionDecision,
   RiskLevel,
   SpecWriterOutput,
 } from "../types/domain.ts";
@@ -438,5 +441,180 @@ export function resolveKanbanSyncIntent({
     impact,
     severity,
     reason: `Syncing latest labels (status=${statusKey || "none"}, impact=${impact || "none"}, severity=${severity || "none"}) to Kanban.`,
+  };
+}
+
+export function isBotLogin(login?: string | null, userType?: string | null): boolean {
+  if (String(userType ?? "").toLowerCase() === "bot") return true;
+  const clean = String(login ?? "").trim().toLowerCase();
+  return clean.endsWith("[bot]");
+}
+
+/**
+ * Formats human `CHANGES_REQUESTED` review summary and inline file/line comments
+ * into structured Markdown for the PR revision prompt.
+ */
+export function formatPullRequestReviewFeedback({
+  reviews = [],
+  inlineComments = [],
+  targetReviewId,
+}: {
+  reviews?: GitHubPullRequestReview[];
+  inlineComments?: GitHubPullRequestReviewComment[];
+  targetReviewId?: number | null;
+}): string {
+  const humanChangesRequested = reviews.filter(
+    (r) =>
+      String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+      !isBotLogin(r.user?.login, r.user?.type),
+  );
+
+  const targetReview =
+    (targetReviewId
+      ? humanChangesRequested.find((r) => r.id === targetReviewId)
+      : undefined) ?? humanChangesRequested.at(-1);
+
+  const sections: string[] = [];
+
+  if (targetReview) {
+    const reviewer = targetReview.user?.login || "reviewer";
+    const summaryBody = String(targetReview.body ?? "").trim();
+    if (summaryBody) {
+      sections.push(`### レビュー全体コメント (@${reviewer})\n${summaryBody}`);
+    }
+  }
+
+  const targetId = targetReview?.id ?? targetReviewId ?? null;
+  const relevantInline = inlineComments.filter((c) => {
+    if (isBotLogin(c.user?.login, c.user?.type)) return false;
+    if (!String(c.body ?? "").trim()) return false;
+    return targetId ? c.pull_request_review_id === targetId : true;
+  });
+
+  const fallbackInline =
+    relevantInline.length > 0
+      ? relevantInline
+      : inlineComments.filter(
+          (c) =>
+            !isBotLogin(c.user?.login, c.user?.type) &&
+            Boolean(String(c.body ?? "").trim()),
+        );
+
+  if (fallbackInline.length > 0) {
+    const formattedInline = fallbackInline.map((c, idx) => {
+      const lineInfo = c.line ?? c.original_line;
+      const loc = lineInfo ? `${c.path}:${lineInfo}` : c.path;
+      const hunkBlock = c.diff_hunk
+        ? `\n\`\`\`diff\n${c.diff_hunk.slice(-800)}\n\`\`\``
+        : "";
+      return `#### 指摘 ${idx + 1}: \`${loc}\` (@${c.user?.login || "reviewer"})${hunkBlock}\n${c.body.trim()}`;
+    });
+    sections.push(
+      `### ファイル・行単位のインライン指摘\n\n${formattedInline.join("\n\n")}`,
+    );
+  }
+
+  return sections.join("\n\n").trim();
+}
+
+/**
+ * Evaluates whether a `changes_requested` PR review should trigger an autonomous
+ * AI revision round (`InReview` -> `InProgress` -> `InReview`) or escalate to `Wait`.
+ */
+export function evaluateReviewRevisionEligibility({
+  prState,
+  prLabels = [],
+  linkedIssueLabels = [],
+  reviews = [],
+  inlineComments = [],
+  targetReviewId,
+  maxReviewIterations = 3,
+  aiLabel = "AI",
+}: {
+  prState: string;
+  prLabels?: string[];
+  linkedIssueLabels?: string[];
+  reviews?: GitHubPullRequestReview[];
+  inlineComments?: GitHubPullRequestReviewComment[];
+  targetReviewId?: number | null;
+  maxReviewIterations?: number;
+  aiLabel?: string;
+}): ReviewRevisionDecision {
+  const maxIterations = Math.max(1, Number(maxReviewIterations || 3));
+
+  if (String(prState ?? "").toLowerCase() !== "open") {
+    return {
+      shouldRevise: false,
+      escalateToWait: false,
+      iteration: 0,
+      maxIterations,
+      reason: `PR state is "${prState}" (must be open).`,
+    };
+  }
+
+  const isAiOwned =
+    hasAiLabel(prLabels, aiLabel) || hasAiLabel(linkedIssueLabels, aiLabel);
+  if (!isAiOwned) {
+    return {
+      shouldRevise: false,
+      escalateToWait: false,
+      iteration: 0,
+      maxIterations,
+      reason: `Neither PR nor linked Issue carries "${aiLabel}" label; skipping AI revision.`,
+    };
+  }
+
+  const humanChangesRequested = reviews.filter(
+    (r) =>
+      String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+      !isBotLogin(r.user?.login, r.user?.type),
+  );
+
+  if (targetReviewId) {
+    const matched = reviews.find((r) => r.id === targetReviewId);
+    if (matched && isBotLogin(matched.user?.login, matched.user?.type)) {
+      return {
+        shouldRevise: false,
+        escalateToWait: false,
+        iteration: humanChangesRequested.length,
+        maxIterations,
+        reason: "Review was submitted by a bot account; ignoring to prevent loops.",
+      };
+    }
+  }
+
+  const iteration = Math.max(1, humanChangesRequested.length);
+  if (iteration > maxIterations) {
+    return {
+      shouldRevise: false,
+      escalateToWait: true,
+      iteration,
+      maxIterations,
+      reason: `自動手直し回数が上限（${maxIterations}回）を超過しました（今回: ${iteration}回目）。人間の直接確認・修正をお願いします。`,
+    };
+  }
+
+  const feedbackMarkdown = formatPullRequestReviewFeedback({
+    reviews,
+    inlineComments,
+    targetReviewId,
+  });
+  if (!feedbackMarkdown) {
+    return {
+      shouldRevise: false,
+      escalateToWait: true,
+      iteration,
+      maxIterations,
+      reason:
+        "変更要求（Request changes）に具体的なコメント本文やインライン指摘が含まれていないため、修正内容を特定できませんでした。コメントを追記のうえ再度ご指示ください。",
+    };
+  }
+
+  return {
+    shouldRevise: true,
+    escalateToWait: false,
+    iteration,
+    maxIterations,
+    reason: `Proceeding with AI PR revision (round ${iteration}/${maxIterations}).`,
   };
 }

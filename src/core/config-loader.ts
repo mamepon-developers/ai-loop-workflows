@@ -43,6 +43,7 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
   guardrails: {
     maxChangedFiles: 12,
     maxChangedLines: 300,
+    maxReviewIterations: 3,
     protectedGlobs: [
       ".github/**",
       "**/Dockerfile",

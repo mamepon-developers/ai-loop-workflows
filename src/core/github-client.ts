@@ -5,6 +5,8 @@ import type {
   GitHubIssue,
   GitHubIssueEvent,
   GitHubLabel,
+  GitHubPullRequestReview,
+  GitHubPullRequestReviewComment,
   KanbanSyncParams,
   KanbanSyncResult,
 } from "../types/domain.ts";
@@ -99,6 +101,20 @@ export interface GitHubClient {
     repo: string,
     prNumber: number,
     eligible: boolean,
+  ) => Promise<void>;
+  clearGateLabelsOnPr: (repo: string, prNumber: number) => Promise<void>;
+  listPullRequestReviews: (
+    repo: string,
+    prNumber: number,
+  ) => Promise<GitHubPullRequestReview[]>;
+  listPullRequestReviewComments: (
+    repo: string,
+    prNumber: number,
+  ) => Promise<GitHubPullRequestReviewComment[]>;
+  requestPullRequestReviewers: (
+    repo: string,
+    prNumber: number,
+    reviewers: string[],
   ) => Promise<void>;
   resolveCommitIdentity: (
     appSlug?: string,
@@ -723,6 +739,65 @@ export function createGitHubClient(
     };
   }
 
+  async function clearGateLabelsOnPr(
+    repo: string,
+    prNumber: number,
+  ): Promise<void> {
+    const pr = await getIssue(repo, prNumber);
+    const current = extractLabelNames(pr.labels);
+    const gateLabels = current.filter((l) =>
+      l.toLowerCase().startsWith("auto-release:"),
+    );
+    for (const stale of gateLabels) {
+      await rest(
+        `/repos/${repo}/issues/${prNumber}/labels/${encodeURIComponent(stale)}`,
+        { method: "DELETE" },
+      ).catch(() => {});
+    }
+  }
+
+  async function listPullRequestReviews(
+    repo: string,
+    prNumber: number,
+  ): Promise<GitHubPullRequestReview[]> {
+    return rest<GitHubPullRequestReview[]>(
+      `/repos/${repo}/pulls/${prNumber}/reviews?per_page=100`,
+    );
+  }
+
+  async function listPullRequestReviewComments(
+    repo: string,
+    prNumber: number,
+  ): Promise<GitHubPullRequestReviewComment[]> {
+    return rest<GitHubPullRequestReviewComment[]>(
+      `/repos/${repo}/pulls/${prNumber}/comments?per_page=100`,
+    );
+  }
+
+  async function requestPullRequestReviewers(
+    repo: string,
+    prNumber: number,
+    reviewers: string[],
+  ): Promise<void> {
+    const unique = [
+      ...new Set(
+        reviewers
+          .map((r) => r.trim())
+          .filter((r) => Boolean(r) && !r.toLowerCase().endsWith("[bot]")),
+      ),
+    ];
+    if (unique.length === 0) return;
+    await rest(`/repos/${repo}/pulls/${prNumber}/requested_reviewers`, {
+      method: "POST",
+      body: JSON.stringify({ reviewers: unique }),
+    }).catch((err) => {
+      console.warn(
+        `[github-client] Failed to re-request reviewers [${unique.join(", ")}]:`,
+        err,
+      );
+    });
+  }
+
   return {
     rest,
     graphql,
@@ -734,6 +809,10 @@ export function createGitHubClient(
     commentIssue,
     addLabels,
     setGateLabelOnPr,
+    clearGateLabelsOnPr,
+    listPullRequestReviews,
+    listPullRequestReviewComments,
+    requestPullRequestReviewers,
     resolveCommitIdentity,
     syncIssueKanban,
   };

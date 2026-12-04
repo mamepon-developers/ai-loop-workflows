@@ -27,10 +27,11 @@ const sampleMonorepoConfig: PartialAiLoopConfig = {
 };
 
 describe("evaluateDiffGuardrails", () => {
-  it("defaults maxChangedFiles to 12 and maxChangedLines to 300", () => {
+  it("defaults maxChangedFiles to 12, maxChangedLines to 300, and maxReviewIterations to 3", () => {
     const cfg = normalizeConfig({});
     assert.equal(cfg.guardrails.maxChangedFiles, 12);
     assert.equal(cfg.guardrails.maxChangedLines, 300);
+    assert.equal(cfg.guardrails.maxReviewIterations, 3);
   });
 
   it("passes small low-risk changes in a service with added tests", () => {
