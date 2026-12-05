@@ -118,6 +118,7 @@ export interface AnthropicOidcConfig {
 
 export interface AiLoopConfig {
   aiLabel: string;
+  language: string;
   anthropic: {
     oidc: AnthropicOidcConfig;
   };
@@ -140,6 +141,7 @@ export interface PartialBoardConfig {
 
 export interface PartialAiLoopConfig {
   aiLabel?: string;
+  language?: string;
   anthropic?: {
     oidc?: Partial<AnthropicOidcConfig>;
   };

@@ -548,6 +548,7 @@ gh secret list   --repo "$TARGET_REPO"
 ```json
 {
   "aiLabel": "AI",
+  "language": "Japanese",
   "board": {
     "owner": "<product-org>",
     "projectNumber": 1,
@@ -620,6 +621,7 @@ gh secret list   --repo "$TARGET_REPO"
 | キー | 型（デフォルト） | 説明 |
 | :--- | :--- | :--- |
 | `aiLabel` | `string`（`"AI"`） | AI に任せる Issueに付けるラベル名 |
+| `language` | `string`（`"Japanese"`） | Claude が生成する Issue/PR の文章の言語（例: `"English"`） |
 | `anthropic.oidc.*` | `object`（任意） | `federationRuleId` / `organizationId` / `serviceAccountId` / `workspaceId` / `audience`。通常は Variables で渡すので不要。Variables がないときの代わりとして使えます |
 | `board.owner` | `string`（`""`） | カンバンを持つOrg名（またはユーザー名）。空ならリポジトリのオーナー |
 | `board.projectNumber` | `number \| null`（`null`） | カンバンの番号（URL の `.../projects/<N>`）。`null` ならリポジトリにリンクされたカンバンを自動で探す |

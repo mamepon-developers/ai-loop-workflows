@@ -19,6 +19,7 @@ import {
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
   DEFAULT_MAX_REVIEW_ITERATIONS,
   DEFAULT_NODE_VERSION,
+  DEFAULT_OUTPUT_LANGUAGE,
   DEFAULT_PACKAGE_MANAGER,
   DEFAULT_PROTECTED_GLOBS,
 } from "./constants.ts";
@@ -31,6 +32,7 @@ export const DEFAULT_RISK_MATRIX: RiskMatrixConfig = {
 
 export const DEFAULT_CONFIG: AiLoopConfig = {
   aiLabel: DEFAULT_AI_LABEL,
+  language: DEFAULT_OUTPUT_LANGUAGE,
   anthropic: {
     oidc: {
       federationRuleId: "",
@@ -151,12 +153,18 @@ export function normalizeReconcileMode(
     : DEFAULT_KANBAN_RECONCILE_MODE;
 }
 
+export function normalizeOutputLanguage(raw?: unknown): string {
+  if (typeof raw !== "string") return DEFAULT_OUTPUT_LANGUAGE;
+  return raw.trim() || DEFAULT_OUTPUT_LANGUAGE;
+}
+
 export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
   const aiLabel = String(raw.aiLabel ?? "").trim() || DEFAULT_CONFIG.aiLabel;
   return {
     ...DEFAULT_CONFIG,
     ...raw,
     aiLabel,
+    language: normalizeOutputLanguage(raw.language),
     anthropic: {
       oidc: {
         ...DEFAULT_CONFIG.anthropic.oidc,

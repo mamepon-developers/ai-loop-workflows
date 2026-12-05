@@ -188,6 +188,7 @@ export const AUTOMATED_SYSTEM_COMMENT_PREFIXES: readonly string[] = [
 ];
 
 export const DEFAULT_NODE_VERSION = "24";
+export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";
 export const DEFAULT_PACKAGE_MANAGER = "pnpm@10.11.0";
 export const DEFAULT_MAX_CHANGED_FILES = 12;
 export const DEFAULT_MAX_CHANGED_LINES = 400;
