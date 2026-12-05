@@ -172,6 +172,67 @@ export function evaluateSpecInitialStatus(
 }
 
 /**
+ * Removes all HTML comments (`<!-- ... -->`) from text (unterminated comments are stripped to the end).
+ */
+export function stripHtmlComments(text: string | null | undefined): string {
+  return String(text ?? "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!--[\s\S]*$/, "");
+}
+
+/**
+ * Returns `true` when an Issue body is `null`/empty, whitespace-only, or contains only HTML comments.
+ */
+export function isIssueBodyEmptyOrCommentsOnly(
+  body: string | null | undefined,
+): boolean {
+  return stripHtmlComments(body).trim() === "";
+}
+
+/**
+ * Determines whether `write-spec` should keep a blank (title-only) Issue body untouched and
+ * post a caution comment instead when escalating to `Wait`.
+ */
+export function shouldDeferBlankIssueSpecOnWait({
+  targetStatusKey,
+  issueBody,
+}: {
+  targetStatusKey: "backlog" | "wait";
+  issueBody: string | null | undefined;
+}): boolean {
+  return (
+    targetStatusKey === "wait" && isIssueBodyEmptyOrCommentsOnly(issueBody)
+  );
+}
+
+/**
+ * Builds the automated caution comment (starting with `⚠️ **`) posted when a blank Issue is moved to `Wait`.
+ */
+export function buildBlankIssueWaitComment({
+  decisionReason,
+  aiLabel,
+  impact,
+  severity,
+}: {
+  decisionReason?: string | null;
+  aiLabel: string;
+  impact: RiskLevel;
+  severity: RiskLevel;
+}): string {
+  const reason =
+    String(decisionReason ?? "").trim() ||
+    "Issue 本文が未記載のため、仕様確定にあたり設計判断・要件の確認が必要です。";
+  return [
+    "⚠️ **人間の判断が必要です（Status: `Wait`）**: タイトルのみの Issue のため本文は変更せず、Status を **`Wait`** に移動しました。",
+    "",
+    `**確認事項**: ${reason}`,
+    "",
+    `- 初期 Impact: **${impact}** / 初期 Severity: **${severity}**`,
+    `- 次のアクション: Issue 本文に要件を追記するか、このコメントへの回答を Issue コメントで記載してください。AI に実装させる場合は \`${aiLabel}\` と \`status:ready\` ラベルを付与してください。`,
+  ].join("\n");
+}
+
+/**
  * Gate 1 (Ready -> InProgress | Wait | Skip):
  * - First checks that the Issue carries the `AI` tag (`aiLabel`). Without `AI`, AI does NOT touch or escalate the Issue (human-owned task).
  * - When `gate1.enabled === false`, skips risk-matrix gating and proceeds directly to InProgress.
