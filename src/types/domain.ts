@@ -318,6 +318,12 @@ export interface ProjectDecompositionEligibility {
   reason: string;
 }
 
+export interface SpecWriteEligibility {
+  eligible: boolean;
+  effectiveStatusKey: KanbanStatusKey | "";
+  reason: string;
+}
+
 export interface SpecWriterEligibility {
   eligible: boolean;
   syncProjectBoard: boolean;

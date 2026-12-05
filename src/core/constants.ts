@@ -85,6 +85,7 @@ export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
 /**
  * GitHub event actions & PR / Review states
  */
+export const ISSUE_EVENT_OPENED = "opened";
 export const ISSUE_EVENT_LABELED = "labeled";
 export const ISSUE_EVENT_CLOSED = "closed";
 export const PR_STATE_OPEN = "open";

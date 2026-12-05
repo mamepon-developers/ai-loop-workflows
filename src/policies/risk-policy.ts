@@ -57,6 +57,7 @@ import type {
   ReviewRevisionDecision,
   RiskLevel,
   RiskMatrixConfig,
+  SpecWriteEligibility,
   SpecWriterEligibility,
   SpecWriterOutput,
 } from "../types/domain.ts";
@@ -758,6 +759,90 @@ export function evaluateSpecWriterEligibility({
     syncBacklogIfUnlabeled: false,
     reason: "Issue is eligible for single-task AI spec generation.",
   };
+}
+
+/**
+ * Evaluates whether spec generation should run for an Issue on `opened` or `labeled` events:
+ * - `labeled`: only open, `AI`-labeled, non-Project, unmarked Issues whose effective status is
+ *   `backlog` and whose body is empty / HTML comments only (never overwrites human-written bodies).
+ * - `opened` (or empty / unknown actions): legacy behavior; eligible unless Project parent or already marked.
+ * The effective status prefers the latest `status:*` label, falling back to the board Status option.
+ */
+export function evaluateSpecWriteEligibility({
+  eventAction,
+  issueState,
+  issueBody = "",
+  currentLabels = [],
+  issueEvents = [],
+  aiLabel = DEFAULT_AI_LABEL,
+  hasParent = false,
+  subIssueCount = 0,
+  boardStatusOptionName = "",
+  boardStatuses,
+}: {
+  eventAction: string;
+  issueState: string;
+  issueBody?: string | null;
+  currentLabels?: string[];
+  issueEvents?: GitHubIssueEvent[];
+  aiLabel?: string;
+  hasParent?: boolean;
+  subIssueCount?: number;
+  boardStatusOptionName?: string | null;
+  boardStatuses?: BoardStatusesConfig;
+}): SpecWriteEligibility {
+  const labelStatus = pickLatestPrefixedValue(
+    currentLabels,
+    LABEL_PREFIX_STATUS,
+    VALID_STATUS_KEYS,
+    issueEvents,
+  ) as KanbanStatusKey | "";
+  const effectiveStatusKey: KanbanStatusKey | "" =
+    labelStatus ||
+    (boardStatuses
+      ? resolveStatusKeyFromBoardOption(boardStatusOptionName, boardStatuses)
+      : "");
+  const result = (eligible: boolean, reason: string): SpecWriteEligibility => ({
+    eligible,
+    effectiveStatusKey,
+    reason,
+  });
+  const projectIssue = isProjectIssue({
+    currentLabels,
+    issueEvents,
+    hasParent,
+    subIssueCount,
+  });
+
+  if (String(eventAction ?? "").trim().toLowerCase() === ISSUE_EVENT_LABELED) {
+    if (String(issueState ?? "").trim().toLowerCase() !== PR_STATE_OPEN) {
+      return result(false, "Issue is not open; skipping AI spec generation.");
+    }
+    if (!hasAiLabel(currentLabels, aiLabel)) {
+      return result(false, "Issue does not have the AI label; skipping AI spec generation.");
+    }
+    if (projectIssue) {
+      return result(false, "Issue is a Project parent issue; skipping single-task AI spec generation.");
+    }
+    if (hasSpecMarker(issueBody)) {
+      return result(false, "Spec marker already present; skipping AI spec generation.");
+    }
+    if (effectiveStatusKey !== "backlog") {
+      return result(false, "Issue is not in Backlog; skipping AI spec generation.");
+    }
+    if (!isIssueBodyEmptyOrCommentsOnly(issueBody)) {
+      return result(false, "Issue body contains human-written content; skipping AI spec generation to avoid overwriting it.");
+    }
+    return result(true, "Backlog Issue with AI label and empty body is eligible for AI spec generation.");
+  }
+
+  if (projectIssue) {
+    return result(false, "Issue is a Project parent issue; skipping single-task AI spec generation.");
+  }
+  if (hasSpecMarker(issueBody)) {
+    return result(false, "Spec marker already present; skipping AI spec generation.");
+  }
+  return result(true, "Issue is eligible for AI spec generation.");
 }
 
 /**
