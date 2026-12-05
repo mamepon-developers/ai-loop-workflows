@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { renderPrompt } from "../src/core/template-engine.ts";
+
+const ROOT = join(import.meta.dirname, "..");
+
+const LANGUAGE_PROMPTS = [
+  "spec-writer.md",
+  "project-decomposer.md",
+  "issue-discoverer.md",
+  "review-judge.md",
+];
+
+const LANGUAGE_STAGES = [
+  "src/stages/write-spec.ts",
+  "src/stages/decompose-project.ts",
+  "src/stages/deploy-and-discover.ts",
+  "src/stages/evaluate-gate.ts",
+];
+
+function readRepoFile(relativePath: string): string {
+  return readFileSync(join(ROOT, relativePath), "utf8");
+}
+
+describe("output language ({{OUTPUT_LANGUAGE}}) wiring", () => {
+  for (const file of LANGUAGE_PROMPTS) {
+    it(`prompts/${file} contains {{OUTPUT_LANGUAGE}} and renders it`, () => {
+      assert.ok(readRepoFile(`prompts/${file}`).includes("{{OUTPUT_LANGUAGE}}"));
+
+      const rendered = renderPrompt(file, { OUTPUT_LANGUAGE: "English" });
+      assert.ok(rendered.includes("English"));
+      assert.ok(!rendered.includes("{{OUTPUT_LANGUAGE}}"));
+    });
+  }
+
+  it("removes hard-coded Japanese output instructions", () => {
+    assert.ok(
+      !readRepoFile("prompts/issue-discoverer.md").includes("日本語・60文字以内"),
+    );
+    assert.ok(!readRepoFile("prompts/review-judge.md").includes("日本語・2〜3文"));
+  });
+
+  it("keeps JSON keys / risk values / paths / code verbatim in spec-writer and project-decomposer", () => {
+    for (const file of ["spec-writer.md", "project-decomposer.md"]) {
+      const source = readRepoFile(`prompts/${file}`);
+      assert.ok(source.includes("JSON のキー名"), file);
+      assert.ok(source.includes("`Low` / `Medium` / `High`"), file);
+      assert.ok(source.includes("ファイルパス"), file);
+      assert.ok(source.includes("原文のまま"), file);
+    }
+  });
+
+  for (const stage of LANGUAGE_STAGES) {
+    it(`${stage} passes OUTPUT_LANGUAGE: config.language to renderPrompt`, () => {
+      assert.ok(readRepoFile(stage).includes("OUTPUT_LANGUAGE: config.language"));
+    });
+  }
+});

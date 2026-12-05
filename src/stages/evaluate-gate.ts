@@ -136,6 +136,7 @@ const judgePrompt = renderPrompt("review-judge.md", {
   HUMAN_COMMENTS: linkedIssueHumanComments,
   GUARDRAIL_REPORT_JSON: JSON.stringify(guardrailResult, null, 2),
   PR_DIFF: rawDiffOutput.slice(0, MAX_PROMPT_DIFF_CHARS),
+  OUTPUT_LANGUAGE: config.language,
 });
 
 const aiJudgeResult = await runClaudeJson<AiJudgeOutput>({

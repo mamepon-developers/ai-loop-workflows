@@ -85,6 +85,7 @@ try {
     ISSUE_BODY: (issue.body || "").trim() || "(本文なし)",
     HUMAN_COMMENTS: humanComments,
     REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
+    OUTPUT_LANGUAGE: config.language,
     ALLOWED_RISK_CELLS: formatAllowedRiskCells(config.guardrails.riskMatrix),
     MAX_CHANGED_FILES:
       config.guardrails.maxChangedFiles && config.guardrails.maxChangedFiles > 0
