@@ -147,6 +147,17 @@ export const DEFAULT_ANTHROPIC_PROFILE_NAME = "default";
 
 export const COREPACK_NPM_PACKAGE = "corepack@latest";
 export const CLAUDE_CLI_NPM_PACKAGE = "@anthropic-ai/claude-code";
+/** actions/cache で保存する Claude Code CLI のインストール先 prefix を指定する環境変数 */
+export const CLAUDE_CLI_PREFIX_ENV = "AI_LOOP_CLAUDE_CLI_PREFIX";
+
+/**
+ * actions/setup-node の `cache` 入力に対応するロックファイル（優先順）
+ */
+export const PACKAGE_MANAGER_LOCKFILES = [
+  { manager: "pnpm", lockfile: "pnpm-lock.yaml" },
+  { manager: "yarn", lockfile: "yarn.lock" },
+  { manager: "npm", lockfile: "package-lock.json" },
+] as const;
 
 export const CLAUDE_TOOLS_READONLY = "Read,Glob,Grep";
 export const CLAUDE_TOOLS_JUDGE = "Read,Grep";
