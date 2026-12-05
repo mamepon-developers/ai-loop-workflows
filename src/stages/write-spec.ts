@@ -16,11 +16,13 @@ import {
   renderPrompt,
 } from "../core/template-engine.ts";
 import {
+  buildBlankIssueWaitComment,
   evaluateSpecInitialStatus,
   evaluateSpecWriterEligibility,
   formatAllowedRiskCells,
   formatHumanIssueComments,
   normalizeRiskLevel,
+  shouldDeferBlankIssueSpecOnWait,
 } from "../policies/risk-policy.ts";
 import type { SpecWriterOutput } from "../types/domain.ts";
 
@@ -163,20 +165,50 @@ try {
     process.exit(0);
   }
 
-  await gh.updateIssue(repo, issueNumber, { body: updatedBody });
+  if (
+    shouldDeferBlankIssueSpecOnWait({
+      targetStatusKey,
+      issueBody: latestIssue.body,
+    })
+  ) {
+    // Title-only blank Issue escalated to Wait: keep the body untouched and leave a caution comment instead
+    await gh.commentIssue(
+      repo,
+      issueNumber,
+      buildBlankIssueWaitComment({
+        decisionReason: specResult.decision_reason,
+        aiLabel: config.aiLabel,
+        impact,
+        severity,
+      }),
+    );
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber,
+      board: config.board,
+      statusKey: "wait",
+      impact,
+      severity,
+    });
+    console.log(
+      `[write-spec] Issue #${issueNumber} is blank and needs human decision; kept body and commented (Status=wait, Impact=${impact}, Severity=${severity}).`,
+    );
+  } else {
+    await gh.updateIssue(repo, issueNumber, { body: updatedBody });
 
-  await gh.syncIssueKanban({
-    repo,
-    issueNumber,
-    board: config.board,
-    statusKey: targetStatusKey,
-    impact,
-    severity,
-  });
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber,
+      board: config.board,
+      statusKey: targetStatusKey,
+      impact,
+      severity,
+    });
 
-  console.log(
-    `[write-spec] Updated Issue #${issueNumber} spec (Status=${targetStatusKey}, Impact=${impact}, Severity=${severity}).`,
-  );
+    console.log(
+      `[write-spec] Updated Issue #${issueNumber} spec (Status=${targetStatusKey}, Impact=${impact}, Severity=${severity}).`,
+    );
+  }
 } catch (err) {
   console.error("[write-spec] Failed to generate specification:", err);
   await gh.commentIssue(

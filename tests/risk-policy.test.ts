@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildBlankIssueWaitComment,
   canAttemptAiConflictResolution,
   evaluateDiscoveryQuota,
   evaluateImplementationEligibility,
@@ -24,11 +25,14 @@ import {
   isAiAllowedRiskMatrix,
   isAutomatedSystemComment,
   isBotLogin,
+  isIssueBodyEmptyOrCommentsOnly,
   isProjectIssue,
   normalizeDecomposedChildTask,
   resolveKanbanSyncIntent,
   resolveStatusKeyFromBoardOption,
   resolveTerminalStatusKey,
+  shouldDeferBlankIssueSpecOnWait,
+  stripHtmlComments,
 } from "../src/policies/risk-policy.ts";
 import type { RiskLevel } from "../src/types/domain.ts";
 
@@ -996,5 +1000,80 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     });
     assert.equal(manualPreSpecIssue.eligible, false);
     assert.equal(manualPreSpecIssue.syncBacklogIfUnlabeled, true);
+  });
+});
+
+describe("write-spec blank Issue Wait handling (keep body, comment instead)", () => {
+  it("detects blank Issue bodies (null / empty / whitespace / HTML comments only)", () => {
+    assert.equal(isIssueBodyEmptyOrCommentsOnly(null), true);
+    assert.equal(isIssueBodyEmptyOrCommentsOnly(undefined), true);
+    assert.equal(isIssueBodyEmptyOrCommentsOnly(""), true);
+    assert.equal(isIssueBodyEmptyOrCommentsOnly("  \n\t\n "), true);
+    assert.equal(
+      isIssueBodyEmptyOrCommentsOnly("<!-- template hint -->\n\n<!--\nmulti\n-->"),
+      true,
+    );
+    assert.equal(isIssueBodyEmptyOrCommentsOnly("<!-- hint -->\nログイン画面を直す"), false);
+    assert.equal(isIssueBodyEmptyOrCommentsOnly("初期メモ"), false);
+    assert.equal(stripHtmlComments("a<!-- x -->b").trim(), "ab");
+    assert.equal(stripHtmlComments(null), "");
+  });
+
+  it("defers spec body update only for blank Issues escalated to Wait", () => {
+    for (const issueBody of [null, "", "   \n", "<!-- only comment -->"]) {
+      assert.equal(
+        shouldDeferBlankIssueSpecOnWait({ targetStatusKey: "wait", issueBody }),
+        true,
+      );
+    }
+    assert.equal(
+      shouldDeferBlankIssueSpecOnWait({ targetStatusKey: "backlog", issueBody: "" }),
+      false,
+    );
+    assert.equal(
+      shouldDeferBlankIssueSpecOnWait({ targetStatusKey: "backlog", issueBody: null }),
+      false,
+    );
+    assert.equal(
+      shouldDeferBlankIssueSpecOnWait({
+        targetStatusKey: "wait",
+        issueBody: "作成者の初期メモ: 設定画面を追加したい",
+      }),
+      false,
+    );
+  });
+
+  it("builds a caution comment recognized as an automated system comment", () => {
+    const withReason = buildBlankIssueWaitComment({
+      decisionReason: "認証方式（OAuth / パスワード）の選択が必要です。",
+      aiLabel: "AI",
+      impact: "Low",
+      severity: "Medium",
+    });
+    assert.ok(withReason.startsWith("⚠️ **"));
+    assert.match(withReason, /認証方式（OAuth \/ パスワード）の選択が必要です。/);
+    assert.match(withReason, /Impact: \*\*Low\*\*/);
+    assert.match(withReason, /Severity: \*\*Medium\*\*/);
+    assert.match(withReason, /`AI` と `status:ready`/);
+    assert.doesNotMatch(withReason, /ai-spec-generated/);
+    assert.equal(isAutomatedSystemComment(withReason), true);
+
+    const fallback = buildBlankIssueWaitComment({
+      decisionReason: "   ",
+      aiLabel: "AI",
+      impact: "Medium",
+      severity: "Medium",
+    });
+    assert.ok(fallback.startsWith("⚠️ **"));
+    assert.match(fallback, /Issue 本文が未記載のため/);
+    assert.equal(isAutomatedSystemComment(fallback), true);
+
+    assert.equal(
+      formatHumanIssueComments([
+        { id: 1, body: withReason, user: { login: "pat-user", type: "User" } },
+        { id: 2, body: fallback, user: { login: "pat-user", type: "User" } },
+      ]),
+      "(補足コメントなし)",
+    );
   });
 });

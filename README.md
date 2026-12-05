@@ -119,7 +119,7 @@ flowchart LR
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
 | **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票（`project-decomposer.yml`）。 |
-| **`Backlog`** | 👤🤖 | Issue作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issueに追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
+| **`Backlog`** | 👤🤖 | Issue作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issueに追記（`spec-writer.yml`）。判断が必要なら `Wait` へ（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記して `Wait` へ）。 |
 | **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
