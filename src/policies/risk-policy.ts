@@ -24,6 +24,7 @@ import {
   PR_MERGEABLE_STATE_BEHIND,
   PR_MERGEABLE_STATE_DIRTY,
   PR_STATE_OPEN,
+  PROJECT_DECOMPOSED_MARKER as PROJECT_DECOMPOSED_MARKER_CONST,
   RECONCILE_IN_FLIGHT_GRACE_MS,
   REVIEW_STATE_CHANGES_REQUESTED,
   SPEC_GENERATED_MARKER as SPEC_GENERATED_MARKER_CONST,
@@ -46,7 +47,11 @@ import type {
   KanbanSyncIntent,
   LoopConfig,
   MergeConflictActionDecision,
+  ParentProjectCompletionDecision,
   PartialRiskMatrixConfig,
+  ProjectChildSpecItem,
+  ProjectDecompositionEligibility,
+  RelatedIssueSummary,
   ReleasePromotionDecision,
   ReviewGateVerdict,
   ReviewRevisionDecision,
@@ -57,6 +62,7 @@ import type {
 import { matchesAnyGlob } from "./diff-guardrail-policy.ts";
 
 export const SPEC_GENERATED_MARKER = SPEC_GENERATED_MARKER_CONST;
+export const PROJECT_DECOMPOSED_MARKER = PROJECT_DECOMPOSED_MARKER_CONST;
 
 export function normalizeRiskLevel(
   level: string | undefined | null,
@@ -71,6 +77,12 @@ export function normalizeRiskLevel(
 
 export function hasSpecMarker(issueBody: string | null | undefined): boolean {
   return String(issueBody ?? "").includes(SPEC_GENERATED_MARKER);
+}
+
+export function hasProjectDecomposedMarker(
+  issueBody: string | null | undefined,
+): boolean {
+  return String(issueBody ?? "").includes(PROJECT_DECOMPOSED_MARKER);
 }
 
 export function hasAiLabel(
@@ -353,6 +365,7 @@ export function evaluateDiscoveryQuota({
 }
 
 const VALID_STATUS_KEYS = new Set<string>([
+  "project",
   "backlog",
   "ready",
   "inprogress",
@@ -420,22 +433,254 @@ export function pickLatestPrefixedValue(
 }
 
 /**
+ * Determines whether an Issue represents a `Project` (parent umbrella issue) whose
+ * definition of completion is `Done`, rather than a child sub-issue or standalone task
+ * whose definition of completion is `Release`.
+ */
+export function isProjectIssue({
+  currentLabels = [],
+  issueEvents = [],
+  hasParent = false,
+  subIssueCount = 0,
+}: {
+  currentLabels?: string[];
+  issueEvents?: GitHubIssueEvent[];
+  hasParent?: boolean;
+  subIssueCount?: number;
+}): boolean {
+  if (hasParent) {
+    return false;
+  }
+  const latestStatus = pickLatestPrefixedValue(
+    currentLabels,
+    LABEL_PREFIX_STATUS,
+    VALID_STATUS_KEYS,
+    issueEvents,
+  );
+  if (latestStatus === "project" || latestStatus === "done") {
+    return true;
+  }
+  if (subIssueCount > 0) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolves the terminal Kanban status key when an Issue completes / closes:
+ * - Child sub-issues and parentless non-Project issues complete at `release` (`Release`).
+ * - `Project` parent issues complete at `done` (`Done`).
+ */
+export function resolveTerminalStatusKey(params: {
+  currentLabels?: string[];
+  issueEvents?: GitHubIssueEvent[];
+  hasParent?: boolean;
+  subIssueCount?: number;
+}): "release" | "done" {
+  return isProjectIssue(params) ? "done" : "release";
+}
+
+/**
+ * Evaluates whether a `Project` parent Issue should automatically transition to `Done`
+ * because it has >= 1 sub-issues and EVERY sub-issue has reached `Release` (`status:release`).
+ */
+export function evaluateParentProjectCompletion({
+  parentState,
+  parentLabels = [],
+  parentEvents = [],
+  parentBoardStatusOptionName = "",
+  statuses,
+  subIssues = [],
+}: {
+  parentState: string;
+  parentLabels?: string[];
+  parentEvents?: GitHubIssueEvent[];
+  parentBoardStatusOptionName?: string;
+  statuses?: BoardStatusesConfig;
+  subIssues: RelatedIssueSummary[];
+}): ParentProjectCompletionDecision {
+  if (subIssues.length === 0) {
+    return {
+      shouldComplete: false,
+      reason: "Parent issue has no sub-issues.",
+    };
+  }
+
+  const parentLatestStatus = pickLatestPrefixedValue(
+    parentLabels,
+    LABEL_PREFIX_STATUS,
+    VALID_STATUS_KEYS,
+    parentEvents,
+  );
+  const effectiveParentStatus =
+    parentLatestStatus ||
+    (statuses
+      ? resolveStatusKeyFromBoardOption(parentBoardStatusOptionName, statuses)
+      : "");
+
+  if (effectiveParentStatus === "done") {
+    return {
+      shouldComplete: false,
+      reason: "Parent Project issue is already in status:done.",
+    };
+  }
+
+  if (effectiveParentStatus !== "project") {
+    return {
+      shouldComplete: false,
+      reason: `Parent issue status is "${effectiveParentStatus || "unset"}" (must be "project").`,
+    };
+  }
+
+  const unreleasedChildren = subIssues.filter((child) => {
+    const childStatus = pickLatestPrefixedValue(
+      child.labels,
+      LABEL_PREFIX_STATUS,
+      VALID_STATUS_KEYS,
+    );
+    return childStatus !== "release";
+  });
+
+  if (unreleasedChildren.length > 0) {
+    const pendingNums = unreleasedChildren
+      .map((c) => `#${c.number}`)
+      .join(", ");
+    return {
+      shouldComplete: false,
+      reason: `Parent Project still has ${unreleasedChildren.length}/${subIssues.length} sub-issue(s) not yet in Release (${pendingNums}).`,
+    };
+  }
+
+  return {
+    shouldComplete: true,
+    reason: `All ${subIssues.length} sub-issue(s) of Project reached Release (parent state="${parentState}"); moving parent Project to Done.`,
+  };
+}
+
+/**
+ * Evaluates whether a `Project` Issue carrying the `AI` label should be decomposed
+ * into child sub-issues, preventing duplicate or nested decomposition.
+ */
+export function evaluateProjectDecompositionEligibility({
+  issueState,
+  issueBody = "",
+  currentLabels = [],
+  issueEvents = [],
+  aiLabel = DEFAULT_AI_LABEL,
+  hasParent = false,
+  existingSubIssueCount = 0,
+}: {
+  issueState: string;
+  issueBody?: string | null;
+  currentLabels?: string[];
+  issueEvents?: GitHubIssueEvent[];
+  aiLabel?: string;
+  hasParent?: boolean;
+  existingSubIssueCount?: number;
+}): ProjectDecompositionEligibility {
+  if (String(issueState ?? "").toLowerCase() !== PR_STATE_OPEN) {
+    return {
+      eligible: false,
+      skipWithoutEscalation: true,
+      reason: `Issue state is "${issueState}" (must be open).`,
+    };
+  }
+
+  if (!hasAiLabel(currentLabels, aiLabel)) {
+    return {
+      eligible: false,
+      skipWithoutEscalation: true,
+      reason: `Issue does not carry "${aiLabel}" label; skipping AI project decomposition.`,
+    };
+  }
+
+  const latestStatus = pickLatestPrefixedValue(
+    currentLabels,
+    LABEL_PREFIX_STATUS,
+    VALID_STATUS_KEYS,
+    issueEvents,
+  );
+  if (latestStatus !== "project") {
+    return {
+      eligible: false,
+      skipWithoutEscalation: true,
+      reason: `Issue status is "${latestStatus || "unset"}" (must be "project").`,
+    };
+  }
+
+  if (hasParent) {
+    return {
+      eligible: false,
+      skipWithoutEscalation: true,
+      reason: "Issue is already a child sub-issue; skipping nested decomposition.",
+    };
+  }
+
+  if (existingSubIssueCount > 0 || hasProjectDecomposedMarker(issueBody)) {
+    return {
+      eligible: false,
+      skipWithoutEscalation: true,
+      reason: `Project already has sub-issues (${existingSubIssueCount}) or decomposition marker; skipping duplicate decomposition.`,
+    };
+  }
+
+  return {
+    eligible: true,
+    skipWithoutEscalation: false,
+    reason: `Issue is open in Project with "${aiLabel}" label and has not been decomposed yet.`,
+  };
+}
+
+/**
+ * Normalizes a decomposed child task item and verifies whether it fits within the
+ * configured `riskMatrix` so only guardrail-compliant tasks receive the `AI` label.
+ */
+export function normalizeDecomposedChildTask(
+  task: ProjectChildSpecItem,
+  riskMatrix: PartialRiskMatrixConfig | RiskMatrixConfig = DEFAULT_RISK_MATRIX,
+): {
+  title: string;
+  impact: RiskLevel;
+  severity: RiskLevel;
+  aiEligible: boolean;
+  initialStatusKey: "backlog" | "wait";
+} {
+  const title = String(task.title ?? "").trim();
+  const impact = normalizeRiskLevel(task.impact, "Low");
+  const severity = normalizeRiskLevel(task.severity, "Low");
+  const matrixAllowed = isAiAllowedRiskMatrix(impact, severity, riskMatrix);
+  const aiEligible = task.ai_eligible !== false && matrixAllowed;
+  return {
+    title,
+    impact,
+    severity,
+    aiEligible,
+    initialStatusKey: aiEligible ? "backlog" : "wait",
+  };
+}
+
+/**
  * Resolves real-time Issue Label / Close event -> GitHub Projects v2 Kanban sync intent.
  * - Guarantees there is ALWAYS at most ONE `status:*` (and `impact:*` / `severity:*`) label,
  *   always switching to whichever label was attached later (`後に付けた方`).
- * - `closed` action -> moves to `done` (`status:done` + Kanban `Done`).
+ * - `closed` action -> moves child / parentless task issues to `release` (`Release`)
+ *   and `Project` parent issues to `done` (`Done`).
  */
 export function resolveKanbanSyncIntent({
   eventAction,
   triggerLabel = "",
   currentLabels = [],
   issueEvents = [],
+  hasParent = false,
+  subIssueCount = 0,
 }: {
   eventAction: string;
   triggerLabel?: string;
   currentLabels?: string[];
   issueEvents?: GitHubIssueEvent[];
   aiLabel?: string;
+  hasParent?: boolean;
+  subIssueCount?: number;
 }): KanbanSyncIntent {
   const action = String(eventAction ?? "").trim().toLowerCase();
 
@@ -461,12 +706,21 @@ export function resolveKanbanSyncIntent({
     : "";
 
   if (action === ISSUE_EVENT_CLOSED) {
+    const terminalStatus = resolveTerminalStatusKey({
+      currentLabels,
+      issueEvents,
+      hasParent,
+      subIssueCount,
+    });
     return {
       shouldSync: true,
-      statusKey: "done",
+      statusKey: terminalStatus,
       impact,
       severity,
-      reason: "Issue closed; switching to status:done and Kanban Done.",
+      reason:
+        terminalStatus === "done"
+          ? "Project issue closed; switching to status:done and Kanban Done."
+          : "Task issue closed; switching to status:release and Kanban Release.",
     };
   }
 

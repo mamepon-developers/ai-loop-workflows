@@ -23,6 +23,7 @@ export const LABEL_PREFIX_IMPACT = "impact:" as const;
 export const LABEL_PREFIX_SEVERITY = "severity:" as const;
 export const LABEL_PREFIX_AUTO_RELEASE = "auto-release:" as const;
 
+export const LABEL_STATUS_PROJECT = `${LABEL_PREFIX_STATUS}project`;
 export const LABEL_STATUS_BACKLOG = `${LABEL_PREFIX_STATUS}backlog`;
 export const LABEL_STATUS_READY = `${LABEL_PREFIX_STATUS}ready`;
 export const LABEL_STATUS_INPROGRESS = `${LABEL_PREFIX_STATUS}inprogress`;
@@ -48,6 +49,7 @@ export const DEFAULT_FALLBACK_LABEL_COLOR = "ededed";
 
 export const LABEL_COLORS: Readonly<Record<string, string>> = {
   [DEFAULT_AI_LABEL]: "7057ff",
+  [LABEL_STATUS_PROJECT]: "fb8500",
   [LABEL_STATUS_BACKLOG]: "cfd3d7",
   [LABEL_STATUS_READY]: "0969da",
   [LABEL_STATUS_INPROGRESS]: "1a7f37",
@@ -76,6 +78,7 @@ export const GITHUB_NOREPLY_EMAIL_DOMAIN = "users.noreply.github.com";
  * Issue & PR Markdown structural markers
  */
 export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
+export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";
 export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
 export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
 
@@ -117,6 +120,7 @@ export const MS_PER_SECOND = 1_000;
 export const MAX_GRAPHQL_ERROR_PREVIEW_CHARS = 500;
 
 export const GITHUB_MAX_PER_PAGE = 100;
+export const SUB_ISSUES_QUERY_LIMIT = 100;
 export const RELEASE_ISSUES_QUERY_LIMIT = 10;
 export const AI_BACKLOG_ISSUES_QUERY_LIMIT = 20;
 export const RECENT_ISSUES_DISCOVERY_LIMIT = 25;
@@ -151,6 +155,7 @@ export const CLAUDE_TOOLS_AGENT_WRITE =
 export const CLAUDE_MAX_TURNS = {
   DEFAULT_JSON: 12,
   SPEC_WRITER: 15,
+  PROJECT_DECOMPOSER: 20,
   IMPLEMENTER: 25,
   PR_REVISER: 25,
   CONFLICT_RESOLVER: 15,
@@ -178,6 +183,8 @@ export const AUTOMATED_SYSTEM_COMMENT_PREFIXES: readonly string[] = [
   "🛑 **AI Review Gate",
   "🔄 **PR #",
   "🚀 **Release",
+  "🗂️ **Project",
+  "🎉 **Project",
 ];
 
 export const DEFAULT_NODE_VERSION = "24";

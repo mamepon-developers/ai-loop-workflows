@@ -124,6 +124,13 @@ for (const candidate of candidates) {
     );
     if (changed) {
       updatedBoardToLabel += 1;
+      if (decision.targetStatusKey === "release") {
+        await gh.completeParentProjectIfAllSubIssuesReleased(
+          repo,
+          candidate.issueNumber,
+          config.board,
+        );
+      }
     }
   } else if (decision.direction === "label_to_board") {
     const { impact, severity } = extractRiskLevelsFromLabels(candidate.labels);

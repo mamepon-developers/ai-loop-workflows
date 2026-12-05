@@ -1,0 +1,125 @@
+name: "Reusable - AI Project Decomposer (Project + AI -> Sub-issues)"
+
+on:
+  workflow_call:
+    inputs:
+      issue-number:
+        description: "Parent Project Issue number to decompose into child sub-issues"
+        required: true
+        type: string
+      orchestrator-repo:
+        description: "Repository hosting ai-loop-workflows (owner/repo)"
+        required: false
+        type: string
+        default: "mamepon-developers/ai-loop-workflows"
+      orchestrator-ref:
+        description: "Git ref of ai-loop-workflows"
+        required: false
+        type: string
+        default: "develop"
+      config-path:
+        description: "Path to ai-loop.config.json (containing board & guardrail config) in caller repo"
+        required: false
+        type: string
+        default: ".github/ai-loop.config.json"
+      gh-app-id:
+        description: "GitHub App ID for short-lived installation token generation (recommended)"
+        required: false
+        type: string
+        default: ""
+      anthropic-federation-rule-id:
+        description: "Anthropic OIDC Workload Identity Federation Rule ID (fdrl_...)"
+        required: false
+        type: string
+        default: ""
+      anthropic-organization-id:
+        description: "Anthropic Organization UUID for OIDC Workload Identity"
+        required: false
+        type: string
+        default: ""
+      anthropic-service-account-id:
+        description: "Anthropic Service Account ID (svac_...)"
+        required: false
+        type: string
+        default: ""
+      anthropic-workspace-id:
+        description: "Anthropic Workspace ID (wrkspc_...)"
+        required: false
+        type: string
+        default: ""
+      anthropic-oidc-audience:
+        description: "OIDC audience requested from GitHub Actions"
+        required: false
+        type: string
+        default: "https://api.anthropic.com"
+    secrets:
+      ANTHROPIC_API_KEY:
+        description: "Optional static Anthropic API key fallback when OIDC is not used"
+        required: false
+      GH_APP_PRIVATE_KEY:
+        description: "GitHub App Private Key (.pem) for short-lived installation token generation"
+        required: false
+      PROJECT_PAT:
+        description: "Optional Personal Access Token fallback when GitHub App is not configured"
+        required: false
+
+jobs:
+  decompose-project:
+    name: "Project Task Decomposer"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Generate GitHub App Installation Token
+        id: app-token
+        if: ${{ inputs.gh-app-id != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.gh-app-id }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Checkout Caller Repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT || github.token }}
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Checkout AI Loop Engine Modules
+        env:
+          ORCHESTRATOR_REPO: ${{ inputs.orchestrator-repo }}
+          ORCHESTRATOR_REF: ${{ inputs.orchestrator-ref }}
+          FALLBACK_PAT: ${{ secrets.PROJECT_PAT }}
+        run: |
+          if ! git clone --depth 1 --branch "${ORCHESTRATOR_REF}" \
+            "https://github.com/${ORCHESTRATOR_REPO}.git" \
+            "${RUNNER_TEMP}/ai-loop-engine"; then
+            if [ -n "${FALLBACK_PAT}" ]; then
+              rm -rf "${RUNNER_TEMP}/ai-loop-engine"
+              git clone --depth 1 --branch "${ORCHESTRATOR_REF}" \
+                "https://x-access-token:${FALLBACK_PAT}@github.com/${ORCHESTRATOR_REPO}.git" \
+                "${RUNNER_TEMP}/ai-loop-engine"
+            else
+              exit 1
+            fi
+          fi
+
+      - name: Run Project Decomposer UseCase
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic-federation-rule-id }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic-organization-id }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ inputs.anthropic-service-account-id }}
+          ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic-workspace-id }}
+          ANTHROPIC_OIDC_AUDIENCE: ${{ inputs.anthropic-oidc-audience }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
+          PROJECT_PAT: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
+          STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}
+          STAGE_CONFIG_PATH: ${{ inputs.config-path }}
+        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/decompose-project.ts"

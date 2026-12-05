@@ -1,4 +1,5 @@
 export type KanbanStatusKey =
+  | "project"
   | "backlog"
   | "ready"
   | "inprogress"
@@ -45,6 +46,7 @@ export interface BoardFieldsConfig {
 }
 
 export interface BoardStatusesConfig {
+  project: string;
   backlog: string;
   ready: string;
   inprogress: string;
@@ -255,7 +257,14 @@ export interface GitHubComment {
   };
 }
 
+export interface GitHubSubIssuesSummary {
+  total?: number;
+  completed?: number;
+  percent_completed?: number;
+}
+
 export interface GitHubIssue {
+  id?: number;
   number: number;
   node_id: string;
   title: string;
@@ -264,6 +273,52 @@ export interface GitHubIssue {
   html_url?: string;
   labels: GitHubLabel[];
   pull_request?: unknown;
+  sub_issues_summary?: GitHubSubIssuesSummary | null;
+  parent_issue_url?: string | null;
+}
+
+export interface RelatedIssueSummary {
+  id?: number;
+  number: number;
+  nodeId?: string;
+  title?: string;
+  state: string;
+  labels: string[];
+}
+
+export interface ParentProjectSnapshot {
+  parent: RelatedIssueSummary;
+  subIssues: RelatedIssueSummary[];
+}
+
+export interface ProjectChildSpecItem {
+  title?: string;
+  ai_eligible?: boolean;
+  impact?: string;
+  severity?: string;
+  overview?: string;
+  investigation?: string;
+  acceptance_criteria?: string;
+  test_plan?: string;
+  risk_rationale?: string;
+}
+
+export interface ProjectDecomposerOutput {
+  needs_human_decision?: boolean;
+  decision_reason?: string;
+  decomposition_summary?: string;
+  tasks?: ProjectChildSpecItem[];
+}
+
+export interface ProjectDecompositionEligibility {
+  eligible: boolean;
+  skipWithoutEscalation: boolean;
+  reason: string;
+}
+
+export interface ParentProjectCompletionDecision {
+  shouldComplete: boolean;
+  reason: string;
 }
 
 export interface GitHubPullRequest {

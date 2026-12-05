@@ -5,8 +5,9 @@ set -euo pipefail
 #   ./.github/scripts/setup-board.sh [owner/repo] [project_number] ["Project Title"]
 #
 # Creates or updates a GitHub Projects v2 Kanban board (User or Organization),
-# links it to the target repository, and configures the 7 Status options and
+# links it to the target repository, and configures the 8 Status options and
 # Impact / Severity single-select fields with standard colors:
+#   - Project    : ORANGE
 #   - Backlog    : GRAY
 #   - Ready      : BLUE
 #   - InProgress : GREEN
@@ -176,13 +177,14 @@ const desiredFields = [
   {
     name: "Status",
     options: [
+      { name: "Project", color: "ORANGE", description: "Parent project umbrella issue; decomposed into child sub-issues when AI-labeled" },
       { name: "Backlog", color: "GRAY", description: "AI specification research / backlog" },
       { name: "Ready", color: "BLUE", description: "Approved by human; triggers AI Implementer for AI-tagged issues" },
       { name: "InProgress", color: "GREEN", description: "AI implementation and quality gates in progress" },
       { name: "InReview", color: "YELLOW", description: "PR created; AI diff review gate and human approval" },
-      { name: "Release", color: "PURPLE", description: "Auto-merged upon human approval; smoke verification and loop discovery" },
+      { name: "Release", color: "PURPLE", description: "Auto-merged upon human approval; completion state for child/standalone tasks" },
       { name: "Wait", color: "RED", description: "Escalated for human judgment or error resolution" },
-      { name: "Done", color: "PINK", description: "Finalized and closed by human" },
+      { name: "Done", color: "PINK", description: "Completion state for Project parent issues (auto-moved when all child issues reach Release)" },
     ],
   },
   {

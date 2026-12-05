@@ -6,6 +6,8 @@ import {
   evaluateImplementationEligibility,
   evaluateKanbanDriftItem,
   evaluateMergeConflictAction,
+  evaluateParentProjectCompletion,
+  evaluateProjectDecompositionEligibility,
   evaluateReleasePromotion,
   evaluateReviewGateVerdict,
   evaluateReviewRevisionEligibility,
@@ -15,13 +17,17 @@ import {
   formatHumanIssueComments,
   formatPullRequestReviewFeedback,
   hasAiLabel,
+  hasProjectDecomposedMarker,
   hasSpecMarker,
   hasUnresolvedConflictMarkers,
   isAiAllowedRiskMatrix,
   isAutomatedSystemComment,
   isBotLogin,
+  isProjectIssue,
+  normalizeDecomposedChildTask,
   resolveKanbanSyncIntent,
   resolveStatusKeyFromBoardOption,
+  resolveTerminalStatusKey,
 } from "../src/policies/risk-policy.ts";
 import type { RiskLevel } from "../src/types/domain.ts";
 
@@ -224,13 +230,42 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(doneToWait.shouldSync, true);
     assert.equal(doneToWait.statusKey, "wait");
 
-    // 4. Issue closed -> switches to done
-    const closed = resolveKanbanSyncIntent({
+    // 4. Issue closed -> child sub-issues and parentless task issues finish at `release`, while `Project` issues finish at `done`
+    const closedStandalone = resolveKanbanSyncIntent({
+      eventAction: "closed",
+      currentLabels: ["AI", "status:inreview", "impact:low", "severity:low"],
+      hasParent: false,
+      subIssueCount: 0,
+    });
+    assert.equal(closedStandalone.shouldSync, true);
+    assert.equal(closedStandalone.statusKey, "release");
+
+    const closedChild = resolveKanbanSyncIntent({
       eventAction: "closed",
       currentLabels: ["AI", "status:release", "impact:low", "severity:low"],
+      hasParent: true,
+      subIssueCount: 0,
     });
-    assert.equal(closed.shouldSync, true);
-    assert.equal(closed.statusKey, "done");
+    assert.equal(closedChild.shouldSync, true);
+    assert.equal(closedChild.statusKey, "release");
+
+    const closedProjectByLabel = resolveKanbanSyncIntent({
+      eventAction: "closed",
+      currentLabels: ["AI", "status:project"],
+      hasParent: false,
+      subIssueCount: 0,
+    });
+    assert.equal(closedProjectByLabel.shouldSync, true);
+    assert.equal(closedProjectByLabel.statusKey, "done");
+
+    const closedProjectByChildren = resolveKanbanSyncIntent({
+      eventAction: "closed",
+      currentLabels: [],
+      hasParent: false,
+      subIssueCount: 3,
+    });
+    assert.equal(closedProjectByChildren.shouldSync, true);
+    assert.equal(closedProjectByChildren.statusKey, "done");
 
     // 5. Impact downgrade (impact:high at id: 40, impact:low attached later at id: 45) -> switches to Low
     const impactDowngrade = resolveKanbanSyncIntent({
@@ -634,6 +669,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
 
   it("Kanban Drift Reconciler: detects Board <-> Label drift, supports board-wins / label-wins / latest-wins idempotently, and respects grace window", () => {
     const statuses = {
+      project: "Project",
       backlog: "Backlog",
       ready: "Ready",
       inprogress: "InProgress",
@@ -643,6 +679,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       wait: "Wait",
     };
 
+    assert.equal(resolveStatusKeyFromBoardOption("Project", statuses), "project");
     assert.equal(resolveStatusKeyFromBoardOption("InReview", statuses), "inreview");
     assert.equal(resolveStatusKeyFromBoardOption("in_progress", statuses), "inprogress");
     assert.equal(resolveStatusKeyFromBoardOption("", statuses), "");
@@ -785,5 +822,141 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       }).direction,
       "board_to_label",
     );
+  });
+
+  it("Project Kanban status, Parent auto-Done when all sub-issues reach Release, and AI Project decomposition guardrails", () => {
+    // 1. Project classification & terminal status key
+    assert.equal(
+      isProjectIssue({ currentLabels: ["status:project"], hasParent: false, subIssueCount: 0 }),
+      true,
+    );
+    assert.equal(
+      isProjectIssue({ currentLabels: ["status:backlog"], hasParent: false, subIssueCount: 2 }),
+      true,
+    );
+    assert.equal(
+      isProjectIssue({ currentLabels: ["status:backlog"], hasParent: true, subIssueCount: 0 }),
+      false,
+    );
+    assert.equal(
+      resolveTerminalStatusKey({ currentLabels: ["status:ready"], hasParent: false, subIssueCount: 0 }),
+      "release",
+    );
+    assert.equal(
+      resolveTerminalStatusKey({ currentLabels: ["status:project"], hasParent: false, subIssueCount: 2 }),
+      "done",
+    );
+
+    // 2. Parent Project auto-Done completion when ALL sub-issues reach Release
+    const partialChildren = evaluateParentProjectCompletion({
+      parentState: "OPEN",
+      parentLabels: ["AI", "status:project"],
+      subIssues: [
+        { number: 101, state: "CLOSED", labels: ["AI", "status:release"] },
+        { number: 102, state: "OPEN", labels: ["AI", "status:inreview"] },
+      ],
+    });
+    assert.equal(partialChildren.shouldComplete, false);
+    assert.ok(partialChildren.reason.includes("#102"));
+
+    const emptyChildren = evaluateParentProjectCompletion({
+      parentState: "OPEN",
+      parentLabels: ["AI", "status:project"],
+      subIssues: [],
+    });
+    assert.equal(emptyChildren.shouldComplete, false);
+
+    const allReleased = evaluateParentProjectCompletion({
+      parentState: "OPEN",
+      parentLabels: ["AI", "status:project"],
+      subIssues: [
+        { number: 101, state: "CLOSED", labels: ["AI", "status:release"] },
+        { number: 102, state: "CLOSED", labels: ["AI", "status:release"] },
+      ],
+    });
+    assert.equal(allReleased.shouldComplete, true);
+
+    const alreadyDone = evaluateParentProjectCompletion({
+      parentState: "CLOSED",
+      parentLabels: ["AI", "status:done"],
+      subIssues: [
+        { number: 101, state: "CLOSED", labels: ["AI", "status:release"] },
+      ],
+    });
+    assert.equal(alreadyDone.shouldComplete, false);
+
+    // 3. Project + AI decomposition eligibility & idempotency
+    assert.equal(
+      hasProjectDecomposedMarker("Summary\n<!-- ai-project-decomposed -->\nList"),
+      true,
+    );
+    assert.equal(
+      evaluateProjectDecompositionEligibility({
+        issueState: "OPEN",
+        issueBody: "Build multi-step feature",
+        currentLabels: ["status:project", "AI"],
+        hasParent: false,
+        existingSubIssueCount: 0,
+      }).eligible,
+      true,
+    );
+    assert.equal(
+      evaluateProjectDecompositionEligibility({
+        issueState: "OPEN",
+        issueBody: "Without AI label",
+        currentLabels: ["status:project"],
+        hasParent: false,
+        existingSubIssueCount: 0,
+      }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateProjectDecompositionEligibility({
+        issueState: "OPEN",
+        issueBody: "Already has sub-issues",
+        currentLabels: ["status:project", "AI"],
+        hasParent: false,
+        existingSubIssueCount: 2,
+      }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateProjectDecompositionEligibility({
+        issueState: "OPEN",
+        issueBody: "Child issue itself",
+        currentLabels: ["status:project", "AI"],
+        hasParent: true,
+        existingSubIssueCount: 0,
+      }).eligible,
+      false,
+    );
+
+    // 4. Child task guardrail normalization (only riskMatrix-compliant tasks get AI + backlog)
+    const safeChild = normalizeDecomposedChildTask({
+      title: "feat: add pure helper",
+      ai_eligible: true,
+      impact: "Low",
+      severity: "Medium",
+    });
+    assert.equal(safeChild.aiEligible, true);
+    assert.equal(safeChild.initialStatusKey, "backlog");
+
+    const riskyChild = normalizeDecomposedChildTask({
+      title: "feat: migrate auth schema",
+      ai_eligible: true,
+      impact: "High",
+      severity: "Low",
+    });
+    assert.equal(riskyChild.aiEligible, false);
+    assert.equal(riskyChild.initialStatusKey, "wait");
+
+    const explicitHumanChild = normalizeDecomposedChildTask({
+      title: "chore: update workflow permissions",
+      ai_eligible: false,
+      impact: "Low",
+      severity: "Low",
+    });
+    assert.equal(explicitHumanChild.aiEligible, false);
+    assert.equal(explicitHumanChild.initialStatusKey, "wait");
   });
 });

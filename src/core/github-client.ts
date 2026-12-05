@@ -11,7 +11,9 @@ import type {
   KanbanStatusKey,
   KanbanSyncParams,
   KanbanSyncResult,
+  RelatedIssueSummary,
 } from "../types/domain.ts";
+import { evaluateParentProjectCompletion } from "../policies/risk-policy.ts";
 import {
   BOT_LOGIN_SUFFIX,
   DEFAULT_BOT_FALLBACK_NAME,
@@ -43,6 +45,7 @@ import {
   PROJECT_V2_ITEM_FIELD_VALUES_LIMIT,
   REPO_PROJECTS_V2_QUERY_LIMIT,
   RETRYABLE_HTTP_STATUS_CODES,
+  SUB_ISSUES_QUERY_LIMIT,
 } from "./constants.ts";
 
 interface ProjectV2FieldOption {
@@ -145,6 +148,31 @@ export interface GitHubClient {
     issueNumber: number,
     currentLabels: string[],
     targetStatusKey: KanbanStatusKey,
+  ) => Promise<boolean>;
+  getIssueHierarchy: (
+    repo: string,
+    issueNumber: number,
+  ) => Promise<{
+    hasParent: boolean;
+    parent: RelatedIssueSummary | null;
+    subIssues: RelatedIssueSummary[];
+    parentSubIssues: RelatedIssueSummary[];
+  }>;
+  addSubIssue: (
+    repo: string,
+    params: {
+      parentIssueNumber: number;
+      parentNodeId?: string;
+      childIssueNumber: number;
+      childNodeId?: string;
+      childDatabaseId?: number;
+    },
+  ) => Promise<void>;
+  completeParentProjectIfAllSubIssuesReleased: (
+    repo: string,
+    childIssueNumber: number,
+    board: BoardConfig,
+    projectNumberOverride?: string | number,
   ) => Promise<boolean>;
   syncIssueKanban: (params: KanbanSyncParams) => Promise<KanbanSyncResult>;
 }
@@ -349,13 +377,17 @@ export function createGitHubClient(
   async function graphql<T = Record<string, unknown>>(
     query: string,
     variables: Record<string, unknown> = {},
+    extraHeaders: Record<string, string> = {},
   ): Promise<T> {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const { res, bodyText } = await requestWithRetry(
         GITHUB_GRAPHQL_URL,
         {
           method: "POST",
-          headers,
+          headers: {
+            ...headers,
+            ...extraHeaders,
+          },
           body: JSON.stringify({ query, variables }),
         },
         "GraphQL POST /graphql",
@@ -665,6 +697,310 @@ export function createGitHubClient(
     }
   }
 
+  interface GraphQLIssueHierarchyNode {
+    id?: string;
+    databaseId?: number;
+    number?: number;
+    title?: string;
+    state?: string;
+    labels?: { nodes?: Array<{ name?: string } | null> };
+  }
+
+  function toRelatedIssueSummary(
+    node?: GraphQLIssueHierarchyNode | null,
+  ): RelatedIssueSummary | null {
+    if (!node?.number) return null;
+    return {
+      id: node.databaseId,
+      number: node.number,
+      nodeId: node.id,
+      title: node.title ?? "",
+      state: node.state ?? "OPEN",
+      labels: (node.labels?.nodes ?? [])
+        .map((l) => l?.name ?? "")
+        .filter(Boolean),
+    };
+  }
+
+  async function getIssueHierarchy(
+    repo: string,
+    issueNumber: number,
+  ): Promise<{
+    hasParent: boolean;
+    parent: RelatedIssueSummary | null;
+    subIssues: RelatedIssueSummary[];
+    parentSubIssues: RelatedIssueSummary[];
+  }> {
+    const [repoOwner, repoName] = repo.split("/");
+    try {
+      const data = await graphql<{
+        repository?: {
+          issue?: GraphQLIssueHierarchyNode & {
+            parent?:
+              | (GraphQLIssueHierarchyNode & {
+                  subIssues?: {
+                    nodes?: Array<GraphQLIssueHierarchyNode | null>;
+                  };
+                })
+              | null;
+            subIssues?: {
+              nodes?: Array<GraphQLIssueHierarchyNode | null>;
+            };
+          };
+        };
+      }>(
+        `query($owner: String!, $name: String!, $issueNumber: Int!) {
+          repository(owner: $owner, name: $name) {
+            issue(number: $issueNumber) {
+              id
+              databaseId
+              number
+              title
+              state
+              parent {
+                id
+                databaseId
+                number
+                title
+                state
+                labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) {
+                  nodes { name }
+                }
+                subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) {
+                  nodes {
+                    id
+                    databaseId
+                    number
+                    title
+                    state
+                    labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) {
+                      nodes { name }
+                    }
+                  }
+                }
+              }
+              subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) {
+                nodes {
+                  id
+                  databaseId
+                  number
+                  title
+                  state
+                  labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) {
+                    nodes { name }
+                  }
+                }
+              }
+            }
+          }
+        }`,
+        { owner: repoOwner, name: repoName, issueNumber },
+        { "GraphQL-Features": "sub_issues" },
+      );
+
+      const issueNode = data?.repository?.issue;
+      const parent = toRelatedIssueSummary(issueNode?.parent);
+      const subIssues = (issueNode?.subIssues?.nodes ?? [])
+        .map((n) => toRelatedIssueSummary(n))
+        .filter((n): n is RelatedIssueSummary => Boolean(n));
+      const parentSubIssues = (issueNode?.parent?.subIssues?.nodes ?? [])
+        .map((n) => toRelatedIssueSummary(n))
+        .filter((n): n is RelatedIssueSummary => Boolean(n));
+
+      return {
+        hasParent: Boolean(parent),
+        parent,
+        subIssues,
+        parentSubIssues,
+      };
+    } catch {
+      // Fallback to REST sub-issues endpoints
+      let parent: RelatedIssueSummary | null = null;
+      try {
+        const restParent = await rest<GitHubIssue>(
+          `/repos/${repo}/issues/${issueNumber}/parent`,
+        );
+        if (restParent?.number) {
+          parent = {
+            id: restParent.id,
+            number: restParent.number,
+            nodeId: restParent.node_id,
+            title: restParent.title,
+            state: restParent.state,
+            labels: extractLabelNames(restParent.labels),
+          };
+        }
+      } catch {
+        // 404 when the issue has no parent
+      }
+
+      let subIssues: RelatedIssueSummary[] = [];
+      try {
+        const restSubs = await rest<GitHubIssue[]>(
+          `/repos/${repo}/issues/${issueNumber}/sub_issues?per_page=${SUB_ISSUES_QUERY_LIMIT}`,
+        );
+        if (Array.isArray(restSubs)) {
+          subIssues = restSubs.map((s) => ({
+            id: s.id,
+            number: s.number,
+            nodeId: s.node_id,
+            title: s.title,
+            state: s.state,
+            labels: extractLabelNames(s.labels),
+          }));
+        }
+      } catch {
+        // Ignore if unsupported
+      }
+
+      let parentSubIssues: RelatedIssueSummary[] = [];
+      if (parent) {
+        try {
+          const restParentSubs = await rest<GitHubIssue[]>(
+            `/repos/${repo}/issues/${parent.number}/sub_issues?per_page=${SUB_ISSUES_QUERY_LIMIT}`,
+          );
+          if (Array.isArray(restParentSubs)) {
+            parentSubIssues = restParentSubs.map((s) => ({
+              id: s.id,
+              number: s.number,
+              nodeId: s.node_id,
+              title: s.title,
+              state: s.state,
+              labels: extractLabelNames(s.labels),
+            }));
+          }
+        } catch {
+          // Ignore if unsupported
+        }
+      }
+
+      return {
+        hasParent: Boolean(parent),
+        parent,
+        subIssues,
+        parentSubIssues,
+      };
+    }
+  }
+
+  async function addSubIssue(
+    repo: string,
+    {
+      parentIssueNumber,
+      parentNodeId,
+      childIssueNumber,
+      childNodeId,
+      childDatabaseId,
+    }: {
+      parentIssueNumber: number;
+      parentNodeId?: string;
+      childIssueNumber: number;
+      childNodeId?: string;
+      childDatabaseId?: number;
+    },
+  ): Promise<void> {
+    let resolvedParentNodeId = parentNodeId;
+    let resolvedChildNodeId = childNodeId;
+    let resolvedChildDbId = childDatabaseId;
+
+    if (!resolvedParentNodeId) {
+      const p = await getIssue(repo, parentIssueNumber);
+      resolvedParentNodeId = p.node_id;
+    }
+    if (!resolvedChildNodeId || !resolvedChildDbId) {
+      const c = await getIssue(repo, childIssueNumber);
+      resolvedChildNodeId = resolvedChildNodeId || c.node_id;
+      resolvedChildDbId = resolvedChildDbId ?? c.id;
+    }
+
+    try {
+      await graphql(
+        `mutation($parentId: ID!, $childId: ID!) {
+          addSubIssue(input: { issueId: $parentId, subIssueId: $childId }) {
+            issue { id }
+            subIssue { id }
+          }
+        }`,
+        { parentId: resolvedParentNodeId, childId: resolvedChildNodeId },
+        { "GraphQL-Features": "sub_issues" },
+      );
+      return;
+    } catch {
+      if (typeof resolvedChildDbId === "number") {
+        await rest(`/repos/${repo}/issues/${parentIssueNumber}/sub_issues`, {
+          method: "POST",
+          body: JSON.stringify({ sub_issue_id: resolvedChildDbId }),
+        });
+        return;
+      }
+      throw new Error(
+        `Failed to link child Issue #${childIssueNumber} as a sub-issue of #${parentIssueNumber}.`,
+      );
+    }
+  }
+
+  async function completeParentProjectIfAllSubIssuesReleased(
+    repo: string,
+    childIssueNumber: number,
+    board: BoardConfig,
+    projectNumberOverride?: string | number,
+  ): Promise<boolean> {
+    try {
+      const hierarchy = await getIssueHierarchy(repo, childIssueNumber);
+      if (!hierarchy.hasParent || !hierarchy.parent) {
+        return false;
+      }
+
+      const decision = evaluateParentProjectCompletion({
+        parentState: hierarchy.parent.state,
+        parentLabels: hierarchy.parent.labels,
+        statuses: board.statuses,
+        subIssues: hierarchy.parentSubIssues,
+      });
+
+      if (!decision.shouldComplete) {
+        console.log(
+          `[github-client] Parent #${hierarchy.parent.number}: ${decision.reason}`,
+        );
+        return false;
+      }
+
+      console.log(
+        `[github-client] Parent #${hierarchy.parent.number}: ${decision.reason}`,
+      );
+      await syncIssueKanban({
+        repo,
+        issueNumber: hierarchy.parent.number,
+        board,
+        projectNumberOverride,
+        statusKey: "done",
+      });
+
+      if (String(hierarchy.parent.state).toLowerCase() === "open") {
+        const childRefs = hierarchy.parentSubIssues
+          .map((s) => `#${s.number}`)
+          .join(", ");
+        await commentIssue(
+          repo,
+          hierarchy.parent.number,
+          `🎉 **Project 完了（全子 Issue \`Release\` 到達）**: 紐づくすべての子 Issue（${childRefs}）が \`Release\` に到達したため、本 Project Issue を **\`Done\`** へ移動し完了クローズしました。`,
+        ).catch(() => {});
+        await updateIssue(repo, hierarchy.parent.number, {
+          state: "closed",
+          state_reason: "completed",
+        }).catch(() => {});
+      }
+
+      return true;
+    } catch (err) {
+      console.warn(
+        `[github-client] Failed to check parent Project completion for child #${childIssueNumber}:`,
+        err,
+      );
+      return false;
+    }
+  }
+
   async function syncIssueKanban({
     repo,
     issueNumber,
@@ -713,6 +1049,14 @@ export function createGitHubClient(
       console.warn(
         `[github-client] No board configured or linked on caller repository "${repo}". Skipping board sync.`,
       );
+      if (statusKey === "release") {
+        await completeParentProjectIfAllSubIssuesReleased(
+          repo,
+          issueNumber,
+          board,
+          projectNumberOverride,
+        );
+      }
       return { issue, projectItemId: null };
     }
 
@@ -759,6 +1103,15 @@ export function createGitHubClient(
           fieldId: field.id,
           optionId: option.id,
         },
+      );
+    }
+
+    if (statusKey === "release") {
+      await completeParentProjectIfAllSubIssuesReleased(
+        repo,
+        issueNumber,
+        board,
+        projectNumberOverride,
       );
     }
 
@@ -1038,6 +1391,9 @@ export function createGitHubClient(
       resolveCommitIdentity,
       listBoardIssueSnapshots,
       applyExclusiveStatusLabel,
+      getIssueHierarchy,
+      addSubIssue,
+      completeParentProjectIfAllSubIssuesReleased,
       syncIssueKanban,
     };
 }
