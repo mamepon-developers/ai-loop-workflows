@@ -1,7 +1,11 @@
 import { execSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { planClaudeCliInstall } from "../policies/cache-policy.ts";
 import type { AiLoopConfig, RepoCommandsConfig } from "../types/domain.ts";
 import {
   CLAUDE_CLI_NPM_PACKAGE,
+  CLAUDE_CLI_PREFIX_ENV,
   COREPACK_NPM_PACKAGE,
   SHELL_CAPTURE_MAX_BUFFER_BYTES,
 } from "./constants.ts";
@@ -92,10 +96,49 @@ export function runQualityGates(
   }
 }
 
-export function ensureClaudeCliInstalled(): void {
+function isClaudeOnPath(): boolean {
   try {
     shCapture("command -v claude");
+    return true;
   } catch {
-    sh(`npm install -g ${CLAUDE_CLI_NPM_PACKAGE}`);
+    return false;
+  }
+}
+
+export interface EnsureClaudeCliDeps {
+  env?: NodeJS.ProcessEnv;
+  isOnPath?: () => boolean;
+  fileExists?: (path: string) => boolean;
+  runCommand?: (command: string, options?: ShellOptions) => void;
+}
+
+/**
+ * Claude Code CLI を用意する。`AI_LOOP_CLAUDE_CLI_PREFIX` が指定されている場合はその prefix に
+ * インストールし（actions/cache でキャッシュ可能）、キャッシュヒット時は再インストールを省略する。
+ */
+export function ensureClaudeCliInstalled({
+  env = process.env,
+  isOnPath = isClaudeOnPath,
+  fileExists = existsSync,
+  runCommand = sh,
+}: EnsureClaudeCliDeps = {}): void {
+  const prefix = env[CLAUDE_CLI_PREFIX_ENV];
+  const claudeOnPath = isOnPath();
+  const plan = planClaudeCliInstall({
+    claudeOnPath,
+    prefix,
+    cachedBinaryExists:
+      !claudeOnPath && !!prefix?.trim()
+        ? fileExists(join(prefix.trim(), "bin", "claude"))
+        : false,
+    packageName: CLAUDE_CLI_NPM_PACKAGE,
+  });
+  if (plan.action === "skip") return;
+  if (plan.action === "install") runCommand(plan.command);
+  if (plan.binDir) {
+    if (plan.action === "use-cache") {
+      console.log(`[shell] Claude Code CLI cache hit: ${plan.binDir}`);
+    }
+    env.PATH = env.PATH ? `${plan.binDir}${delimiter}${env.PATH}` : plan.binDir;
   }
 }

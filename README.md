@@ -204,6 +204,9 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 - **`pnpm` / `yarn` だけでなく `npm` リポジトリにもそのまま対応**
   `packageManager` に `"pnpm@10.11.0"` や `"yarn@4.5.0"` を指定した場合は Corepack でバージョンを揃えて実行し、`"npm"`（または `"npm@..."`）を指定した場合は Corepack を自動でスキップして Node.js 同梱の `npm` で `commands.install` を実行します。また、ビルドや Linter が不要なプロジェクトでは `commands.lint: ""` / `commands.build: ""` のように空文字にすると自動でスキップされます。
 
+- **依存関係と Claude Code CLI のキャッシュ**
+  環境変数 `AI_LOOP_CLAUDE_CLI_PREFIX` にディレクトリを指定すると、Claude Code CLI をその prefix にインストールします。そのディレクトリを `actions/cache` で保存しておけば、キャッシュヒット時は再インストールを省略し、キャッシュミス時は従来どおりインストールして完走します（未指定時は従来の `npm install -g`）。パッケージマネージャキャッシュ（`actions/setup-node` の `cache`）は、`resolvePackageManagerCache`（`src/policies/cache-policy.ts`）でロックファイルの有無から決めます（`pnpm-lock.yaml` → `pnpm`、`package-lock.json` → `npm`。ロックファイルが無いときは無効）。
+
 - **フォーマッタによる関係ない差分を除外する**
   Biome / Prettier などのフォーマッタは、AI が触っていないファイルまで書き換えることがあります。これを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存の差分を記録しておき、AI が編集していないファイルの差分はコミット前に元に戻します。関係ない設定ファイルが変わってチェック② に引っかかる、ということを防げます。
 
