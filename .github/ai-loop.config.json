@@ -2,7 +2,7 @@
   "aiLabel": "AI",
   "board": {
     "owner": "mamepon-developers",
-    "projectNumber": null,
+    "projectNumber": 1,
     "reconcileMode": "board-wins",
     "fields": {
       "status": "Status",
