@@ -13,6 +13,7 @@ import {
   evaluateReviewGateVerdict,
   evaluateReviewRevisionEligibility,
   evaluateSpecInitialStatus,
+  evaluateSpecWriteEligibility,
   evaluateSpecWriterEligibility,
   extractLinkedIssueNumber,
   formatAllowedRiskCells,
@@ -1074,6 +1075,129 @@ describe("write-spec blank Issue Wait handling (keep body, comment instead)", ()
         { id: 2, body: fallback, user: { login: "pat-user", type: "User" } },
       ]),
       "(補足コメントなし)",
+    );
+  });
+});
+
+describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () => {
+  const boardStatuses = {
+    project: "Project",
+    backlog: "Backlog",
+    ready: "Ready",
+    inprogress: "InProgress",
+    inreview: "InReview",
+    release: "Release",
+    done: "Done",
+    wait: "Wait",
+  };
+  const base = {
+    eventAction: "labeled",
+    issueState: "open",
+    issueBody: "",
+    currentLabels: ["AI", "status:backlog"],
+  };
+
+  it("stripHtmlComments removes single-line, multi-line and multiple comments", () => {
+    assert.equal(stripHtmlComments("<!-- a -->x<!--\nb\nc\n-->y<!-- d -->"), "xy");
+    assert.equal(stripHtmlComments(undefined), "");
+    assert.equal(isIssueBodyEmptyOrCommentsOnly("<!-- ai-spec-generated -->\n## 1. 概要"), false);
+  });
+
+  it("labeled: eligible for open AI Backlog Issue with blank / comments-only body", () => {
+    for (const issueBody of [null, "", "  \n", "<!-- hint -->\n<!--\nmulti\n-->"]) {
+      const r = evaluateSpecWriteEligibility({ ...base, issueBody });
+      assert.equal(r.eligible, true);
+      assert.equal(r.effectiveStatusKey, "backlog");
+      assert.ok(r.reason.length > 0);
+    }
+    assert.equal(evaluateSpecWriteEligibility({ ...base, eventAction: "LABELED", currentLabels: ["ai", "status:backlog"] }).eligible, true);
+  });
+
+  it("labeled: falls back to board Status when no status:* label exists", () => {
+    const r = evaluateSpecWriteEligibility({
+      ...base,
+      currentLabels: ["AI"],
+      boardStatusOptionName: "Backlog",
+      boardStatuses,
+    });
+    assert.equal(r.eligible, true);
+    assert.equal(r.effectiveStatusKey, "backlog");
+    for (const boardStatusOptionName of ["Ready", "Project", ""]) {
+      const n = evaluateSpecWriteEligibility({
+        ...base,
+        currentLabels: ["AI"],
+        boardStatusOptionName,
+        boardStatuses,
+      });
+      assert.equal(n.eligible, false, boardStatusOptionName);
+    }
+    const noBoard = evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI"], boardStatusOptionName: "Backlog" });
+    assert.equal(noBoard.eligible, false);
+    assert.equal(noBoard.effectiveStatusKey, "");
+  });
+
+  it("labeled: ineligible for human body, missing AI label, non-backlog, closed, Project, or marker", () => {
+    assert.equal(evaluateSpecWriteEligibility({ ...base, issueBody: "ログイン画面を直したい" }).eligible, false);
+    assert.equal(evaluateSpecWriteEligibility({ ...base, currentLabels: ["status:backlog"] }).eligible, false);
+    for (const status of ["ready", "wait", "inprogress"]) {
+      const r = evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI", `status:${status}`] });
+      assert.equal(r.eligible, false, status);
+      assert.equal(r.effectiveStatusKey, status);
+    }
+    assert.equal(evaluateSpecWriteEligibility({ ...base, issueState: "closed" }).eligible, false);
+    assert.equal(evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI", "status:project"] }).eligible, false);
+    assert.equal(evaluateSpecWriteEligibility({ ...base, subIssueCount: 2 }).eligible, false);
+    assert.equal(
+      evaluateSpecWriteEligibility({ ...base, issueBody: "<!-- ai-spec-generated -->" }).eligible,
+      false,
+    );
+  });
+
+  it("labeled: uses the latest status:* label from Issue events", () => {
+    const r = evaluateSpecWriteEligibility({
+      ...base,
+      currentLabels: ["AI", "status:backlog", "status:ready"],
+      issueEvents: [
+        { id: 1, event: "labeled", label: { name: "status:backlog" } },
+        { id: 2, event: "labeled", label: { name: "status:ready" } },
+      ],
+    });
+    assert.equal(r.eligible, false);
+    assert.equal(r.effectiveStatusKey, "ready");
+  });
+
+  it("opened: keeps legacy behavior (author notes allowed; marker / Project skipped)", () => {
+    const memo = evaluateSpecWriteEligibility({
+      eventAction: "opened",
+      issueState: "open",
+      issueBody: "作成者のメモ",
+      currentLabels: [],
+    });
+    assert.equal(memo.eligible, true);
+    assert.equal(memo.effectiveStatusKey, "");
+    assert.equal(
+      evaluateSpecWriteEligibility({ eventAction: "", issueState: "open", issueBody: "メモ" }).eligible,
+      true,
+    );
+    assert.equal(
+      evaluateSpecWriteEligibility({
+        eventAction: "opened",
+        issueState: "open",
+        issueBody: "<!-- ai-spec-generated -->\n本文",
+      }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateSpecWriteEligibility({
+        eventAction: "opened",
+        issueState: "open",
+        currentLabels: ["status:project"],
+      }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateSpecWriteEligibility({ eventAction: "opened", issueState: "open", subIssueCount: 1 }).eligible,
+      false,
     );
   });
 });
