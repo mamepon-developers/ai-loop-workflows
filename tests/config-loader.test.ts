@@ -7,8 +7,10 @@ import {
   DEFAULT_CONFIG,
   loadRepoConfig,
   normalizeConfig,
+  normalizeOutputLanguage,
   parseConfigJson,
 } from "../src/core/config-loader.ts";
+import { DEFAULT_OUTPUT_LANGUAGE } from "../src/core/constants.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "ai-loop-config-"));
@@ -114,5 +116,61 @@ describe("loadRepoConfig", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("normalizeOutputLanguage", () => {
+  it("returns the default language when undefined", () => {
+    assert.equal(normalizeOutputLanguage(undefined), "Japanese");
+    assert.equal(normalizeOutputLanguage(), "Japanese");
+  });
+
+  it("returns the given language string", () => {
+    assert.equal(normalizeOutputLanguage("English"), "English");
+  });
+
+  it("trims surrounding whitespace", () => {
+    assert.equal(normalizeOutputLanguage("  English  "), "English");
+  });
+
+  it("falls back to the default for empty, blank, or non-string values", () => {
+    assert.equal(normalizeOutputLanguage(""), "Japanese");
+    assert.equal(normalizeOutputLanguage("   "), "Japanese");
+    assert.equal(normalizeOutputLanguage(123), "Japanese");
+    assert.equal(normalizeOutputLanguage(null), "Japanese");
+  });
+});
+
+describe("normalizeConfig language", () => {
+  it("DEFAULT_CONFIG.language equals DEFAULT_OUTPUT_LANGUAGE", () => {
+    assert.equal(DEFAULT_OUTPUT_LANGUAGE, "Japanese");
+    assert.equal(DEFAULT_CONFIG.language, DEFAULT_OUTPUT_LANGUAGE);
+  });
+
+  it("defaults to Japanese when language is omitted", () => {
+    assert.equal(normalizeConfig({}).language, "Japanese");
+  });
+
+  it("keeps a configured language", () => {
+    assert.equal(normalizeConfig({ language: "English" }).language, "English");
+  });
+
+  it("trims surrounding whitespace", () => {
+    assert.equal(
+      normalizeConfig({ language: "  English  " }).language,
+      "English",
+    );
+  });
+
+  it("falls back to Japanese for empty or blank strings", () => {
+    assert.equal(normalizeConfig({ language: "" }).language, "Japanese");
+    assert.equal(normalizeConfig({ language: "   " }).language, "Japanese");
+  });
+
+  it("falls back to Japanese for non-string values", () => {
+    assert.equal(
+      normalizeConfig({ language: 123 as unknown as string }).language,
+      "Japanese",
+    );
   });
 });
