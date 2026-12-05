@@ -197,14 +197,45 @@ export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
   };
 }
 
+function errorReason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function parseConfigJson(
+  text: string,
+  sourcePath: string,
+): PartialAiLoopConfig {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error: unknown) {
+    throw new Error(
+      `Failed to parse config file "${sourcePath}": ${errorReason(error)}`,
+      { cause: error },
+    );
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(
+      `Invalid config file "${sourcePath}": root must be a JSON object`,
+    );
+  }
+  return parsed as PartialAiLoopConfig;
+}
+
 export function loadRepoConfig(
   configPath: string = DEFAULT_CONFIG_PATH,
 ): AiLoopConfig {
   if (!configPath || !existsSync(configPath)) {
     return normalizeConfig({});
   }
-  const parsed = JSON.parse(
-    readFileSync(configPath, "utf8"),
-  ) as PartialAiLoopConfig;
-  return normalizeConfig(parsed);
+  let text: string;
+  try {
+    text = readFileSync(configPath, "utf8");
+  } catch (error: unknown) {
+    throw new Error(
+      `Failed to read config file "${configPath}": ${errorReason(error)}`,
+      { cause: error },
+    );
+  }
+  return normalizeConfig(parseConfigJson(text, configPath));
 }
