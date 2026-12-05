@@ -362,8 +362,10 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 ```
 
 - `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を、`.github/ai-loop.config.json` の `board.projectNumber` に書きます（`null` のままでもリンクされたカンバンを自動検出しますが、Org 内に複数カンバンがある場合は番号を固定するのが確実です）。
+- `setup-board.sh` は Status 列で並ぶ **Board レイアウトのビュー（既定名 `Kanban`、環境変数 `BOARD_VIEW_NAME` で変更可）** を REST API で自動作成します。Board ビューが既にあれば作成をスキップするため、再実行しても重複しません。
+- API 未対応や権限不足でビューを作れなかった場合は、警告を出して正常終了します。その場合はプロジェクトを開いて **"+ New view" → "Board"** で手動追加してください。
 - カンバンを Web（`https://github.com/orgs/<product-org>/projects/<N>`）で開き、次の設定をしておくと見やすくなります。
-  1. 表示レイアウトを `Table` から **Board**（Column: `Status`）に切り替える
+  1. `Kanban`（Board）ビューを開く（自動作成できなかった場合は **Board**（Column: `Status`）のビューを追加する）
   2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
 - すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を `reconcile_mode: label-wins` で手動実行すると、既存 Issue もまとめてカンバンに反映されます。
 

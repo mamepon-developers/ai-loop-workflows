@@ -16,6 +16,13 @@ set -euo pipefail
 #   - Wait       : RED
 #   - Done       : PINK
 #
+# Board layout view ("Kanban") is created automatically via the REST API
+# (POST /orgs/{org}|/users/{user_id} /projectsV2/{number}/views, layout=board)
+# unless a BOARD_LAYOUT view already exists. Override the name with the
+# BOARD_VIEW_NAME env var. If the API call fails, a warning with manual steps
+# ("+ New view" → "Board") is printed and the script still exits 0.
+# The default "View 1" (table layout) cannot be changed via API and remains.
+#
 # Prerequisites:
 #   `gh` CLI authenticated with `repo` and `project` scopes (or GitHub App token in GH_TOKEN).
 
@@ -58,6 +65,7 @@ const targetProjectNumber = process.env.PROJECT_NUMBER
   ? Number(process.env.PROJECT_NUMBER)
   : null;
 const projectTitle = process.env.PROJECT_TITLE || `${repoName} Kanban`;
+const boardViewName = process.env.BOARD_VIEW_NAME || "Kanban";
 
 function graphql(query, variables = {}) {
   const inputPayload = { query, variables };
@@ -110,6 +118,9 @@ const projectFragment = `
   number
   title
   url
+  views(first: 20) {
+    nodes { id name layout }
+  }
   fields(first: 50) {
     nodes {
       ... on ProjectV2SingleSelectField {
@@ -245,6 +256,53 @@ for (const spec of desiredFields) {
     console.log(`  ✔ Created field "${spec.name}" (${spec.options.map((o) => `${o.name}:${o.color}`).join(", ")})`);
   }
 }
+
+// GraphQL has no mutation to create/update Projects v2 views, and the default
+// "View 1" is always TABLE_LAYOUT. Add a Board layout view via the REST API.
+function ensureBoardView() {
+  const views = project.views?.nodes ?? [];
+  const existingBoard = views.find((v) => v?.layout === "BOARD_LAYOUT");
+  if (existingBoard) {
+    console.log(`  ✔ Board view already exists ("${existingBoard.name}")`);
+    return;
+  }
+
+  try {
+    let ownerPath;
+    if (ownerType === "Organization") {
+      ownerPath = `/orgs/${encodeURIComponent(boardOwner)}`;
+    } else {
+      const userId = execFileSync(
+        "gh",
+        ["api", `/users/${encodeURIComponent(boardOwner)}`, "-q", ".id"],
+        { encoding: "utf8" },
+      ).trim();
+      if (!userId) throw new Error(`Could not resolve user id for ${boardOwner}`);
+      ownerPath = `/users/${userId}`;
+    }
+    const viewsPath = `${ownerPath}/projectsV2/${project.number}/views`;
+    execFileSync(
+      "gh",
+      [
+        "api", "-X", "POST", viewsPath,
+        "-H", "X-GitHub-Api-Version: 2022-11-28",
+        "-f", `name=${boardViewName}`,
+        "-f", "layout=board",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    console.log(`  ✔ Created board view "${boardViewName}"`);
+  } catch (err) {
+    const reason = String(err?.stderr || err?.message || err).trim();
+    console.warn(
+      `  ⚠ Board view could not be created automatically (${reason}).\n` +
+        `    Open ${project.url}, click "+ New view" → "Board", and name it "${boardViewName}".\n` +
+        `    The Board layout groups columns by the Status field by default.`,
+    );
+  }
+}
+
+ensureBoardView();
 
 console.log(`Board configured successfully: ${project.url} (projectNumber: ${project.number})`);
 EOF
