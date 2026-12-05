@@ -23,15 +23,16 @@ create_label() {
 # AI Execution Scope Label
 create_label "AI"                "7057ff" "Eligible for autonomous AI implementation"
 
-# Kanban 7-Status Labels (exclusive; colors aligned with setup-board.sh)
-# Backlog: Gray, Ready: Blue, InProgress: Green, InReview: Yellow, Release: Purple, Wait: Red, Done: Pink
+# Kanban 8-Status Labels (exclusive; colors aligned with setup-board.sh)
+# Project: Orange, Backlog: Gray, Ready: Blue, InProgress: Green, InReview: Yellow, Release: Purple, Wait: Red, Done: Pink
+create_label "status:project"    "fb8500" "Kanban Status: Project (Orange - parent project umbrella)"
 create_label "status:backlog"    "cfd3d7" "Kanban Status: Backlog (Gray)"
 create_label "status:ready"      "0969da" "Kanban Status: Ready (Blue - triggers AI Implementer)"
 create_label "status:inprogress" "1a7f37" "Kanban Status: InProgress (Green)"
 create_label "status:inreview"   "fbca04" "Kanban Status: InReview (Yellow)"
-create_label "status:release"    "8250df" "Kanban Status: Release (Purple - AI final forward status)"
+create_label "status:release"    "8250df" "Kanban Status: Release (Purple - task completion status)"
 create_label "status:wait"       "cf222e" "Kanban Status: Wait (Red - requires human decision)"
-create_label "status:done"       "f778ba" "Kanban Status: Done (Pink - human finalized)"
+create_label "status:done"       "f778ba" "Kanban Status: Done (Pink - Project completion status)"
 
 # Risk Evaluation Labels (exclusive per dimension)
 create_label "impact:low"        "c2e0c6" "System Impact: Low"

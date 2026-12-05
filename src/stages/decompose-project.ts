@@ -1,0 +1,249 @@
+#!/usr/bin/env node
+import { runClaudeJson } from "../core/claude-runner.ts";
+import { loadRepoConfig } from "../core/config-loader.ts";
+import {
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_READONLY,
+  DEFAULT_CONFIG_PATH,
+  GITHUB_WEB_BASE_URL,
+  LABEL_HUMAN_DECISION_REQUIRED,
+  LABEL_PREFIX_IMPACT,
+  LABEL_PREFIX_SEVERITY,
+  LABEL_PREFIX_STATUS,
+  PROJECT_DECOMPOSED_MARKER,
+} from "../core/constants.ts";
+import {
+  createGitHubClient,
+  extractLabelNames,
+} from "../core/github-client.ts";
+import { ensureClaudeCliInstalled } from "../core/shell-runner.ts";
+import {
+  renderMarkdownTemplate,
+  renderPrompt,
+} from "../core/template-engine.ts";
+import {
+  evaluateProjectDecompositionEligibility,
+  formatAllowedRiskCells,
+  formatHumanIssueComments,
+  normalizeDecomposedChildTask,
+} from "../policies/risk-policy.ts";
+import type { ProjectDecomposerOutput } from "../types/domain.ts";
+
+const repo = process.env.GITHUB_REPOSITORY ?? "";
+const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
+const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
+const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
+
+const gh = createGitHubClient(token);
+const config = loadRepoConfig(configPath);
+
+function stripLeadingSectionHeading(text: string | undefined): string {
+  return String(text ?? "")
+    .trim()
+    .replace(/^##\s*\d+\..*\r?\n+/, "")
+    .trim();
+}
+
+const [issue, issueEvents, hierarchy] = await Promise.all([
+  gh.getIssue(repo, issueNumber),
+  gh.listIssueEvents(repo, issueNumber),
+  gh.getIssueHierarchy(repo, issueNumber),
+]);
+const currentLabels = extractLabelNames(issue.labels);
+
+const eligibility = evaluateProjectDecompositionEligibility({
+  issueState: issue.state,
+  issueBody: issue.body,
+  currentLabels,
+  issueEvents,
+  aiLabel: config.aiLabel,
+  hasParent: hierarchy.hasParent,
+  existingSubIssueCount: hierarchy.subIssues.length,
+});
+
+if (!eligibility.eligible) {
+  console.log(
+    `[decompose-project] Skipping Issue #${issueNumber}: ${eligibility.reason}`,
+  );
+  process.exit(0);
+}
+
+await gh.syncIssueKanban({
+  repo,
+  issueNumber,
+  board: config.board,
+  statusKey: "project",
+});
+
+try {
+  ensureClaudeCliInstalled();
+
+  const issueComments = await gh.listIssueComments(repo, issueNumber);
+  const humanComments = formatHumanIssueComments(issueComments);
+
+  const prompt = renderPrompt("project-decomposer.md", {
+    ISSUE_TITLE: issue.title || "",
+    ISSUE_BODY: (issue.body || "").trim() || "(本文なし)",
+    HUMAN_COMMENTS: humanComments,
+    REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
+    ALLOWED_RISK_CELLS: formatAllowedRiskCells(config.guardrails.riskMatrix),
+    MAX_CHANGED_FILES:
+      config.guardrails.maxChangedFiles && config.guardrails.maxChangedFiles > 0
+        ? String(config.guardrails.maxChangedFiles)
+        : "上限なし",
+    MAX_CHANGED_LINES:
+      config.guardrails.maxChangedLines && config.guardrails.maxChangedLines > 0
+        ? String(config.guardrails.maxChangedLines)
+        : "上限なし",
+    PROTECTED_GLOBS:
+      config.guardrails.protectedGlobs.length > 0
+        ? config.guardrails.protectedGlobs.join(", ")
+        : "(なし)",
+  });
+
+  const decomposition = await runClaudeJson<ProjectDecomposerOutput>({
+    prompt,
+    allowedTools: CLAUDE_TOOLS_READONLY,
+    maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
+    oidcConfig: config.anthropic.oidc,
+  });
+
+  const rawTasks = Array.isArray(decomposition.tasks)
+    ? decomposition.tasks.filter((t) => Boolean(String(t?.title ?? "").trim()))
+    : [];
+
+  if (decomposition.needs_human_decision === true || rawTasks.length === 0) {
+    const reason =
+      decomposition.decision_reason ||
+      "Project 要件に設計判断が必要な箇所があり、安全な子 Issue 分割を一意に確定できませんでした。";
+    await gh.addLabels(repo, issueNumber, [LABEL_HUMAN_DECISION_REQUIRED]);
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber,
+      board: config.board,
+      statusKey: "wait",
+    });
+    await gh.commentIssue(
+      repo,
+      issueNumber,
+      `⏸️ **Project タスク分割にあたり人間の判断が必要です（Status: \`Wait\` へ移動）**: ${reason}\n\n補足コメントまたは本文を追記のうえ、再度 \`status:project\`（および \`${config.aiLabel}\`）ラベルを付与してください。`,
+    );
+    process.exit(0);
+  }
+
+  const createdSummaryLines: string[] = [];
+
+  for (let idx = 0; idx < rawTasks.length; idx++) {
+    const rawTask = rawTasks[idx];
+    const normalized = normalizeDecomposedChildTask(
+      rawTask,
+      config.guardrails.riskMatrix,
+    );
+
+    const parentContextBlock = `> **親 Project**: #${issueNumber}（推奨着手順: Step ${idx + 1}/${rawTasks.length}）\n\n`;
+    const decisionBanner = !normalized.aiEligible
+      ? `> ⚠️ **人間対応タスク（Status: \`Wait\`）**: 保護パス変更またはリスク基準超過を伴うため \`${config.aiLabel}\` ラベルは付与していません。人間が対応または確認してください。\n\n`
+      : "";
+
+    const childBody = renderMarkdownTemplate("github/issue/spec-body.md", {
+      AUTHOR_NOTES_BLOCK: parentContextBlock,
+      HUMAN_DECISION_BANNER: decisionBanner,
+      AI_LABEL: config.aiLabel,
+      IMPACT: normalized.impact,
+      SEVERITY: normalized.severity,
+      OVERVIEW_SECTION:
+        stripLeadingSectionHeading(rawTask.overview) || normalized.title,
+      INVESTIGATION_SECTION:
+        stripLeadingSectionHeading(rawTask.investigation) || "（調査結果なし）",
+      ACCEPTANCE_CRITERIA_SECTION:
+        stripLeadingSectionHeading(rawTask.acceptance_criteria) ||
+        `- [ ] \`${config.commands.lint}\` / \`${config.commands.typecheck}\` / \`${config.commands.build}\` / \`${config.commands.test}\` がすべてエラーなしで通る。`,
+      TEST_PLAN_SECTION:
+        stripLeadingSectionHeading(rawTask.test_plan) ||
+        `- \`${config.commands.test}\` を実行し、全テストケースが pass することを確認します。`,
+      RISK_RATIONALE_SECTION:
+        stripLeadingSectionHeading(rawTask.risk_rationale) ||
+        `- Impact: ${normalized.impact} / Severity: ${normalized.severity}`,
+    });
+
+    const childLabels = [
+      ...(normalized.aiEligible ? [config.aiLabel] : []),
+      `${LABEL_PREFIX_STATUS}${normalized.initialStatusKey}`,
+      `${LABEL_PREFIX_IMPACT}${normalized.impact.toLowerCase()}`,
+      `${LABEL_PREFIX_SEVERITY}${normalized.severity.toLowerCase()}`,
+    ];
+
+    const createdChild = await gh.createIssue(repo, {
+      title: normalized.title,
+      body: childBody,
+      labels: childLabels,
+    });
+
+    await gh.addSubIssue(repo, {
+      parentIssueNumber: issueNumber,
+      parentNodeId: issue.node_id,
+      childIssueNumber: createdChild.number,
+      childNodeId: createdChild.node_id,
+      childDatabaseId: createdChild.id,
+    });
+
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber: createdChild.number,
+      board: config.board,
+      statusKey: normalized.initialStatusKey,
+      impact: normalized.impact,
+      severity: normalized.severity,
+    });
+
+    const ownerBadge = normalized.aiEligible
+      ? `🤖 \`${config.aiLabel}\` (\`${normalized.impact} × ${normalized.severity}\`, Status: \`Backlog\`)`
+      : `👤 人間対応 (\`${normalized.impact} × ${normalized.severity}\`, Status: \`Wait\`)`;
+    createdSummaryLines.push(
+      `${idx + 1}. #${createdChild.number} ${normalized.title} — ${ownerBadge}`,
+    );
+  }
+
+  const latestParent = await gh.getIssue(repo, issueNumber);
+  const existingParentBody = (latestParent.body ?? "").trim();
+  const decomposedSection = [
+    PROJECT_DECOMPOSED_MARKER,
+    "## 分割された子 Issue（Sub-issues）",
+    decomposition.decomposition_summary
+      ? `${decomposition.decomposition_summary.trim()}\n`
+      : "",
+    ...createdSummaryLines,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const updatedParentBody = existingParentBody
+    ? `${existingParentBody}\n\n---\n\n${decomposedSection}\n`
+    : `${decomposedSection}\n`;
+  await gh.updateIssue(repo, issueNumber, { body: updatedParentBody });
+
+  await gh.commentIssue(
+    repo,
+    issueNumber,
+    `🗂️ **Project タスク分割完了（子 Issue ${createdSummaryLines.length} 件を作成）**:\n\n${decomposition.decomposition_summary ? `${decomposition.decomposition_summary.trim()}\n\n` : ""}${createdSummaryLines.join("\n")}\n\n各子 Issue はガードレール適合粒度で \`Backlog\` に配置されています。推奨順序に沿って \`status:ready\` を付与すると AI が自動実装し \`InReview\` まで進行します。すべての子 Issue が \`Release\` になると本 Project Issue は自動で \`Done\` へ移動します。`,
+  );
+
+  console.log(
+    `[decompose-project] Decomposed Project Issue #${issueNumber} into ${createdSummaryLines.length} sub-issues.`,
+  );
+} catch (err) {
+  console.error("[decompose-project] Failed to decompose Project issue:", err);
+  const runUrl = `${process.env.GITHUB_SERVER_URL || GITHUB_WEB_BASE_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
+  await gh.commentIssue(
+    repo,
+    issueNumber,
+    `⚠️ **Project タスク分割中にエラーが発生したため \`Wait\` に移動しました**: 人間の確認をお願いします（実行ログ: ${runUrl}）。`,
+  );
+  await gh.syncIssueKanban({
+    repo,
+    issueNumber,
+    board: config.board,
+    statusKey: "wait",
+  });
+  process.exit(1);
+}

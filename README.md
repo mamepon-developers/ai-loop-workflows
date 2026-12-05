@@ -71,19 +71,24 @@ flowchart LR
 
 ## 2. 基本の流れ
 
-カンバンは 7 つのステータスで管理します。
+カンバンは 8 つのステータスで管理します。
+
+- **子 Issue / 親のない単体 Issue** は **`Release`** が終了（完了）です。
+- **複数タスクを束ねる親 Issue（`Project`）** は、すべての子 Issue が `Release` になった時点（または手動クローズ時）で **`Done`** になり完了します。
 
 ```mermaid
 flowchart LR
-    B["Backlog"] -->|"👤 AI + status:ready / ドラッグ"| RD["Ready"]
+    PRJ["Project"] -->|"🤖 AI付与で子Issue分割"| B["Backlog"]
+    B -->|"👤 AI + status:ready / ドラッグ"| RD["Ready"]
     RD -->|"🤖領域"| IP["InProgress"]
     IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
     IR -->|"👤 Request changes"| IP
-    IR -->|"👤 Approve"| REL["Release"]
-    REL -->|"👤 Close"| DN["Done"]
+    IR -->|"👤 Approve"| REL["Release (タスク完了)"]
+    PRJ -->|"🤖 全子IssueがRelease到達 / 👤 Close"| DN["Done (Project完了)"]
     REL -.->|"↺ 次Issue起票"| B
 
-    B -.->|"⚠️ 要判断"| W["Wait"]
+    PRJ -.->|"⚠️ 要判断"| W["Wait"]
+    B -.->|"⚠️ 要判断"| W
     RD -.->|"⚠️ 人間領域"| W
     IP -.->|"⚠️ 失敗"| W
     IR -.->|"🛑 違反 / 手直し上限 / 競合解消不可"| W
@@ -91,11 +96,12 @@ flowchart LR
     W -.->|"👤 コメント回答 + status:ready"| RD
 ```
 
-### 1つの Issueが完了するまで
+### 1つの Issue（または Project）が完了するまで
 
 | # | 誰が | やること | ステータス |
 | :---: | :---: | :--- | :--- |
-| 1 | 👤 | Issueを作る（タイトルだけでも OK） | `Backlog` |
+| 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が規約内で `InReview` まで進める複数の子 Issue（Sub-issues）に自動分割 | `Project` → 子は `Backlog` |
+| 1 | 👤 | （単体タスクの場合）Issueを作る（タイトルだけでも OK） | `Backlog` |
 | 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
 | 3 | 👤 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
 | 4 | 🤖 | ブランチ `ai/issue-<番号>` で実装し、lint / typecheck / build / test を実行 | `InProgress` |
@@ -103,8 +109,8 @@ flowchart LR
 | 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PRに `auto-release:eligible` ラベルを付ける | `InReview` |
 | 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
 | 8 | 🤖 | PRを Squash Merge する | `Release` |
-| 9 | 🤖 | マージ後にスモークテストを実行し、次の改善案を新しい Issueとして起票 | `Release` |
-| 10 | 👤 | 結果を確認して Issueを Close | `Done` |
+| 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issueを完了クローズ（次の改善案も起票） | `Release` |
+| 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、親 `Project` を自動で `Done` へ移動し完了クローズ | `Done` |
 
 **途中で問題が起きたら**、AI は `Wait` に移して Issueに理由をコメントします。人が Issueコメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
 
@@ -112,13 +118,14 @@ flowchart LR
 
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
+| **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票（`project-decomposer.yml`）。 |
 | **`Backlog`** | 👤🤖 | Issue作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issueに追記（`spec-writer.yml`）。判断が必要なら `Wait` へ。 |
 | **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
-| **`Release`** | 🤖 | 人が PRを Approve | Squash Merge（`approve-release.yml`）。他の PRと競合していれば自動でリベースして再チェック。マージ後にスモークテストと次の Issue起票（`deploy-and-loop.yml`）。 |
+| **`Release`** | 🤖👤 | 人が PRを Approve / 子・単体 Issueの Close | **子 Issueおよび親のない Issueの完了状態**。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズ（`deploy-and-loop.yml`）。 |
 | **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issueにコメントします（下記参照）。 |
-| **`Done`** | 👤 | Issueを Close / `status:done` を付ける | ラベルとカンバンを `Done` に更新（`kanban-sync.yml`）。 |
+| **`Done`** | 🤖👤 | 全子 Issueが `Release` / Project を Close | **Project（親 Issue）の完了状態**。紐づく子 Issueがすべて `Release` になるか、親 Issueを Close すると `Done` に移ります。 |
 
 `Wait` になる主なケース:
 
@@ -185,7 +192,8 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
   - ステータスは基本的に `status:*` ラベルで変更します。誰がいつ変えたかが Issueの履歴に残るためです。
   - カンバンのカードを直接ドラッグしても、`kanban-reconcile.yml`（定期実行・手動実行）がラベルと揃えます。どちらに合わせるかは `board.reconcileMode` で選べます（`board-wins`: カンバンに合わせる / `label-wins`: ラベルに合わせる / `latest-wins`: 新しく変更された方に合わせる）。
   - `status:*` ラベルが2つ付いた場合は、後から付けた方だけを残します。`impact:*` / `severity:*` も同じです。
-  - Issueを Close すると、自動で `status:done` になりカンバンも `Done` に移ります。
+  - Issueを Close すると、子 Issue・親のない通常 Issueは `status:release`（`Release`）に、`Project`（親 Issue）は `status:done`（`Done`）に移ります。
+  - `Project` にある親 Issueの子 Issueがすべて `Release` になると、親 Issueも自動で `Done` に移ります。
 
 - **PR同士の競合を自動で解消する**
   複数の PRを並行で進めていて、Approve 時にベースブランチが進んでいた場合は、1つずつ順番に最新のベースブランチへリベースします。競合があれば AI が解消し（触ってはいけないファイルは除く）、テストとチェック② をやり直してからマージします。解消できなければ、理由と競合ファイルを書いて `Wait` へ移します。
@@ -207,21 +215,23 @@ TypeScript は Node.js 24 で直接実行します（`--experimental-strip-types
 
 ```text
 ai-loop-workflows/
-├── .github/workflows/                 # 再利用ワークフロー（8本）
+├── .github/workflows/                 # 再利用ワークフロー（9本）
 │   ├── reusable-kanban-sync.yml       # ラベル変更・Close → カンバンに反映
 │   ├── reusable-kanban-reconcile.yml  # カンバンを直接動かしたときのズレを修正
+│   ├── reusable-project-decomposer.yml # Project + AI: 複数子Issueへ自動分割
 │   ├── reusable-spec-writer.yml       # Backlog: 仕様を書く
 │   ├── reusable-implementer.yml       # Ready → InProgress → InReview: 実装して PR作成
 │   ├── reusable-review-gate.yml       # InReview: 差分チェック
 │   ├── reusable-revise-pr.yml         # Request changes → 修正
 │   ├── reusable-approve-release.yml   # Approve → マージ
-│   └── reusable-deploy-and-loop.yml   # Release: スモークテスト・次の Issue起票
+│   └── reusable-deploy-and-loop.yml   # Release: スモークテスト・完了クローズ・次の Issue起票
 │
 ├── src/
-│   ├── types/domain.ts                # 共通の型・7ステータスの定義
+│   ├── types/domain.ts                # 共通の型・8ステータスの定義
 │   ├── stages/                        # 各ワークフローの処理本体
 │   │   ├── sync-kanban.ts
 │   │   ├── reconcile-kanban.ts
+│   │   ├── decompose-project.ts
 │   │   ├── write-spec.ts
 │   │   ├── implement.ts
 │   │   ├── evaluate-gate.ts
@@ -229,7 +239,7 @@ ai-loop-workflows/
 │   │   ├── promote-release.ts
 │   │   └── deploy-and-discover.ts
 │   ├── policies/                      # 判定ロジック（副作用なし・単体テスト対象）
-│   │   ├── risk-policy.ts             # リスク表・手直し回数・競合などの判定
+│   │   ├── risk-policy.ts             # リスク表・Project分割/完了・手直し回数・競合などの判定
 │   │   └── diff-guardrail-policy.ts   # 保護ファイル・変更量・テスト削除の判定
 │   └── core/                          # 外部とのやりとり
 │       ├── constants.ts               # ラベル名などの定数
@@ -237,11 +247,12 @@ ai-loop-workflows/
 │       ├── template-engine.ts         # プロンプト・Markdown テンプレートの展開
 │       ├── oidc-auth.ts               # Anthropic の OIDC 認証
 │       ├── claude-runner.ts           # Claude Code CLI の実行
-│       ├── github-client.ts           # GitHub API（リトライ付き）・ラベル・カンバン操作
+│       ├── github-client.ts           # GitHub API（リトライ・Sub-issues付き）・ラベル・カンバン操作
 │       ├── shell-runner.ts            # lint / test などのコマンド実行
 │       └── paths.ts
 │
-├── prompts/                           # Claude Code へのプロンプト（7本）
+├── prompts/                           # Claude Code へのプロンプト（8本）
+│   ├── project-decomposer.md          # Project をガードレール適合粒度の複数子 Issueに分割する
 │   ├── spec-writer.md                 # 仕様を書く
 │   ├── implementer.md                 # 実装する
 │   ├── acceptance-checker.md          # 受け入れ条件を確認する
@@ -258,9 +269,9 @@ ai-loop-workflows/
 │   └── caller-repo/                   # プロダクト側にコピーするファイル一式
 │       ├── .github/ISSUE_TEMPLATE/    # Issueテンプレート
 │       ├── .github/ai-loop.config.json
-│       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（8本）
-│       ├── .github/scripts/setup-board.sh   # カンバン作成
-│       ├── .github/scripts/setup-labels.sh  # ラベル作成（18個）
+│       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（9本）
+│       ├── .github/scripts/setup-board.sh   # カンバン作成（8ステータス）
+│       ├── .github/scripts/setup-labels.sh  # ラベル作成（19個）
 │       ├── .github/scripts/smoke-test.sh    # スモークテストのひな形
 │       └── CLAUDE.md                  # Claude Code 向けの開発ルールのひな形
 ├── actions/                           # 単体でも使える Composite Actions
@@ -292,6 +303,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | :--- | :--- |
 | `.github/workflows/kanban-sync.yml` | ラベル変更・IssueClose |
 | `.github/workflows/kanban-reconcile.yml` | 定期実行・手動実行 |
+| `.github/workflows/project-decomposer.yml` | `AI` + `status:project` を付けたとき |
 | `.github/workflows/spec-writer.yml` | Issue作成 |
 | `.github/workflows/implementer.yml` | `AI` + `status:ready` を付けたとき |
 | `.github/workflows/review-gate.yml` | `ai/issue-*` の PR作成・更新 |
@@ -323,10 +335,10 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 ```bash
 cd /path/to/your-product-repo
 
-# ラベル18個を作成
+# ラベル19個を作成
 bash .github/scripts/setup-labels.sh <product-org>/<product-repo>
 
-# カンバンを作成してリポジトリにリンク、7ステータスを設定
+# カンバンを作成してリポジトリにリンク、8ステータスを設定
 bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 ```
 
@@ -336,18 +348,19 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
   2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
 
 <details>
-<summary>📋 作成されるラベル18個（クリックで展開）</summary>
+<summary>📋 作成されるラベル19個（クリックで展開）</summary>
 
 | 種類 | ラベル | 色 | 用途 |
 | :--- | :--- | :---: | :--- |
 | **AI 対象** | `AI` | `#7057ff` | AI に任せる Issueに付ける |
-| **ステータス**（1つだけ） | `status:backlog` | `#cfd3d7` | カンバン `Backlog`（Gray） |
+| **ステータス**（1つだけ） | `status:project` | `#fb8500` | カンバン `Project`（Orange）。`AI` と一緒に付けると複数の子 Issueに自動分割 |
+| | `status:backlog` | `#cfd3d7` | カンバン `Backlog`（Gray） |
 | | `status:ready` | `#0969da` | カンバン `Ready`（Blue）。`AI` と一緒に付けると実装開始 |
 | | `status:inprogress` | `#1a7f37` | カンバン `InProgress`（Green） |
 | | `status:inreview` | `#fbca04` | カンバン `InReview`（Yellow） |
-| | `status:release` | `#8250df` | カンバン `Release`（Purple） |
+| | `status:release` | `#8250df` | カンバン `Release`（Purple）。子 Issue・単体 Issueの完了状態 |
 | | `status:wait` | `#cf222e` | カンバン `Wait`（Red） |
-| | `status:done` | `#f778ba` | カンバン `Done`（Pink） |
+| | `status:done` | `#f778ba` | カンバン `Done`（Pink）。`Project`（親 Issue）の完了状態 |
 | **影響度**（1つだけ） | `impact:low` / `medium` / `high` | 緑/黄/赤系 | システムへの影響の大きさ |
 | **深刻度**（1つだけ） | `severity:low` / `medium` / `high` | 青/黄/赤系 | 機能・ビジネス上の深刻さ |
 | **差分チェック結果** | `auto-release:eligible` | `#0e8a16` | 合格。Approve すると自動マージされる |
@@ -449,8 +462,8 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 | 1 | 小さなタスク（例:「〇〇関数の境界値テストを追加」）を**タイトルだけ**で Issue作成 | 本文に仕様が追記され、`status:backlog` が付き、カンバンの `Backlog` に入る |
 | 2 | 仕様を確認して `AI` と `status:ready` を付ける | `Ready` → `InProgress` → `InReview` と進み、Bot が PRを作ってあなたをレビュアーに指定する。Issueの受け入れ条件にチェックが入り、先頭に PRリンクが付く。差分チェック結果が Issueに記録され、PRに `auto-release:eligible` が付く |
 | 3 | （任意）PRに Request changes で軽い修正を依頼 | 一度 `InProgress` に戻り、修正が push されて再レビュー依頼が来る |
-| 4 | PRを Approve | Bot が Squash Merge し、`Release` に移る。スモークテストと次の Issue起票が実行される |
-| 5 | Issueを Close | `status:done` になり、カンバンの `Done` に移る |
+| 4 | PRを Approve | Bot が Squash Merge し、`Release` に移る。スモークテスト通過で対象 Issueが完了クローズされ、次の Issue起票が実行される |
+| 5 | （任意）`status:project` + `AI` で親 Issueを試す | ガードレール適合粒度の複数の子 Issue（Sub-issues）が自動作成され、すべての子 Issueが `Release` になると親 Issueが自動で `Done` に移り完了クローズされる |
 
 <details>
 <summary>💡 補足:Organization を使わず、個人アカウントで使う場合</summary>
@@ -482,6 +495,7 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
       "severity": "Severity"
     },
     "statuses": {
+      "project": "Project",
       "backlog": "Backlog",
       "ready": "Ready",
       "inprogress": "InProgress",

@@ -20,7 +20,7 @@ inputs:
     required: false
     default: ""
   status:
-    description: "Target Kanban status key (backlog | ready | inprogress | inreview | release | wait | done)"
+    description: "Target Kanban status key (project | backlog | ready | inprogress | inreview | release | wait | done)"
     required: false
     default: ""
   impact:

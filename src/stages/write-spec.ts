@@ -21,6 +21,7 @@ import {
   formatAllowedRiskCells,
   formatHumanIssueComments,
   hasSpecMarker,
+  isProjectIssue,
   normalizeRiskLevel,
 } from "../policies/risk-policy.ts";
 import type { SpecWriterOutput } from "../types/domain.ts";
@@ -34,7 +35,10 @@ const gh = createGitHubClient(
 );
 const config = loadRepoConfig(configPath);
 
-const issue = await gh.getIssue(repo, issueNumber);
+const [issue, hierarchy] = await Promise.all([
+  gh.getIssue(repo, issueNumber),
+  gh.getIssueHierarchy(repo, issueNumber),
+]);
 const currentLabels = extractLabelNames(issue.labels);
 
 function stripLeadingSectionHeading(text: string | undefined): string {
@@ -42,6 +46,26 @@ function stripLeadingSectionHeading(text: string | undefined): string {
     .trim()
     .replace(/^##\s*\d+\..*\r?\n+/, "")
     .trim();
+}
+
+if (
+  isProjectIssue({
+    currentLabels,
+    hasParent: hierarchy.hasParent,
+    subIssueCount:
+      hierarchy.subIssues.length || (issue.sub_issues_summary?.total ?? 0),
+  })
+) {
+  await gh.syncIssueKanban({
+    repo,
+    issueNumber,
+    board: config.board,
+    statusKey: "project",
+  });
+  console.log(
+    `[write-spec] Issue #${issueNumber} is a Project parent issue. Synced to Project and skipping single-task AI spec generation.`,
+  );
+  process.exit(0);
 }
 
 if (hasSpecMarker(issue.body)) {

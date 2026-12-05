@@ -50,6 +50,7 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
       severity: "Severity",
     },
     statuses: {
+      project: "Project",
       backlog: "Backlog",
       ready: "Ready",
       inprogress: "InProgress",

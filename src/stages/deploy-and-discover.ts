@@ -98,19 +98,23 @@ if (!discoverOnly) {
   try {
     runDeployAndSmokeVerification();
 
-    // Note: AI automatic status progression ends at `Release`.
-    // Keep Status as `Release` (do NOT move to `Done` or close the issue automatically) so humans finalize Done.
+    // Child sub-issues and parentless task issues finish at `Release`.
+    // Sync Status to `Release` (which also auto-completes a parent `Project` to `Done` when all sub-issues reach `Release`) and close the task issue.
     for (const num of targetIssues) {
       await gh.commentIssue(
         repo,
         num,
-        "🚀 **Release デプロイ＆疎通ヘルスチェック検証に成功しました**: AI による自動進行は `Release` まで完了しました。最終確認のうえ、人間側で **`Done`** へ移動・クローズしてください。",
+        "🚀 **Release デプロイ＆疎通ヘルスチェック検証に成功しました**: タスクの終了定義である **`Release`** に到達したため、本 Issue を完了クローズしました。",
       );
       await gh.syncIssueKanban({
         repo,
         issueNumber: num,
         board: config.board,
         statusKey: "release",
+      });
+      await gh.updateIssue(repo, num, {
+        state: "closed",
+        state_reason: "completed",
       });
     }
   } catch (err) {

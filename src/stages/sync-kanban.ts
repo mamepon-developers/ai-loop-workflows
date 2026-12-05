@@ -2,6 +2,7 @@
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
   DEFAULT_CONFIG_PATH,
+  ISSUE_EVENT_CLOSED,
   ISSUE_EVENT_LABELED,
 } from "../core/constants.ts";
 import {
@@ -20,9 +21,15 @@ const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
 
-const [issue, issueEvents] = await Promise.all([
+const isClosedEvent =
+  eventAction.trim().toLowerCase() === ISSUE_EVENT_CLOSED;
+
+const [issue, issueEvents, hierarchy] = await Promise.all([
   gh.getIssue(repo, issueNumber),
   gh.listIssueEvents(repo, issueNumber),
+  isClosedEvent
+    ? gh.getIssueHierarchy(repo, issueNumber)
+    : Promise.resolve(null),
 ]);
 const currentLabels = extractLabelNames(issue.labels);
 
@@ -32,6 +39,10 @@ const intent = resolveKanbanSyncIntent({
   currentLabels,
   issueEvents,
   aiLabel: config.aiLabel,
+  hasParent: hierarchy ? hierarchy.hasParent : Boolean(issue.parent_issue_url),
+  subIssueCount: hierarchy
+    ? hierarchy.subIssues.length
+    : (issue.sub_issues_summary?.total ?? 0),
 });
 
 if (!intent.shouldSync) {
