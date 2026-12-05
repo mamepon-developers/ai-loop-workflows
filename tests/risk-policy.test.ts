@@ -12,6 +12,7 @@ import {
   evaluateReviewGateVerdict,
   evaluateReviewRevisionEligibility,
   evaluateSpecInitialStatus,
+  evaluateSpecWriterEligibility,
   extractLinkedIssueNumber,
   formatAllowedRiskCells,
   formatHumanIssueComments,
@@ -958,5 +959,42 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     });
     assert.equal(explicitHumanChild.aiEligible, false);
     assert.equal(explicitHumanChild.initialStatusKey, "wait");
+
+    // 5. Spec Writer duplicate-execution suppression for title-only child sub-issues
+    const projectParentSpec = evaluateSpecWriterEligibility({
+      issueBody: "Parent requirements",
+      currentLabels: ["AI", "status:project"],
+      hasParent: false,
+      subIssueCount: 0,
+    });
+    assert.equal(projectParentSpec.eligible, false);
+    assert.equal(projectParentSpec.syncProjectBoard, true);
+
+    const emptyChildSubIssueSpec = evaluateSpecWriterEligibility({
+      issueBody: "",
+      currentLabels: [],
+      hasParent: true,
+      subIssueCount: 0,
+    });
+    assert.equal(emptyChildSubIssueSpec.eligible, false);
+    assert.equal(emptyChildSubIssueSpec.syncProjectBoard, false);
+    assert.equal(emptyChildSubIssueSpec.syncBacklogIfUnlabeled, false);
+
+    const standaloneTitleOnlySpec = evaluateSpecWriterEligibility({
+      issueBody: "",
+      currentLabels: ["AI"],
+      hasParent: false,
+      subIssueCount: 0,
+    });
+    assert.equal(standaloneTitleOnlySpec.eligible, true);
+
+    const manualPreSpecIssue = evaluateSpecWriterEligibility({
+      issueBody: "<!-- ai-spec-generated -->\n## 1. 概要",
+      currentLabels: [],
+      hasParent: false,
+      subIssueCount: 0,
+    });
+    assert.equal(manualPreSpecIssue.eligible, false);
+    assert.equal(manualPreSpecIssue.syncBacklogIfUnlabeled, true);
   });
 });

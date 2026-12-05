@@ -2,15 +2,12 @@
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
-  CLAUDE_MAX_TURNS,
-  CLAUDE_TOOLS_READONLY,
   DEFAULT_CONFIG_PATH,
   GITHUB_WEB_BASE_URL,
   LABEL_HUMAN_DECISION_REQUIRED,
-  LABEL_PREFIX_IMPACT,
-  LABEL_PREFIX_SEVERITY,
-  LABEL_PREFIX_STATUS,
   PROJECT_DECOMPOSED_MARKER,
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_READONLY,
 } from "../core/constants.ts";
 import {
   createGitHubClient,
@@ -27,7 +24,7 @@ import {
   formatHumanIssueComments,
   normalizeDecomposedChildTask,
 } from "../policies/risk-policy.ts";
-import type { ProjectDecomposerOutput } from "../types/domain.ts";
+import type { GitHubIssue, ProjectDecomposerOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
@@ -74,6 +71,8 @@ await gh.syncIssueKanban({
   board: config.board,
   statusKey: "project",
 });
+
+const createdChildRefs: string[] = [];
 
 try {
   ensureClaudeCliInstalled();
@@ -131,10 +130,7 @@ try {
     process.exit(0);
   }
 
-  const createdSummaryLines: string[] = [];
-
-  for (let idx = 0; idx < rawTasks.length; idx++) {
-    const rawTask = rawTasks[idx];
+  const preparedTasks = rawTasks.map((rawTask, idx) => {
     const normalized = normalizeDecomposedChildTask(
       rawTask,
       config.guardrails.riskMatrix,
@@ -166,18 +162,21 @@ try {
         `- Impact: ${normalized.impact} / Severity: ${normalized.severity}`,
     });
 
-    const childLabels = [
-      ...(normalized.aiEligible ? [config.aiLabel] : []),
-      `${LABEL_PREFIX_STATUS}${normalized.initialStatusKey}`,
-      `${LABEL_PREFIX_IMPACT}${normalized.impact.toLowerCase()}`,
-      `${LABEL_PREFIX_SEVERITY}${normalized.severity.toLowerCase()}`,
-    ];
+    return { idx, normalized, childBody };
+  });
 
+  // Step 1: Create all child Issues with title only and empty body, and link each as a Sub-issue first
+  const createdChildren: Array<{
+    issue: GitHubIssue;
+    prepared: (typeof preparedTasks)[number];
+  }> = [];
+
+  for (const prepared of preparedTasks) {
     const createdChild = await gh.createIssue(repo, {
-      title: normalized.title,
-      body: childBody,
-      labels: childLabels,
+      title: prepared.normalized.title,
+      body: "",
     });
+    createdChildRefs.push(`#${createdChild.number}`);
 
     await gh.addSubIssue(repo, {
       parentIssueNumber: issueNumber,
@@ -186,6 +185,21 @@ try {
       childNodeId: createdChild.node_id,
       childDatabaseId: createdChild.id,
     });
+
+    createdChildren.push({ issue: createdChild, prepared });
+  }
+
+  // Step 2: Populate specification body, labels, and Kanban board fields on each created child Issue
+  const createdSummaryLines: string[] = [];
+
+  for (const { issue: createdChild, prepared } of createdChildren) {
+    const { idx, normalized, childBody } = prepared;
+
+    await gh.updateIssue(repo, createdChild.number, { body: childBody });
+
+    if (normalized.aiEligible) {
+      await gh.addLabels(repo, createdChild.number, [config.aiLabel]);
+    }
 
     await gh.syncIssueKanban({
       repo,
@@ -234,16 +248,34 @@ try {
 } catch (err) {
   console.error("[decompose-project] Failed to decompose Project issue:", err);
   const runUrl = `${process.env.GITHUB_SERVER_URL || GITHUB_WEB_BASE_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID || ""}`;
-  await gh.commentIssue(
-    repo,
-    issueNumber,
-    `⚠️ **Project タスク分割中にエラーが発生したため \`Wait\` に移動しました**: 人間の確認をお願いします（実行ログ: ${runUrl}）。`,
-  );
-  await gh.syncIssueKanban({
-    repo,
-    issueNumber,
-    board: config.board,
-    statusKey: "wait",
-  });
+  const partialNote =
+    createdChildRefs.length > 0
+      ? `\n\n> ℹ️ エラー発生前に作成済みの子 Issue: ${createdChildRefs.join(", ")}`
+      : "";
+  await gh
+    .commentIssue(
+      repo,
+      issueNumber,
+      `⚠️ **Project タスク分割中にエラーが発生したため \`Wait\` に移動しました**: 人間の確認をお願いします（実行ログ: ${runUrl}）。${partialNote}`,
+    )
+    .catch((commentErr) => {
+      console.warn(
+        "[decompose-project] Failed to post error comment on parent issue:",
+        commentErr,
+      );
+    });
+  await gh
+    .syncIssueKanban({
+      repo,
+      issueNumber,
+      board: config.board,
+      statusKey: "wait",
+    })
+    .catch((syncErr) => {
+      console.warn(
+        "[decompose-project] Failed to move parent issue to Wait on error:",
+        syncErr,
+      );
+    });
   process.exit(1);
 }

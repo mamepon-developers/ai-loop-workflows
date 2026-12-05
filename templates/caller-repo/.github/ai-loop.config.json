@@ -46,7 +46,7 @@
       "checkSpecAlignment": true
     },
     "maxChangedFiles": 12,
-    "maxChangedLines": 300,
+    "maxChangedLines": 400,
     "maxReviewIterations": 3,
     "autoRebaseOnConflict": true,
     "protectedGlobs": [

@@ -209,6 +209,29 @@ const TRANSIENT_GRAPHQL_TYPES = new Set([
   "RATE_LIMITED",
 ]);
 
+const PROJECT_ITEM_ALREADY_EXISTS_RE =
+  /content already exists in this project/i;
+
+export function isProjectItemAlreadyExistsError(err: unknown): boolean {
+  if (!err) return false;
+  if (Array.isArray(err)) {
+    return err.some((entry) => {
+      if (!entry || typeof entry !== "object") return false;
+      const msg = (entry as { message?: unknown }).message;
+      return (
+        typeof msg === "string" && PROJECT_ITEM_ALREADY_EXISTS_RE.test(msg)
+      );
+    });
+  }
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+        ? err
+        : JSON.stringify(err);
+  return PROJECT_ITEM_ALREADY_EXISTS_RE.test(message);
+}
+
 export function isRetryableHttpStatus(status: number, bodyText = ""): boolean {
   if (RETRYABLE_HTTP_STATUSES.has(status)) {
     return true;
@@ -1001,6 +1024,168 @@ export function createGitHubClient(
     }
   }
 
+  interface ExistingProjectV2Item {
+    id: string;
+    isArchived: boolean;
+  }
+
+  async function addProjectV2Item(
+    projectId: string,
+    contentId: string,
+  ): Promise<string> {
+    const addData = await graphql<{
+      addProjectV2ItemById: { item: { id: string } };
+    }>(
+      `mutation($projectId: ID!, $contentId: ID!) {
+        addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
+          item { id }
+        }
+      }`,
+      { projectId, contentId },
+    );
+    return addData.addProjectV2ItemById.item.id;
+  }
+
+  async function findExistingProjectV2Item(
+    projectId: string,
+    contentId: string,
+  ): Promise<ExistingProjectV2Item | null> {
+    interface ProjectItemNode {
+      id?: string;
+      isArchived?: boolean;
+      project?: { id?: string } | null;
+    }
+    interface ProjectItemsConn {
+      pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+      nodes?: Array<ProjectItemNode | null>;
+    }
+
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_BOARD_ITEMS_PAGES; page++) {
+      const data: {
+        node?: {
+          projectItems?: ProjectItemsConn;
+        } | null;
+      } = await graphql(
+        `query($contentId: ID!, $cursor: String) {
+          node(id: $contentId) {
+            ... on Issue {
+              projectItems(first: ${GITHUB_MAX_PER_PAGE}, after: $cursor, includeArchived: true) {
+                pageInfo {
+                  hasNextPage
+                  endCursor
+                }
+                nodes {
+                  id
+                  isArchived
+                  project { id }
+                }
+              }
+            }
+            ... on PullRequest {
+              projectItems(first: ${GITHUB_MAX_PER_PAGE}, after: $cursor, includeArchived: true) {
+                pageInfo {
+                  hasNextPage
+                  endCursor
+                }
+                nodes {
+                  id
+                  isArchived
+                  project { id }
+                }
+              }
+            }
+          }
+        }`,
+        { contentId, cursor },
+      );
+
+      const conn = data?.node?.projectItems;
+      const matched = (conn?.nodes ?? []).find(
+        (n) => Boolean(n?.id) && n?.project?.id === projectId,
+      );
+      if (matched?.id) {
+        return {
+          id: matched.id,
+          isArchived: Boolean(matched.isArchived),
+        };
+      }
+
+      if (!conn?.pageInfo?.hasNextPage || !conn.pageInfo.endCursor) {
+        break;
+      }
+      cursor = conn.pageInfo.endCursor;
+    }
+
+    return null;
+  }
+
+  async function unarchiveProjectV2ItemIfNeeded(
+    projectId: string,
+    item: ExistingProjectV2Item,
+  ): Promise<void> {
+    if (!item.isArchived) return;
+    await graphql(
+      `mutation($projectId: ID!, $itemId: ID!) {
+        unarchiveProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) {
+          item { id }
+        }
+      }`,
+      { projectId, itemId: item.id },
+    ).catch((err) => {
+      console.warn(
+        `[github-client] Failed to unarchive ProjectV2 item ${item.id}:`,
+        err,
+      );
+    });
+  }
+
+  async function ensureProjectV2ItemId(
+    projectId: string,
+    contentId: string,
+  ): Promise<string> {
+    try {
+      return await addProjectV2Item(projectId, contentId);
+    } catch (err) {
+      if (!isProjectItemAlreadyExistsError(err)) {
+        throw err;
+      }
+
+      console.warn(
+        `[github-client] Content ${contentId} already exists in project ${projectId}; resolving existing ProjectV2Item ID...`,
+      );
+
+      const lookupAttempts = maxRetries + 1;
+      for (let attempt = 0; attempt < lookupAttempts; attempt++) {
+        const existing = await findExistingProjectV2Item(projectId, contentId);
+        if (existing) {
+          await unarchiveProjectV2ItemIfNeeded(projectId, existing);
+          return existing.id;
+        }
+
+        if (attempt < lookupAttempts - 1) {
+          const delayMs = computeBackoffDelayMs({
+            attempt,
+            baseDelayMs,
+            maxDelayMs,
+            randomImpl: randomFn,
+          });
+          await sleepFn(delayMs);
+
+          try {
+            return await addProjectV2Item(projectId, contentId);
+          } catch (retryErr) {
+            if (!isProjectItemAlreadyExistsError(retryErr)) {
+              throw retryErr;
+            }
+          }
+        }
+      }
+
+      throw err;
+    }
+  }
+
   async function syncIssueKanban({
     repo,
     issueNumber,
@@ -1060,17 +1245,7 @@ export function createGitHubClient(
       return { issue, projectItemId: null };
     }
 
-    const addData = await graphql<{
-      addProjectV2ItemById: { item: { id: string } };
-    }>(
-      `mutation($projectId: ID!, $contentId: ID!) {
-        addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
-          item { id }
-        }
-      }`,
-      { projectId: project.id, contentId: issue.node_id },
-    );
-    const itemId = addData.addProjectV2ItemById.item.id;
+    const itemId = await ensureProjectV2ItemId(project.id, issue.node_id);
 
     const statusOptionName = statusKey ? board.statuses[statusKey] : "";
     const updates: Array<[string, string]> = [

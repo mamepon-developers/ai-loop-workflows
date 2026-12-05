@@ -316,6 +316,13 @@ export interface ProjectDecompositionEligibility {
   reason: string;
 }
 
+export interface SpecWriterEligibility {
+  eligible: boolean;
+  syncProjectBoard: boolean;
+  syncBacklogIfUnlabeled: boolean;
+  reason: string;
+}
+
 export interface ParentProjectCompletionDecision {
   shouldComplete: boolean;
   reason: string;

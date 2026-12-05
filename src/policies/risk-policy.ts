@@ -57,6 +57,7 @@ import type {
   ReviewRevisionDecision,
   RiskLevel,
   RiskMatrixConfig,
+  SpecWriterEligibility,
   SpecWriterOutput,
 } from "../types/domain.ts";
 import { matchesAnyGlob } from "./diff-guardrail-policy.ts";
@@ -628,6 +629,73 @@ export function evaluateProjectDecompositionEligibility({
     eligible: true,
     skipWithoutEscalation: false,
     reason: `Issue is open in Project with "${aiLabel}" label and has not been decomposed yet.`,
+  };
+}
+
+/**
+ * Evaluates whether `spec-writer` should generate a single-task specification for an Issue:
+ * - Project parent issues skip single-task spec generation and sync to `Project`.
+ * - Child sub-issues (`hasParent === true`) skip `spec-writer` so `project-decomposer` can first
+ *   create title-only empty child issues, link them, and then populate their specs without races.
+ * - Issues already containing `SPEC_GENERATED_MARKER` skip duplicate spec generation.
+ */
+export function evaluateSpecWriterEligibility({
+  issueBody = "",
+  currentLabels = [],
+  issueEvents = [],
+  hasParent = false,
+  subIssueCount = 0,
+}: {
+  issueBody?: string | null;
+  currentLabels?: string[];
+  issueEvents?: GitHubIssueEvent[];
+  hasParent?: boolean;
+  subIssueCount?: number;
+}): SpecWriterEligibility {
+  if (
+    isProjectIssue({
+      currentLabels,
+      issueEvents,
+      hasParent,
+      subIssueCount,
+    })
+  ) {
+    return {
+      eligible: false,
+      syncProjectBoard: true,
+      syncBacklogIfUnlabeled: false,
+      reason:
+        "Issue is a Project parent issue; skipping single-task AI spec generation.",
+    };
+  }
+
+  if (hasParent) {
+    return {
+      eligible: false,
+      syncProjectBoard: false,
+      syncBacklogIfUnlabeled: false,
+      reason:
+        "Issue is a child sub-issue managed by project-decomposer; skipping duplicate AI spec generation.",
+    };
+  }
+
+  if (hasSpecMarker(issueBody)) {
+    const hasStatusLabel = currentLabels.some((l) =>
+      l.toLowerCase().startsWith(LABEL_PREFIX_STATUS),
+    );
+    return {
+      eligible: false,
+      syncProjectBoard: false,
+      syncBacklogIfUnlabeled: !hasStatusLabel,
+      reason: "Spec marker already present; skipping AI spec generation.",
+    };
+  }
+
+  return {
+    eligible: true,
+    syncProjectBoard: false,
+    syncBacklogIfUnlabeled: false,
+    reason: "Issue is eligible for single-task AI spec generation.",
   };
 }
 

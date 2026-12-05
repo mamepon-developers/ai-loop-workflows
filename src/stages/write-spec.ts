@@ -5,7 +5,6 @@ import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
   DEFAULT_CONFIG_PATH,
-  LABEL_PREFIX_STATUS,
 } from "../core/constants.ts";
 import {
   createGitHubClient,
@@ -18,10 +17,9 @@ import {
 } from "../core/template-engine.ts";
 import {
   evaluateSpecInitialStatus,
+  evaluateSpecWriterEligibility,
   formatAllowedRiskCells,
   formatHumanIssueComments,
-  hasSpecMarker,
-  isProjectIssue,
   normalizeRiskLevel,
 } from "../policies/risk-policy.ts";
 import type { SpecWriterOutput } from "../types/domain.ts";
@@ -48,31 +46,23 @@ function stripLeadingSectionHeading(text: string | undefined): string {
     .trim();
 }
 
-if (
-  isProjectIssue({
-    currentLabels,
-    hasParent: hierarchy.hasParent,
-    subIssueCount:
-      hierarchy.subIssues.length || (issue.sub_issues_summary?.total ?? 0),
-  })
-) {
-  await gh.syncIssueKanban({
-    repo,
-    issueNumber,
-    board: config.board,
-    statusKey: "project",
-  });
-  console.log(
-    `[write-spec] Issue #${issueNumber} is a Project parent issue. Synced to Project and skipping single-task AI spec generation.`,
-  );
-  process.exit(0);
-}
+const eligibility = evaluateSpecWriterEligibility({
+  issueBody: issue.body,
+  currentLabels,
+  hasParent: hierarchy.hasParent || Boolean(issue.parent_issue_url),
+  subIssueCount:
+    hierarchy.subIssues.length || (issue.sub_issues_summary?.total ?? 0),
+});
 
-if (hasSpecMarker(issue.body)) {
-  const hasStatusLabel = currentLabels.some((l) =>
-    l.toLowerCase().startsWith(LABEL_PREFIX_STATUS),
-  );
-  if (!hasStatusLabel) {
+if (!eligibility.eligible) {
+  if (eligibility.syncProjectBoard) {
+    await gh.syncIssueKanban({
+      repo,
+      issueNumber,
+      board: config.board,
+      statusKey: "project",
+    });
+  } else if (eligibility.syncBacklogIfUnlabeled) {
     await gh.syncIssueKanban({
       repo,
       issueNumber,
@@ -80,9 +70,7 @@ if (hasSpecMarker(issue.body)) {
       statusKey: "backlog",
     });
   }
-  console.log(
-    `[write-spec] Spec already present for Issue #${issueNumber}. Skipping AI spec generation.`,
-  );
+  console.log(`[write-spec] Issue #${issueNumber}: ${eligibility.reason}`);
   process.exit(0);
 }
 
@@ -153,6 +141,27 @@ try {
       stripLeadingSectionHeading(specResult.risk_rationale) ||
       `- Impact: ${impact} / Severity: ${severity}`,
   });
+
+  // Re-verify right before writing in case the issue was linked as a sub-issue or populated while Claude ran
+  const [latestIssue, latestHierarchy] = await Promise.all([
+    gh.getIssue(repo, issueNumber),
+    gh.getIssueHierarchy(repo, issueNumber),
+  ]);
+  const latestEligibility = evaluateSpecWriterEligibility({
+    issueBody: latestIssue.body,
+    currentLabels: extractLabelNames(latestIssue.labels),
+    hasParent:
+      latestHierarchy.hasParent || Boolean(latestIssue.parent_issue_url),
+    subIssueCount:
+      latestHierarchy.subIssues.length ||
+      (latestIssue.sub_issues_summary?.total ?? 0),
+  });
+  if (!latestEligibility.eligible) {
+    console.log(
+      `[write-spec] Skipping write for Issue #${issueNumber}: ${latestEligibility.reason}`,
+    );
+    process.exit(0);
+  }
 
   await gh.updateIssue(repo, issueNumber, { body: updatedBody });
 
