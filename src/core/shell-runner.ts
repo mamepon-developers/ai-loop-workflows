@@ -38,18 +38,46 @@ export function shCapture(
   }).trim();
 }
 
-export function setupPackageManagerAndDeps(config: AiLoopConfig): void {
+export function usesCorepackPackageManager(packageManager?: string): boolean {
+  const clean = String(packageManager ?? "").trim().toLowerCase();
+  if (!clean) return false;
+  const managerName = clean.split("@")[0] ?? "";
+  return managerName !== "npm";
+}
+
+export function buildPackageManagerSetupCommands(
+  config: Pick<AiLoopConfig, "packageManager" | "commands">,
+): string[] {
+  const cmds: string[] = [];
+  if (usesCorepackPackageManager(config.packageManager)) {
+    cmds.push(`npm install -g ${COREPACK_NPM_PACKAGE}`);
+    cmds.push("corepack enable");
+    cmds.push(`corepack prepare "${config.packageManager}" --activate`);
+  }
+  const installCmd = String(config.commands.install ?? "").trim();
+  if (installCmd) {
+    cmds.push(installCmd);
+  }
+  return cmds;
+}
+
+export function setupPackageManagerAndDeps(
+  config: AiLoopConfig,
+  runCommand: (command: string, options?: ShellOptions) => void = sh,
+): void {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
   };
-  sh(`npm install -g ${COREPACK_NPM_PACKAGE}`, { env });
-  sh("corepack enable", { env });
-  sh(`corepack prepare "${config.packageManager}" --activate`, { env });
-  sh(config.commands.install, { env });
+  for (const cmd of buildPackageManagerSetupCommands(config)) {
+    runCommand(cmd, { env });
+  }
 }
 
-export function runQualityGates(config: AiLoopConfig): void {
+export function runQualityGates(
+  config: AiLoopConfig,
+  runCommand: (command: string, options?: ShellOptions) => void = sh,
+): void {
   const gateKeys: Array<keyof RepoCommandsConfig> = [
     "lint",
     "typecheck",
@@ -59,7 +87,7 @@ export function runQualityGates(config: AiLoopConfig): void {
   for (const stepName of gateKeys) {
     const cmd = config.commands[stepName];
     if (cmd) {
-      sh(cmd);
+      runCommand(cmd);
     }
   }
 }

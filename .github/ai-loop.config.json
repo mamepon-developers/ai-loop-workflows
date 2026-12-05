@@ -1,0 +1,67 @@
+{
+  "aiLabel": "AI",
+  "board": {
+    "owner": "mamepon-developers",
+    "projectNumber": null,
+    "reconcileMode": "board-wins",
+    "fields": {
+      "status": "Status",
+      "impact": "Impact",
+      "severity": "Severity"
+    },
+    "statuses": {
+      "project": "Project",
+      "backlog": "Backlog",
+      "ready": "Ready",
+      "inprogress": "InProgress",
+      "inreview": "InReview",
+      "release": "Release",
+      "wait": "Wait",
+      "done": "Done"
+    }
+  },
+  "nodeVersion": "24",
+  "packageManager": "npm",
+  "commands": {
+    "install": "npm ci",
+    "lint": "",
+    "typecheck": "npm run typecheck",
+    "build": "",
+    "test": "npm test",
+    "smokeTest": "bash .github/scripts/smoke-test.sh"
+  },
+  "guardrails": {
+    "riskMatrix": {
+      "Low": { "Low": true, "Medium": true, "High": false },
+      "Medium": { "Low": true, "Medium": false, "High": false },
+      "High": { "Low": false, "Medium": false, "High": false }
+    },
+    "gate1": {
+      "enabled": true,
+      "requireRiskLabels": true
+    },
+    "gate2": {
+      "enabled": true,
+      "checkRiskMatrix": true,
+      "checkSpecAlignment": true
+    },
+    "maxChangedFiles": 12,
+    "maxChangedLines": 300,
+    "maxReviewIterations": 3,
+    "autoRebaseOnConflict": true,
+    "protectedGlobs": [
+      ".github/**",
+      "**/Dockerfile",
+      "package.json",
+      "pnpm-lock.yaml",
+      "package-lock.json"
+    ],
+    "forbidTestDeletion": true
+  },
+  "reviewers": ["mamepone"],
+  "loop": {
+    "enabled": true,
+    "maxOpenAiBacklogIssues": 2,
+    "focusAreas": ["src", "prompts", "templates", "tests"]
+  }
+}
