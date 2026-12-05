@@ -4,13 +4,13 @@
 
 ## ざっくり言うと
 
-- **人がやるのは「判断」**: 「IssueをAIに任せる」「PRをApproveする」「Issueを閉じる」
-- **AIがやるのは「作業」**: 仕様の下書き、実装、検証、レビューの修正、マージ、改善案の起票
-- **AIが迷ったときは「止まる」**: 作業を中断して `Wait` に移しIssueコメントで人に確認
+- **人がやるのは「判断」**: 「IssueをAIに任せる（または大きな要件を `Project` にする）」「PRをレビュー（Approve / Request changes）する」
+- **AIがやるのは「作業」**: `Project` の子 Issue 分割、仕様の下書き、実装、検証、レビュー指摘の修正、マージ＆完了クローズ、次の改善案の起票
+- **AIが迷ったときは「止まる」**: 作業を中断して `Wait` に移し、Issueコメントで人に確認
 
-進み具合は GitHub Projects のカンバンで確認できます。
+進み具合は GitHub Projects のカンバン（8ステータス）で確認できます。
 
-プロダクトごとの設定（カンバン、実行コマンド、AI に触らせたくないファイル、レビュアーなど）は、使う側のリポジトリの `.github/ai-loop.config.json` に書きます。このリポジトリ自体は特定のプロダクトに依存しません。
+プロダクトごとの設定（カンバン、実行コマンド、AI に触らせたくないファイル、レビュアーなど）は、使う側のリポジトリの `.github/ai-loop.config.json` に書きます。このリポジトリ自体は特定のプロダクトに依存せず、**このリポジトリ自身の開発もこの自律ループで運用（ドッグフーディング）しています**。
 
 ---
 
@@ -61,10 +61,10 @@ flowchart LR
 
 | 登場するもの | 置き場所 | 役割 |
 | :--- | :--- | :--- |
-| **このリポジトリ** | Public | ワークフロー本体・TypeScript のコード・プロンプト・テンプレート。Public なので、別Orgの Private リポジトリからもトークンなしで呼び出せます。 |
-| **プロダクトのリポジトリ** | Private / Public | 呼び出し用のワークフロー（8本）と設定ファイル `.github/ai-loop.config.json` を置くだけです。 |
-| **カンバン（GitHub Projects v2）** |Organization | プロダクト側のOrgに作ります。Org所有にすると GitHub App の権限だけで更新でき、個人の PAT が不要になります。 |
-| **GitHub App（Bot）** | プロダクト側のOrg| AI の操作を行う Bot アカウントです。ジョブごとに1時間だけ有効なトークンを発行します。PRやコミットは Bot 名義になるので、**人が自分で PRを Approve できます**（自分が作った PRは Approve できないため）。 |
+| **このリポジトリ** | Public | ワークフロー本体・TypeScript のコード・プロンプト・テンプレート。Public なので、別 Org の Private リポジトリからもトークンなしで呼び出せます。 |
+| **プロダクトのリポジトリ** | Private / Public | 呼び出し用のワークフロー（9本）と設定ファイル `.github/ai-loop.config.json` を置くだけです。 |
+| **カンバン（GitHub Projects v2）** | Organization | プロダクト側の Org に作ります。Org 所有にすると GitHub App の権限だけで更新でき、個人の PAT が不要になります。 |
+| **GitHub App（Bot）** | プロダクト側の Org | AI の操作を行う Bot アカウントです。ジョブごとに1時間だけ有効なトークンを発行します。PRやコミットは Bot 名義になるので、**人が自分で PRを Approve できます**（自分が作った PRは Approve できないため）。 |
 | **Anthropic（OIDC 認証）** | Anthropic Console | API キーを置かずに Claude を使うための仕組みです。GitHub Actions が発行する一時トークンを Anthropic 側で確認し、その場限りの認証情報を出します。API キーの管理やローテーションが要りません。 |
 
 ---
@@ -201,6 +201,9 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 - **Issueコメントの指示を AI が読む**
   `Wait` への回答や追加の指示を Issueコメントに書けば、AI は次の作業（仕様作成・実装・チェック・修正）でそれを参考にします。Issue本文を書き直す必要はありません。Bot の自動コメントは読み飛ばします。
 
+- **`pnpm` / `yarn` だけでなく `npm` リポジトリにもそのまま対応**
+  `packageManager` に `"pnpm@10.11.0"` や `"yarn@4.5.0"` を指定した場合は Corepack でバージョンを揃えて実行し、`"npm"`（または `"npm@..."`）を指定した場合は Corepack を自動でスキップして Node.js 同梱の `npm` で `commands.install` を実行します。また、ビルドや Linter が不要なプロジェクトでは `commands.lint: ""` / `commands.build: ""` のように空文字にすると自動でスキップされます。
+
 - **フォーマッタによる関係ない差分を除外する**
   Biome / Prettier などのフォーマッタは、AI が触っていないファイルまで書き換えることがあります。これを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存の差分を記録しておき、AI が編集していないファイルの差分はコミット前に元に戻します。関係ない設定ファイルが変わってチェック② に引っかかる、ということを防げます。
 
@@ -212,19 +215,25 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 ## 5. ディレクトリ構成
 
 TypeScript は Node.js 24 で直接実行します（`--experimental-strip-types`）。ビルドは不要です。
+また、このリポジトリ自身にも呼び出し用ワークフロー（9本）と `.github/ai-loop.config.json`・`CLAUDE.md` を配置し、自身の開発に適用しています（`reusable-*.yml` と呼び出し用 `*.yml` は同一 `.github/workflows/` 内で共存します）。
 
 ```text
 ai-loop-workflows/
-├── .github/workflows/                 # 再利用ワークフロー（9本）
-│   ├── reusable-kanban-sync.yml       # ラベル変更・Close → カンバンに反映
-│   ├── reusable-kanban-reconcile.yml  # カンバンを直接動かしたときのズレを修正
-│   ├── reusable-project-decomposer.yml # Project + AI: 複数子Issueへ自動分割
-│   ├── reusable-spec-writer.yml       # Backlog: 仕様を書く
-│   ├── reusable-implementer.yml       # Ready → InProgress → InReview: 実装して PR作成
-│   ├── reusable-review-gate.yml       # InReview: 差分チェック
-│   ├── reusable-revise-pr.yml         # Request changes → 修正
-│   ├── reusable-approve-release.yml   # Approve → マージ
-│   └── reusable-deploy-and-loop.yml   # Release: スモークテスト・完了クローズ・次の Issue起票
+├── .github/
+│   ├── ai-loop.config.json            # このリポジトリ自身のドッグフーディング設定
+│   ├── scripts/                       # このリポジトリ自身のラベル・カンバン・スモークテスト
+│   ├── ISSUE_TEMPLATE/                # このリポジトリ自身の Issueテンプレート
+│   └── workflows/                     # 再利用ワークフロー（9本）＋ 自己呼び出し用（9本）
+│       ├── reusable-kanban-sync.yml       # ラベル変更・Close → カンバンに反映
+│       ├── reusable-kanban-reconcile.yml  # カンバンを直接動かしたときのズレを修正
+│       ├── reusable-project-decomposer.yml # Project + AI: 複数子Issueへ自動分割
+│       ├── reusable-spec-writer.yml       # Backlog: 仕様を書く
+│       ├── reusable-implementer.yml       # Ready → InProgress → InReview: 実装して PR作成
+│       ├── reusable-review-gate.yml       # InReview: 差分チェック
+│       ├── reusable-revise-pr.yml         # Request changes → 修正
+│       ├── reusable-approve-release.yml   # Approve → マージ
+│       ├── reusable-deploy-and-loop.yml   # Release: スモークテスト・完了クローズ・次の Issue起票
+│       └── {kanban-sync,kanban-reconcile,project-decomposer,spec-writer,implementer,review-gate,revise-pr,approve-release,deploy-and-loop}.yml
 │
 ├── src/
 │   ├── types/domain.ts                # 共通の型・8ステータスの定義
@@ -248,7 +257,7 @@ ai-loop-workflows/
 │       ├── oidc-auth.ts               # Anthropic の OIDC 認証
 │       ├── claude-runner.ts           # Claude Code CLI の実行
 │       ├── github-client.ts           # GitHub API（リトライ・Sub-issues付き）・ラベル・カンバン操作
-│       ├── shell-runner.ts            # lint / test などのコマンド実行
+│       ├── shell-runner.ts            # パッケージマネージャ（Corepack / npm）・lint / test 実行
 │       └── paths.ts
 │
 ├── prompts/                           # Claude Code へのプロンプト（8本）
@@ -274,6 +283,7 @@ ai-loop-workflows/
 │       ├── .github/scripts/setup-labels.sh  # ラベル作成（19個）
 │       ├── .github/scripts/smoke-test.sh    # スモークテストのひな形
 │       └── CLAUDE.md                  # Claude Code 向けの開発ルールのひな形
+├── CLAUDE.md                          # このリポジトリ自身の Claude Code 開発ルール
 ├── actions/                           # 単体でも使える Composite Actions
 └── tests/                             # 単体テスト（node --test）
 ```
@@ -285,7 +295,7 @@ ai-loop-workflows/
 プロダクトのリポジトリ（`<product-org>/<product-repo>`）に導入する手順です。Step 1〜7 を順番に進めてください。
 
 > [!TIP]
-> リポジトリとカンバンは **GitHubOrganization の下**に置くのがおすすめです（Free プランで OK）。Orgの下なら GitHub App にカンバンの権限を付けられるので、個人の PAT を発行せずに済みます。個人アカウントで使う場合は、この章の最後の補足を見てください。
+> リポジトリとカンバンは **GitHub Organization の下**に置くのがおすすめです（Free プランで OK）。Org の下なら GitHub App にカンバンの権限を付けられるので、個人の PAT を発行せずに済みます。個人アカウントで使う場合は、この章の最後の補足を見てください。
 
 ### Step 1. Actions の権限確認とファイルのコピー
 
@@ -320,32 +330,42 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 ### Step 2. プロダクト用の設定（3ファイル）
 
 1. **`.github/ai-loop.config.json`**（詳しくは [7. 設定リファレンス](#7-設定リファレンス)）
-   - `board.owner`: プロダクト側のOrg名
-   - `packageManager` / `nodeVersion` / `commands`: install / lint / typecheck / build / test / smokeTest のコマンド
+   - `board.owner`: プロダクト側の Org 名
+   - `packageManager` / `nodeVersion` / `commands`: install / lint / typecheck / build / test / smokeTest のコマンド（不要なステップは `""` にすればスキップされます）
    - `guardrails.protectedGlobs`: AI に触らせたくないファイル（DB マイグレーション、認証まわり、スキーマ定義、`.github/**`、ロックファイルなど）
    - `reviewers`: PRのレビュアー（GitHub ユーザー名）
    - `loop.focusAreas`: リリース後に AI が改善案を探すディレクトリ
 2. **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守ってほしいルールを書きます。
-3. **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（コンテナ起動確認、`/health` へのリクエストなど）を書きます。失敗（終了コードが 0 以外）すると Issueが `Wait` に移ります。
+3. **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認やコンテナ起動・`/health` チェックなど）を書きます。失敗（終了コードが 0 以外）すると Issueが `Wait` に移ります。
+
+> [!IMPORTANT]
+> **`npm` を使うプロダクトでのロックファイルの注意点**
+> `packageManager: "npm"` にする場合は、**`package-lock.json` をリポジトリにコミットし、`commands.install` を `"npm ci"` にしてください**。`package-lock.json` が未コミットのまま `"npm install"` にすると、ジョブ実行中にロックファイルが新規生成されてコミットに混ざり、`protectedGlobs`（`package-lock.json`）違反としてチェック② で `Wait` に止まってしまいます。
 
 ### Step 3. ラベルとカンバンの作成
 
-`gh` CLI（`repo` と `project` の権限でログイン済み）で、次の2つを1回ずつ実行します。
+`gh` CLI でラベル19個とカンバン（8ステータス）を作成します。
+通常の `gh auth login` 直後はカンバン操作に必要な **`project` スコープ**が付いていないため、先に `gh auth refresh` で追加してから実行してください。
 
 ```bash
 cd /path/to/your-product-repo
 
-# ラベル19個を作成
+# 0. gh CLI に project スコープを追加（初回のみ・ブラウザが開くので承認します）
+# ※ 承認画面に <product-org> が表示された場合は横の「Grant」も押してください
+gh auth refresh -h github.com -s project
+
+# 1. ラベル19個を作成
 bash .github/scripts/setup-labels.sh <product-org>/<product-repo>
 
-# カンバンを作成してリポジトリにリンク、8ステータスを設定
+# 2. カンバンを作成してリポジトリにリンク、8ステータス＋Impact/Severityを設定
 bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 ```
 
-- `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を、`.github/ai-loop.config.json` の `board.projectNumber` に書きます。すでに番号が書かれている場合は、そのカンバンが更新されます。
+- `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を、`.github/ai-loop.config.json` の `board.projectNumber` に書きます（`null` のままでもリンクされたカンバンを自動検出しますが、Org 内に複数カンバンがある場合は番号を固定するのが確実です）。
 - カンバンを Web（`https://github.com/orgs/<product-org>/projects/<N>`）で開き、次の設定をしておくと見やすくなります。
-  1. 表示を **Board** にする
+  1. 表示レイアウトを `Table` から **Board**（Column: `Status`）に切り替える
   2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
+- すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を `reconcile_mode: label-wins` で手動実行すると、既存 Issue もまとめてカンバンに反映されます。
 
 <details>
 <summary>📋 作成されるラベル19個（クリックで展開）</summary>
@@ -370,18 +390,28 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 </details>
 
-### Step 4. GitHub App（Bot）の作成
+### Step 4. GitHub App（Bot）の準備
 
-AI が操作するときの Bot アカウントを、プロダクト側のOrgに作ります。
+AI が操作するときの Bot アカウントを、**プロダクト側の Organization** に用意します。
 
-1. **Orgの Settings > Developer settings > GitHub Apps > New GitHub App** を開きます。
+> [!WARNING]
+> **個人アカウント側の作成画面（`https://github.com/settings/apps/new`）と間違えないよう注意してください。**
+> 個人側に作ると Organization のカンバン権限（`Projects`）を付与できません。必ず **`https://github.com/organizations/<product-org>/settings/apps/new`**（Organization 側）で作成してください。
+
+> [!TIP]
+> **同じ Org 内の2つ目以降のリポジトリに導入する場合**
+> 新しく App を作り直す必要はありません。`https://github.com/organizations/<product-org>/settings/installations` から既存 App の **Configure > Repository access** を開き、対象リポジトリを追加して **Save** するだけで、同じ `GH_APP_ID` と `.pem` 秘密鍵をそのまま使い回せます。
+
+新規に作成する手順:
+
+1. **`https://github.com/organizations/<product-org>/settings/apps/new`** を開きます。
 2. 次のように設定して作成します。
-   - **GitHub App name**: 任意（例: `<product>-ai-loop`。PRなどには `<product>-ai-loop[bot]` と表示されます）
+   - **GitHub App name**: 一意な任意の名前（例: `<product>-ai-loop`。PRなどには `<product>-ai-loop[bot]` と表示されます）
    - **Homepage URL**: `https://github.com/<product-org>/<product-repo>`
    - **Webhook**: **`Active` のチェックを外す**（イベントは GitHub Actions で受け取るため不要）
    - **Repository permissions**:
      - `Contents`: Read and write（ブランチへの push、リベース、マージ）
-     - `Issues`: Read and write（仕様の追記、チェックリスト更新、コメント、ラベル）
+     - `Issues`: Read and write（仕様の追記、チェックリスト更新、コメント、ラベル、Sub-issues 紐づけ）
      - `Pull requests`: Read and write（PR作成、レビューの取得、レビュアー指定、マージ）
      - `Metadata`: Read-only（自動で選ばれます）
    - **Organization permissions**:
@@ -390,33 +420,31 @@ AI が操作するときの Bot アカウントを、プロダクト側のOrgに
 3. 作成後に次の3つを行います。
    - 画面上部の **App ID**（数字）を控える
    - **Private keys > Generate a private key** で `.pem` ファイルをダウンロードして保管する
-   - **Install App** からOrgにインストールする（全リポジトリ、または対象リポジトリを選択）
+   - 左メニュー **Install App** から Org にインストールする（全リポジトリ、または対象リポジトリを選択）
 
 ### Step 5. Anthropic の認証設定（API キーなし）
 
 API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code を使えるようにします。
 
-1. **GitHub のOrgとリポジトリの数値 ID を調べる**
+1. **Subject Pattern 用の文字列を生成する**
+   以下のコマンドを実行すると、Org とリポジトリの数値 ID を取得して Subject Pattern をそのまま出力します。
 
    ```bash
-   gh apiOrgs/<product-org> --jq '{login, id}'
-   gh api repos/<product-org>/<product-repo> --jq '{full_name, id}'
-   ```
-
-   調べた ID を使って、次の形式の文字列（Subject Pattern）を作ります。
-
-   ```text
-   repo:<product-org>@<org_id>/<product-repo>@<repo_id>:*
+   ORG="<product-org>"
+   REPO="<product-repo>"
+   ORG_ID=$(gh api "orgs/${ORG}" --jq '.id')
+   REPO_ID=$(gh api "repos/${ORG}/${REPO}" --jq '.id')
+   echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
    ```
 
    > [!IMPORTANT]
-   > リポジトリを別のOrgに移管すると `<product-org>@<org_id>` の部分が変わります。移管したときは、Anthropic 側の **Subject Pattern** と **Claim Conditions** の両方を更新してください。
+   > リポジトリを別の Org に移管すると `<product-org>@<org_id>` の部分が変わります。移管したときは、Anthropic 側の **Subject Pattern** と **Claim Conditions** の両方を更新してください。
 
 2. **Anthropic Console で Federation Rule を作る**
    - Anthropic Console（`https://platform.claude.com/keys/workload-identity`）で Workspace と Service Account を用意し、Workload Identity Federation Rule を作ります。
      - **Issuer URL**: `https://token.actions.githubusercontent.com`
      - **Audience**: `https://api.anthropic.com`
-     - **Subject Pattern**: 上で作った文字列
+     - **Subject Pattern**: 上で出力された `repo:<product-org>@<org_id>/<product-repo>@<repo_id>:*`
      - **Claim Conditions**（任意）: `repository = "<product-org>/<product-repo>"` / `repository_owner = "<product-org>"`
    - 次の4つの ID を控えます。
      - `ANTHROPIC_FEDERATION_RULE_ID`（`fdrl_...`）
@@ -424,38 +452,71 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
      - `ANTHROPIC_SERVICE_ACCOUNT_ID`（`svac_...`）
      - `ANTHROPIC_WORKSPACE_ID`（`wrkspc_...`）
 
+   > [!TIP]
+   > **2つ目以降のリポジトリ（別 Org でも可）に導入する場合**
+   > 既存の Organization / Workspace（`wrkspc_...`）/ Service Account（`svac_...`）をそのまま共通利用できます。同じ Service Account の下に新しいリポジトリ用の **Federation Rule（`fdrl_...`）を1つ追加するだけ** で設定完了です。
+
 ### Step 6. Variables と Secrets の登録
 
-プロダクトのリポジトリの **Settings > Secrets and variables > Actions** で登録します。
+プロダクトのリポジトリの **Settings > Secrets and variables > Actions**（`https://github.com/<product-org>/<product-repo>/settings/secrets/actions`）で登録します。
 
 > [!WARNING]
-> GitHub の Free プランのOrgでは、Private リポジトリから **Organization secrets を読めません**。Private リポジトリの場合は、必ずリポジトリ単位の **Repository secrets / variables** に登録してください。
+> GitHub Free プランの Org では Organization secrets の共有制限があるため、Private / Public を問わずリポジトリ単位の **Repository secrets / variables** に登録するのが確実です。
 
-#### Variables
-
-| 名前 | 必須 | 内容 |
-| :--- | :---: | :--- |
-| `GH_APP_ID` | ✅ | Step 4 の App ID |
-| `ANTHROPIC_FEDERATION_RULE_ID` | ✅ | Step 5 の Federation Rule ID |
-| `ANTHROPIC_ORGANIZATION_ID` | ✅ | Step 5 のOrganization ID |
-| `ANTHROPIC_SERVICE_ACCOUNT_ID` | ✅ | Step 5 の Service Account ID |
-| `ANTHROPIC_WORKSPACE_ID` | ✅ | Step 5 の Workspace ID |
-
-#### Secrets
+#### Variables（`Variables` タブ）
 
 | 名前 | 必須 | 内容 |
 | :--- | :---: | :--- |
-| `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて |
+| `GH_APP_ID` | ✅ | Step 4 の App ID（数字） |
+| `ANTHROPIC_FEDERATION_RULE_ID` | ✅ | Step 5 の Federation Rule ID（`fdrl_...`） |
+| `ANTHROPIC_ORGANIZATION_ID` | ✅ | Step 5 の Organization ID（UUID） |
+| `ANTHROPIC_SERVICE_ACCOUNT_ID` | ✅ | Step 5 の Service Account ID（`svac_...`） |
+| `ANTHROPIC_WORKSPACE_ID` | ✅ | Step 5 の Workspace ID（`wrkspc_...`） |
+
+#### Secrets（`Secrets` タブ）
+
+| 名前 | 必須 | 内容 |
+| :--- | :---: | :--- |
+| `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイもしたい場合 |
 | `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT（`repo` + `project`）を使う場合 |
-| `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合 |
+| `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要です） |
+
+<details>
+<summary>💻 <code>gh</code> CLI でまとめて登録・確認するコマンド例（クリックで展開）</summary>
+
+※ `<...>` の部分は必ず実際の値に置き換えてから1行ずつ実行してください。実行後に `gh variable list` でプレースホルダー文字列のまま残っていないか確認できます。
+
+```bash
+TARGET_REPO="<product-org>/<product-repo>"
+
+gh variable set GH_APP_ID                    --repo "$TARGET_REPO" --body "<App ID(数字)>"
+gh variable set ANTHROPIC_FEDERATION_RULE_ID --repo "$TARGET_REPO" --body "<fdrl_...>"
+gh variable set ANTHROPIC_ORGANIZATION_ID    --repo "$TARGET_REPO" --body "<Organization UUID>"
+gh variable set ANTHROPIC_SERVICE_ACCOUNT_ID --repo "$TARGET_REPO" --body "<svac_...>"
+gh variable set ANTHROPIC_WORKSPACE_ID       --repo "$TARGET_REPO" --body "<wrkspc_...>"
+
+gh secret set GH_APP_PRIVATE_KEY --repo "$TARGET_REPO" < /path/to/your-app.private-key.pem
+
+# 登録値の確認（値と登録状況が一覧表示されます）
+gh variable list --repo "$TARGET_REPO"
+gh secret list   --repo "$TARGET_REPO"
+```
+
+</details>
 
 ### Step 7. マージして動作確認
 
 ワークフローは **デフォルトブランチにマージされてから** 動き始めます。
 
 1. Step 1〜2 のファイルを PRでデフォルトブランチにマージします。
-2. 次の順で動作を確認します。
+2. まず GitHub App トークンとカンバンの疎通だけをすぐ確認したい場合は、以下を実行して緑チェックで完了することを確認します。
+
+   ```bash
+   gh workflow run kanban-reconcile.yml --repo "<product-org>/<product-repo>"
+   ```
+
+3. 続けて、次の順で自律ループ全体の動作を確認します。
 
 | # | やること | 確認すること |
 | :---: | :--- | :--- |
@@ -466,7 +527,7 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 | 5 | （任意）`status:project` + `AI` で親 Issueを試す | ガードレール適合粒度の複数の子 Issue（Sub-issues）が自動作成され、すべての子 Issueが `Release` になると親 Issueが自動で `Done` に移り完了クローズされる |
 
 <details>
-<summary>💡 補足:Organization を使わず、個人アカウントで使う場合</summary>
+<summary>💡 補足: Organization を使わず、個人アカウントで使う場合</summary>
 
 個人アカウントのカンバン（`users/<username>/projects/<N>`）には GitHub App の権限を付けられません。その場合は、**自動化専用の GitHub アカウント**を用意して PAT で動かします。
 
@@ -563,8 +624,8 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 | `board.reconcileMode` | `string`（`"board-wins"`） | ラベルとカンバンがずれたときにどちらに合わせるか。`"board-wins"`: カンバン / `"label-wins"`: ラベル / `"latest-wins"`: 新しく変更された方 |
 | `board.fields` / `statuses` | `object` | カンバンの項目名とステータス名（`setup-board.sh` で作ったものと合わせる） |
 | `nodeVersion` | `string`（`"24"`） | lint / test などを実行する Node.js のバージョン |
-| `packageManager` | `string`（`"pnpm@10.11.0"`） | 使うパッケージマネージャ（例: `"pnpm@10.11.0"`, `"npm"`） |
-| `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test` は実装・チェック時に順番に実行（空文字ならスキップ）。`smokeTest` はリリース後に実行 |
+| `packageManager` | `string`（`"pnpm@10.11.0"`） | 使うパッケージマネージャ（例: `"pnpm@10.11.0"`, `"yarn@4.5.0"`, `"npm"`）。`"npm"` / `"npm@..."` のときは Corepack をスキップして Node.js 同梱の `npm` をそのまま使います（`package-lock.json` をコミットし `commands.install: "npm ci"` にするのを推奨） |
+| `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test` は実装・チェック時に順番に実行（`""` 空文字ならスキップ）。`smokeTest` はリリース後に実行 |
 | `guardrails.riskMatrix` | `object` | リスク表。Impact（行）× Severity（列）ごとに `true`: AI に任せる / `false`: `Wait` へ。一部だけ書いても OK |
 | `guardrails.gate1.enabled` | `boolean`（`true`） | チェック①（実装前のリスク表チェック）を使うか |
 | `guardrails.gate1.requireRiskLabels` | `boolean`（`true`） | Impact / Severity ラベルがない Issueを `Wait` に移すか |
@@ -575,7 +636,7 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 | `guardrails.maxChangedLines` | `number \| null`（`300`） | 1 PRで変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
 | `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ |
 | `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
-| `guardrails.protectedGlobs` | `string[]` | AI に変更させないファイルのパターン。1つでも変更されたら `Wait` へ |
+| `guardrails.protectedGlobs` | `string[]` | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
 | `guardrails.forbidTestDeletion` | `boolean`（`true`） | 既存テストの削除（ファイル削除・`it()` / `test()` の減少）を禁止するか |
 | `reviewers` | `string[]`（`[]`） | PRを作ったときにレビュアーに指定する GitHub ユーザー名 |
 | `loop.enabled` | `boolean`（`true`） | リリース後に次の改善案を探して Issueを起票するか |
@@ -584,12 +645,15 @@ API キーを発行せず、GitHub Actions の OIDC トークンで Claude Code 
 
 ---
 
-## 8. このリポジトリの開発
+## 8. このリポジトリの開発（ドッグフーディング）
+
+このリポジトリ（`mamepon-developers/ai-loop-workflows`）自身も、自分自身のワークフローとカンバンで自律運用しています（設定例として [`.github/ai-loop.config.json`](./.github/ai-loop.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます）。
 
 ```bash
-npm install
-npm run typecheck   # 型チェック
-npm test            # 単体テスト
+npm ci                             # 依存パッケージのインストール
+npm run typecheck                  # 型チェック (tsc --noEmit)
+npm test                           # 単体テスト (node --experimental-strip-types --test)
+bash .github/scripts/smoke-test.sh # スモークテスト一括実行
 ```
 
 ---
