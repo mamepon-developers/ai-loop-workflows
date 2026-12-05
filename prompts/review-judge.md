@@ -26,5 +26,5 @@ Pull Request の実コード差分（`git diff`）と、元の Issue 仕様書�
   "impact": "Low | Medium | High",
   "severity": "Low | Medium | High",
   "spec_aligned": true,
-  "reason": "判定理由（日本語・2〜3文で簡潔に）"
+  "reason": "判定理由（{{OUTPUT_LANGUAGE}}・2〜3文で簡潔に）"
 }

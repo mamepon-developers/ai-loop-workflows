@@ -165,6 +165,7 @@ const discoverPrompt = renderPrompt("issue-discoverer.md", {
     config.loop.focusAreas.join(", ") || "リポジトリ全体（保護パスを除く）",
   REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
   RECENT_ISSUES_LIST: recentTitles || "(なし)",
+  OUTPUT_LANGUAGE: config.language,
 });
 
 const discovery = await runClaudeJson<IssueDiscoveryOutput>({

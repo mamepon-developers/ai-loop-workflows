@@ -29,6 +29,10 @@
 - `test_plan`: 実行すべきテストコマンドと合格基準を記載する。
 - `risk_rationale`: 変更ファイル数・変更行数の見積もり（`maxChangedFiles` / `maxChangedLines` との比較）、保護パス非接触の確認、および `Impact` / `Severity` 判定理由を箇条書きで記載する。
 
+## 出力言語
+- `overview` / `investigation` / `acceptance_criteria` / `test_plan` / `risk_rationale` / `decision_reason` の文章は **{{OUTPUT_LANGUAGE}}** で書くこと。
+- ただし JSON のキー名、`impact` / `severity` の値（`Low` / `Medium` / `High`）、ファイルパス、コード、`- [ ]` 記法は原文のままにすること。
+
 ## 出力フォーマット（厳守）
 以下の JSON オブジェクト「のみ」を出力してください（前後の説明文や Markdown コードブロックは付けないでください）：
 {
