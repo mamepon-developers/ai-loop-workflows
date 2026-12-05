@@ -1,0 +1,43 @@
+name: "AI Project Decomposer (Project + AI -> Sub-issues)"
+
+on:
+  issues:
+    types: [opened, labeled]
+
+concurrency:
+  group: project-decomposer-${{ github.repository }}-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  call-project-decomposer:
+    if: >-
+      (
+        github.event.action == 'opened' &&
+        contains(github.event.issue.labels.*.name, 'status:project') &&
+        contains(github.event.issue.labels.*.name, 'AI')
+      ) ||
+      (
+        github.event.action == 'labeled' &&
+        (
+          (github.event.label.name == 'AI' && contains(github.event.issue.labels.*.name, 'status:project')) ||
+          (github.event.label.name == 'status:project' && contains(github.event.issue.labels.*.name, 'AI'))
+        )
+      )
+    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-project-decomposer.yml@develop
+    with:
+      issue-number: ${{ github.event.issue.number }}
+      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
+      orchestrator-ref: "develop"
+      gh-app-id: ${{ vars.GH_APP_ID }}
+      anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

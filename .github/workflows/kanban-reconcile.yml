@@ -1,0 +1,39 @@
+name: "Kanban Drift Reconciler (Board <-> Label)"
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      reconcile-mode:
+        description: "Override board.reconcileMode (leave empty to use ai-loop.config.json)"
+        required: false
+        type: choice
+        default: ""
+        options:
+          - ""
+          - "board-wins"
+          - "label-wins"
+          - "latest-wins"
+      dry-run:
+        description: "Detect drift only without modifying labels or board items"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: kanban-reconcile-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  call-kanban-reconcile:
+    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-kanban-reconcile.yml@develop
+    with:
+      reconcile-mode: ${{ inputs.reconcile-mode || '' }}
+      dry-run: ${{ inputs.dry-run || false }}
+      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
+      orchestrator-ref: "develop"
+      gh-app-id: ${{ vars.GH_APP_ID }}
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

@@ -1,0 +1,33 @@
+name: "Human Approve to Release"
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+concurrency:
+  group: approve-release-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  call-approve-release:
+    if: >-
+      github.event.review.state == 'approved' &&
+      (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
+    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-approve-release.yml@develop
+    with:
+      pr-number: ${{ github.event.pull_request.number }}
+      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
+      orchestrator-ref: "develop"
+      gh-app-id: ${{ vars.GH_APP_ID }}
+      anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

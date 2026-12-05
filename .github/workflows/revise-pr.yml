@@ -1,0 +1,35 @@
+name: "AI PR Reviser (Request Changes -> InProgress -> InReview)"
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+concurrency:
+  group: revise-pr-${{ github.repository }}-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  call-revise-pr:
+    if: >-
+      (github.event.review.state == 'changes_requested' || github.event.review.state == 'CHANGES_REQUESTED') &&
+      !endsWith(github.event.review.user.login, '[bot]') &&
+      (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
+    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-revise-pr.yml@develop
+    with:
+      pr-number: ${{ github.event.pull_request.number }}
+      review-id: ${{ github.event.review.id }}
+      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
+      orchestrator-ref: "develop"
+      gh-app-id: ${{ vars.GH_APP_ID }}
+      anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
