@@ -7,7 +7,7 @@ import type { PartialAiLoopConfig } from "../src/types/domain.ts";
 const sampleMonorepoConfig: PartialAiLoopConfig = {
   guardrails: {
     maxChangedFiles: 12,
-    maxChangedLines: 300,
+    maxChangedLines: 400,
     protectedGlobs: [
       "packages/contracts/**/*.proto",
       "buf.yaml",
@@ -27,10 +27,10 @@ const sampleMonorepoConfig: PartialAiLoopConfig = {
 };
 
 describe("evaluateDiffGuardrails", () => {
-  it("defaults maxChangedFiles to 12, maxChangedLines to 300, maxReviewIterations to 3, and default 3x3 riskMatrix / gates", () => {
+  it("defaults maxChangedFiles to 12, maxChangedLines to 400, maxReviewIterations to 3, and default 3x3 riskMatrix / gates", () => {
     const cfg = normalizeConfig({});
     assert.equal(cfg.guardrails.maxChangedFiles, 12);
-    assert.equal(cfg.guardrails.maxChangedLines, 300);
+    assert.equal(cfg.guardrails.maxChangedLines, 400);
     assert.equal(cfg.guardrails.maxReviewIterations, 3);
     assert.equal(cfg.guardrails.gate1.enabled, true);
     assert.equal(cfg.guardrails.gate1.requireRiskLabels, true);
@@ -138,10 +138,10 @@ describe("evaluateDiffGuardrails", () => {
     assert.equal(res.passed, true);
   });
 
-  it("blocks diffs exceeding maxChangedLines (300) or maxChangedFiles (12)", () => {
+  it("blocks diffs exceeding maxChangedLines (400) or maxChangedFiles (12)", () => {
     const numstatOutput = Array.from(
       { length: 13 },
-      (_, idx) => `20\t5\tapps/services/proxy-service/src/f${idx}.ts`,
+      (_, idx) => `30\t5\tapps/services/proxy-service/src/f${idx}.ts`,
     ).join("\n");
 
     const res = evaluateDiffGuardrails({
@@ -152,7 +152,7 @@ describe("evaluateDiffGuardrails", () => {
 
     assert.equal(res.passed, false);
     assert.equal(res.changedFilesCount, 13);
-    assert.equal(res.totalLinesChanged, 325);
+    assert.equal(res.totalLinesChanged, 455);
     assert.ok(res.violations.some((v) => v.includes("maxChangedFiles")));
     assert.ok(res.violations.some((v) => v.includes("maxChangedLines")));
   });

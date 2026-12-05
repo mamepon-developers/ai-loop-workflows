@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEFAULT_CONFIG } from "../src/core/config-loader.ts";
-import { createGitHubClient } from "../src/core/github-client.ts";
+import {
+  createGitHubClient,
+  isProjectItemAlreadyExistsError,
+} from "../src/core/github-client.ts";
 import { renderPrompt } from "../src/core/template-engine.ts";
 
 describe("project hierarchy client & project-decomposer prompt integration", () => {
@@ -13,12 +16,12 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       REPO_CONFIG_JSON: "{}",
       ALLOWED_RISK_CELLS: "`Low × Low`・`Low × Medium`・`Medium × Low`",
       MAX_CHANGED_FILES: "12",
-      MAX_CHANGED_LINES: "300",
+      MAX_CHANGED_LINES: "400",
       PROTECTED_GLOBS: ".github/**, package.json",
     });
     assert.ok(rendered.includes("feat: Project management overhaul"));
     assert.ok(rendered.includes("`12` 以内"));
-    assert.ok(rendered.includes("`300` 以内"));
+    assert.ok(rendered.includes("`400` 以内"));
     assert.ok(rendered.includes(".github/**, package.json"));
   });
 
@@ -189,5 +192,225 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       state: "closed",
       state_reason: "completed",
     });
+  });
+
+  it("recovers from UNPROCESSABLE 'Content already exists in this project' in syncIssueKanban (including archived items & replica lag)", async () => {
+    assert.equal(
+      isProjectItemAlreadyExistsError(
+        new Error(
+          'GitHub GraphQL error: [{"type":"UNPROCESSABLE","path":["addProjectV2ItemById"],"message":"Content already exists in this project"}]',
+        ),
+      ),
+      true,
+    );
+    assert.equal(
+      isProjectItemAlreadyExistsError([
+        { type: "FORBIDDEN", message: "Resource not accessible by integration" },
+      ]),
+      false,
+    );
+
+    const graphqlCalls: Array<{ query: string; variables: Record<string, unknown> }> = [];
+    let projectItemsReadCount = 0;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const parsedBody = init?.body ? JSON.parse(String(init.body)) : undefined;
+
+      if (url.endsWith("/graphql")) {
+        const query = String(parsedBody?.query ?? "");
+        const variables = (parsedBody?.variables ?? {}) as Record<string, unknown>;
+        graphqlCalls.push({ query, variables });
+
+        if (query.includes("projectsV2(")) {
+          return new Response(
+            JSON.stringify({
+              data: {
+                repository: {
+                  projectsV2: {
+                    nodes: [
+                      {
+                        id: "PVT_proj_1",
+                        number: 1,
+                        title: "Dev Board",
+                        closed: false,
+                        fields: {
+                          nodes: [
+                            {
+                              id: "PVTSSF_status",
+                              name: "Status",
+                              options: [
+                                { id: "OPT_backlog", name: "Backlog" },
+                                { id: "OPT_wait", name: "Wait" },
+                              ],
+                            },
+                            {
+                              id: "PVTSSF_impact",
+                              name: "Impact",
+                              options: [{ id: "OPT_impact_low", name: "Low" }],
+                            },
+                            {
+                              id: "PVTSSF_severity",
+                              name: "Severity",
+                              options: [{ id: "OPT_sev_low", name: "Low" }],
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+
+        if (query.includes("addProjectV2ItemById")) {
+          return new Response(
+            JSON.stringify({
+              errors: [
+                {
+                  type: "UNPROCESSABLE",
+                  path: ["addProjectV2ItemById"],
+                  locations: [{ line: 2, column: 9 }],
+                  message: "Content already exists in this project",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+
+        if (query.includes("projectItems(")) {
+          projectItemsReadCount++;
+          // Simulate eventual consistency lag on 1st read, then return archived item on 2nd read
+          if (projectItemsReadCount === 1) {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  node: {
+                    projectItems: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [],
+                    },
+                  },
+                },
+              }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              data: {
+                node: {
+                  projectItems: {
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                    nodes: [
+                      {
+                        id: "PVTI_other_project",
+                        isArchived: false,
+                        project: { id: "PVT_other" },
+                      },
+                      {
+                        id: "PVTI_child_201",
+                        isArchived: true,
+                        project: { id: "PVT_proj_1" },
+                      },
+                    ],
+                  },
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+
+        if (query.includes("unarchiveProjectV2Item")) {
+          return new Response(
+            JSON.stringify({
+              data: {
+                unarchiveProjectV2Item: { item: { id: variables.itemId } },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+
+        if (query.includes("updateProjectV2ItemFieldValue")) {
+          return new Response(
+            JSON.stringify({
+              data: {
+                updateProjectV2ItemFieldValue: {
+                  projectV2Item: { id: variables.itemId },
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+      }
+
+      if (method === "GET" && url.endsWith("/repos/org/repo/issues/201")) {
+        return new Response(
+          JSON.stringify({
+            id: 2001,
+            number: 201,
+            node_id: "I_child_201",
+            title: "Decomposed child task",
+            body: "",
+            state: "open",
+            labels: [
+              { name: "AI" },
+              { name: "status:backlog" },
+              { name: "impact:low" },
+              { name: "severity:low" },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ id: 1, number: 201 }), { status: 200 });
+    };
+
+    const gh = createGitHubClient("test-token", {
+      fetchImpl: mockFetch,
+      maxRetries: 2,
+      baseDelayMs: 1,
+      maxDelayMs: 5,
+      sleepImpl: async () => {},
+    });
+
+    const result = await gh.syncIssueKanban({
+      repo: "org/repo",
+      issueNumber: 201,
+      board: { ...DEFAULT_CONFIG.board, projectNumber: 1 },
+      statusKey: "backlog",
+      impact: "Low",
+      severity: "Low",
+    });
+
+    assert.equal(result.projectItemId, "PVTI_child_201");
+    assert.equal(projectItemsReadCount, 2);
+
+    const unarchiveCalls = graphqlCalls.filter((c) =>
+      c.query.includes("unarchiveProjectV2Item"),
+    );
+    assert.equal(unarchiveCalls.length, 1);
+    assert.deepEqual(unarchiveCalls[0].variables, {
+      projectId: "PVT_proj_1",
+      itemId: "PVTI_child_201",
+    });
+
+    const fieldUpdateCalls = graphqlCalls.filter((c) =>
+      c.query.includes("updateProjectV2ItemFieldValue"),
+    );
+    assert.equal(fieldUpdateCalls.length, 3);
+    assert.deepEqual(
+      fieldUpdateCalls.map((c) => c.variables.optionId),
+      ["OPT_backlog", "OPT_impact_low", "OPT_sev_low"],
+    );
   });
 });

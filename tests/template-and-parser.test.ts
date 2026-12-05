@@ -30,10 +30,10 @@ describe("template-engine & claude JSON parser", () => {
       ISSUE_NOTES: "None",
       REPO_CONFIG_JSON: "{}",
       MAX_CHANGED_FILES: 12,
-      MAX_CHANGED_LINES: 300,
+      MAX_CHANGED_LINES: 400,
     });
     assert.ok(specPrompt.includes("Add health metadata"));
-    assert.ok(specPrompt.includes("300"));
+    assert.ok(specPrompt.includes("400"));
 
     const specBody = renderMarkdownTemplate("github/issue/spec-body.md", {
       AUTHOR_NOTES_BLOCK: "",

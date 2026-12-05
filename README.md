@@ -174,7 +174,7 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 | :--- | :--- | :--- |
 | **触ってはいけないファイルを変更した**（DB マイグレーション、認証まわり、Dockerfile、`.github/**`、`package.json`、ロックファイルなど） | `protectedGlobs` に列挙 | `[]`（空配列） |
 | **変更ファイル数が多すぎる** | 12 ファイルまで（`maxChangedFiles`） | `null` または `0` |
-| **変更行数が多すぎる** | 300 行まで（`maxChangedLines`） | `null` または `0` |
+| **変更行数が多すぎる** | 400 行まで（`maxChangedLines`） | `null` または `0` |
 | **既存のテストを消した**（テストファイルの削除、`it()` / `test()` の数が減った） | 禁止（`forbidTestDeletion: true`） | `false` |
 | **差分を見直すとリスクが高かった**（AI が差分からImpact × Severityを付け直し、リスク表で判定） | 有効（`checkRiskMatrix`） | `false` |
 | **Issueの仕様からずれている** | 有効（`checkSpecAlignment`） | `false` |
@@ -592,7 +592,7 @@ gh secret list   --repo "$TARGET_REPO"
       "checkSpecAlignment": true
     },
     "maxChangedFiles": 12,
-    "maxChangedLines": 300,
+    "maxChangedLines": 400,
     "maxReviewIterations": 3,
     "autoRebaseOnConflict": true,
     "protectedGlobs": [
@@ -633,7 +633,7 @@ gh secret list   --repo "$TARGET_REPO"
 | `guardrails.gate2.checkRiskMatrix` | `boolean`（`true`） | 差分を見て AI が付け直した Impact × Severity でもリスク表を判定するか |
 | `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issueの仕様からずれていないかを確認するか |
 | `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PRで変更できるファイル数の上限。`null` か `0` で無制限 |
-| `guardrails.maxChangedLines` | `number \| null`（`300`） | 1 PRで変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
+| `guardrails.maxChangedLines` | `number \| null`（`400`） | 1 PRで変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
 | `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ |
 | `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
 | `guardrails.protectedGlobs` | `string[]` | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
