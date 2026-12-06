@@ -5,9 +5,11 @@ import {
   buildProjectBaseBranchName,
   evaluateProjectIntegrationAction,
   formatProjectBranchNote,
+  formatPullRequestBaseBranchNote,
   resolveImplementationBaseBranch,
   shouldExplicitlyCloseLinkedIssueAfterMerge,
 } from "../src/policies/risk-policy.ts";
+import { renderMarkdownTemplate } from "../src/core/template-engine.ts";
 
 describe("buildProjectBaseBranchName", () => {
   it("builds ai/project-<N> from the parent issue number", () => {
@@ -198,5 +200,65 @@ describe("formatProjectBranchNote", () => {
       }),
       "統合ブランチ: `ai/project-64`（base: `main`）— 子 Issue の PR はこのブランチ向けに作成されます。",
     );
+  });
+});
+
+describe("formatPullRequestBaseBranchNote", () => {
+  it("mentions the parent Project number and integration branch for Project-branch PRs", () => {
+    const decision = resolveImplementationBaseBranch({
+      defaultBranch: "main",
+      parentIssueNumber: 64,
+      parentLabels: ["status:project"],
+      projectBranchExists: true,
+    });
+    const note = formatPullRequestBaseBranchNote({ decision, parentIssueNumber: 64 });
+    assert.match(note, /親 Project #64/);
+    assert.match(note, /`ai\/project-64`/);
+  });
+
+  it("returns an empty string for default-branch PRs or invalid parent numbers", () => {
+    const fallback = resolveImplementationBaseBranch({ defaultBranch: "main" });
+    assert.equal(formatPullRequestBaseBranchNote({ decision: fallback, parentIssueNumber: 64 }), "");
+    const projectDecision = { baseBranch: "ai/project-64", isProjectBranch: true, reason: "" };
+    for (const invalid of [null, undefined, 0, -1, 1.5]) {
+      assert.equal(
+        formatPullRequestBaseBranchNote({ decision: projectDecision, parentIssueNumber: invalid }),
+        "",
+        `input: ${String(invalid)}`,
+      );
+    }
+  });
+
+  it("renders the base branch note into the PR body template", () => {
+    const decision = resolveImplementationBaseBranch({
+      defaultBranch: "main",
+      parentIssueNumber: 64,
+      parentLabels: ["status:project"],
+      projectBranchExists: true,
+    });
+    const projectBody = renderMarkdownTemplate("github/pull-request/body.md", {
+      ISSUE_NUMBER: 73,
+      BASE_BRANCH_NOTE: formatPullRequestBaseBranchNote({ decision, parentIssueNumber: 64 }),
+    });
+    assert.ok(projectBody.includes("Refs #73"));
+    assert.ok(projectBody.includes("親 Project #64"));
+    assert.ok(projectBody.includes("`ai/project-64`"));
+    assert.ok(!projectBody.includes("{{BASE_BRANCH_NOTE}}"));
+    assert.ok(!projectBody.includes("\n\n\n"), "no consecutive blank lines");
+    assert.ok(
+      projectBody.startsWith(
+        "## 概要\nRefs #73\n\n> 🔀 親 Project #64 の統合ブランチ向け PR です（base: `ai/project-64`）。\n\nClaude Code",
+      ),
+    );
+
+    const defaultBody = renderMarkdownTemplate("github/pull-request/body.md", {
+      ISSUE_NUMBER: 73,
+      BASE_BRANCH_NOTE: "",
+    });
+    assert.ok(defaultBody.includes("Refs #73"));
+    assert.ok(!defaultBody.includes("親 Project"));
+    assert.ok(!defaultBody.includes("{{BASE_BRANCH_NOTE}}"));
+    assert.ok(!defaultBody.includes("\n\n\n"), "no consecutive blank lines");
+    assert.ok(defaultBody.startsWith("## 概要\nRefs #73\n\nClaude Code"));
   });
 });
