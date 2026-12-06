@@ -24,6 +24,7 @@ import {
   evaluateProjectDecompositionEligibility,
   formatAllowedRiskCells,
   formatHumanIssueComments,
+  formatProjectBranchNote,
   normalizeDecomposedChildTask,
 } from "../policies/risk-policy.ts";
 import type { GitHubIssue, ProjectDecomposerOutput } from "../types/domain.ts";
@@ -171,6 +172,11 @@ try {
   // Step 0: Idempotently create the Project integration branch from the default branch.
   // An existing branch (HTTP 422 "already exists") is tolerated by createBranchFromBase;
   // any other failure propagates to the catch block below (parent → Wait).
+  // Operational notes:
+  // - On a re-run (created === false) the existing branch keeps its current SHA; it does NOT
+  //   fast-forward to commits that landed on the default branch in the meantime.
+  // - If Step 1 fails after this step succeeds, the parent moves to Wait with only the
+  //   integration branch created; a re-run reuses it thanks to the 422 tolerance above.
   const projectBaseBranch = buildProjectBaseBranchName(issueNumber);
   let defaultBaseBranch: string = DEFAULT_BASE_BRANCH;
   try {
@@ -188,7 +194,10 @@ try {
   console.log(
     `[decompose-project] Project integration branch "${projectBaseBranch}" ${projectBranchCreated ? "created" : "already exists"} (base: "${defaultBaseBranch}").`,
   );
-  const projectBranchNote = `統合ブランチ: \`${projectBaseBranch}\`（base: \`${defaultBaseBranch}\`）— 子 Issue の PR はこのブランチ向けに作成されます。`;
+  const projectBranchNote = formatProjectBranchNote({
+    projectBranch: projectBaseBranch,
+    baseBranch: defaultBaseBranch,
+  });
 
   // Step 1: Create all child Issues with title only and empty body, and link each as a Sub-issue first
   const createdChildren: Array<{
@@ -262,6 +271,8 @@ try {
     : `${decomposedSection}\n`;
   await gh.updateIssue(repo, issueNumber, { body: updatedParentBody });
 
+  // TODO(#75): Once the integration PR flow (ai/project-<N> → default branch) lands, update the
+  // trailing "自動で `Done` へ移動します" sentence to describe the integration-PR-then-Done flow.
   await gh.commentIssue(
     repo,
     issueNumber,

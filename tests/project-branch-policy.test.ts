@@ -4,6 +4,7 @@ import { AI_PROJECT_BRANCH_PREFIX } from "../src/core/constants.ts";
 import {
   buildProjectBaseBranchName,
   evaluateProjectIntegrationAction,
+  formatProjectBranchNote,
   resolveImplementationBaseBranch,
   shouldExplicitlyCloseLinkedIssueAfterMerge,
 } from "../src/policies/risk-policy.ts";
@@ -185,5 +186,17 @@ describe("evaluateProjectIntegrationAction", () => {
       });
       assert.equal(result.action, "open_integration_pr", `input: ${String(invalid)}`);
     }
+  });
+});
+
+describe("formatProjectBranchNote", () => {
+  it("renders the integration branch and its base branch", () => {
+    assert.equal(
+      formatProjectBranchNote({
+        projectBranch: buildProjectBaseBranchName(64),
+        baseBranch: "main",
+      }),
+      "統合ブランチ: `ai/project-64`（base: `main`）— 子 Issue の PR はこのブランチ向けに作成されます。",
+    );
   });
 });

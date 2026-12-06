@@ -1701,3 +1701,18 @@ export function evaluateKanbanDriftItem({
     reason: `Drift detected on Issue #${issueNumber} (board="${boardStatusKey}", label="${issueStatusKey}"); mode="board-wins" -> reverse-syncing board -> label.`,
   };
 }
+
+/**
+ * Formats the human-facing note about the Project integration branch that is embedded in
+ * the parent Issue's decomposition section and the decomposition-complete comment.
+ * Kept as a pure function so the rendered Markdown can be verified from `tests/`.
+ */
+export function formatProjectBranchNote({
+  projectBranch,
+  baseBranch,
+}: {
+  projectBranch: string;
+  baseBranch: string;
+}): string {
+  return `統合ブランチ: \`${projectBranch}\`（base: \`${baseBranch}\`）— 子 Issue の PR はこのブランチ向けに作成されます。`;
+}
