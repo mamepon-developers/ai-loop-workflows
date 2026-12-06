@@ -74,7 +74,7 @@ flowchart LR
 カンバンは 8 つのステータスで管理します。
 
 - **子 Issue / 親のない単体 Issue** は **`Release`** が終了（完了）です。
-- **複数タスクを束ねる親 Issue（`Project`）** は、統合ブランチ `ai/project-<親Issue番号>` 上に子 Issue の PR を積み上げ、すべての子 Issue が `Release` になると統合 PR（`ai/project-<N>` → ベースブランチ）が作られます。**人がこの統合 PR をレビューしてマージした時点**（または親 Issue の手動クローズ時）で **`Done`** になり完了します。統合ブランチがない Project は、従来どおりすべての子 Issue が `Release` になった時点で即 `Done` になります。
+- **複数タスクを束ねる親 Issue（`Project`）** は、統合ブランチ `ai/project-<親Issue番号>`（既定値。`branches.projectBase` で変更可）上に子 Issue の PR を積み上げ、すべての子 Issue が `Release` になると統合 PR（統合ブランチ → ベースブランチ）が作られます。**人がこの統合 PR をレビューしてマージした時点**（または親 Issue の手動クローズ時）で **`Done`** になり完了します。統合ブランチがない Project は、従来どおりすべての子 Issue が `Release` になった時点で即 `Done` になります。
 
 ```mermaid
 flowchart LR
@@ -106,8 +106,8 @@ flowchart LR
 | 1 | 👤 | （単体タスクの場合）Issueを作る（タイトルだけでも OK） | `Backlog` |
 | 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
 | 3 | 👤 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
-| 4 | 🤖 | ブランチ `ai/issue-<番号>` で実装し、lint / typecheck / build / test を実行 | `InProgress` |
-| 5 | 🤖 | PRを作ってレビュアーを指定（親 `Project` の統合ブランチがある子 Issueは、PRの base が `ai/project-<N>` になる）。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
+| 4 | 🤖 | ブランチ `ai/issue-<番号>`（既定値。`branches.issue` / `branches.childIssue` で変更可）で実装し、lint / typecheck / build / test を実行 | `InProgress` |
+| 5 | 🤖 | PRを作って `AI` ラベルを付け、レビュアーを指定（親 `Project` の統合ブランチがある子 Issueは、PRの base が `ai/project-<N>` になる）。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
 | 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PRに `auto-release:eligible` ラベルを付ける | `InReview` |
 | 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
 | 8 | 🤖 | PRを Squash Merge する（子 Issueの PRは統合ブランチへマージ） | `Release` |
@@ -196,10 +196,10 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
   - カンバンのカードを直接ドラッグしても、`kanban-reconcile.yml`（定期実行・手動実行）がラベルと揃えます。どちらに合わせるかは `board.reconcileMode` で選べます（`board-wins`: カンバンに合わせる / `label-wins`: ラベルに合わせる / `latest-wins`: 新しく変更された方に合わせる）。
   - `status:*` ラベルが2つ付いた場合は、後から付けた方だけを残します。`impact:*` / `severity:*` も同じです。
   - Issueを Close すると、子 Issue・親のない通常 Issueは `status:release`（`Release`）に、`Project`（親 Issue）は `status:done`（`Done`）に移ります。
-  - `Project` にある親 Issueの子 Issueがすべて `Release` になると、統合ブランチ `ai/project-<N>` があれば統合 PRが作られ、人がその統合 PRをマージした時点で親 Issueが `Done` に移ります。統合ブランチがなければ、親 Issueは即 `Done` に移ります。
+  - `Project` にある親 Issueの子 Issueがすべて `Release` になると、統合ブランチ（既定: `ai/project-<N>`）があれば統合 PRが作られ、人がその統合 PRをマージした時点で親 Issueが `Done` に移ります。統合ブランチがなければ、親 Issueは即 `Done` に移ります。
 
 - **Project は統合ブランチ上で開発する**
-  親 `Project` を分割すると、ベースブランチから統合ブランチ `ai/project-<親Issue番号>` が作られます。子 Issueのブランチ `ai/issue-<番号>` はこの統合ブランチから作られ、PRもこの統合ブランチ向けに作られるため、子 Issueの変更はデフォルトブランチに直接入らず統合ブランチ上に順に積み上がります。統合ブランチへのマージでは `Closes #<番号>` による自動クローズが働かないため、子 Issueは AI が明示的にクローズします。最後に統合 PRを人がまとめてレビューしてマージします。
+  親 `Project` を分割すると、ベースブランチから統合ブランチ `ai/project-<親Issue番号>` が作られます。子 Issueのブランチ `ai/issue-<番号>` はこの統合ブランチから作られ（ブランチ名は [`branches.*`](#ブランチ命名と-pr-テンプレート) で変更できます）、PRもこの統合ブランチ向けに作られるため、子 Issueの変更はデフォルトブランチに直接入らず統合ブランチ上に順に積み上がります。統合ブランチへのマージでは `Closes #<番号>` による自動クローズが働かないため、子 Issueは AI が明示的にクローズします。最後に統合 PRを人がまとめてレビューしてマージします。
 
 - **PR同士の競合を自動で解消する**
   複数の PRを並行で進めていて、Approve 時にベースブランチが進んでいた場合は、1つずつ順番に最新のベースブランチへリベースします。競合があれば AI が解消し（触ってはいけないファイルは除く）、テストとチェック② をやり直してからマージします。解消できなければ、理由と競合ファイルを書いて `Wait` へ移します。
@@ -333,7 +333,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | `.github/workflows/project-decomposer.yml` | `AI` + `status:project` を付けたとき |
 | `.github/workflows/spec-writer.yml` | Issue作成 / Backlog（本文未記載）への AI ラベル付与 |
 | `.github/workflows/implementer.yml` | `AI` + `status:ready` を付けたとき |
-| `.github/workflows/review-gate.yml` | `ai/issue-*` の PR作成・更新 |
+| `.github/workflows/review-gate.yml` | `AI` ラベル付き、または `ai/issue-*` ブランチの PR作成・更新（`AI` ラベルのない統合 PR は対象外） |
 | `.github/workflows/revise-pr.yml` | PRに Request changes |
 | `.github/workflows/approve-release.yml` | PRを Approve |
 | `.github/workflows/deploy-and-loop.yml` | デフォルトブランチへの push・手動実行（`discover_only` で次の Issue 起票のみ） |
@@ -351,6 +351,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
    - `packageManager` / `nodeVersion` / `commands`: install / lint / typecheck / build / test / smokeTest のコマンド（不要なステップは `""` にすればスキップされます）
    - `guardrails.protectedGlobs`: AI に触らせたくないファイル（DB マイグレーション、認証まわり、スキーマ定義、`.github/**`、ロックファイルなど）
    - `reviewers`: PRのレビュアー（GitHub ユーザー名）
+   - `branches` / `pullRequest`: 作業ブランチ名と PR タイトル・本文テンプレート（省略時は既定値。[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) を参照）
    - `loop.focusAreas`: リリース後に AI が改善案を探すディレクトリ
 2. **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守ってほしいルールを書きます。
 3. **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認やコンテナ起動・`/health` チェックなど）を書きます。失敗（終了コードが 0 以外）すると Issueが `Wait` に移ります。
@@ -656,6 +657,21 @@ gh secret list   --repo "$TARGET_REPO"
     "enabled": true,
     "maxOpenAiBacklogIssues": 2,
     "focusAreas": ["src"]
+  },
+  "branches": {
+    "projectBase": "ai/project-{{ISSUE_NUMBER}}",
+    "issue": "ai/issue-{{ISSUE_NUMBER}}",
+    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"
+  },
+  "pullRequest": {
+    "issue": {
+      "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+      "bodyTemplatePath": ""
+    },
+    "projectIntegration": {
+      "titleTemplate": "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ",
+      "bodyTemplatePath": ""
+    }
   }
 }
 ```
@@ -688,6 +704,72 @@ gh secret list   --repo "$TARGET_REPO"
 | `loop.enabled` | `boolean`（`true`） | リリース後に次の改善案を探して Issueを起票するか |
 | `loop.maxOpenAiBacklogIssues` | `number`（`2`） | AI が起票した未着手の Issueの上限数（作りすぎ防止） |
 | `loop.focusAreas` | `string[]`（`[]`） | 改善案を探すときに優先して見るディレクトリ。空ならリポジトリ全体（保護パスを除く）を対象にする |
+| `branches.projectBase` | `string`（`"ai/project-{{ISSUE_NUMBER}}"`） | 親 `Project` の統合ブランチ名のパターン |
+| `branches.issue` | `string`（`"ai/issue-{{ISSUE_NUMBER}}"`） | 親のない単体 Issue の作業ブランチ名のパターン |
+| `branches.childIssue` | `string`（`branches.issue` と同じ） | 統合ブランチ向けに PR を作る子 Issue の作業ブランチ名のパターン |
+| `pullRequest.issue.titleTemplate` | `string`（`"feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})"`） | Issue の実装 PR のタイトル |
+| `pullRequest.issue.bodyTemplatePath` | `string`（`""`） | Issue の実装 PR 本文のカスタムテンプレート（リポジトリルートからの相対パス）。`""` なら内蔵テンプレート |
+| `pullRequest.projectIntegration.titleTemplate` | `string`（`"Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ"`） | 統合 PR のタイトル |
+| `pullRequest.projectIntegration.bodyTemplatePath` | `string`（`""`） | 統合 PR 本文のカスタムテンプレート（リポジトリルートからの相対パス）。`""` なら内蔵テンプレート |
+
+### ブランチ命名と PR テンプレート
+
+#### 使えるプレースホルダー
+
+| プレースホルダー | 内容 | 使える場所 |
+| :--- | :--- | :--- |
+| `{{ISSUE_NUMBER}}` | Issue 番号（統合ブランチ・統合 PR では親 Project の番号） | `branches.*`（**必須・ちょうど1回**）、すべての PR タイトル・本文 |
+| `{{ISSUE_TITLE}}` | Issue のタイトル（統合 PR では親 Project のタイトル） | すべての PR タイトル・本文 |
+| `{{HEAD_BRANCH}}` | PR の作業ブランチ名（統合 PR では統合ブランチ名） | PR タイトル、統合 PR 本文 |
+| `{{BASE_BRANCH}}` | PR のマージ先ブランチ名 | PR タイトル、統合 PR 本文 |
+| `{{PROJECT_OVERVIEW}}` | 親 Project の概要（`## 1. 概要・目的` / `## 概要` セクション。1500 文字で切り詰め） | 統合 PR 本文 |
+| `{{SUB_ISSUE_LIST}}` | 統合ブランチに取り込まれた子 Issue の一覧（`- #<番号> <タイトル>`、番号順） | 統合 PR 本文 |
+| `{{BASE_BRANCH_NOTE}}` | 子 Issue の PR が統合ブランチ向けのときの補足（親 Project 番号つき）。それ以外は空 | Issue の実装 PR 本文 |
+
+`branches.*` は `{{ISSUE_NUMBER}}` をちょうど1回含み、展開後に有効な Git ブランチ名になる必要があります。条件を満たさない値は既定値に戻ります（`childIssue` は `branches.issue` の値に戻ります）。
+
+#### 設定例: `feature/` 系のブランチ名にする
+
+```json
+{
+  "branches": {
+    "projectBase": "feature/base-issue-{{ISSUE_NUMBER}}",
+    "issue": "feature/issue-{{ISSUE_NUMBER}}"
+  },
+  "pullRequest": {
+    "issue": {
+      "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+      "bodyTemplatePath": ".github/ai-loop/pr-body.md"
+    },
+    "projectIntegration": {
+      "titleTemplate": "Project #{{ISSUE_NUMBER}}: {{ISSUE_TITLE}}",
+      "bodyTemplatePath": ".github/ai-loop/project-pr-body.md"
+    }
+  }
+}
+```
+
+この例では、親 Project #10 の統合ブランチは `feature/base-issue-10`、子 Issue #11 の作業ブランチは `feature/issue-11` になります（`childIssue` を省略すると `issue` と同じパターンになります）。
+
+#### カスタム本文テンプレートの配置とフォールバック
+
+- `bodyTemplatePath` には導入先リポジトリのルートからの相対パスを書きます（例: `.github/ai-loop/pr-body.md`）。中身はプレースホルダーを含む Markdown です。
+- 絶対パス、`..` を含むパス、リポジトリ外を指すシンボリックリンク、存在しないファイル、読み込みに失敗したファイルの場合は、警告を出したうえで内蔵テンプレート（`templates/github/pull-request/body.md` / `project-body.md`）を使います。エラーで止まることはありません。
+- 本文に関連 Issue の参照がない場合は、先頭に自動で追加されます（Issue の実装 PR は `Refs #<番号>`、統合 PR は `Closes #<親Project番号>`）。そのため、カスタムテンプレートでもチェック②や親 Project のクローズが正しく動きます。
+
+#### 統合 PR の本文構成とレビュアー
+
+内蔵の統合 PR 本文（`templates/github/pull-request/project-body.md`）は次の構成です。
+
+1. **概要**: `Closes #<親Project番号>`、統合ブランチ → ベースブランチの説明、親 Project の概要（`{{PROJECT_OVERVIEW}}`）
+2. **変更内容**: 統合ブランチに取り込まれた子 Issue の一覧（`{{SUB_ISSUE_LIST}}`）
+3. **レビュー**: AI Review Gate と自動マージの対象外であること、人間が Approve して手動でマージすること
+
+統合 PR を作ると、`reviewers` に書いたユーザーがレビュアーに自動で指定されます（指定に失敗しても PR 作成は続行します）。
+
+#### `review-gate.yml` の起動条件
+
+スターターの `review-gate.yml` の起動条件は、`contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.head_ref, 'ai/issue-')` です。AI の実装 PR には作成時に `AI` ラベルが付くため、`branches.*` でブランチ名を変えても AI Review Gate が動きます。統合 PR には `AI` ラベルが付かないため、これまでどおり対象外です。`aiLabel` を変更している場合は、条件中の `'AI'` も同じラベル名に書き換えてください。以前のスターター（`startsWith(github.head_ref, 'ai/issue-')` だけ）を使っている場合は、`if` 条件をこの内容に書き換えてください。
 
 ---
 
