@@ -228,7 +228,27 @@ try {
   );
 
   let prNum = existingPrNum;
-  if (!prNum) {
+  if (prNum) {
+    // Re-run with an already open PR: keep its base in sync with the resolved base branch.
+    try {
+      const existingBase = shCapture(
+        `GH_TOKEN="${token}" gh pr view "${prNum}" --repo "${repo}" --json baseRefName --jq '.baseRefName'`,
+      );
+      if (existingBase && existingBase !== baseBranch) {
+        console.log(
+          `[implement] Updating base of PR #${prNum} from "${existingBase}" to "${baseBranch}".`,
+        );
+        sh(
+          `GH_TOKEN="${token}" gh pr edit "${prNum}" --repo "${repo}" --base "${baseBranch}"`,
+        );
+      }
+    } catch (err) {
+      console.warn(
+        `[implement] Failed to sync base branch of existing PR #${prNum} to "${baseBranch}":`,
+        err,
+      );
+    }
+  } else {
     const prBodyPath = `${process.env.RUNNER_TEMP || DEFAULT_TEMP_DIR}/pr-body-${issueNumber}.md`;
     writeFileSync(
       prBodyPath,

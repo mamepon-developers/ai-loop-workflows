@@ -1738,5 +1738,5 @@ export function formatPullRequestBaseBranchNote({
   ) {
     return "";
   }
-  return `\n> 🔀 親 Project #${parentIssueNumber} の統合ブランチ向け PR です（base: \`${decision.baseBranch}\`）。\n`;
+  return `\n\n> 🔀 親 Project #${parentIssueNumber} の統合ブランチ向け PR です（base: \`${decision.baseBranch}\`）。`;
 }

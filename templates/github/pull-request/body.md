@@ -1,6 +1,5 @@
 ## 概要
-Refs #{{ISSUE_NUMBER}}
-{{BASE_BRANCH_NOTE}}
+Refs #{{ISSUE_NUMBER}}{{BASE_BRANCH_NOTE}}
 
 Claude Code により AI 担当領域タスクとして自動実装された Pull Request です。
 

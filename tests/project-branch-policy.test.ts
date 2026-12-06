@@ -244,6 +244,12 @@ describe("formatPullRequestBaseBranchNote", () => {
     assert.ok(projectBody.includes("親 Project #64"));
     assert.ok(projectBody.includes("`ai/project-64`"));
     assert.ok(!projectBody.includes("{{BASE_BRANCH_NOTE}}"));
+    assert.ok(!projectBody.includes("\n\n\n"), "no consecutive blank lines");
+    assert.ok(
+      projectBody.startsWith(
+        "## 概要\nRefs #73\n\n> 🔀 親 Project #64 の統合ブランチ向け PR です（base: `ai/project-64`）。\n\nClaude Code",
+      ),
+    );
 
     const defaultBody = renderMarkdownTemplate("github/pull-request/body.md", {
       ISSUE_NUMBER: 73,
@@ -252,5 +258,7 @@ describe("formatPullRequestBaseBranchNote", () => {
     assert.ok(defaultBody.includes("Refs #73"));
     assert.ok(!defaultBody.includes("親 Project"));
     assert.ok(!defaultBody.includes("{{BASE_BRANCH_NOTE}}"));
+    assert.ok(!defaultBody.includes("\n\n\n"), "no consecutive blank lines");
+    assert.ok(defaultBody.startsWith("## 概要\nRefs #73\n\nClaude Code"));
   });
 });
