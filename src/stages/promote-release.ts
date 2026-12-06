@@ -32,6 +32,7 @@ import {
   evaluateReleasePromotion,
   extractLinkedIssueNumber,
   hasUnresolvedConflictMarkers,
+  shouldExplicitlyCloseLinkedIssueAfterMerge,
 } from "../policies/risk-policy.ts";
 import type { GitHubPullRequest } from "../types/domain.ts";
 
@@ -109,6 +110,46 @@ function trySquashMergePr(): boolean {
   }
 }
 
+/**
+ * GitHub's `Closes #N` auto-close only fires on merges into the default branch.
+ * When a child PR is merged into another base (e.g. `ai/project-<N>`), explicitly close
+ * the linked issue so kanban-sync's `closed` event settles it into `Release`.
+ * Failures are logged as warnings only; the merge itself has already succeeded.
+ */
+async function closeLinkedIssueIfMergedOutsideDefaultBranch(
+  linkedIssueNum: number | null,
+  mergedBaseBranch: string,
+): Promise<void> {
+  if (!linkedIssueNum) return;
+  try {
+    const defaultBranch = await gh.getDefaultBranch(repo);
+    if (
+      !shouldExplicitlyCloseLinkedIssueAfterMerge({
+        baseBranch: mergedBaseBranch,
+        defaultBranch,
+      })
+    ) {
+      return;
+    }
+    const latestIssue = await gh.getIssue(repo, linkedIssueNum);
+    if (String(latestIssue.state ?? "").toLowerCase() !== "open") {
+      return;
+    }
+    await gh.updateIssue(repo, linkedIssueNum, {
+      state: "closed",
+      state_reason: "completed",
+    });
+    console.log(
+      `[promote-release] Closed linked issue #${linkedIssueNum} explicitly because PR #${prNumber} was merged into non-default branch "${mergedBaseBranch}".`,
+    );
+  } catch (err) {
+    console.warn(
+      `[promote-release] Failed to explicitly close linked issue #${linkedIssueNum} after merging PR #${prNumber} into "${mergedBaseBranch}":`,
+      err,
+    );
+  }
+}
+
 const pr = await fetchPullRequestWithMergeability();
 const labelNames = extractLabelNames(pr.labels || []);
 const linkedIssueNumber = extractLinkedIssueNumber(pr.body);
@@ -166,6 +207,10 @@ if (mergeAction.action === "merge_direct") {
         statusKey: "release",
       });
     }
+    await closeLinkedIssueIfMergedOutsideDefaultBranch(
+      linkedIssueNumber,
+      pr.base.ref,
+    );
     process.exit(0);
   }
 
@@ -312,6 +357,10 @@ try {
         statusKey: "release",
       });
     }
+    await closeLinkedIssueIfMergedOutsideDefaultBranch(
+      linkedIssueNumber,
+      baseBranch,
+    );
     process.exit(0);
   }
 
