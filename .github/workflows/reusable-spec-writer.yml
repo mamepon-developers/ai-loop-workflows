@@ -7,6 +7,11 @@ on:
         description: "Issue number to investigate and write specification for"
         required: true
         type: string
+      event-action:
+        description: "GitHub issues event action (opened | labeled)"
+        required: false
+        type: string
+        default: "opened"
       orchestrator-repo:
         description: "Repository hosting ai-loop-workflows (owner/repo)"
         required: false
@@ -137,5 +142,6 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
           PROJECT_PAT: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
           STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}
+          STAGE_EVENT_ACTION: ${{ inputs.event-action }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
         run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/write-spec.ts"

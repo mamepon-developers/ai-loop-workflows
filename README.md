@@ -122,7 +122,7 @@ flowchart LR
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
 | **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票し、統合ブランチ `ai/project-<N>` を作成（`project-decomposer.yml`）。子 Issueの PRはこの統合ブランチ向けに作られ、全子 Issueが `Release` になると統合 PRが作られます。 |
-| **`Backlog`** | 👤🤖 | Issue作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issueに追記（`spec-writer.yml`）。判断が必要なら `Wait` へ（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記して `Wait` へ）。 |
+| **`Backlog`** | 👤🤖 | Issue作成 / `Backlog`（本文未記載）への `AI` ラベル付与 | AI がコードや Issueコメントを読み、仕様・受け入れ条件・Impact / Severity を Issue本文に追記（`spec-writer.yml`）。カンバン上で Draft から Issue化した場合など、`Backlog` で本文が空（または HTML コメントのみ）の Issueに `AI` ラベルを付けたとき（または `AI` 付き Issueが `status:backlog` になったとき）も同様に追記します（すでに人が本文を書いている場合は上書きしません）。判断が必要なら `Wait` へ（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記して `Wait` へ）。 |
 | **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
@@ -142,7 +142,7 @@ flowchart LR
 
 > [!NOTE]
 > **Issueの作り方は2通りあります**
-> - **タイトルだけで作る場合**: ステータスラベルを付けずに作成してください。AI が仕様を追記し、Impact / Severity ラベルを付けたのを確認してから `AI` + `status:ready` を付けます。作成と同時に `status:ready` を付けると、仕様の追記と実装開始がぶつかって止まってしまいます。
+> - **タイトルだけで作る場合**: ステータスラベルを付けずに作成してください（またはカンバンの `Backlog` で本文を空のまま Issue化し `AI` ラベルを付けます）。AI が仕様を追記し、Impact / Severity ラベルを付けたのを確認してから `AI` + `status:ready` を付けます。作成と同時に `status:ready` を付けると、仕様の追記と実装開始がぶつかって止まってしまいます。
 > - **最初から自分で仕様を書く場合**: Issueテンプレート `.github/ISSUE_TEMPLATE/task-spec.md` を使ってください。AI は仕様を上書きせず、書かれた内容をそのまま使います。
 
 ---
@@ -331,7 +331,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | `.github/workflows/kanban-sync.yml` | ラベル変更・IssueClose |
 | `.github/workflows/kanban-reconcile.yml` | 15分ごとの定期実行・手動実行（入力 `reconcile-mode` / `dry-run`） |
 | `.github/workflows/project-decomposer.yml` | `AI` + `status:project` を付けたとき |
-| `.github/workflows/spec-writer.yml` | Issue作成 |
+| `.github/workflows/spec-writer.yml` | Issue作成 / Backlog（本文未記載）への AI ラベル付与 |
 | `.github/workflows/implementer.yml` | `AI` + `status:ready` を付けたとき |
 | `.github/workflows/review-gate.yml` | `ai/issue-*` の PR作成・更新 |
 | `.github/workflows/revise-pr.yml` | PRに Request changes |
