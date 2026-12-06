@@ -18,8 +18,14 @@ const triggerLabel = process.env.STAGE_TRIGGER_LABEL ?? "";
 const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
-const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
+const gh = createGitHubClient(token, {
+  projectIntegration: {
+    branches: config.branches,
+    pullRequest: config.pullRequest.projectIntegration,
+    reviewers: config.reviewers,
+  },
+});
 
 const isClosedEvent =
   eventAction.trim().toLowerCase() === ISSUE_EVENT_CLOSED;
