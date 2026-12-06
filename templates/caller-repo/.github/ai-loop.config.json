@@ -66,5 +66,20 @@
     "enabled": true,
     "maxOpenAiBacklogIssues": 2,
     "focusAreas": ["src"]
+  },
+  "branches": {
+    "projectBase": "ai/project-{{ISSUE_NUMBER}}",
+    "issue": "ai/issue-{{ISSUE_NUMBER}}",
+    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"
+  },
+  "pullRequest": {
+    "issue": {
+      "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+      "bodyTemplatePath": ""
+    },
+    "projectIntegration": {
+      "titleTemplate": "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ",
+      "bodyTemplatePath": ""
+    }
   }
 }

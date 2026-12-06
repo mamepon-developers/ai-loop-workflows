@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { DEFAULT_CONFIG, normalizeConfig, parseConfigJson } from "../src/core/config-loader.ts";
+import type { PartialAiLoopConfig } from "../src/types/domain.ts";
+
+const REPO_ROOT = join(import.meta.dirname, "..");
+const CALLER_GITHUB_DIR = join(REPO_ROOT, "templates", "caller-repo", ".github");
+
+function readRepoFile(...segments: string[]): string {
+  return readFileSync(join(...segments), "utf8");
+}
+
+describe("templates/caller-repo starter ai-loop.config.json", () => {
+  const raw = readRepoFile(CALLER_GITHUB_DIR, "ai-loop.config.json");
+
+  it("is valid JSON and contains branches / pullRequest settings", () => {
+    const parsed = JSON.parse(raw) as PartialAiLoopConfig;
+    assert.ok(parsed.branches, "branches should be present");
+    assert.ok(parsed.pullRequest?.issue, "pullRequest.issue should be present");
+    assert.ok(parsed.pullRequest?.projectIntegration, "pullRequest.projectIntegration should be present");
+  });
+
+  it("normalizes branches and pullRequest to the built-in defaults", () => {
+    const config = normalizeConfig(parseConfigJson(raw, "starter config"));
+    assert.deepEqual(config.branches, DEFAULT_CONFIG.branches);
+    assert.deepEqual(config.pullRequest, DEFAULT_CONFIG.pullRequest);
+  });
+});
+
+describe("templates/caller-repo starter review-gate.yml", () => {
+  const workflow = readRepoFile(CALLER_GITHUB_DIR, "workflows", "review-gate.yml");
+
+  it("triggers on AI-labeled PRs or default ai/issue-* branches", () => {
+    const ifLine = workflow
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.startsWith("if:"));
+    assert.equal(
+      ifLine,
+      "if: contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.head_ref, 'ai/issue-')",
+    );
+  });
+});
+
+describe("branch naming / PR template documentation", () => {
+  it("README documents branches / pullRequest keys, placeholders and feature/ example", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const expected of [
+      "`branches.projectBase`",
+      "`branches.issue`",
+      "`branches.childIssue`",
+      "`pullRequest.issue.titleTemplate`",
+      "`pullRequest.projectIntegration.bodyTemplatePath`",
+      "{{ISSUE_NUMBER}}",
+      "{{ISSUE_TITLE}}",
+      "{{HEAD_BRANCH}}",
+      "{{BASE_BRANCH}}",
+      "{{PROJECT_OVERVIEW}}",
+      "{{SUB_ISSUE_LIST}}",
+      "{{BASE_BRANCH_NOTE}}",
+      "feature/base-issue-{{ISSUE_NUMBER}}",
+      "feature/issue-{{ISSUE_NUMBER}}",
+      "contains(github.event.pull_request.labels.*.name, 'AI')",
+    ]) {
+      assert.ok(readme.includes(expected), `README should mention ${expected}`);
+    }
+  });
+
+  it("starter CLAUDE.md describes branch names via branches.* settings", () => {
+    const claudeMd = readRepoFile(REPO_ROOT, "templates", "caller-repo", "CLAUDE.md");
+    assert.match(claudeMd, /branches\.\*/);
+    assert.match(claudeMd, /branches\.projectBase/);
+    assert.match(claudeMd, /統合 PR は人間がレビューしてマージします/);
+  });
+
+  it("project-decomposer prompt keeps the default branch and mentions branches.projectBase", () => {
+    const prompt = readRepoFile(REPO_ROOT, "prompts", "project-decomposer.md");
+    assert.ok(prompt.includes("ai/project-<親Issue番号>"));
+    assert.ok(prompt.includes("branches.projectBase"));
+  });
+});
