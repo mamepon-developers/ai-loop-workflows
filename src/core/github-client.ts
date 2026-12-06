@@ -33,6 +33,7 @@ import {
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
   LABEL_COLORS,
+  LABEL_DESCRIPTIONS,
   LABEL_PREFIX_AUTO_RELEASE,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
@@ -458,9 +459,14 @@ export function createGitHubClient(
       await rest(`/repos/${repo}/labels/${encodeURIComponent(labelName)}`);
     } catch {
       const color = LABEL_COLORS[labelName] ?? DEFAULT_FALLBACK_LABEL_COLOR;
+      const description = LABEL_DESCRIPTIONS[labelName];
       await rest(`/repos/${repo}/labels`, {
         method: "POST",
-        body: JSON.stringify({ name: labelName, color }),
+        body: JSON.stringify({
+          name: labelName,
+          color,
+          ...(description ? { description } : {}),
+        }),
       }).catch(() => {});
     }
   }
