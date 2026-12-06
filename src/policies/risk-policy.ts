@@ -1716,3 +1716,27 @@ export function formatProjectBranchNote({
 }): string {
   return `統合ブランチ: \`${projectBranch}\`（base: \`${baseBranch}\`）— 子 Issue の PR はこのブランチ向けに作成されます。`;
 }
+
+/**
+ * Formats the PR body note describing the base branch of an AI implementation PR.
+ * Returns an empty string for default-branch PRs (keeping the existing body unchanged) and a
+ * note with the parent Project number and integration branch name for Project-branch PRs.
+ */
+export function formatPullRequestBaseBranchNote({
+  decision,
+  parentIssueNumber,
+}: {
+  decision: ImplementationBaseBranchDecision;
+  parentIssueNumber?: number | null;
+}): string {
+  if (
+    !decision.isProjectBranch ||
+    parentIssueNumber === null ||
+    parentIssueNumber === undefined ||
+    !Number.isInteger(parentIssueNumber) ||
+    parentIssueNumber <= 0
+  ) {
+    return "";
+  }
+  return `\n> 🔀 親 Project #${parentIssueNumber} の統合ブランチ向け PR です（base: \`${decision.baseBranch}\`）。\n`;
+}

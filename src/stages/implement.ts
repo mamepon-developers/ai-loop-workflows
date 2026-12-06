@@ -32,11 +32,17 @@ import {
   upsertPullRequestSection,
 } from "../core/template-engine.ts";
 import {
+  buildProjectBaseBranchName,
   evaluateImplementationEligibility,
   formatAllowedRiskCells,
   formatHumanIssueComments,
+  formatPullRequestBaseBranchNote,
+  resolveImplementationBaseBranch,
 } from "../policies/risk-policy.ts";
-import type { AcceptanceCheckOutput } from "../types/domain.ts";
+import type {
+  AcceptanceCheckOutput,
+  ImplementationBaseBranchDecision,
+} from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
@@ -81,6 +87,49 @@ if (!eligibility.eligible) {
   process.exit(0);
 }
 
+/**
+ * Resolves the implementation base branch via `resolveImplementationBaseBranch`.
+ * Any failure while fetching the hierarchy or checking the integration branch is logged
+ * and falls back to the default branch so implementation is never blocked.
+ */
+async function resolveBaseBranchForIssue(defaultBranch: string): Promise<{
+  decision: ImplementationBaseBranchDecision;
+  parentIssueNumber: number | null;
+}> {
+  let parentIssueNumber: number | null = null;
+  let parentLabels: string[] = [];
+  let projectBranchExists = false;
+  try {
+    const hierarchy = await gh.getIssueHierarchy(repo, issueNumber);
+    if (hierarchy.hasParent && hierarchy.parent) {
+      parentIssueNumber = hierarchy.parent.number;
+      parentLabels = hierarchy.parent.labels;
+      projectBranchExists = await gh.branchExists(
+        repo,
+        buildProjectBaseBranchName(parentIssueNumber),
+      );
+    }
+  } catch (err) {
+    console.warn(
+      `[implement] Failed to resolve parent Project integration branch; falling back to default branch "${defaultBranch}":`,
+      err,
+    );
+    return {
+      decision: resolveImplementationBaseBranch({ defaultBranch }),
+      parentIssueNumber: null,
+    };
+  }
+  return {
+    decision: resolveImplementationBaseBranch({
+      defaultBranch,
+      parentIssueNumber,
+      parentLabels,
+      projectBranchExists,
+    }),
+    parentIssueNumber,
+  };
+}
+
 // Transition Ready -> InProgress automatically
 await gh.syncIssueKanban({
   repo,
@@ -96,8 +145,13 @@ try {
   const defaultBranch =
     shCapture("git remote show origin | sed -n '/HEAD branch/s/.*: //p'") ||
     DEFAULT_BASE_BRANCH;
+  const { decision: baseDecision, parentIssueNumber } =
+    await resolveBaseBranchForIssue(defaultBranch);
+  const baseBranch = baseDecision.baseBranch;
+  console.log(`[implement] Base branch: "${baseBranch}" (${baseDecision.reason})`);
   const branchName = `${AI_ISSUE_BRANCH_PREFIX}${issueNumber}`;
-  sh(`git checkout -B "${branchName}" "origin/${defaultBranch}"`);
+  sh(`git fetch origin "${baseBranch}"`);
+  sh(`git checkout -B "${branchName}" "origin/${baseBranch}"`);
 
   // Snapshot any pre-existing linter auto-format diffs on the base branch so
   // global `--write` linters do not pollute the PR with unrelated files.
@@ -180,6 +234,10 @@ try {
       prBodyPath,
       renderMarkdownTemplate("github/pull-request/body.md", {
         ISSUE_NUMBER: issueNumber,
+        BASE_BRANCH_NOTE: formatPullRequestBaseBranchNote({
+          decision: baseDecision,
+          parentIssueNumber,
+        }),
       }),
       "utf8",
     );
@@ -188,7 +246,7 @@ try {
         ? `--reviewer "${config.reviewers.join(",")}"`
         : "";
     sh(
-      `GH_TOKEN="${token}" gh pr create --repo "${repo}" --base "${defaultBranch}" --head "${branchName}" --title "feat: ${safeTitle} (#${issueNumber})" --body-file "${prBodyPath}" ${reviewerFlag}`,
+      `GH_TOKEN="${token}" gh pr create --repo "${repo}" --base "${baseBranch}" --head "${branchName}" --title "feat: ${safeTitle} (#${issueNumber})" --body-file "${prBodyPath}" ${reviewerFlag}`,
     );
     prNum = shCapture(
       `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
@@ -206,7 +264,7 @@ try {
     const uncheckedItems = extractUncheckedChecklistItems(workingBody);
     if (uncheckedItems.length > 0) {
       const implementedDiff = shCapture(
-        `git diff "origin/${defaultBranch}...HEAD"`,
+        `git diff "origin/${baseBranch}...HEAD"`,
       ).slice(0, MAX_PROMPT_DIFF_CHARS);
       const checkPrompt = renderPrompt("acceptance-checker.md", {
         ISSUE_NUMBER: issueNumber,
