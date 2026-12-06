@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AI_PROJECT_BRANCH_PREFIX } from "../src/core/constants.ts";
 import {
+  buildIssueBranchName,
   buildProjectBaseBranchName,
   evaluateProjectIntegrationAction,
   formatProjectBranchNote,
@@ -260,5 +261,189 @@ describe("formatPullRequestBaseBranchNote", () => {
     assert.ok(!defaultBody.includes("{{BASE_BRANCH_NOTE}}"));
     assert.ok(!defaultBody.includes("\n\n\n"), "no consecutive blank lines");
     assert.ok(defaultBody.startsWith("## 概要\nRefs #73\n\nClaude Code"));
+  });
+});
+
+describe("buildProjectBaseBranchName with naming pattern", () => {
+  it("expands a custom pattern", () => {
+    assert.equal(
+      buildProjectBaseBranchName(71, "feature/base-issue-{{ISSUE_NUMBER}}"),
+      "feature/base-issue-71",
+    );
+  });
+
+  it("uses the default pattern when omitted", () => {
+    assert.equal(buildProjectBaseBranchName(71), "ai/project-71");
+  });
+
+  it("falls back to the default pattern for invalid patterns", () => {
+    for (const invalid of [
+      "",
+      "   ",
+      "feature/base-issue",
+      "feature/{{ISSUE_NUMBER}}-{{ISSUE_NUMBER}}",
+      "feature/{{ISSUE_NUMBER}}/{{OTHER}}",
+      "feature base/{{ISSUE_NUMBER}}",
+      "feature..x/{{ISSUE_NUMBER}}",
+      "feature/$(rm)-{{ISSUE_NUMBER}}",
+    ]) {
+      assert.equal(buildProjectBaseBranchName(71, invalid), "ai/project-71");
+    }
+  });
+
+  it("still throws for invalid issue numbers with a custom pattern", () => {
+    for (const invalid of [0, -1, 1.5, Number.NaN]) {
+      assert.throws(() =>
+        buildProjectBaseBranchName(invalid, "feature/base-issue-{{ISSUE_NUMBER}}"),
+      );
+    }
+  });
+});
+
+describe("buildIssueBranchName", () => {
+  const branches = {
+    projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
+    issue: "feature/issue-{{ISSUE_NUMBER}}",
+    childIssue: "feature/child-issue-{{ISSUE_NUMBER}}",
+  };
+
+  it("uses branches.childIssue when the Issue has a parent Project", () => {
+    assert.equal(
+      buildIssueBranchName({ issueNumber: 72, hasParentProject: true, branches }),
+      "feature/child-issue-72",
+    );
+  });
+
+  it("uses branches.issue when the Issue has no parent Project", () => {
+    assert.equal(
+      buildIssueBranchName({ issueNumber: 72, hasParentProject: false, branches }),
+      "feature/issue-72",
+    );
+  });
+
+  it("returns ai/issue-<N> when branches is omitted", () => {
+    assert.equal(
+      buildIssueBranchName({ issueNumber: 72, hasParentProject: true }),
+      "ai/issue-72",
+    );
+    assert.equal(
+      buildIssueBranchName({ issueNumber: 72, hasParentProject: false }),
+      "ai/issue-72",
+    );
+  });
+
+  it("falls back to the issue pattern when childIssue is missing or invalid", () => {
+    assert.equal(
+      buildIssueBranchName({
+        issueNumber: 72,
+        hasParentProject: true,
+        branches: { issue: "feature/issue-{{ISSUE_NUMBER}}" },
+      }),
+      "feature/issue-72",
+    );
+    assert.equal(
+      buildIssueBranchName({
+        issueNumber: 72,
+        hasParentProject: true,
+        branches: {
+          issue: "feature/issue-{{ISSUE_NUMBER}}",
+          childIssue: "feature/child issue",
+        },
+      }),
+      "feature/issue-72",
+    );
+  });
+
+  it("falls back to the default pattern when issue patterns are invalid", () => {
+    assert.equal(
+      buildIssueBranchName({
+        issueNumber: 72,
+        hasParentProject: false,
+        branches: { issue: "feature/issue" },
+      }),
+      "ai/issue-72",
+    );
+    assert.equal(
+      buildIssueBranchName({
+        issueNumber: 72,
+        hasParentProject: true,
+        branches: { issue: "bad name {{ISSUE_NUMBER}}", childIssue: "" },
+      }),
+      "ai/issue-72",
+    );
+  });
+
+  it("throws for invalid issue numbers", () => {
+    for (const invalid of [0, -1, 1.5, Number.NaN]) {
+      assert.throws(() =>
+        buildIssueBranchName({ issueNumber: invalid, hasParentProject: false }),
+      );
+    }
+  });
+});
+
+describe("resolveImplementationBaseBranch with projectBranchPattern", () => {
+  const projectParent = {
+    defaultBranch: "main",
+    parentIssueNumber: 71,
+    parentLabels: ["status:project"],
+  };
+
+  it("uses the expanded custom pattern when the integration branch exists", () => {
+    const result = resolveImplementationBaseBranch({
+      ...projectParent,
+      projectBranchExists: true,
+      projectBranchPattern: "feature/base-issue-{{ISSUE_NUMBER}}",
+    });
+    assert.equal(result.baseBranch, "feature/base-issue-71");
+    assert.equal(result.isProjectBranch, true);
+    assert.ok(result.reason.includes("feature/base-issue-71"));
+  });
+
+  it("mentions the custom branch name when it does not exist", () => {
+    const result = resolveImplementationBaseBranch({
+      ...projectParent,
+      projectBranchExists: false,
+      projectBranchPattern: "feature/base-issue-{{ISSUE_NUMBER}}",
+    });
+    assert.equal(result.baseBranch, "main");
+    assert.equal(result.isProjectBranch, false);
+    assert.ok(result.reason.includes("feature/base-issue-71"));
+  });
+
+  it("produces identical results when the pattern is omitted or set to the default", () => {
+    const cases = [
+      { ...projectParent, projectBranchExists: true },
+      { ...projectParent, projectBranchExists: false },
+      { ...projectParent, parentLabels: ["status:backlog"], projectBranchExists: true },
+      { ...projectParent, parentIssueNumber: null, projectBranchExists: true },
+    ];
+    for (const input of cases) {
+      const omitted = resolveImplementationBaseBranch(input);
+      const explicit = resolveImplementationBaseBranch({
+        ...input,
+        projectBranchPattern: "ai/project-{{ISSUE_NUMBER}}",
+      });
+      assert.deepEqual(explicit, omitted);
+    }
+    const existing = resolveImplementationBaseBranch({
+      ...projectParent,
+      projectBranchExists: true,
+    });
+    assert.equal(existing.baseBranch, "ai/project-71");
+    assert.equal(
+      existing.reason,
+      'Parent #71 is a Project with integration branch "ai/project-71".',
+    );
+  });
+
+  it("falls back to the default pattern for an invalid pattern", () => {
+    const result = resolveImplementationBaseBranch({
+      ...projectParent,
+      projectBranchExists: true,
+      projectBranchPattern: "feature/base-issue",
+    });
+    assert.equal(result.baseBranch, "ai/project-71");
+    assert.equal(result.isProjectBranch, true);
   });
 });
