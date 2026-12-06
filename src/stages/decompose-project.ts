@@ -2,6 +2,7 @@
 import { runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
+  DEFAULT_BASE_BRANCH,
   DEFAULT_CONFIG_PATH,
   GITHUB_WEB_BASE_URL,
   LABEL_HUMAN_DECISION_REQUIRED,
@@ -19,9 +20,11 @@ import {
   renderPrompt,
 } from "../core/template-engine.ts";
 import {
+  buildProjectBaseBranchName,
   evaluateProjectDecompositionEligibility,
   formatAllowedRiskCells,
   formatHumanIssueComments,
+  formatProjectBranchNote,
   normalizeDecomposedChildTask,
 } from "../policies/risk-policy.ts";
 import type { GitHubIssue, ProjectDecomposerOutput } from "../types/domain.ts";
@@ -166,6 +169,36 @@ try {
     return { idx, normalized, childBody };
   });
 
+  // Step 0: Idempotently create the Project integration branch from the default branch.
+  // An existing branch (HTTP 422 "already exists") is tolerated by createBranchFromBase;
+  // any other failure propagates to the catch block below (parent → Wait).
+  // Operational notes:
+  // - On a re-run (created === false) the existing branch keeps its current SHA; it does NOT
+  //   fast-forward to commits that landed on the default branch in the meantime.
+  // - If Step 1 fails after this step succeeds, the parent moves to Wait with only the
+  //   integration branch created; a re-run reuses it thanks to the 422 tolerance above.
+  const projectBaseBranch = buildProjectBaseBranchName(issueNumber);
+  let defaultBaseBranch: string = DEFAULT_BASE_BRANCH;
+  try {
+    defaultBaseBranch = await gh.getDefaultBranch(repo);
+  } catch (defaultBranchErr) {
+    console.warn(
+      `[decompose-project] Failed to resolve default branch; falling back to "${DEFAULT_BASE_BRANCH}":`,
+      defaultBranchErr,
+    );
+  }
+  const { created: projectBranchCreated } = await gh.createBranchFromBase(
+    repo,
+    { branch: projectBaseBranch, baseBranch: defaultBaseBranch },
+  );
+  console.log(
+    `[decompose-project] Project integration branch "${projectBaseBranch}" ${projectBranchCreated ? "created" : "already exists"} (base: "${defaultBaseBranch}").`,
+  );
+  const projectBranchNote = formatProjectBranchNote({
+    projectBranch: projectBaseBranch,
+    baseBranch: defaultBaseBranch,
+  });
+
   // Step 1: Create all child Issues with title only and empty body, and link each as a Sub-issue first
   const createdChildren: Array<{
     issue: GitHubIssue;
@@ -224,6 +257,7 @@ try {
   const decomposedSection = [
     PROJECT_DECOMPOSED_MARKER,
     "## 分割された子 Issue（Sub-issues）",
+    `${projectBranchNote}\n`,
     decomposition.decomposition_summary
       ? `${decomposition.decomposition_summary.trim()}\n`
       : "",
@@ -237,10 +271,12 @@ try {
     : `${decomposedSection}\n`;
   await gh.updateIssue(repo, issueNumber, { body: updatedParentBody });
 
+  // TODO(#75): Once the integration PR flow (ai/project-<N> → default branch) lands, update the
+  // trailing "自動で `Done` へ移動します" sentence to describe the integration-PR-then-Done flow.
   await gh.commentIssue(
     repo,
     issueNumber,
-    `🗂️ **Project タスク分割完了（子 Issue ${createdSummaryLines.length} 件を作成）**:\n\n${decomposition.decomposition_summary ? `${decomposition.decomposition_summary.trim()}\n\n` : ""}${createdSummaryLines.join("\n")}\n\n各子 Issue はガードレール適合粒度で \`Backlog\` に配置されています。推奨順序に沿って \`status:ready\` を付与すると AI が自動実装し \`InReview\` まで進行します。すべての子 Issue が \`Release\` になると本 Project Issue は自動で \`Done\` へ移動します。`,
+    `🗂️ **Project タスク分割完了（子 Issue ${createdSummaryLines.length} 件を作成）**:\n\n${projectBranchNote}\n\n${decomposition.decomposition_summary ? `${decomposition.decomposition_summary.trim()}\n\n` : ""}${createdSummaryLines.join("\n")}\n\n各子 Issue はガードレール適合粒度で \`Backlog\` に配置されています。推奨順序に沿って \`status:ready\` を付与すると AI が自動実装し \`InReview\` まで進行します。すべての子 Issue が \`Release\` になると本 Project Issue は自動で \`Done\` へ移動します。`,
   );
 
   console.log(
