@@ -5,6 +5,9 @@ import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
   DEFAULT_CONFIG_PATH,
+  ISSUE_EVENT_LABELED,
+  ISSUE_EVENT_OPENED,
+  LABEL_PREFIX_STATUS,
 } from "../core/constants.ts";
 import {
   createGitHubClient,
@@ -18,17 +21,27 @@ import {
 import {
   buildBlankIssueWaitComment,
   evaluateSpecInitialStatus,
+  evaluateSpecWriteEligibility,
   evaluateSpecWriterEligibility,
   formatAllowedRiskCells,
   formatHumanIssueComments,
   normalizeRiskLevel,
   shouldDeferBlankIssueSpecOnWait,
+  stripHtmlComments,
 } from "../policies/risk-policy.ts";
-import type { SpecWriterOutput } from "../types/domain.ts";
+import type {
+  GitHubIssue,
+  SpecWriteEligibility,
+  SpecWriterOutput,
+} from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
 const issueNumber = Number(process.env.STAGE_ISSUE_NUMBER);
 const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
+const eventAction = (process.env.STAGE_EVENT_ACTION || ISSUE_EVENT_OPENED)
+  .trim()
+  .toLowerCase();
+const isLabeledEvent = eventAction === ISSUE_EVENT_LABELED;
 
 const gh = createGitHubClient(
   process.env.GH_TOKEN || process.env.PROJECT_PAT,
@@ -48,15 +61,62 @@ function stripLeadingSectionHeading(text: string | undefined): string {
     .trim();
 }
 
-const eligibility = evaluateSpecWriterEligibility({
-  issueBody: issue.body,
-  currentLabels,
-  hasParent: hierarchy.hasParent || Boolean(issue.parent_issue_url),
-  subIssueCount:
-    hierarchy.subIssues.length || (issue.sub_issues_summary?.total ?? 0),
-});
+/**
+ * Evaluates `labeled`-triggered eligibility. Board Status is fetched only when the Issue has no
+ * `status:*` label, so label-driven decisions never hit the Projects API.
+ */
+async function evaluateLabeledEligibility(
+  targetIssue: GitHubIssue,
+  targetHierarchy: Awaited<ReturnType<typeof gh.getIssueHierarchy>>,
+): Promise<SpecWriteEligibility> {
+  const labels = extractLabelNames(targetIssue.labels);
+  const issueEvents = await gh.listIssueEvents(repo, issueNumber);
+  let boardStatusOptionName = "";
+  if (!labels.some((label) => label.startsWith(LABEL_PREFIX_STATUS))) {
+    const snapshots = await gh.listBoardIssueSnapshots(repo, config.board);
+    boardStatusOptionName =
+      snapshots.find((snapshot) => snapshot.issueNumber === issueNumber)
+        ?.boardStatusOptionName ?? "";
+  }
+  return evaluateSpecWriteEligibility({
+    eventAction,
+    issueState: targetIssue.state,
+    issueBody: targetIssue.body,
+    currentLabels: labels,
+    issueEvents,
+    aiLabel: config.aiLabel,
+    hasParent:
+      targetHierarchy.hasParent || Boolean(targetIssue.parent_issue_url),
+    subIssueCount:
+      targetHierarchy.subIssues.length ||
+      (targetIssue.sub_issues_summary?.total ?? 0),
+    boardStatusOptionName,
+    boardStatuses: config.board.statuses,
+  });
+}
 
-if (!eligibility.eligible) {
+if (isLabeledEvent) {
+  const labeledEligibility = await evaluateLabeledEligibility(issue, hierarchy);
+  if (!labeledEligibility.eligible) {
+    // No side effects (no board sync / comment / Claude call) for non-target labeled events
+    console.log(
+      `[write-spec] Issue #${issueNumber}: ${labeledEligibility.reason}`,
+    );
+    process.exit(0);
+  }
+}
+
+const eligibility = isLabeledEvent
+  ? null
+  : evaluateSpecWriterEligibility({
+      issueBody: issue.body,
+      currentLabels,
+      hasParent: hierarchy.hasParent || Boolean(issue.parent_issue_url),
+      subIssueCount:
+        hierarchy.subIssues.length || (issue.sub_issues_summary?.total ?? 0),
+    });
+
+if (eligibility && !eligibility.eligible) {
   if (eligibility.syncProjectBoard) {
     await gh.syncIssueKanban({
       repo,
@@ -88,10 +148,12 @@ try {
 
   const issueComments = await gh.listIssueComments(repo, issueNumber);
   const humanComments = formatHumanIssueComments(issueComments);
+  // HTML-comment-only bodies (e.g. Issue template hints) must not be quoted as author notes
+  const authorNotes = stripHtmlComments(issue.body).trim();
 
   const prompt = renderPrompt("spec-writer.md", {
     ISSUE_TITLE: issue.title || "",
-    ISSUE_NOTES: (issue.body || "").trim() || "(なし)",
+    ISSUE_NOTES: authorNotes || "(なし)",
     HUMAN_COMMENTS: humanComments,
     REPO_CONFIG_JSON: JSON.stringify(config, null, 2),
     OUTPUT_LANGUAGE: config.language,
@@ -116,7 +178,6 @@ try {
   const impact = normalizeRiskLevel(specResult.impact, "Medium");
   const severity = normalizeRiskLevel(specResult.severity, "Medium");
   const targetStatusKey = evaluateSpecInitialStatus(specResult);
-  const origNotes = (issue.body || "").trim();
 
   const decisionBanner =
     targetStatusKey === "wait"
@@ -124,7 +185,9 @@ try {
       : "";
 
   const updatedBody = renderMarkdownTemplate("github/issue/spec-body.md", {
-    AUTHOR_NOTES_BLOCK: origNotes ? `> **作成者初期メモ**: ${origNotes}\n\n` : "",
+    AUTHOR_NOTES_BLOCK: authorNotes
+      ? `> **作成者初期メモ**: ${authorNotes}\n\n`
+      : "",
     HUMAN_DECISION_BANNER: decisionBanner,
     AI_LABEL: config.aiLabel,
     IMPACT: impact,
@@ -150,15 +213,17 @@ try {
     gh.getIssue(repo, issueNumber),
     gh.getIssueHierarchy(repo, issueNumber),
   ]);
-  const latestEligibility = evaluateSpecWriterEligibility({
-    issueBody: latestIssue.body,
-    currentLabels: extractLabelNames(latestIssue.labels),
-    hasParent:
-      latestHierarchy.hasParent || Boolean(latestIssue.parent_issue_url),
-    subIssueCount:
-      latestHierarchy.subIssues.length ||
-      (latestIssue.sub_issues_summary?.total ?? 0),
-  });
+  const latestEligibility = isLabeledEvent
+    ? await evaluateLabeledEligibility(latestIssue, latestHierarchy)
+    : evaluateSpecWriterEligibility({
+        issueBody: latestIssue.body,
+        currentLabels: extractLabelNames(latestIssue.labels),
+        hasParent:
+          latestHierarchy.hasParent || Boolean(latestIssue.parent_issue_url),
+        subIssueCount:
+          latestHierarchy.subIssues.length ||
+          (latestIssue.sub_issues_summary?.total ?? 0),
+      });
   if (!latestEligibility.eligible) {
     console.log(
       `[write-spec] Skipping write for Issue #${issueNumber}: ${latestEligibility.reason}`,
