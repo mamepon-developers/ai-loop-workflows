@@ -111,8 +111,32 @@ jobs:
             fi
           fi
 
+      - name: Resolve Cache Configuration
+        id: cache-config
+        env:
+          STAGE_CONFIG_PATH: ${{ inputs.config-path }}
+        run: |
+          [ ! -f "${RUNNER_TEMP}/ai-loop-engine/src/stages/resolve-cache.ts" ] || \
+            node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/resolve-cache.ts"
+
+      - name: Cache Package Manager Store
+        if: steps.cache-config.outputs.pm-enabled == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.cache-config.outputs.pm-paths }}
+          key: ${{ steps.cache-config.outputs.pm-key }}
+          restore-keys: ${{ steps.cache-config.outputs.pm-restore-key }}
+
+      - name: Cache Claude Code CLI
+        if: steps.cache-config.outputs.claude-enabled == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.cache-config.outputs.claude-prefix }}
+          key: ${{ steps.cache-config.outputs.claude-key }}
+
       - name: Run Implementer UseCase
         env:
+          AI_LOOP_CLAUDE_CLI_PREFIX: ${{ steps.cache-config.outputs.claude-prefix }}
           ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic-federation-rule-id }}
           ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic-organization-id }}
           ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ inputs.anthropic-service-account-id }}

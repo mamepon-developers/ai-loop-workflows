@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { CLAUDE_CLI_NPM_PACKAGE, CLAUDE_CLI_PREFIX_ENV } from "../src/core/constants.ts";
 import { ensureClaudeCliInstalled } from "../src/core/shell-runner.ts";
 import {
+  formatGitHubActionsOutputs,
+  formatIsoWeekBucket,
   planClaudeCliInstall,
   resolvePackageManagerCache,
+  resolvePackageManagerStorePaths,
 } from "../src/policies/cache-policy.ts";
 
 const existsOnly =
@@ -114,3 +121,52 @@ describe("ensureClaudeCliInstalled", () => {
     assert.equal(env.PATH, "/usr/bin");
   });
 });
+
+describe("resolve-cache workflow helpers & stage", () => {
+  it("resolves store paths for npm, pnpm (Linux/macOS + PNPM_HOME), and yarn", () => {
+    assert.deepEqual(resolvePackageManagerStorePaths("npm", { homeDir: "/h", npmCacheDir: "/c/npm" }), ["/c/npm"]);
+    assert.deepEqual(
+      resolvePackageManagerStorePaths("pnpm", { homeDir: "/h", platform: "linux", pnpmHome: "/p" }),
+      ["/p/store", "/h/.local/share/pnpm/store", "/h/.cache/node/corepack"],
+    );
+    assert.deepEqual(
+      resolvePackageManagerStorePaths("pnpm", { homeDir: "/h", platform: "darwin" }),
+      ["/h/Library/pnpm/store", "/h/.cache/node/corepack"],
+    );
+    assert.equal(resolvePackageManagerStorePaths("yarn", { homeDir: "/h" }).length, 3);
+  });
+
+  it("formats ISO week buckets and single/multiline GitHub Actions outputs", () => {
+    assert.match(formatIsoWeekBucket(new Date("2026-12-06T00:00:00Z")), /^2026-W\d{2}$/);
+    const out = formatGitHubActionsOutputs({ a: "1", b: "x\ny" });
+    assert.match(out, /a=1\nb<<__AI_LOOP_EOF__\nx\ny\n__AI_LOOP_EOF__\n/);
+  });
+
+  it("resolve-cache.ts enables cache with lockfile and skips cleanly without lockfile", () => {
+    const script = resolve("src/stages/resolve-cache.ts");
+    const tmp = mkdtempSync(join(tmpdir(), "ai-loop-cache-test-"));
+    try {
+      const outNoLock = join(tmp, "out1.txt");
+      execFileSync(process.execPath, ["--experimental-strip-types", script], {
+        cwd: tmp,
+        env: { ...process.env, GITHUB_OUTPUT: outNoLock },
+      });
+      const text1 = readFileSync(outNoLock, "utf8");
+      assert.match(text1, /claude-enabled=true/);
+      assert.match(text1, /pm-enabled=false/);
+
+      writeFileSync(join(tmp, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+      const outWithLock = join(tmp, "out2.txt");
+      execFileSync(process.execPath, ["--experimental-strip-types", script], {
+        cwd: tmp,
+        env: { ...process.env, GITHUB_OUTPUT: outWithLock },
+      });
+      const text2 = readFileSync(outWithLock, "utf8");
+      assert.match(text2, /pm-enabled=true/);
+      assert.match(text2, /pm-key=ai-loop-pm-\w+-pnpm-[0-9a-f]{64}/);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
