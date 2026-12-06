@@ -133,9 +133,81 @@ describe("standard label definitions stay in sync across constants, setup-labels
       assert.ok(row, `README table row missing for ${name}`);
       assert.ok(row.includes(`\`#${color}\``), `README color mismatch for ${name}`);
       const cells = row.split("|").slice(1, -1).map((c) => c.trim());
-      assert.equal(cells.length, 6, `unexpected column count for ${name}`);
-      assert.ok(cells[3].length > 0, `assignee missing for ${name}`);
-      assert.ok(cells[4].length > 0, `timing missing for ${name}`);
+      assert.equal(cells.length, 5, `unexpected column count for ${name}`);
+      assert.ok(cells[2].length > 0, `assignee missing for ${name}`);
+      assert.ok(cells[3].length > 0, `timing missing for ${name}`);
     }
+  });
+
+  it("splits the README label list into one table per label category", () => {
+    const readme = readRepoFile("README.md");
+    const stepStart = readme.indexOf("### Step 3. ラベルとカンバンの作成");
+    const stepEnd = readme.indexOf("### Step 4.", stepStart);
+    assert.ok(stepStart >= 0 && stepEnd > stepStart);
+    const step3 = readme.slice(stepStart, stepEnd);
+
+    const groups: Array<{ heading: string; labels: string[] }> = [
+      { heading: "AI 実行対象", labels: ["AI"] },
+      {
+        heading: "ステータス（1つだけ）",
+        labels: [
+          "status:project",
+          "status:backlog",
+          "status:ready",
+          "status:inprogress",
+          "status:inreview",
+          "status:release",
+          "status:wait",
+          "status:done",
+        ],
+      },
+      {
+        heading: "影響度 / Impact（1つだけ）",
+        labels: ["impact:low", "impact:medium", "impact:high"],
+      },
+      {
+        heading: "深刻度 / Severity（1つだけ）",
+        labels: ["severity:low", "severity:medium", "severity:high"],
+      },
+      {
+        heading: "PR ゲート・自律ループ制御",
+        labels: [
+          "auto-release:eligible",
+          "auto-release:blocked",
+          "ai-discovered",
+          "human-decision-required",
+        ],
+      },
+    ];
+
+    const headings = step3
+      .split("\n")
+      .filter((line) => line.startsWith("##### "))
+      .map((line) => line.slice("##### ".length).trim());
+    assert.deepEqual(headings, groups.map((g) => g.heading));
+    assert.ok(!/^\| 種類 \|/m.test(step3), "legacy 種類 column must be removed");
+
+    const header = "| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |";
+    const allLabels = groups.flatMap((g) => g.labels);
+    assert.equal(allLabels.length, 19);
+    assert.deepEqual([...allLabels].sort(), Object.keys(LABEL_COLORS).sort());
+
+    groups.forEach(({ heading, labels }, i) => {
+      const start = step3.indexOf(`##### ${heading}\n`);
+      const next = groups[i + 1];
+      const end = next ? step3.indexOf(`##### ${next.heading}\n`, start) : step3.length;
+      assert.ok(start >= 0 && end > start, `section missing for ${heading}`);
+      const section = step3.slice(start, end);
+      const lines = section.split("\n");
+      assert.equal(
+        lines.filter((line) => line.trim() === header).length,
+        1,
+        `exactly one 5-column table header expected under ${heading}`,
+      );
+      const rowLabels = lines
+        .map((line) => /^\| `([^`]+)` \|/.exec(line)?.[1])
+        .filter((name): name is string => name !== undefined);
+      assert.deepEqual(rowLabels, labels, `unexpected labels under ${heading}`);
+    });
   });
 });
