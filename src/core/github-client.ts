@@ -43,6 +43,7 @@ import {
   MAX_BOARD_ITEMS_PAGES,
   MAX_GRAPHQL_ERROR_PREVIEW_CHARS,
   MS_PER_SECOND,
+  PR_STATE_OPEN,
   PROJECT_V2_FIELDS_QUERY_LIMIT,
   PROJECT_V2_ISSUE_LABELS_LIMIT,
   PROJECT_V2_ITEM_FIELD_VALUES_LIMIT,
@@ -179,15 +180,28 @@ export interface GitHubClient {
   ) => Promise<boolean>;
   syncIssueKanban: (params: KanbanSyncParams) => Promise<KanbanSyncResult>;
   getDefaultBranch: (repo: string) => Promise<string>;
+  /** `branch` は `refs/heads/` 接頭辞なしのブランチ名（例: `ai/project-64`）を渡すこと。 */
   branchExists: (repo: string, branch: string) => Promise<boolean>;
+  /**
+   * `branch` / `baseBranch` は `refs/heads/` 接頭辞なしのブランチ名を渡すこと
+   * （接頭辞付きで渡すと `refs/heads/refs/heads/...` になる）。
+   */
   createBranchFromBase: (
     repo: string,
     params: { branch: string; baseBranch: string },
   ) => Promise<{ created: boolean }>;
+  /**
+   * `head` は `owner:` 修飾なしのブランチ名を渡すこと（内部で `<repo owner>:<head>` に組み立てる）。
+   */
   findOpenPullRequest: (
     repo: string,
     params: { head: string; base: string },
   ) => Promise<number | null>;
+  /**
+   * 既に同一 head/base の open PR がある場合や、head と base の間に差分コミットがない場合
+   * （`No commits between ...`）は GitHub が HTTP 422 を返し `GitHubRestError` が投げられる。
+   * 呼び出し側は `findOpenPullRequest` との併用時も含めて 422 のハンドリングを考慮すること。
+   */
   createPullRequest: (
     repo: string,
     params: { head: string; base: string; title: string; body: string },
@@ -204,7 +218,10 @@ export class GitHubRestError extends Error {
   }
 }
 
-function hasHttpStatus(err: unknown, status: number): boolean {
+function hasHttpStatus(
+  err: unknown,
+  status: number,
+): err is GitHubRestError {
   return err instanceof GitHubRestError && err.status === status;
 }
 
@@ -1629,7 +1646,7 @@ export function createGitHubClient(
     } catch (err) {
       if (
         hasHttpStatus(err, HTTP_STATUS_UNPROCESSABLE_ENTITY) &&
-        /already exists/i.test((err as Error).message)
+        /already exists/i.test(err.message)
       ) {
         return { created: false };
       }
@@ -1643,7 +1660,7 @@ export function createGitHubClient(
   ): Promise<number | null> {
     const owner = repo.split("/")[0];
     const query = new URLSearchParams({
-      state: "open",
+      state: PR_STATE_OPEN,
       head: `${owner}:${params.head}`,
       base: params.base,
     });

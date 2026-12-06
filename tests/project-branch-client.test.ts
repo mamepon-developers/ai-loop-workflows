@@ -62,6 +62,29 @@ describe("github-client project branch / PR REST helpers", () => {
     );
   });
 
+  it("getDefaultBranch throws when default_branch is missing", async () => {
+    const { gh } = createMockClient(() => ({ status: 200, body: {} }));
+    await assert.rejects(
+      gh.getDefaultBranch("org/repo"),
+      /Could not resolve default branch for org\/repo/,
+    );
+  });
+
+  it("branchExists encodes special characters per segment while keeping '/'", async () => {
+    const { gh, calls } = createMockClient(() => ({
+      status: 200,
+      body: { object: { sha: "abc" } },
+    }));
+    assert.equal(
+      await gh.branchExists("org/repo", "feat/a#b c%d?e"),
+      true,
+    );
+    assert.equal(
+      calls[0]?.url,
+      `${API}/repos/org/repo/git/ref/heads/feat/a%23b%20c%25d%3Fe`,
+    );
+  });
+
   it("branchExists returns false on 404", async () => {
     const { gh } = createMockClient(() => ({
       status: 404,
@@ -138,6 +161,25 @@ describe("github-client project branch / PR REST helpers", () => {
         baseBranch: "main",
       }),
       (err: unknown) => err instanceof GitHubRestError && err.status === 422,
+    );
+  });
+
+  it("createBranchFromBase throws without POSTing when base SHA is missing", async () => {
+    const { gh, calls } = createMockClient(() => ({
+      status: 200,
+      body: { object: {} },
+    }));
+    await assert.rejects(
+      gh.createBranchFromBase("org/repo", {
+        branch: "ai/project-64",
+        baseBranch: "release/1.0",
+      }),
+      /Could not resolve SHA of base branch "release\/1\.0" in org\/repo/,
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(
+      calls[0]?.url,
+      `${API}/repos/org/repo/git/ref/heads/release/1.0`,
     );
   });
 
