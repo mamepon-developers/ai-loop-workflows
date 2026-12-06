@@ -142,6 +142,8 @@ export const GITHUB_USER_AGENT = "ai-loop-workflows-engine";
 
 export const HTTP_STATUS_NO_CONTENT = 204;
 export const HTTP_STATUS_FORBIDDEN = 403;
+export const HTTP_STATUS_NOT_FOUND = 404;
+export const HTTP_STATUS_UNPROCESSABLE_ENTITY = 422;
 export const RETRYABLE_HTTP_STATUS_CODES = [
   408, 429, 500, 502, 503, 504,
 ] as const;

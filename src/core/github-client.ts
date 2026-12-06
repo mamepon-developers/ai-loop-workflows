@@ -30,6 +30,8 @@ import {
   GITHUB_USER_AGENT,
   HTTP_STATUS_FORBIDDEN,
   HTTP_STATUS_NO_CONTENT,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_UNPROCESSABLE_ENTITY,
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
   LABEL_COLORS,
@@ -41,6 +43,7 @@ import {
   MAX_BOARD_ITEMS_PAGES,
   MAX_GRAPHQL_ERROR_PREVIEW_CHARS,
   MS_PER_SECOND,
+  PR_STATE_OPEN,
   PROJECT_V2_FIELDS_QUERY_LIMIT,
   PROJECT_V2_ISSUE_LABELS_LIMIT,
   PROJECT_V2_ITEM_FIELD_VALUES_LIMIT,
@@ -176,6 +179,55 @@ export interface GitHubClient {
     projectNumberOverride?: string | number,
   ) => Promise<boolean>;
   syncIssueKanban: (params: KanbanSyncParams) => Promise<KanbanSyncResult>;
+  getDefaultBranch: (repo: string) => Promise<string>;
+  /** `branch` は `refs/heads/` 接頭辞なしのブランチ名（例: `ai/project-64`）を渡すこと。 */
+  branchExists: (repo: string, branch: string) => Promise<boolean>;
+  /**
+   * `branch` / `baseBranch` は `refs/heads/` 接頭辞なしのブランチ名を渡すこと
+   * （接頭辞付きで渡すと `refs/heads/refs/heads/...` になる）。
+   */
+  createBranchFromBase: (
+    repo: string,
+    params: { branch: string; baseBranch: string },
+  ) => Promise<{ created: boolean }>;
+  /**
+   * `head` は `owner:` 修飾なしのブランチ名を渡すこと（内部で `<repo owner>:<head>` に組み立てる）。
+   */
+  findOpenPullRequest: (
+    repo: string,
+    params: { head: string; base: string },
+  ) => Promise<number | null>;
+  /**
+   * 既に同一 head/base の open PR がある場合や、head と base の間に差分コミットがない場合
+   * （`No commits between ...`）は GitHub が HTTP 422 を返し `GitHubRestError` が投げられる。
+   * 呼び出し側は `findOpenPullRequest` との併用時も含めて 422 のハンドリングを考慮すること。
+   */
+  createPullRequest: (
+    repo: string,
+    params: { head: string; base: string; title: string; body: string },
+  ) => Promise<{ number: number; html_url: string }>;
+}
+
+/** REST 呼び出しが非 2xx で失敗したときに投げられるエラー（HTTP ステータスを保持する）。 */
+export class GitHubRestError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "GitHubRestError";
+    this.status = status;
+  }
+}
+
+function hasHttpStatus(
+  err: unknown,
+  status: number,
+): err is GitHubRestError {
+  return err instanceof GitHubRestError && err.status === status;
+}
+
+/** git ref のパス用にブランチ名をエンコードする（`/` 区切りは保持する）。 */
+function encodeRefPath(branch: string): string {
+  return branch.split("/").map(encodeURIComponent).join("/");
 }
 
 export function formatGitHubNoreplyIdentity(actor: {
@@ -390,8 +442,9 @@ export function createGitHubClient(
       `REST ${method} ${path}`,
     );
     if (!res.ok) {
-      throw new Error(
+      throw new GitHubRestError(
         `GitHub REST ${method} ${path} failed (${res.status}): ${bodyText}`,
+        res.status,
       );
     }
     if (res.status === HTTP_STATUS_NO_CONTENT || !bodyText) return null as T;
@@ -1553,6 +1606,92 @@ export function createGitHubClient(
     return snapshots;
   }
 
+  async function getDefaultBranch(repo: string): Promise<string> {
+    const info = await rest<{ default_branch?: string }>(`/repos/${repo}`);
+    if (!info?.default_branch) {
+      throw new Error(`Could not resolve default branch for ${repo}.`);
+    }
+    return info.default_branch;
+  }
+
+  async function branchExists(repo: string, branch: string): Promise<boolean> {
+    try {
+      await rest(`/repos/${repo}/git/ref/heads/${encodeRefPath(branch)}`);
+      return true;
+    } catch (err) {
+      if (hasHttpStatus(err, HTTP_STATUS_NOT_FOUND)) return false;
+      throw err;
+    }
+  }
+
+  async function createBranchFromBase(
+    repo: string,
+    params: { branch: string; baseBranch: string },
+  ): Promise<{ created: boolean }> {
+    const baseRef = await rest<{ object?: { sha?: string } }>(
+      `/repos/${repo}/git/ref/heads/${encodeRefPath(params.baseBranch)}`,
+    );
+    const sha = baseRef?.object?.sha;
+    if (!sha) {
+      throw new Error(
+        `Could not resolve SHA of base branch "${params.baseBranch}" in ${repo}.`,
+      );
+    }
+    try {
+      await rest(`/repos/${repo}/git/refs`, {
+        method: "POST",
+        body: JSON.stringify({ ref: `refs/heads/${params.branch}`, sha }),
+      });
+      return { created: true };
+    } catch (err) {
+      if (
+        hasHttpStatus(err, HTTP_STATUS_UNPROCESSABLE_ENTITY) &&
+        /already exists/i.test(err.message)
+      ) {
+        return { created: false };
+      }
+      throw err;
+    }
+  }
+
+  async function findOpenPullRequest(
+    repo: string,
+    params: { head: string; base: string },
+  ): Promise<number | null> {
+    const owner = repo.split("/")[0];
+    const query = new URLSearchParams({
+      state: PR_STATE_OPEN,
+      head: `${owner}:${params.head}`,
+      base: params.base,
+    });
+    const pulls = await rest<Array<{ number?: number }>>(
+      `/repos/${repo}/pulls?${query.toString()}`,
+    );
+    const match = Array.isArray(pulls)
+      ? pulls.find((p) => typeof p?.number === "number")
+      : undefined;
+    return match?.number ?? null;
+  }
+
+  async function createPullRequest(
+    repo: string,
+    params: { head: string; base: string; title: string; body: string },
+  ): Promise<{ number: number; html_url: string }> {
+    const pr = await rest<{ number: number; html_url: string }>(
+      `/repos/${repo}/pulls`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          head: params.head,
+          base: params.base,
+          title: params.title,
+          body: params.body,
+        }),
+      },
+    );
+    return { number: pr.number, html_url: pr.html_url };
+  }
+
     return {
       rest,
       graphql,
@@ -1576,5 +1715,10 @@ export function createGitHubClient(
       addSubIssue,
       completeParentProjectIfAllSubIssuesReleased,
       syncIssueKanban,
+      getDefaultBranch,
+      branchExists,
+      createBranchFromBase,
+      findOpenPullRequest,
+      createPullRequest,
     };
 }
