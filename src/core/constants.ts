@@ -8,6 +8,7 @@ export const DEFAULT_GUARDRAIL_HEAD_REF = "HEAD";
 export const DEFAULT_GUARDRAIL_REPORT_PATH = "/tmp/guardrail-report.json";
 export const DEFAULT_TEMP_DIR = "/tmp";
 export const AI_ISSUE_BRANCH_PREFIX = "ai/issue-";
+export const AI_PROJECT_BRANCH_PREFIX = "ai/project-";
 export const DEFAULT_SSH_DEPLOY_USER = "ubuntu";
 
 export const PRIVATE_DIR_MODE = 0o700;

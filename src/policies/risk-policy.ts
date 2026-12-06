@@ -3,6 +3,7 @@ import {
   normalizeRiskMatrix,
 } from "../core/config-loader.ts";
 import {
+  AI_PROJECT_BRANCH_PREFIX,
   AUTOMATED_SYSTEM_COMMENT_PREFIXES,
   BOT_LOGIN_SUFFIX,
   DEFAULT_AI_LABEL,
@@ -41,6 +42,7 @@ import type {
   GitHubPullRequestReview,
   GitHubPullRequestReviewComment,
   GuardrailEvaluationResult,
+  ImplementationBaseBranchDecision,
   KanbanDriftDecision,
   KanbanReconcileMode,
   KanbanStatusKey,
@@ -51,6 +53,7 @@ import type {
   PartialRiskMatrixConfig,
   ProjectChildSpecItem,
   ProjectDecompositionEligibility,
+  ProjectIntegrationActionDecision,
   RelatedIssueSummary,
   ReleasePromotionDecision,
   ReviewGateVerdict,
@@ -617,6 +620,147 @@ export function evaluateParentProjectCompletion({
   return {
     shouldComplete: true,
     reason: `All ${subIssues.length} sub-issue(s) of Project reached Release (parent state="${parentState}"); moving parent Project to Done.`,
+  };
+}
+
+/**
+ * Builds the Project integration branch name (`ai/project-<parentIssueNumber>`).
+ * Throws for non-positive, non-integer, or NaN issue numbers to avoid invalid branch names.
+ */
+export function buildProjectBaseBranchName(parentIssueNumber: number): string {
+  if (!Number.isInteger(parentIssueNumber) || parentIssueNumber <= 0) {
+    throw new Error(
+      `Invalid parent issue number for Project branch: ${String(parentIssueNumber)}`,
+    );
+  }
+  return `${AI_PROJECT_BRANCH_PREFIX}${parentIssueNumber}`;
+}
+
+/**
+ * Resolves the base branch a child Issue implementation should target.
+ * Returns the Project integration branch only when the Issue has a parent whose latest
+ * `status:*` label is `project` AND the integration branch already exists; otherwise
+ * falls back to `defaultBranch`.
+ *
+ * Notes for callers:
+ * - `parentEvents` is optional. When omitted (e.g. `getIssueHierarchy()` only returns
+ *   `parent.labels`), the latest `status:*` label is resolved from `parentLabels` alone,
+ *   so if multiple `status:*` labels remain the last one in the array wins.
+ * - Unlike `evaluateParentProjectCompletion`, this function intentionally does not fall
+ *   back to the board Status option (`statuses` / `parentBoardStatusOptionName`) or to
+ *   `parentState` (e.g. a manually closed parent); callers must pass accurate labels.
+ * - A missing, non-integer, or non-positive `parentIssueNumber` is treated as "no parent"
+ *   and falls back to `defaultBranch` without throwing.
+ */
+export function resolveImplementationBaseBranch({
+  defaultBranch,
+  parentIssueNumber,
+  parentLabels = [],
+  parentEvents = [],
+  projectBranchExists = false,
+}: {
+  defaultBranch: string;
+  parentIssueNumber?: number | null;
+  parentLabels?: string[];
+  parentEvents?: GitHubIssueEvent[];
+  projectBranchExists?: boolean;
+}): ImplementationBaseBranchDecision {
+  if (
+    parentIssueNumber === null ||
+    parentIssueNumber === undefined ||
+    !Number.isInteger(parentIssueNumber) ||
+    parentIssueNumber <= 0
+  ) {
+    return {
+      baseBranch: defaultBranch,
+      isProjectBranch: false,
+      reason: "Issue has no parent; using default branch.",
+    };
+  }
+
+  const parentStatus = pickLatestPrefixedValue(
+    parentLabels,
+    LABEL_PREFIX_STATUS,
+    VALID_STATUS_KEYS,
+    parentEvents,
+  );
+  if (parentStatus !== "project") {
+    return {
+      baseBranch: defaultBranch,
+      isProjectBranch: false,
+      reason: `Parent #${parentIssueNumber} status is "${parentStatus || "unset"}" (not "project"); using default branch.`,
+    };
+  }
+
+  const projectBranch = buildProjectBaseBranchName(parentIssueNumber);
+  if (!projectBranchExists) {
+    return {
+      baseBranch: defaultBranch,
+      isProjectBranch: false,
+      reason: `Project integration branch "${projectBranch}" does not exist; using default branch.`,
+    };
+  }
+
+  return {
+    baseBranch: projectBranch,
+    isProjectBranch: true,
+    reason: `Parent #${parentIssueNumber} is a Project with integration branch "${projectBranch}".`,
+  };
+}
+
+/**
+ * GitHub only auto-closes linked Issues (`Closes #N`) when a PR merges into the default
+ * branch. Returns true when the PR base is non-empty and differs from the default branch,
+ * meaning the linked Issue must be closed explicitly after merge.
+ * Returns false when either branch name is empty (e.g. the default branch could not be
+ * resolved), so an unknown default branch never triggers an explicit close.
+ */
+export function shouldExplicitlyCloseLinkedIssueAfterMerge({
+  baseBranch,
+  defaultBranch,
+}: {
+  baseBranch: string;
+  defaultBranch: string;
+}): boolean {
+  const base = String(baseBranch ?? "").trim();
+  if (!base) return false;
+  const def = String(defaultBranch ?? "").trim();
+  if (!def) return false;
+  return base !== def;
+}
+
+/**
+ * Decides what to do once every child of a Project has been released:
+ * - no integration branch -> complete the parent directly
+ * - integration branch without an integration PR -> open one
+ * - integration PR already open -> nothing new to do
+ */
+export function evaluateProjectIntegrationAction({
+  projectBranchExists,
+  existingIntegrationPrNumber,
+}: {
+  projectBranchExists: boolean;
+  existingIntegrationPrNumber?: number | null;
+}): ProjectIntegrationActionDecision {
+  if (!projectBranchExists) {
+    return {
+      action: "complete_parent",
+      reason: "No Project integration branch exists; completing parent directly.",
+    };
+  }
+  if (
+    typeof existingIntegrationPrNumber === "number" &&
+    Number.isInteger(existingIntegrationPrNumber) &&
+    existingIntegrationPrNumber > 0
+  ) {
+    return {
+      action: "already_open",
+      reason: `Integration PR #${existingIntegrationPrNumber} is already open.`,
+    };
+  }
+  return {
+    action: "open_integration_pr",
+    reason: "Project integration branch exists without an open integration PR.",
   };
 }
 

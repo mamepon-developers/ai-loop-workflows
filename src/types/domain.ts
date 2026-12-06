@@ -336,6 +336,22 @@ export interface ParentProjectCompletionDecision {
   reason: string;
 }
 
+export interface ImplementationBaseBranchDecision {
+  baseBranch: string;
+  isProjectBranch: boolean;
+  reason: string;
+}
+
+export type ProjectIntegrationAction =
+  | "complete_parent"
+  | "open_integration_pr"
+  | "already_open";
+
+export interface ProjectIntegrationActionDecision {
+  action: ProjectIntegrationAction;
+  reason: string;
+}
+
 export interface GitHubPullRequest {
   number: number;
   title: string;
