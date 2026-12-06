@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   call-review-gate:
-    if: startsWith(github.head_ref, 'ai/issue-')
+    # AI ラベル付き PR（カスタムブランチ名を含む）または既定の ai/issue-* ブランチの PR が対象。
+    # AI ラベルのない Project 統合 PR は対象外（人間がレビュー・マージ）。
+    if: contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.head_ref, 'ai/issue-')
     uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-review-gate.yml@develop
     with:
       pr-number: ${{ github.event.pull_request.number }}
