@@ -447,3 +447,61 @@ describe("resolveImplementationBaseBranch with projectBranchPattern", () => {
     assert.equal(result.isProjectBranch, true);
   });
 });
+
+describe("implement stage branch scenario (base branch × working branch)", () => {
+  const custom = {
+    projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
+    issue: "feature/single-{{ISSUE_NUMBER}}",
+    childIssue: "feature/issue-{{ISSUE_NUMBER}}",
+  };
+
+  function scenario(
+    projectBranchExists: boolean,
+    branches?: typeof custom,
+  ): { baseBranch: string; branchName: string } {
+    const decision = resolveImplementationBaseBranch({
+      defaultBranch: "main",
+      parentIssueNumber: 71,
+      parentLabels: ["status:project"],
+      projectBranchExists,
+      projectBranchPattern: branches?.projectBase,
+    });
+    return {
+      baseBranch: decision.baseBranch,
+      branchName: buildIssueBranchName({
+        issueNumber: 72,
+        hasParentProject: decision.isProjectBranch,
+        branches,
+      }),
+    };
+  }
+
+  it("uses the custom integration branch and childIssue pattern when the branch exists", () => {
+    assert.deepEqual(scenario(true, custom), {
+      baseBranch: "feature/base-issue-71",
+      branchName: "feature/issue-72",
+    });
+    assert.equal(
+      buildProjectBaseBranchName(71, custom.projectBase),
+      "feature/base-issue-71",
+    );
+  });
+
+  it("falls back to the default branch and issue pattern when the custom integration branch is missing", () => {
+    assert.deepEqual(scenario(false, custom), {
+      baseBranch: "main",
+      branchName: "feature/single-72",
+    });
+  });
+
+  it("keeps the legacy names when branches are not configured", () => {
+    assert.deepEqual(scenario(true), {
+      baseBranch: "ai/project-71",
+      branchName: "ai/issue-72",
+    });
+    assert.deepEqual(scenario(false), {
+      baseBranch: "main",
+      branchName: "ai/issue-72",
+    });
+  });
+});
