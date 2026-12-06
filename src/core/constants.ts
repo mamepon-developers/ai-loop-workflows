@@ -69,6 +69,37 @@ export const LABEL_COLORS: Readonly<Record<string, string>> = {
   [LABEL_HUMAN_DECISION_REQUIRED]: "b60205",
 };
 
+/**
+ * Label descriptions (kept character-for-character in sync with
+ * templates/caller-repo/.github/scripts/setup-labels.sh).
+ */
+export const LABEL_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  [DEFAULT_AI_LABEL]: "Eligible for autonomous AI implementation",
+  [LABEL_STATUS_PROJECT]:
+    "Kanban Status: Project (Orange - parent project umbrella)",
+  [LABEL_STATUS_BACKLOG]: "Kanban Status: Backlog (Gray)",
+  [LABEL_STATUS_READY]: "Kanban Status: Ready (Blue - triggers AI Implementer)",
+  [LABEL_STATUS_INPROGRESS]: "Kanban Status: InProgress (Green)",
+  [LABEL_STATUS_INREVIEW]: "Kanban Status: InReview (Yellow)",
+  [LABEL_STATUS_RELEASE]:
+    "Kanban Status: Release (Purple - task completion status)",
+  [LABEL_STATUS_WAIT]: "Kanban Status: Wait (Red - requires human decision)",
+  [LABEL_STATUS_DONE]: "Kanban Status: Done (Pink - Project completion status)",
+  [LABEL_IMPACT_LOW]: "System Impact: Low",
+  [LABEL_IMPACT_MEDIUM]: "System Impact: Medium",
+  [LABEL_IMPACT_HIGH]: "System Impact: High",
+  [LABEL_SEVERITY_LOW]: "Business/Functional Severity: Low",
+  [LABEL_SEVERITY_MEDIUM]: "Business/Functional Severity: Medium",
+  [LABEL_SEVERITY_HIGH]: "Business/Functional Severity: High",
+  [LABEL_AUTO_RELEASE_ELIGIBLE]:
+    "Eligible for auto-merge & Release upon human approval",
+  [LABEL_AUTO_RELEASE_BLOCKED]:
+    "Escalated to Wait; requires human release decision",
+  [LABEL_AI_DISCOVERED]: "Autonomously discovered improvement issue by AI loop",
+  [LABEL_HUMAN_DECISION_REQUIRED]:
+    "Requires human review or decision (paired with status:wait)",
+};
+
 export const BOT_LOGIN_SUFFIX = "[bot]";
 export const GITHUB_BOT_USER_TYPE = "bot";
 export const DEFAULT_BOT_FALLBACK_NAME = "ai-loop-bot";

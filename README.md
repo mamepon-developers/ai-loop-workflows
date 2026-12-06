@@ -380,32 +380,31 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
   2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
 - すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を `reconcile-mode: label-wins` で手動実行すると、既存 Issue もまとめてカンバンに反映されます。
 
-<details>
-<summary>📋 作成されるラベル19個（クリックで展開）</summary>
+#### 作成されるラベル19個
 
-| 種類 | ラベル | 色 | 用途 |
-| :--- | :--- | :---: | :--- |
-| **AI 実行対象** | `AI` | `#7057ff` | AI に任せる Issueに付ける（`.github/ai-loop.config.json` の `aiLabel` で変更可） |
-| **ステータス**（1つだけ） | `status:project` | `#fb8500` | カンバン `Project`（Orange）。`AI` と一緒に付けると複数の子 Issueに自動分割 |
-| | `status:backlog` | `#cfd3d7` | カンバン `Backlog`（Gray） |
-| | `status:ready` | `#0969da` | カンバン `Ready`（Blue）。`AI` と一緒に付けると実装開始 |
-| | `status:inprogress` | `#1a7f37` | カンバン `InProgress`（Green）。実装中・修正中 |
-| | `status:inreview` | `#fbca04` | カンバン `InReview`（Yellow）。PR レビュー待ち |
-| | `status:release` | `#8250df` | カンバン `Release`（Purple）。子 Issue・単体 Issueの完了状態 |
-| | `status:wait` | `#cf222e` | カンバン `Wait`（Red）。人間の判断待ち |
-| | `status:done` | `#f778ba` | カンバン `Done`（Pink）。`Project`（親 Issue）の完了状態 |
-| **影響度 / Impact**（1つだけ） | `impact:low` | `#c2e0c6` | システムへの影響度：低 |
-| | `impact:medium` | `#fef2c0` | システムへの影響度：中 |
-| | `impact:high` | `#f9d0c4` | システムへの影響度：高 |
-| **深刻度 / Severity**（1つだけ） | `severity:low` | `#bfdadc` | 機能・ビジネス上の深刻度：低 |
-| | `severity:medium` | `#f9c513` | 機能・ビジネス上の深刻度：中 |
-| | `severity:high` | `#d93f0b` | 機能・ビジネス上の深刻度：高 |
-| **PR ゲート・自律ループ制御** | `auto-release:eligible` | `#0e8a16` | 差分チェック合格。人間が Approve すると自動マージされる |
-| | `auto-release:blocked` | `#d93f0b` | 差分チェック不合格・エスカレーション。自動マージしない |
-| | `ai-discovered` | `#0052cc` | リリース後の自律ループで AI が起票した改善 Issue |
-| | `human-decision-required` | `#b60205` | 人間のレビュー・判断が必要な状態（`status:wait` と併用） |
+`setup-labels.sh` が作成するラベルの一覧です。名前・色・説明（description）は `src/core/constants.ts` の `LABEL_COLORS` / `LABEL_DESCRIPTIONS` と一致しており、実行中にラベルが無い場合も同じ色・説明で自動作成されます（付与者: 👤 人間 / 🤖 AI）。
 
-</details>
+| 種類 | ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| **AI 実行対象** | `AI` | `#7057ff` | 👤🤖 | 👤 仕様確認後に付与。🤖 子 Issue 起票時（`project-decomposer.yml`）・PR 作成時（`implementer.yml`）・改善 Issue 起票時（`deploy-and-loop.yml`） | AI に任せる Issueに付ける（`.github/ai-loop.config.json` の `aiLabel` で変更可） |
+| **ステータス**（1つだけ） | `status:project` | `#fb8500` | 👤 | 親 Issue 作成時に人が付与（`AI` と併用で `project-decomposer.yml` が起動） | カンバン `Project`（Orange）。`AI` と一緒に付けると複数の子 Issueに自動分割 |
+| | `status:backlog` | `#cfd3d7` | 👤🤖 | Issue 作成時。🤖 子 Issue・改善 Issue の起票時、仕様追記時（`spec-writer.yml`）、カンバン同期（`kanban-sync.yml` / `kanban-reconcile.yml`） | カンバン `Backlog`（Gray） |
+| | `status:ready` | `#0969da` | 👤 | 仕様確認後に `AI` と一緒に付与。`Wait` からの再開時も付け直す（`implementer.yml` が起動） | カンバン `Ready`（Blue）。`AI` と一緒に付けると実装開始 |
+| | `status:inprogress` | `#1a7f37` | 🤖 | 実装開始時（`implementer.yml`）、Request changes 後の修正時（`revise-pr.yml`） | カンバン `InProgress`（Green）。実装中・修正中 |
+| | `status:inreview` | `#fbca04` | 🤖 | PR 作成・更新時（`implementer.yml` / `revise-pr.yml`） | カンバン `InReview`（Yellow）。PR レビュー待ち |
+| | `status:release` | `#8250df` | 🤖👤 | PR の Approve → Squash Merge 時（`approve-release.yml`）、子・単体 Issue の Close 時 | カンバン `Release`（Purple）。子 Issue・単体 Issueの完了状態 |
+| | `status:wait` | `#cf222e` | 🤖👤 | 仕様の判断が必要・リスク表不許可・品質ゲート失敗・差分チェック不合格・スモークテスト失敗時（各ワークフロー）。人が手動で付けても可 | カンバン `Wait`（Red）。人間の判断待ち |
+| | `status:done` | `#f778ba` | 🤖👤 | 子 Issue がすべて `Release` になった時（`deploy-and-loop.yml` / `kanban-sync.yml`）、親 Issue の Close 時 | カンバン `Done`（Pink）。`Project`（親 Issue）の完了状態 |
+| **影響度 / Impact**（1つだけ） | `impact:low` | `#c2e0c6` | 🤖👤 | 仕様追記時に AI が初期評価（`spec-writer.yml` / `project-decomposer.yml`）。人が見直して変更可 | システムへの影響度：低 |
+| | `impact:medium` | `#fef2c0` | 🤖👤 | 同上 | システムへの影響度：中 |
+| | `impact:high` | `#f9d0c4` | 🤖👤 | 同上 | システムへの影響度：高 |
+| **深刻度 / Severity**（1つだけ） | `severity:low` | `#bfdadc` | 🤖👤 | 仕様追記時に AI が初期評価（`spec-writer.yml` / `project-decomposer.yml`）。人が見直して変更可 | 機能・ビジネス上の深刻度：低 |
+| | `severity:medium` | `#f9c513` | 🤖👤 | 同上 | 機能・ビジネス上の深刻度：中 |
+| | `severity:high` | `#d93f0b` | 🤖👤 | 同上 | 機能・ビジネス上の深刻度：高 |
+| **PR ゲート・自律ループ制御** | `auto-release:eligible` | `#0e8a16` | 🤖 | 差分チェック合格時に PR へ付与（`review-gate.yml`） | 差分チェック合格。人間が Approve すると自動マージされる |
+| | `auto-release:blocked` | `#d93f0b` | 🤖 | 差分チェック不合格時に PR へ付与（`review-gate.yml`） | 差分チェック不合格・エスカレーション。自動マージしない |
+| | `ai-discovered` | `#0052cc` | 🤖 | リリース後に AI が改善 Issue を起票する時（`deploy-and-loop.yml`） | リリース後の自律ループで AI が起票した改善 Issue |
+| | `human-decision-required` | `#b60205` | 🤖 | 親 Issue の分割に人の判断が必要な時（`project-decomposer.yml`） | 人間のレビュー・判断が必要な状態（`status:wait` と併用） |
 
 ### Step 4. GitHub App（Bot）の準備
 
