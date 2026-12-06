@@ -45,6 +45,12 @@ describe("expandBranchNamePattern", () => {
       assert.throws(() => expandBranchNamePattern(DEFAULT_ISSUE_BRANCH_PATTERN, n), /Invalid issue number/);
     }
   });
+
+  it("throws when the pattern does not contain the placeholder exactly once", () => {
+    for (const pattern of ["feature/fixed", "a-{{ISSUE_NUMBER}}-{{ISSUE_NUMBER}}"]) {
+      assert.throws(() => expandBranchNamePattern(pattern, 71), /exactly once/, pattern);
+    }
+  });
 });
 
 describe("isValidGitBranchName", () => {
@@ -80,6 +86,25 @@ describe("isValidGitBranchName", () => {
       assert.equal(isValidGitBranchName(name), false, JSON.stringify(name));
     }
   });
+
+  it("rejects reserved names and shell metacharacters", () => {
+    for (const name of [
+      "@",
+      "HEAD",
+      'a"b',
+      "a'b",
+      "a`b",
+      "a$b",
+      "a$(id)",
+      "a;b",
+      "a&b",
+      "a|b",
+      "a<b",
+      "a>b",
+    ]) {
+      assert.equal(isValidGitBranchName(name), false, JSON.stringify(name));
+    }
+  });
 });
 
 describe("isValidBranchNamePattern", () => {
@@ -102,6 +127,19 @@ describe("isValidBranchNamePattern", () => {
       "{{ISSUE_NUMBER}}/",
     ]) {
       assert.equal(isValidBranchNamePattern(pattern), false, pattern);
+    }
+  });
+
+  it("rejects patterns with unsupported placeholders or shell metacharacters", () => {
+    for (const pattern of [
+      "feature/{{PROJECT}}/issue-{{ISSUE_NUMBER}}",
+      "feature/{{ISSUE_NUMBER}}}}",
+      "feature/{{{{ISSUE_NUMBER}}",
+      'feature/"{{ISSUE_NUMBER}}',
+      "feature/$(id)-{{ISSUE_NUMBER}}",
+    ]) {
+      assert.equal(isValidBranchNamePattern(pattern), false, pattern);
+      assert.equal(normalizeBranchNamePattern(pattern, DEFAULT_ISSUE_BRANCH_PATTERN), DEFAULT_ISSUE_BRANCH_PATTERN);
     }
   });
 });
