@@ -2,7 +2,11 @@ name: "AI Spec Writer (Backlog / Wait)"
 
 on:
   issues:
-    types: [opened]
+    types: [opened, labeled]
+
+concurrency:
+  group: spec-writer-${{ github.repository }}-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
 
 permissions:
   id-token: write
@@ -10,9 +14,20 @@ permissions:
 
 jobs:
   call-spec-writer:
+    if: >-
+      github.event.action == 'opened' ||
+      (
+        github.event.action == 'labeled' &&
+        !contains(github.event.issue.body || '', '<!-- ai-spec-generated -->') &&
+        (
+          github.event.label.name == 'AI' ||
+          (github.event.label.name == 'status:backlog' && contains(github.event.issue.labels.*.name, 'AI'))
+        )
+      )
     uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-spec-writer.yml@develop
     with:
       issue-number: ${{ github.event.issue.number }}
+      event-action: ${{ github.event.action }}
       orchestrator-repo: "mamepon-developers/ai-loop-workflows"
       orchestrator-ref: "develop"
       gh-app-id: ${{ vars.GH_APP_ID }}
