@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  ensureLinkedIssueReference,
+  renderPullRequestTitle,
+} from "../src/policies/pull-request-policy.ts";
+import { extractLinkedIssueNumber } from "../src/policies/risk-policy.ts";
+
+const DEFAULT_TITLE = "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})";
+
+describe("pull-request-policy", () => {
+  describe("renderPullRequestTitle", () => {
+    it("matches the current implement.ts title format with the default template", () => {
+      const issueTitle = "feat(api): add health endpoint";
+      const issueNumber = 72;
+      const safeTitle = issueTitle.replace(/"/g, "'");
+      assert.equal(
+        renderPullRequestTitle(
+          DEFAULT_TITLE,
+          { ISSUE_NUMBER: issueNumber, ISSUE_TITLE: issueTitle },
+          DEFAULT_TITLE,
+        ),
+        `feat: ${safeTitle} (#${issueNumber})`,
+      );
+    });
+
+    it("expands branch variables", () => {
+      assert.equal(
+        renderPullRequestTitle(
+          "[{{HEAD_BRANCH}} -> {{BASE_BRANCH}}] {{ISSUE_TITLE}} #{{ISSUE_NUMBER}}",
+          {
+            ISSUE_NUMBER: 5,
+            ISSUE_TITLE: "Fix bug",
+            HEAD_BRANCH: "ai/issue-5",
+            BASE_BRANCH: "main",
+          },
+          DEFAULT_TITLE,
+        ),
+        "[ai/issue-5 -> main] Fix bug #5",
+      );
+    });
+
+    it("replaces newlines/control chars with spaces and strips shell-dangerous characters", () => {
+      assert.equal(
+        renderPullRequestTitle(
+          "  feat: {{ISSUE_TITLE}}\n(#{{ISSUE_NUMBER}})\t ",
+          {
+            ISSUE_NUMBER: 9,
+            ISSUE_TITLE: 'say "hi" `rm -rf` $(whoami) \\ok\r\nnext\u0007end',
+          },
+          DEFAULT_TITLE,
+        ),
+        "feat: say hi rm -rf (whoami) ok next end (#9)",
+      );
+    });
+
+    it("falls back to the fallback template when the result is empty", () => {
+      const vars = { ISSUE_NUMBER: 3, ISSUE_TITLE: "Title" };
+      assert.equal(
+        renderPullRequestTitle("{{HEAD_BRANCH}}", vars, DEFAULT_TITLE),
+        "feat: Title (#3)",
+      );
+      assert.equal(
+        renderPullRequestTitle(" $`\"\\\n ", vars, DEFAULT_TITLE),
+        "feat: Title (#3)",
+      );
+      assert.equal(
+        renderPullRequestTitle("", vars, DEFAULT_TITLE),
+        "feat: Title (#3)",
+      );
+    });
+  });
+
+  describe("ensureLinkedIssueReference", () => {
+    it("returns the body unchanged when the linked Issue is already extractable", () => {
+      for (const body of ["Refs #72\n\nBody", "Body\n\nCloses #72", "fixes #72"]) {
+        assert.equal(ensureLinkedIssueReference(body, 72, "Refs"), body);
+      }
+    });
+
+    it("prepends the reference and a blank line when missing", () => {
+      const out = ensureLinkedIssueReference("## Summary\nCustom body", 72, "Refs");
+      assert.equal(out, "Refs #72\n\n## Summary\nCustom body");
+      assert.equal(extractLinkedIssueNumber(out), 72);
+    });
+
+    it("prepends when the body references a different Issue first", () => {
+      const out = ensureLinkedIssueReference("Refs #5 related work", 72, "Closes");
+      assert.equal(out, "Closes #72\n\nRefs #5 related work");
+      assert.equal(extractLinkedIssueNumber(out), 72);
+    });
+
+    it("handles empty bodies", () => {
+      assert.equal(ensureLinkedIssueReference("", 72, "Refs"), "Refs #72");
+      assert.equal(ensureLinkedIssueReference(null, 72, "Closes"), "Closes #72");
+    });
+  });
+});
