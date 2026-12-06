@@ -116,6 +116,31 @@ export interface AnthropicOidcConfig {
   audience: string;
 }
 
+export interface BranchNamingConfig {
+  projectBase: string;
+  issue: string;
+  childIssue: string;
+}
+
+export interface PullRequestTemplateConfig {
+  titleTemplate: string;
+  bodyTemplatePath: string;
+}
+
+export interface PullRequestTemplatesConfig {
+  issue: PullRequestTemplateConfig;
+  projectIntegration: PullRequestTemplateConfig;
+}
+
+export type PartialBranchNamingConfig = Partial<BranchNamingConfig>;
+
+export type PartialPullRequestTemplateConfig = Partial<PullRequestTemplateConfig>;
+
+export interface PartialPullRequestTemplatesConfig {
+  issue?: PartialPullRequestTemplateConfig;
+  projectIntegration?: PartialPullRequestTemplateConfig;
+}
+
 export interface AiLoopConfig {
   aiLabel: string;
   language: string;
@@ -129,6 +154,8 @@ export interface AiLoopConfig {
   guardrails: GuardrailsConfig;
   reviewers: string[];
   loop: LoopConfig;
+  branches: BranchNamingConfig;
+  pullRequest: PullRequestTemplatesConfig;
 }
 
 export interface PartialBoardConfig {
@@ -152,6 +179,8 @@ export interface PartialAiLoopConfig {
   guardrails?: PartialGuardrailsConfig;
   reviewers?: string[];
   loop?: Partial<LoopConfig>;
+  branches?: PartialBranchNamingConfig;
+  pullRequest?: PartialPullRequestTemplatesConfig;
 }
 
 export interface DiffFileStat {

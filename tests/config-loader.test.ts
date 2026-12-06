@@ -8,8 +8,10 @@ import {
   loadRepoConfig,
   normalizeConfig,
   normalizeOutputLanguage,
+  normalizeTemplatePath,
   parseConfigJson,
 } from "../src/core/config-loader.ts";
+import type { PartialAiLoopConfig } from "../src/types/domain.ts";
 import { DEFAULT_OUTPUT_LANGUAGE } from "../src/core/constants.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void): void {
@@ -172,5 +174,173 @@ describe("normalizeConfig language", () => {
       normalizeConfig({ language: 123 as unknown as string }).language,
       "Japanese",
     );
+  });
+});
+
+describe("normalizeConfig branches", () => {
+  it("fills default branch naming patterns when omitted", () => {
+    const config = normalizeConfig({});
+    assert.equal(config.branches.projectBase, "ai/project-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.issue, "ai/issue-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.childIssue, "ai/issue-{{ISSUE_NUMBER}}");
+  });
+
+  it("applies user-specified patterns", () => {
+    const config = normalizeConfig({
+      branches: {
+        projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
+        issue: "feature/issue-{{ISSUE_NUMBER}}",
+        childIssue: "feature/child-{{ISSUE_NUMBER}}",
+      },
+    });
+    assert.equal(config.branches.projectBase, "feature/base-issue-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.issue, "feature/issue-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.childIssue, "feature/child-{{ISSUE_NUMBER}}");
+  });
+
+  it("inherits the normalized issue pattern when childIssue is omitted", () => {
+    const config = normalizeConfig({
+      branches: { issue: "  feature/issue-{{ISSUE_NUMBER}}  " },
+    });
+    assert.equal(config.branches.issue, "feature/issue-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.childIssue, "feature/issue-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.projectBase, "ai/project-{{ISSUE_NUMBER}}");
+  });
+
+  it("trims surrounding whitespace", () => {
+    const config = normalizeConfig({
+      branches: { projectBase: "  feature/base-issue-{{ISSUE_NUMBER}}\t" },
+    });
+    assert.equal(config.branches.projectBase, "feature/base-issue-{{ISSUE_NUMBER}}");
+  });
+
+  it("falls back to defaults for empty, placeholder-less, invalid, or non-string values", () => {
+    const config = normalizeConfig({
+      branches: {
+        projectBase: "   ",
+        issue: "feature/issue",
+        childIssue: "bad..name-{{ISSUE_NUMBER}}",
+      },
+    });
+    assert.equal(config.branches.projectBase, "ai/project-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.issue, "ai/issue-{{ISSUE_NUMBER}}");
+    assert.equal(config.branches.childIssue, "ai/issue-{{ISSUE_NUMBER}}");
+
+    const nonString = normalizeConfig({
+      branches: { projectBase: 123, issue: null, childIssue: ["x"] },
+    } as unknown as PartialAiLoopConfig);
+    assert.equal(nonString.branches.projectBase, "ai/project-{{ISSUE_NUMBER}}");
+    assert.equal(nonString.branches.issue, "ai/issue-{{ISSUE_NUMBER}}");
+    assert.equal(nonString.branches.childIssue, "ai/issue-{{ISSUE_NUMBER}}");
+  });
+
+  it("falls back invalid childIssue to the normalized issue pattern", () => {
+    const config = normalizeConfig({
+      branches: {
+        issue: "feature/issue-{{ISSUE_NUMBER}}",
+        childIssue: "feature child {{ISSUE_NUMBER}}",
+      },
+    });
+    assert.equal(config.branches.childIssue, "feature/issue-{{ISSUE_NUMBER}}");
+  });
+});
+
+describe("normalizeConfig pullRequest", () => {
+  it("fills default title templates and empty body template paths", () => {
+    const config = normalizeConfig({});
+    assert.equal(
+      config.pullRequest.issue.titleTemplate,
+      "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+    );
+    assert.equal(
+      config.pullRequest.projectIntegration.titleTemplate,
+      "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ",
+    );
+    assert.equal(config.pullRequest.issue.bodyTemplatePath, "");
+    assert.equal(config.pullRequest.projectIntegration.bodyTemplatePath, "");
+  });
+
+  it("applies user-specified templates and trims body template paths", () => {
+    const config = normalizeConfig({
+      pullRequest: {
+        issue: {
+          titleTemplate: "fix: {{ISSUE_TITLE}}",
+          bodyTemplatePath: "  .github/ai-loop/pr-body.md  ",
+        },
+        projectIntegration: {
+          titleTemplate: "Integrate #{{ISSUE_NUMBER}}",
+          bodyTemplatePath: "templates/integration.md",
+        },
+      },
+    });
+    assert.equal(config.pullRequest.issue.titleTemplate, "fix: {{ISSUE_TITLE}}");
+    assert.equal(config.pullRequest.issue.bodyTemplatePath, ".github/ai-loop/pr-body.md");
+    assert.equal(
+      config.pullRequest.projectIntegration.titleTemplate,
+      "Integrate #{{ISSUE_NUMBER}}",
+    );
+    assert.equal(
+      config.pullRequest.projectIntegration.bodyTemplatePath,
+      "templates/integration.md",
+    );
+  });
+
+  it("falls back title templates for empty or non-string values", () => {
+    const config = normalizeConfig({
+      pullRequest: {
+        issue: { titleTemplate: "" },
+        projectIntegration: { titleTemplate: 42 },
+      },
+    } as unknown as PartialAiLoopConfig);
+    assert.equal(
+      config.pullRequest.issue.titleTemplate,
+      DEFAULT_CONFIG.pullRequest.issue.titleTemplate,
+    );
+    assert.equal(
+      config.pullRequest.projectIntegration.titleTemplate,
+      DEFAULT_CONFIG.pullRequest.projectIntegration.titleTemplate,
+    );
+  });
+
+  it("falls back body template paths that are absolute or contain .. segments", () => {
+    const config = normalizeConfig({
+      pullRequest: {
+        issue: { bodyTemplatePath: "/etc/passwd" },
+        projectIntegration: { bodyTemplatePath: "templates/../../secret.md" },
+      },
+    });
+    assert.equal(config.pullRequest.issue.bodyTemplatePath, "");
+    assert.equal(config.pullRequest.projectIntegration.bodyTemplatePath, "");
+  });
+});
+
+describe("normalizeTemplatePath", () => {
+  it("returns empty string for unset, blank, or non-string values", () => {
+    assert.equal(normalizeTemplatePath(undefined), "");
+    assert.equal(normalizeTemplatePath("   "), "");
+    assert.equal(normalizeTemplatePath(1), "");
+  });
+
+  it("rejects absolute paths and parent directory segments", () => {
+    assert.equal(normalizeTemplatePath("/abs/path.md"), "");
+    assert.equal(normalizeTemplatePath("C:\\templates\\body.md"), "");
+    assert.equal(normalizeTemplatePath("../body.md"), "");
+    assert.equal(normalizeTemplatePath("a\\..\\body.md"), "");
+  });
+
+  it("keeps relative paths including names that merely contain dots", () => {
+    assert.equal(normalizeTemplatePath(" docs/..body.md "), "docs/..body.md");
+    assert.equal(normalizeTemplatePath("./templates/pr.md"), "./templates/pr.md");
+  });
+});
+
+describe("normalizeConfig existing sections", () => {
+  it("keeps existing sections unchanged when branches / pullRequest are added", () => {
+    const config = normalizeConfig({
+      branches: { issue: "feature/issue-{{ISSUE_NUMBER}}" },
+    });
+    assert.deepEqual(config.board, DEFAULT_CONFIG.board);
+    assert.deepEqual(config.guardrails, DEFAULT_CONFIG.guardrails);
+    assert.deepEqual(config.loop, DEFAULT_CONFIG.loop);
   });
 });
