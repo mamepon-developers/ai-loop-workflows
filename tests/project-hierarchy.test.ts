@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEFAULT_CONFIG } from "../src/core/config-loader.ts";
+import { DEFAULT_BASE_BRANCH } from "../src/core/constants.ts";
 import {
   createGitHubClient,
   isProjectItemAlreadyExistsError,
@@ -209,6 +210,241 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       state: "closed",
       state_reason: "completed",
     });
+  });
+
+  function createIntegrationMock(
+    existingOpenPrNumbers: number[],
+    options: { racedPrNumber?: number; defaultBranchFails?: boolean } = {},
+  ) {
+    let prCreateAttempted = false;
+    const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const parsedBody = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, url, body: parsedBody });
+
+      if (url.endsWith("/graphql")) {
+        const query = String(parsedBody?.query ?? "");
+        if (query.includes("projectsV2(")) {
+          return new Response(
+            JSON.stringify({ data: { repository: { projectsV2: { nodes: [] } } } }),
+            { status: 200 },
+          );
+        }
+        if (query.includes("subIssues(")) {
+          const releasedChild = (n: number) => ({
+            id: `I_child_${n}`,
+            databaseId: 1000 + n,
+            number: n,
+            title: `Child task ${n}`,
+            state: "CLOSED",
+            labels: { nodes: [{ name: "AI" }, { name: "status:release" }] },
+          });
+          return new Response(
+            JSON.stringify({
+              data: {
+                repository: {
+                  issue: {
+                    ...releasedChild(302),
+                    parent: {
+                      id: "I_parent_300",
+                      databaseId: 3000,
+                      number: 300,
+                      title: "Parent Project",
+                      state: "OPEN",
+                      labels: { nodes: [{ name: "AI" }, { name: "status:project" }] },
+                      subIssues: { nodes: [releasedChild(301), releasedChild(302)] },
+                    },
+                    subIssues: { nodes: [] },
+                  },
+                },
+              },
+            }),
+            { status: 200 },
+          );
+        }
+      }
+
+      if (method === "GET" && url.endsWith("/repos/org/repo/git/ref/heads/ai/project-300")) {
+        return new Response(
+          JSON.stringify({ ref: "refs/heads/ai/project-300", object: { sha: "abc" } }),
+          { status: 200 },
+        );
+      }
+      if (method === "GET" && url.endsWith("/repos/org/repo")) {
+        if (options.defaultBranchFails) {
+          return new Response(JSON.stringify({ message: "Server Error" }), { status: 500 });
+        }
+        return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
+      }
+      if (method === "GET" && url.includes("/repos/org/repo/pulls?")) {
+        const open =
+          prCreateAttempted && options.racedPrNumber !== undefined
+            ? [options.racedPrNumber]
+            : existingOpenPrNumbers;
+        return new Response(
+          JSON.stringify(open.map((number) => ({ number }))),
+          { status: 200 },
+        );
+      }
+      if (method === "POST" && url.endsWith("/repos/org/repo/pulls")) {
+        prCreateAttempted = true;
+        if (options.racedPrNumber !== undefined) {
+          return new Response(
+            JSON.stringify({ message: "Validation Failed: A pull request already exists" }),
+            { status: 422 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ number: 400, html_url: "https://github.com/org/repo/pull/400" }),
+          { status: 201 },
+        );
+      }
+      if (method === "GET" && url.endsWith("/repos/org/repo/issues/302")) {
+        return new Response(
+          JSON.stringify({
+            id: 1302,
+            number: 302,
+            node_id: "I_child_302",
+            title: "Child task 302",
+            body: "",
+            state: "open",
+            labels: [{ name: "AI" }, { name: "status:inreview" }],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ id: 1, number: 302 }), { status: 200 });
+    };
+    const gh = createGitHubClient("test-token", { fetchImpl: mockFetch, maxRetries: 0 });
+    return { gh, calls };
+  }
+
+  function assertParentKeptAsProject(
+    calls: Array<{ method: string; url: string; body?: unknown }>,
+  ) {
+    assert.equal(
+      calls.some(
+        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/labels"),
+      ),
+      false,
+    );
+    assert.equal(
+      calls.some(
+        (c) => c.method === "PATCH" && c.url.endsWith("/repos/org/repo/issues/300"),
+      ),
+      false,
+    );
+  }
+
+  it("opens an integration PR (ai/project-<N> -> default branch) instead of completing the parent when the integration branch exists", async () => {
+    const { gh, calls } = createIntegrationMock([]);
+
+    await gh.syncIssueKanban({
+      repo: "org/repo",
+      issueNumber: 302,
+      board: { ...DEFAULT_CONFIG.board, projectNumber: null },
+      statusKey: "release",
+    });
+
+    const prPosts = calls.filter(
+      (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls"),
+    );
+    assert.equal(prPosts.length, 1);
+    const prBody = prPosts[0].body as { head: string; base: string; body: string; labels?: unknown };
+    assert.equal(prBody.head, "ai/project-300");
+    assert.equal(prBody.base, "main");
+    assert.ok(prBody.body.includes("Closes #300"));
+    assert.equal(prBody.labels, undefined);
+    assert.equal(
+      calls.some((c) => c.url.includes("/issues/400/labels")),
+      false,
+    );
+
+    const parentComments = calls.filter(
+      (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/comments"),
+    );
+    assert.equal(parentComments.length, 1);
+    const commentBody = String((parentComments[0].body as { body: string }).body);
+    assert.ok(commentBody.includes("https://github.com/org/repo/pull/400"));
+    assert.ok(commentBody.includes("Done"));
+
+    assertParentKeptAsProject(calls);
+  });
+
+  it("does not create a duplicate integration PR or comment when an open integration PR already exists", async () => {
+    const { gh, calls } = createIntegrationMock([401]);
+
+    await gh.syncIssueKanban({
+      repo: "org/repo",
+      issueNumber: 302,
+      board: { ...DEFAULT_CONFIG.board, projectNumber: null },
+      statusKey: "release",
+    });
+
+    const pullsQuery = calls.find(
+      (c) => c.method === "GET" && c.url.includes("/repos/org/repo/pulls?"),
+    );
+    assert.ok(pullsQuery);
+    assert.ok(pullsQuery.url.includes("head=org%3Aai%2Fproject-300"));
+    assert.ok(pullsQuery.url.includes("base=main"));
+    assert.equal(
+      calls.some((c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls")),
+      false,
+    );
+    assert.equal(
+      calls.some(
+        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/comments"),
+      ),
+      false,
+    );
+    assertParentKeptAsProject(calls);
+  });
+
+  it("skips quietly without a duplicate comment when a concurrent run opened the integration PR first (422 race)", async () => {
+    const { gh, calls } = createIntegrationMock([], { racedPrNumber: 402 });
+
+    await gh.syncIssueKanban({
+      repo: "org/repo",
+      issueNumber: 302,
+      board: { ...DEFAULT_CONFIG.board, projectNumber: null },
+      statusKey: "release",
+    });
+
+    assert.equal(
+      calls.filter((c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls")).length,
+      1,
+    );
+    assert.equal(
+      calls.filter((c) => c.method === "GET" && c.url.includes("/repos/org/repo/pulls?")).length,
+      2,
+    );
+    assert.equal(
+      calls.some(
+        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/comments"),
+      ),
+      false,
+    );
+    assertParentKeptAsProject(calls);
+  });
+
+  it("falls back to DEFAULT_BASE_BRANCH as the integration PR base when the default branch lookup fails", async () => {
+    const { gh, calls } = createIntegrationMock([], { defaultBranchFails: true });
+
+    await gh.syncIssueKanban({
+      repo: "org/repo",
+      issueNumber: 302,
+      board: { ...DEFAULT_CONFIG.board, projectNumber: null },
+      statusKey: "release",
+    });
+
+    const prPosts = calls.filter(
+      (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls"),
+    );
+    assert.equal(prPosts.length, 1);
+    assert.equal((prPosts[0].body as { base: string }).base, DEFAULT_BASE_BRANCH);
+    assertParentKeptAsProject(calls);
   });
 
   it("recovers from UNPROCESSABLE 'Content already exists in this project' in syncIssueKanban (including archived items & replica lag)", async () => {

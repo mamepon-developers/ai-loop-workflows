@@ -13,9 +13,14 @@ import type {
   KanbanSyncResult,
   RelatedIssueSummary,
 } from "../types/domain.ts";
-import { evaluateParentProjectCompletion } from "../policies/risk-policy.ts";
+import {
+  buildProjectBaseBranchName,
+  evaluateParentProjectCompletion,
+  evaluateProjectIntegrationAction,
+} from "../policies/risk-policy.ts";
 import {
   BOT_LOGIN_SUFFIX,
+  DEFAULT_BASE_BRANCH,
   DEFAULT_BOT_FALLBACK_NAME,
   DEFAULT_FALLBACK_LABEL_COLOR,
   DEFAULT_GITHUB_MAX_RETRIES,
@@ -1021,6 +1026,25 @@ export function createGitHubClient(
     }
   }
 
+  /**
+   * Strict existence check for the Project integration branch: the response must echo
+   * the exact ref. Any failure (exception, 404, unexpected payload) is treated as
+   * "no integration branch" so the legacy direct-completion path is kept.
+   */
+  async function projectIntegrationBranchExists(
+    repo: string,
+    branch: string,
+  ): Promise<boolean> {
+    try {
+      const ref = await rest<{ ref?: string }>(
+        `/repos/${repo}/git/ref/heads/${encodeRefPath(branch)}`,
+      );
+      return ref?.ref === `refs/heads/${branch}`;
+    } catch {
+      return false;
+    }
+  }
+
   async function completeParentProjectIfAllSubIssuesReleased(
     repo: string,
     childIssueNumber: number,
@@ -1050,6 +1074,79 @@ export function createGitHubClient(
       console.log(
         `[github-client] Parent #${hierarchy.parent.number}: ${decision.reason}`,
       );
+
+      const parentNumber = hierarchy.parent.number;
+      const projectBranch = buildProjectBaseBranchName(parentNumber);
+      const projectBranchFound = await projectIntegrationBranchExists(
+        repo,
+        projectBranch,
+      );
+      let existingIntegrationPrNumber: number | null = null;
+      let defaultBranch = "";
+      if (projectBranchFound) {
+        try {
+          defaultBranch = await getDefaultBranch(repo);
+        } catch (defaultBranchErr) {
+          defaultBranch = DEFAULT_BASE_BRANCH;
+          console.warn(
+            `[github-client] Failed to resolve default branch; falling back to "${DEFAULT_BASE_BRANCH}":`,
+            defaultBranchErr,
+          );
+        }
+        existingIntegrationPrNumber = await findOpenPullRequest(repo, {
+          head: projectBranch,
+          base: defaultBranch,
+        });
+      }
+      const integration = evaluateProjectIntegrationAction({
+        projectBranchExists: projectBranchFound,
+        existingIntegrationPrNumber,
+      });
+      console.log(
+        `[github-client] Parent #${parentNumber}: ${integration.reason}`,
+      );
+
+      if (integration.action === "already_open") {
+        return false;
+      }
+      if (integration.action === "open_integration_pr") {
+        let pr: { number: number; html_url?: string };
+        try {
+          pr = await createPullRequest(repo, {
+            head: projectBranch,
+            base: defaultBranch,
+            title: `Project #${parentNumber}: 統合ブランチ ${projectBranch} を ${defaultBranch} へマージ`,
+            body: [
+              `Closes #${parentNumber}`,
+              "",
+              `親 Project #${parentNumber} の全子 Issue が \`Release\` に到達したため、統合ブランチ \`${projectBranch}\` を \`${defaultBranch}\` へ取り込む統合 PR です。`,
+              "",
+              "この PR は AI ゲート・自動マージの対象外です。人間がレビューしてマージしてください。",
+            ].join("\n"),
+          });
+        } catch (createErr) {
+          // Concurrent runs (e.g. promote-release and kanban-sync) may both pass the
+          // open-PR lookup; the loser gets 422. Re-check and skip quietly if the PR now exists.
+          const racedPrNumber = await findOpenPullRequest(repo, {
+            head: projectBranch,
+            base: defaultBranch,
+          }).catch(() => null);
+          if (racedPrNumber !== null) {
+            console.log(
+              `[github-client] Parent #${parentNumber}: integration PR #${racedPrNumber} was opened concurrently; skipping.`,
+            );
+            return false;
+          }
+          throw createErr;
+        }
+        await commentIssue(
+          repo,
+          parentNumber,
+          `🔀 **統合 PR を作成しました**: 全子 Issue が \`Release\` に到達したため、統合 PR ${pr.html_url || `#${pr.number}`}（\`${projectBranch}\` → \`${defaultBranch}\`）を作成しました。人間のレビュー・マージ後に本 Project Issue は自動でクローズされ \`Done\` へ移動します。`,
+        ).catch(() => {});
+        return false;
+      }
+
       await syncIssueKanban({
         repo,
         issueNumber: hierarchy.parent.number,

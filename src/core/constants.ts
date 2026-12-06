@@ -231,6 +231,7 @@ export const AUTOMATED_SYSTEM_COMMENT_PREFIXES: readonly string[] = [
   "🚀 **Release",
   "🗂️ **Project",
   "🎉 **Project",
+  "🔀 **",
 ];
 
 export const DEFAULT_NODE_VERSION = "24";
