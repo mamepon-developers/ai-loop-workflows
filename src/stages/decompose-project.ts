@@ -177,7 +177,10 @@ try {
   //   fast-forward to commits that landed on the default branch in the meantime.
   // - If Step 1 fails after this step succeeds, the parent moves to Wait with only the
   //   integration branch created; a re-run reuses it thanks to the 422 tolerance above.
-  const projectBaseBranch = buildProjectBaseBranchName(issueNumber);
+  const projectBaseBranch = buildProjectBaseBranchName(
+    issueNumber,
+    config.branches.projectBase,
+  );
   let defaultBaseBranch: string = DEFAULT_BASE_BRANCH;
   try {
     defaultBaseBranch = await gh.getDefaultBranch(repo);

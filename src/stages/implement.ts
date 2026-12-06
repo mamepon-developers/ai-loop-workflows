@@ -3,12 +3,12 @@ import { writeFileSync } from "node:fs";
 import { runClaudeAgent, runClaudeJson } from "../core/claude-runner.ts";
 import { loadRepoConfig } from "../core/config-loader.ts";
 import {
-  AI_ISSUE_BRANCH_PREFIX,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
   DEFAULT_BASE_BRANCH,
   DEFAULT_CONFIG_PATH,
+  DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   DEFAULT_TEMP_DIR,
   GITHUB_WEB_BASE_URL,
   MAX_PROMPT_DIFF_CHARS,
@@ -27,11 +27,16 @@ import {
 import {
   applyVerifiedChecklistIndices,
   extractUncheckedChecklistItems,
-  renderMarkdownTemplate,
+  renderMarkdownTemplateWithOverride,
   renderPrompt,
   upsertPullRequestSection,
 } from "../core/template-engine.ts";
 import {
+  ensureLinkedIssueReference,
+  renderPullRequestTitle,
+} from "../policies/pull-request-policy.ts";
+import {
+  buildIssueBranchName,
   buildProjectBaseBranchName,
   evaluateImplementationEligibility,
   formatAllowedRiskCells,
@@ -106,7 +111,10 @@ async function resolveBaseBranchForIssue(defaultBranch: string): Promise<{
       parentLabels = hierarchy.parent.labels;
       projectBranchExists = await gh.branchExists(
         repo,
-        buildProjectBaseBranchName(parentIssueNumber),
+        buildProjectBaseBranchName(
+          parentIssueNumber,
+          config.branches.projectBase,
+        ),
       );
     }
   } catch (err) {
@@ -115,7 +123,10 @@ async function resolveBaseBranchForIssue(defaultBranch: string): Promise<{
       err,
     );
     return {
-      decision: resolveImplementationBaseBranch({ defaultBranch }),
+      decision: resolveImplementationBaseBranch({
+        defaultBranch,
+        projectBranchPattern: config.branches.projectBase,
+      }),
       parentIssueNumber: null,
     };
   }
@@ -125,6 +136,7 @@ async function resolveBaseBranchForIssue(defaultBranch: string): Promise<{
       parentIssueNumber,
       parentLabels,
       projectBranchExists,
+      projectBranchPattern: config.branches.projectBase,
     }),
     parentIssueNumber,
   };
@@ -149,7 +161,12 @@ try {
     await resolveBaseBranchForIssue(defaultBranch);
   const baseBranch = baseDecision.baseBranch;
   console.log(`[implement] Base branch: "${baseBranch}" (${baseDecision.reason})`);
-  const branchName = `${AI_ISSUE_BRANCH_PREFIX}${issueNumber}`;
+  const branchName = buildIssueBranchName({
+    issueNumber,
+    hasParentProject: baseDecision.isProjectBranch,
+    branches: config.branches,
+  });
+  console.log(`[implement] Working branch: "${branchName}"`);
   sh(`git fetch origin "${baseBranch}"`);
   sh(`git checkout -B "${branchName}" "origin/${baseBranch}"`);
 
@@ -252,21 +269,43 @@ try {
     const prBodyPath = `${process.env.RUNNER_TEMP || DEFAULT_TEMP_DIR}/pr-body-${issueNumber}.md`;
     writeFileSync(
       prBodyPath,
-      renderMarkdownTemplate("github/pull-request/body.md", {
-        ISSUE_NUMBER: issueNumber,
-        BASE_BRANCH_NOTE: formatPullRequestBaseBranchNote({
-          decision: baseDecision,
-          parentIssueNumber,
-        }),
-      }),
+      ensureLinkedIssueReference(
+        renderMarkdownTemplateWithOverride(
+          "github/pull-request/body.md",
+          config.pullRequest.issue.bodyTemplatePath,
+          {
+            ISSUE_NUMBER: issueNumber,
+            ISSUE_TITLE: issue.title || "",
+            BASE_BRANCH_NOTE: formatPullRequestBaseBranchNote({
+              decision: baseDecision,
+              parentIssueNumber,
+            }),
+          },
+        ),
+        issueNumber,
+        "Refs",
+      ),
       "utf8",
     );
+    // Sanitized (no `"`, `` ` ``, `$`, `\`, control chars) so it is safe inside a double-quoted shell argument.
+    const prTitle = renderPullRequestTitle(
+      config.pullRequest.issue.titleTemplate,
+      {
+        ISSUE_NUMBER: issueNumber,
+        ISSUE_TITLE: safeTitle,
+        HEAD_BRANCH: branchName,
+        BASE_BRANCH: baseBranch,
+      },
+      DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
+    );
+    // Ensure the AI label exists so it can be attached at creation time (visible on the `opened` event).
+    await gh.ensureLabel(repo, config.aiLabel);
     const reviewerFlag =
       config.reviewers.length > 0
         ? `--reviewer "${config.reviewers.join(",")}"`
         : "";
     sh(
-      `GH_TOKEN="${token}" gh pr create --repo "${repo}" --base "${baseBranch}" --head "${branchName}" --title "feat: ${safeTitle} (#${issueNumber})" --body-file "${prBodyPath}" ${reviewerFlag}`,
+      `GH_TOKEN="${token}" gh pr create --repo "${repo}" --base "${baseBranch}" --head "${branchName}" --title "${prTitle}" --body-file "${prBodyPath}" --label "${config.aiLabel}" ${reviewerFlag}`,
     );
     prNum = shCapture(
       `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
@@ -274,6 +313,7 @@ try {
   }
 
   if (prNum) {
+    // Kept for idempotency when re-running against an already open PR.
     await gh.addLabels(repo, Number(prNum), [config.aiLabel]);
     const prUrl = `${process.env.GITHUB_SERVER_URL || GITHUB_WEB_BASE_URL}/${repo}/pull/${prNum}`;
     const latestIssue = await gh.getIssue(repo, issueNumber);
