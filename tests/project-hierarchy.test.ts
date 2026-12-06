@@ -25,6 +25,23 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     assert.ok(rendered.includes(".github/**, package.json"));
   });
 
+  it("renders project-decomposer.md with integration branch (ai/project-<N>) decomposition guideline", () => {
+    const rendered = renderPrompt("project-decomposer.md", {
+      ISSUE_TITLE: "feat: Integration branch project",
+      ISSUE_BODY: "Stack child PRs on the integration branch",
+      HUMAN_COMMENTS: "(補足コメントなし)",
+      REPO_CONFIG_JSON: "{}",
+      ALLOWED_RISK_CELLS: "`Low × Low`",
+      MAX_CHANGED_FILES: "12",
+      MAX_CHANGED_LINES: "400",
+      PROTECTED_GLOBS: ".github/**",
+    });
+    assert.ok(rendered.includes("ai/project-<親Issue番号>"));
+    assert.ok(rendered.includes("統合ブランチ"));
+    assert.ok(rendered.includes("各 PR が単体で品質ゲートを通過"));
+    assert.ok(!rendered.includes("{{ISSUE_TITLE}}"));
+  });
+
   it("auto-transitions parent Project issue to Done and closes it when the last child sub-issue syncs to Release", async () => {
     const calls: Array<{ method: string; url: string; body?: unknown }> = [];
 

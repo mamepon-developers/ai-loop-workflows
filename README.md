@@ -74,7 +74,7 @@ flowchart LR
 カンバンは 8 つのステータスで管理します。
 
 - **子 Issue / 親のない単体 Issue** は **`Release`** が終了（完了）です。
-- **複数タスクを束ねる親 Issue（`Project`）** は、すべての子 Issue が `Release` になった時点（または手動クローズ時）で **`Done`** になり完了します。
+- **複数タスクを束ねる親 Issue（`Project`）** は、統合ブランチ `ai/project-<親Issue番号>` 上に子 Issue の PR を積み上げ、すべての子 Issue が `Release` になると統合 PR（`ai/project-<N>` → ベースブランチ）が作られます。**人がこの統合 PR をレビューしてマージした時点**（または親 Issue の手動クローズ時）で **`Done`** になり完了します。統合ブランチがない Project は、従来どおりすべての子 Issue が `Release` になった時点で即 `Done` になります。
 
 ```mermaid
 flowchart LR
@@ -84,7 +84,9 @@ flowchart LR
     IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
     IR -->|"👤 Request changes"| IP
     IR -->|"👤 Approve"| REL["Release (タスク完了)"]
-    PRJ -->|"🤖 全子IssueがRelease到達 / 👤 Close"| DN["Done (Project完了)"]
+    PRJ -->|"🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
+    IPR -->|"👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
+    PRJ -->|"🤖 統合ブランチなし: 全子IssueがRelease到達 / 👤 Close"| DN
     REL -.->|"↺ 次Issue起票"| B
 
     PRJ -.->|"⚠️ 要判断"| W["Wait"]
@@ -100,17 +102,18 @@ flowchart LR
 
 | # | 誰が | やること | ステータス |
 | :---: | :---: | :--- | :--- |
-| 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が規約内で `InReview` まで進める複数の子 Issue（Sub-issues）に自動分割 | `Project` → 子は `Backlog` |
+| 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が規約内で `InReview` まで進める複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` をベースブランチから作成 | `Project` → 子は `Backlog` |
 | 1 | 👤 | （単体タスクの場合）Issueを作る（タイトルだけでも OK） | `Backlog` |
 | 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
 | 3 | 👤 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
 | 4 | 🤖 | ブランチ `ai/issue-<番号>` で実装し、lint / typecheck / build / test を実行 | `InProgress` |
-| 5 | 🤖 | PRを作ってレビュアーを指定。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
+| 5 | 🤖 | PRを作ってレビュアーを指定（親 `Project` の統合ブランチがある子 Issueは、PRの base が `ai/project-<N>` になる）。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
 | 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PRに `auto-release:eligible` ラベルを付ける | `InReview` |
 | 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
-| 8 | 🤖 | PRを Squash Merge する | `Release` |
-| 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issueを完了クローズ（次の改善案も起票） | `Release` |
-| 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、親 `Project` を自動で `Done` へ移動し完了クローズ | `Done` |
+| 8 | 🤖 | PRを Squash Merge する（子 Issueの PRは統合ブランチへマージ） | `Release` |
+| 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issueを完了クローズ（次の改善案も起票）。統合ブランチへのマージではデフォルトブランチ向けの自動クローズが働かないため、子 Issueは明示的にクローズする | `Release` |
+| 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定。統合ブランチがない場合は、親 `Project` を即 `Done` へ移動し完了クローズ | `Project` |
+| 11 | 👤 | 統合 PRをレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
 
 **途中で問題が起きたら**、AI は `Wait` に移して Issueに理由をコメントします。人が Issueコメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
 
@@ -118,14 +121,14 @@ flowchart LR
 
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
-| **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票（`project-decomposer.yml`）。 |
+| **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票し、統合ブランチ `ai/project-<N>` を作成（`project-decomposer.yml`）。子 Issueの PRはこの統合ブランチ向けに作られ、全子 Issueが `Release` になると統合 PRが作られます。 |
 | **`Backlog`** | 👤🤖 | Issue作成 | AI がコードを読み、仕様・受け入れ条件・Impact / Severity を Issueに追記（`spec-writer.yml`）。判断が必要なら `Wait` へ（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記して `Wait` へ）。 |
 | **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
 | **`Release`** | 🤖👤 | 人が PRを Approve / 子・単体 Issueの Close | **子 Issueおよび親のない Issueの完了状態**。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズ（`deploy-and-loop.yml`）。 |
 | **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issueにコメントします（下記参照）。 |
-| **`Done`** | 🤖👤 | 全子 Issueが `Release` / Project を Close | **Project（親 Issue）の完了状態**。紐づく子 Issueがすべて `Release` になるか、親 Issueを Close すると `Done` に移ります。 |
+| **`Done`** | 🤖👤 | 統合 PRのマージ / 全子 Issueが `Release`（統合ブランチなし） / Project を Close | **Project（親 Issue）の完了状態**。人が統合 PRをレビューしてマージするか、親 Issueを Close すると `Done` に移ります。統合ブランチがない Project は、紐づく子 Issueがすべて `Release` になった時点で `Done` に移ります。 |
 
 `Wait` になる主なケース:
 
@@ -193,7 +196,10 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
   - カンバンのカードを直接ドラッグしても、`kanban-reconcile.yml`（定期実行・手動実行）がラベルと揃えます。どちらに合わせるかは `board.reconcileMode` で選べます（`board-wins`: カンバンに合わせる / `label-wins`: ラベルに合わせる / `latest-wins`: 新しく変更された方に合わせる）。
   - `status:*` ラベルが2つ付いた場合は、後から付けた方だけを残します。`impact:*` / `severity:*` も同じです。
   - Issueを Close すると、子 Issue・親のない通常 Issueは `status:release`（`Release`）に、`Project`（親 Issue）は `status:done`（`Done`）に移ります。
-  - `Project` にある親 Issueの子 Issueがすべて `Release` になると、親 Issueも自動で `Done` に移ります。
+  - `Project` にある親 Issueの子 Issueがすべて `Release` になると、統合ブランチ `ai/project-<N>` があれば統合 PRが作られ、人がその統合 PRをマージした時点で親 Issueが `Done` に移ります。統合ブランチがなければ、親 Issueは即 `Done` に移ります。
+
+- **Project は統合ブランチ上で開発する**
+  親 `Project` を分割すると、ベースブランチから統合ブランチ `ai/project-<親Issue番号>` が作られます。子 Issueのブランチ `ai/issue-<番号>` はこの統合ブランチから作られ、PRもこの統合ブランチ向けに作られるため、子 Issueの変更はデフォルトブランチに直接入らず統合ブランチ上に順に積み上がります。統合ブランチへのマージでは `Closes #<番号>` による自動クローズが働かないため、子 Issueは AI が明示的にクローズします。最後に統合 PRを人がまとめてレビューしてマージします。
 
 - **PR同士の競合を自動で解消する**
   複数の PRを並行で進めていて、Approve 時にベースブランチが進んでいた場合は、1つずつ順番に最新のベースブランチへリベースします。競合があれば AI が解消し（触ってはいけないファイルは除く）、テストとチェック② をやり直してからマージします。解消できなければ、理由と競合ファイルを書いて `Wait` へ移します。

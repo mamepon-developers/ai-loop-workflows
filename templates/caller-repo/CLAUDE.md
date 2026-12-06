@@ -22,3 +22,10 @@ pnpm test          # 単体テスト実行
 - AI 自動実装の対象は **`AI` ラベルが付与され、かつ `(Impact, Severity)` が `Low×Low` / `Low×Medium` / `Medium×Low` のタスクのみ** です。
 - `.github/ai-loop.config.json` の `guardrails.protectedGlobs` に指定された保護領域（CI/CD ワークフロー、Dockerfile、DB マイグレーション、認証・認可基盤、パッケージ定義・ロックファイル等）は **絶対に変更しないでください**。
 - 既存のテストファイルや既存テストケース（`it()` / `test()`）を削除しないでください（新規テストケースの追加は推奨）。
+
+## 4. ブランチ運用（Project 統合ブランチ）
+- 単体 Issue の実装ブランチは `ai/issue-<番号>` とし、PR はベースブランチ向けに作成されます。
+- 親 Issue（`Project`）を子 Issue に分割すると、統合ブランチ `ai/project-<親Issue番号>` が作成されます。子 Issue のブランチ `ai/issue-<番号>` の PR はこの統合ブランチ向けに作成され、子 Issue の変更は統合ブランチ上に順に積み上がります。
+- 子 Issue の PR は、統合ブランチ上の先行する子 Issue の変更を前提にしてよいですが、各 PR 単体で品質ゲートを通過させ、統合ブランチを常に動作可能な状態に保ってください。
+- `ai/project-*` 統合ブランチを直接編集・リベース・強制 Push しないでください。
+- すべての子 Issue が `Release` になると統合 PR（`ai/project-<N>` → ベースブランチ）が作成されます。**統合 PR は人間がレビューしてマージします**（マージされた時点で親 Issue が `Done` になります）。
