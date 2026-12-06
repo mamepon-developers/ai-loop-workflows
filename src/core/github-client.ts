@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import type {
   BoardConfig,
   BoardIssueSnapshot,
+  BranchNamingConfig,
   GitHubComment,
   GitHubIssue,
   GitHubIssueEvent,
@@ -11,6 +12,7 @@ import type {
   KanbanStatusKey,
   KanbanSyncParams,
   KanbanSyncResult,
+  PullRequestTemplateConfig,
   RelatedIssueSummary,
 } from "../types/domain.ts";
 import {
@@ -19,6 +21,12 @@ import {
   evaluateProjectIntegrationAction,
 } from "../policies/risk-policy.ts";
 import {
+  buildProjectIntegrationPrVariables,
+  ensureLinkedIssueReference,
+  renderPullRequestTitle,
+} from "../policies/pull-request-policy.ts";
+import { renderMarkdownTemplateWithOverride } from "./template-engine.ts";
+import {
   BOT_LOGIN_SUFFIX,
   DEFAULT_BASE_BRANCH,
   DEFAULT_BOT_FALLBACK_NAME,
@@ -26,6 +34,7 @@ import {
   DEFAULT_GITHUB_MAX_RETRIES,
   DEFAULT_GITHUB_RETRY_BASE_DELAY_MS,
   DEFAULT_GITHUB_RETRY_MAX_DELAY_MS,
+  DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
   GITHUB_ACCEPT_HEADER,
   GITHUB_API_BASE_URL,
   GITHUB_API_VERSION,
@@ -254,7 +263,23 @@ export interface GitHubClientOptions {
   fetchImpl?: typeof fetch;
   sleepImpl?: (ms: number) => Promise<void>;
   randomImpl?: () => number;
+  /**
+   * Settings for Project integration PRs (branch naming, PR title/body template, reviewers).
+   * Optional so that existing `syncIssueKanban` callers keep working; when omitted the
+   * integration branch is `ai/project-<N>` and built-in templates are used.
+   */
+  projectIntegration?: ProjectIntegrationOptions;
 }
+
+export interface ProjectIntegrationOptions {
+  branches?: Partial<BranchNamingConfig>;
+  pullRequest?: Partial<PullRequestTemplateConfig>;
+  reviewers?: string[];
+  /** Caller repository root used to resolve `pullRequest.bodyTemplatePath` (default: `process.cwd()`). */
+  repoRoot?: string;
+}
+
+const PROJECT_INTEGRATION_PR_BODY_TEMPLATE = "github/pull-request/project-body.md";
 
 const RETRYABLE_HTTP_STATUSES = new Set<number>(RETRYABLE_HTTP_STATUS_CODES);
 
@@ -367,6 +392,8 @@ export function createGitHubClient(
     clientOptions.sleepImpl ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const randomFn = clientOptions.randomImpl ?? Math.random;
+  const projectIntegrationOptions: ProjectIntegrationOptions =
+    clientOptions.projectIntegration ?? {};
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
@@ -1076,7 +1103,10 @@ export function createGitHubClient(
       );
 
       const parentNumber = hierarchy.parent.number;
-      const projectBranch = buildProjectBaseBranchName(parentNumber);
+      const projectBranch = buildProjectBaseBranchName(
+        parentNumber,
+        projectIntegrationOptions.branches?.projectBase,
+      );
       const projectBranchFound = await projectIntegrationBranchExists(
         repo,
         projectBranch,
@@ -1110,19 +1140,54 @@ export function createGitHubClient(
         return false;
       }
       if (integration.action === "open_integration_pr") {
+        let parentTitle = hierarchy.parent.title;
+        let parentBody: string | null = null;
+        try {
+          const parentIssue = await getIssue(repo, parentNumber);
+          parentTitle = parentIssue.title || parentTitle;
+          parentBody = parentIssue.body ?? null;
+        } catch (parentErr) {
+          console.warn(
+            `[github-client] Failed to fetch parent Project #${parentNumber} body; continuing without overview:`,
+            parentErr,
+          );
+        }
+        const prTemplate = projectIntegrationOptions.pullRequest;
+        const prVariables = buildProjectIntegrationPrVariables({
+          parentNumber,
+          parentTitle,
+          parentBody,
+          subIssues: hierarchy.parentSubIssues,
+          headBranch: projectBranch,
+          baseBranch: defaultBranch,
+        });
+        const prTitle = renderPullRequestTitle(
+          prTemplate?.titleTemplate,
+          {
+            ISSUE_NUMBER: parentNumber,
+            ISSUE_TITLE: prVariables.ISSUE_TITLE,
+            HEAD_BRANCH: projectBranch,
+            BASE_BRANCH: defaultBranch,
+          },
+          DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
+        );
+        const prBody = ensureLinkedIssueReference(
+          renderMarkdownTemplateWithOverride(
+            PROJECT_INTEGRATION_PR_BODY_TEMPLATE,
+            prTemplate?.bodyTemplatePath,
+            prVariables,
+            { repoRoot: projectIntegrationOptions.repoRoot },
+          ),
+          parentNumber,
+          "Closes",
+        );
         let pr: { number: number; html_url?: string };
         try {
           pr = await createPullRequest(repo, {
             head: projectBranch,
             base: defaultBranch,
-            title: `Project #${parentNumber}: 統合ブランチ ${projectBranch} を ${defaultBranch} へマージ`,
-            body: [
-              `Closes #${parentNumber}`,
-              "",
-              `親 Project #${parentNumber} の全子 Issue が \`Release\` に到達したため、統合ブランチ \`${projectBranch}\` を \`${defaultBranch}\` へ取り込む統合 PR です。`,
-              "",
-              "この PR は AI ゲート・自動マージの対象外です。人間がレビューしてマージしてください。",
-            ].join("\n"),
+            title: prTitle,
+            body: prBody,
           });
         } catch (createErr) {
           // Concurrent runs (e.g. promote-release and kanban-sync) may both pass the
@@ -1138,6 +1203,17 @@ export function createGitHubClient(
             return false;
           }
           throw createErr;
+        }
+        const reviewers = projectIntegrationOptions.reviewers ?? [];
+        if (reviewers.length > 0) {
+          try {
+            await requestPullRequestReviewers(repo, pr.number, reviewers);
+          } catch (reviewerErr) {
+            console.warn(
+              `[github-client] Failed to request reviewers for integration PR #${pr.number}:`,
+              reviewerErr,
+            );
+          }
         }
         await commentIssue(
           repo,

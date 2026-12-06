@@ -41,8 +41,14 @@ const prNumber = Number(process.env.STAGE_PR_NUMBER);
 const configPath = process.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
-const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
+const gh = createGitHubClient(token, {
+  projectIntegration: {
+    branches: config.branches,
+    pullRequest: config.pullRequest.projectIntegration,
+    reviewers: config.reviewers,
+  },
+});
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
