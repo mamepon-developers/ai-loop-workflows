@@ -20,6 +20,7 @@ import {
 } from "../policies/risk-policy.ts";
 import {
   BOT_LOGIN_SUFFIX,
+  DEFAULT_BASE_BRANCH,
   DEFAULT_BOT_FALLBACK_NAME,
   DEFAULT_FALLBACK_LABEL_COLOR,
   DEFAULT_GITHUB_MAX_RETRIES,
@@ -1083,7 +1084,15 @@ export function createGitHubClient(
       let existingIntegrationPrNumber: number | null = null;
       let defaultBranch = "";
       if (projectBranchFound) {
-        defaultBranch = await getDefaultBranch(repo);
+        try {
+          defaultBranch = await getDefaultBranch(repo);
+        } catch (defaultBranchErr) {
+          defaultBranch = DEFAULT_BASE_BRANCH;
+          console.warn(
+            `[github-client] Failed to resolve default branch; falling back to "${DEFAULT_BASE_BRANCH}":`,
+            defaultBranchErr,
+          );
+        }
         existingIntegrationPrNumber = await findOpenPullRequest(repo, {
           head: projectBranch,
           base: defaultBranch,
@@ -1101,18 +1110,35 @@ export function createGitHubClient(
         return false;
       }
       if (integration.action === "open_integration_pr") {
-        const pr = await createPullRequest(repo, {
-          head: projectBranch,
-          base: defaultBranch,
-          title: `Project #${parentNumber}: 統合ブランチ ${projectBranch} を ${defaultBranch} へマージ`,
-          body: [
-            `Closes #${parentNumber}`,
-            "",
-            `親 Project #${parentNumber} の全子 Issue が \`Release\` に到達したため、統合ブランチ \`${projectBranch}\` を \`${defaultBranch}\` へ取り込む統合 PR です。`,
-            "",
-            "この PR は AI ゲート・自動マージの対象外です。人間がレビューしてマージしてください。",
-          ].join("\n"),
-        });
+        let pr: { number: number; html_url?: string };
+        try {
+          pr = await createPullRequest(repo, {
+            head: projectBranch,
+            base: defaultBranch,
+            title: `Project #${parentNumber}: 統合ブランチ ${projectBranch} を ${defaultBranch} へマージ`,
+            body: [
+              `Closes #${parentNumber}`,
+              "",
+              `親 Project #${parentNumber} の全子 Issue が \`Release\` に到達したため、統合ブランチ \`${projectBranch}\` を \`${defaultBranch}\` へ取り込む統合 PR です。`,
+              "",
+              "この PR は AI ゲート・自動マージの対象外です。人間がレビューしてマージしてください。",
+            ].join("\n"),
+          });
+        } catch (createErr) {
+          // Concurrent runs (e.g. promote-release and kanban-sync) may both pass the
+          // open-PR lookup; the loser gets 422. Re-check and skip quietly if the PR now exists.
+          const racedPrNumber = await findOpenPullRequest(repo, {
+            head: projectBranch,
+            base: defaultBranch,
+          }).catch(() => null);
+          if (racedPrNumber !== null) {
+            console.log(
+              `[github-client] Parent #${parentNumber}: integration PR #${racedPrNumber} was opened concurrently; skipping.`,
+            );
+            return false;
+          }
+          throw createErr;
+        }
         await commentIssue(
           repo,
           parentNumber,

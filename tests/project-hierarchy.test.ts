@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEFAULT_CONFIG } from "../src/core/config-loader.ts";
+import { DEFAULT_BASE_BRANCH } from "../src/core/constants.ts";
 import {
   createGitHubClient,
   isProjectItemAlreadyExistsError,
@@ -211,7 +212,11 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     });
   });
 
-  function createIntegrationMock(existingOpenPrNumbers: number[]) {
+  function createIntegrationMock(
+    existingOpenPrNumbers: number[],
+    options: { racedPrNumber?: number; defaultBranchFails?: boolean } = {},
+  ) {
+    let prCreateAttempted = false;
     const calls: Array<{ method: string; url: string; body?: unknown }> = [];
     const mockFetch: typeof fetch = async (input, init) => {
       const url = String(input);
@@ -268,15 +273,29 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
         );
       }
       if (method === "GET" && url.endsWith("/repos/org/repo")) {
+        if (options.defaultBranchFails) {
+          return new Response(JSON.stringify({ message: "Server Error" }), { status: 500 });
+        }
         return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
       }
       if (method === "GET" && url.includes("/repos/org/repo/pulls?")) {
+        const open =
+          prCreateAttempted && options.racedPrNumber !== undefined
+            ? [options.racedPrNumber]
+            : existingOpenPrNumbers;
         return new Response(
-          JSON.stringify(existingOpenPrNumbers.map((number) => ({ number }))),
+          JSON.stringify(open.map((number) => ({ number }))),
           { status: 200 },
         );
       }
       if (method === "POST" && url.endsWith("/repos/org/repo/pulls")) {
+        prCreateAttempted = true;
+        if (options.racedPrNumber !== undefined) {
+          return new Response(
+            JSON.stringify({ message: "Validation Failed: A pull request already exists" }),
+            { status: 422 },
+          );
+        }
         return new Response(
           JSON.stringify({ number: 400, html_url: "https://github.com/org/repo/pull/400" }),
           { status: 201 },
@@ -380,6 +399,51 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       ),
       false,
     );
+    assertParentKeptAsProject(calls);
+  });
+
+  it("skips quietly without a duplicate comment when a concurrent run opened the integration PR first (422 race)", async () => {
+    const { gh, calls } = createIntegrationMock([], { racedPrNumber: 402 });
+
+    await gh.syncIssueKanban({
+      repo: "org/repo",
+      issueNumber: 302,
+      board: { ...DEFAULT_CONFIG.board, projectNumber: null },
+      statusKey: "release",
+    });
+
+    assert.equal(
+      calls.filter((c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls")).length,
+      1,
+    );
+    assert.equal(
+      calls.filter((c) => c.method === "GET" && c.url.includes("/repos/org/repo/pulls?")).length,
+      2,
+    );
+    assert.equal(
+      calls.some(
+        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/comments"),
+      ),
+      false,
+    );
+    assertParentKeptAsProject(calls);
+  });
+
+  it("falls back to DEFAULT_BASE_BRANCH as the integration PR base when the default branch lookup fails", async () => {
+    const { gh, calls } = createIntegrationMock([], { defaultBranchFails: true });
+
+    await gh.syncIssueKanban({
+      repo: "org/repo",
+      issueNumber: 302,
+      board: { ...DEFAULT_CONFIG.board, projectNumber: null },
+      statusKey: "release",
+    });
+
+    const prPosts = calls.filter(
+      (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls"),
+    );
+    assert.equal(prPosts.length, 1);
+    assert.equal((prPosts[0].body as { base: string }).base, DEFAULT_BASE_BRANCH);
     assertParentKeptAsProject(calls);
   });
 
