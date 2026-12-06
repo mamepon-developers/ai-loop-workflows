@@ -81,6 +81,30 @@ describe("resolveImplementationBaseBranch", () => {
     assert.equal(result.baseBranch, "develop");
     assert.equal(result.isProjectBranch, false);
   });
+
+  it("falls back to the default branch for undefined, zero, negative, non-integer and NaN parent numbers", () => {
+    for (const invalid of [undefined, 0, -1, 1.5, Number.NaN]) {
+      const result = resolveImplementationBaseBranch({
+        defaultBranch: "develop",
+        parentIssueNumber: invalid,
+        parentLabels: ["status:project"],
+        projectBranchExists: true,
+      });
+      assert.equal(result.baseBranch, "develop", `input: ${String(invalid)}`);
+      assert.equal(result.isProjectBranch, false);
+    }
+  });
+
+  it("uses the last status:* label in the array when no parent events are given", () => {
+    const result = resolveImplementationBaseBranch({
+      defaultBranch: "develop",
+      parentIssueNumber: 64,
+      parentLabels: ["status:done", "status:project"],
+      projectBranchExists: true,
+    });
+    assert.equal(result.baseBranch, "ai/project-64");
+    assert.equal(result.isProjectBranch, true);
+  });
 });
 
 describe("shouldExplicitlyCloseLinkedIssueAfterMerge", () => {
@@ -113,6 +137,18 @@ describe("shouldExplicitlyCloseLinkedIssueAfterMerge", () => {
       false,
     );
   });
+
+  it("returns false when the default branch is empty or whitespace", () => {
+    for (const defaultBranch of ["", "   "]) {
+      assert.equal(
+        shouldExplicitlyCloseLinkedIssueAfterMerge({
+          baseBranch: "develop",
+          defaultBranch,
+        }),
+        false,
+      );
+    }
+  });
 });
 
 describe("evaluateProjectIntegrationAction", () => {
@@ -139,5 +175,15 @@ describe("evaluateProjectIntegrationAction", () => {
     });
     assert.equal(result.action, "already_open");
     assert.match(result.reason, /#123/);
+  });
+
+  it("treats undefined, zero, negative, non-integer and NaN PR numbers as no integration PR", () => {
+    for (const invalid of [undefined, 0, -1, 1.5, Number.NaN]) {
+      const result = evaluateProjectIntegrationAction({
+        projectBranchExists: true,
+        existingIntegrationPrNumber: invalid,
+      });
+      assert.equal(result.action, "open_integration_pr", `input: ${String(invalid)}`);
+    }
   });
 });

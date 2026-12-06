@@ -42,6 +42,7 @@ import type {
   GitHubPullRequestReview,
   GitHubPullRequestReviewComment,
   GuardrailEvaluationResult,
+  ImplementationBaseBranchDecision,
   KanbanDriftDecision,
   KanbanReconcileMode,
   KanbanStatusKey,
@@ -52,6 +53,7 @@ import type {
   PartialRiskMatrixConfig,
   ProjectChildSpecItem,
   ProjectDecompositionEligibility,
+  ProjectIntegrationActionDecision,
   RelatedIssueSummary,
   ReleasePromotionDecision,
   ReviewGateVerdict,
@@ -639,6 +641,16 @@ export function buildProjectBaseBranchName(parentIssueNumber: number): string {
  * Returns the Project integration branch only when the Issue has a parent whose latest
  * `status:*` label is `project` AND the integration branch already exists; otherwise
  * falls back to `defaultBranch`.
+ *
+ * Notes for callers:
+ * - `parentEvents` is optional. When omitted (e.g. `getIssueHierarchy()` only returns
+ *   `parent.labels`), the latest `status:*` label is resolved from `parentLabels` alone,
+ *   so if multiple `status:*` labels remain the last one in the array wins.
+ * - Unlike `evaluateParentProjectCompletion`, this function intentionally does not fall
+ *   back to the board Status option (`statuses` / `parentBoardStatusOptionName`) or to
+ *   `parentState` (e.g. a manually closed parent); callers must pass accurate labels.
+ * - A missing, non-integer, or non-positive `parentIssueNumber` is treated as "no parent"
+ *   and falls back to `defaultBranch` without throwing.
  */
 export function resolveImplementationBaseBranch({
   defaultBranch,
@@ -652,7 +664,7 @@ export function resolveImplementationBaseBranch({
   parentLabels?: string[];
   parentEvents?: GitHubIssueEvent[];
   projectBranchExists?: boolean;
-}): { baseBranch: string; isProjectBranch: boolean; reason: string } {
+}): ImplementationBaseBranchDecision {
   if (
     parentIssueNumber === null ||
     parentIssueNumber === undefined ||
@@ -700,6 +712,8 @@ export function resolveImplementationBaseBranch({
  * GitHub only auto-closes linked Issues (`Closes #N`) when a PR merges into the default
  * branch. Returns true when the PR base is non-empty and differs from the default branch,
  * meaning the linked Issue must be closed explicitly after merge.
+ * Returns false when either branch name is empty (e.g. the default branch could not be
+ * resolved), so an unknown default branch never triggers an explicit close.
  */
 export function shouldExplicitlyCloseLinkedIssueAfterMerge({
   baseBranch,
@@ -710,7 +724,9 @@ export function shouldExplicitlyCloseLinkedIssueAfterMerge({
 }): boolean {
   const base = String(baseBranch ?? "").trim();
   if (!base) return false;
-  return base !== String(defaultBranch ?? "").trim();
+  const def = String(defaultBranch ?? "").trim();
+  if (!def) return false;
+  return base !== def;
 }
 
 /**
@@ -725,17 +741,18 @@ export function evaluateProjectIntegrationAction({
 }: {
   projectBranchExists: boolean;
   existingIntegrationPrNumber?: number | null;
-}): {
-  action: "complete_parent" | "open_integration_pr" | "already_open";
-  reason: string;
-} {
+}): ProjectIntegrationActionDecision {
   if (!projectBranchExists) {
     return {
       action: "complete_parent",
       reason: "No Project integration branch exists; completing parent directly.",
     };
   }
-  if (existingIntegrationPrNumber) {
+  if (
+    typeof existingIntegrationPrNumber === "number" &&
+    Number.isInteger(existingIntegrationPrNumber) &&
+    existingIntegrationPrNumber > 0
+  ) {
     return {
       action: "already_open",
       reason: `Integration PR #${existingIntegrationPrNumber} is already open.`,
