@@ -9,6 +9,10 @@ export const DEFAULT_GUARDRAIL_REPORT_PATH = "/tmp/guardrail-report.json";
 export const DEFAULT_TEMP_DIR = "/tmp";
 export const AI_ISSUE_BRANCH_PREFIX = "ai/issue-";
 export const AI_PROJECT_BRANCH_PREFIX = "ai/project-";
+/** Placeholder replaced with the Issue number when expanding branch name patterns. */
+export const BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER = "{{ISSUE_NUMBER}}";
+export const DEFAULT_PROJECT_BASE_BRANCH_PATTERN = `${AI_PROJECT_BRANCH_PREFIX}${BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER}`;
+export const DEFAULT_ISSUE_BRANCH_PATTERN = `${AI_ISSUE_BRANCH_PREFIX}${BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER}`;
 export const DEFAULT_SSH_DEPLOY_USER = "ubuntu";
 
 export const PRIVATE_DIR_MODE = 0o700;
