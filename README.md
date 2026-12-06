@@ -249,10 +249,12 @@ ai-loop-workflows/
 │   │   ├── evaluate-gate.ts
 │   │   ├── revise-pr.ts
 │   │   ├── promote-release.ts
-│   │   └── deploy-and-discover.ts
+│   │   ├── deploy-and-discover.ts
+│   │   └── resolve-cache.ts           # 依存関係・Claude Code CLI のキャッシュ設定を出力
 │   ├── policies/                      # 判定ロジック（副作用なし・単体テスト対象）
 │   │   ├── risk-policy.ts             # リスク表・Project分割/完了・手直し回数・競合などの判定
-│   │   └── diff-guardrail-policy.ts   # 保護ファイル・変更量・テスト削除の判定
+│   │   ├── diff-guardrail-policy.ts   # 保護ファイル・変更量・テスト削除の判定
+│   │   └── cache-policy.ts            # ロックファイルからのキャッシュ設定判定
 │   └── core/                          # 外部とのやりとり
 │       ├── constants.ts               # ラベル名などの定数
 │       ├── config-loader.ts           # ai-loop.config.json の読み込み
@@ -288,6 +290,12 @@ ai-loop-workflows/
 │       └── CLAUDE.md                  # Claude Code 向けの開発ルールのひな形
 ├── CLAUDE.md                          # このリポジトリ自身の Claude Code 開発ルール
 ├── actions/                           # 単体でも使える Composite Actions
+│   ├── guardrail-check/               # 差分のガードレール判定（保護ファイル・変更量・テスト削除）
+│   │   ├── action.yml
+│   │   └── index.ts
+│   └── project-sync/                  # 排他ラベルの整理とカンバン（Projects v2）項目の更新
+│       ├── action.yml
+│       └── index.ts
 └── tests/                             # 単体テスト（node --test）
 ```
 
@@ -315,14 +323,14 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | ファイル | 動くタイミング |
 | :--- | :--- |
 | `.github/workflows/kanban-sync.yml` | ラベル変更・IssueClose |
-| `.github/workflows/kanban-reconcile.yml` | 定期実行・手動実行 |
+| `.github/workflows/kanban-reconcile.yml` | 15分ごとの定期実行・手動実行（入力 `reconcile-mode` / `dry-run`） |
 | `.github/workflows/project-decomposer.yml` | `AI` + `status:project` を付けたとき |
 | `.github/workflows/spec-writer.yml` | Issue作成 |
 | `.github/workflows/implementer.yml` | `AI` + `status:ready` を付けたとき |
 | `.github/workflows/review-gate.yml` | `ai/issue-*` の PR作成・更新 |
 | `.github/workflows/revise-pr.yml` | PRに Request changes |
 | `.github/workflows/approve-release.yml` | PRを Approve |
-| `.github/workflows/deploy-and-loop.yml` | デフォルトブランチへの push |
+| `.github/workflows/deploy-and-loop.yml` | デフォルトブランチへの push・手動実行（`discover_only` で次の Issue 起票のみ） |
 | `.github/ISSUE_TEMPLATE/{task-spec.md,config.yml}` | Issueテンプレート |
 | `.github/ai-loop.config.json` / `.github/scripts/*.sh` / `CLAUDE.md` | 設定・スクリプト・開発ルール |
 
@@ -370,28 +378,32 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 - カンバンを Web（`https://github.com/orgs/<product-org>/projects/<N>`）で開き、次の設定をしておくと見やすくなります。
   1. `Kanban`（Board）ビューを開く（自動作成できなかった場合は **Board**（Column: `Status`）のビューを追加する）
   2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
-- すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を `reconcile_mode: label-wins` で手動実行すると、既存 Issue もまとめてカンバンに反映されます。
+- すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を `reconcile-mode: label-wins` で手動実行すると、既存 Issue もまとめてカンバンに反映されます。
 
 <details>
 <summary>📋 作成されるラベル19個（クリックで展開）</summary>
 
 | 種類 | ラベル | 色 | 用途 |
 | :--- | :--- | :---: | :--- |
-| **AI 対象** | `AI` | `#7057ff` | AI に任せる Issueに付ける |
+| **AI 実行対象** | `AI` | `#7057ff` | AI に任せる Issueに付ける（`.github/ai-loop.config.json` の `aiLabel` で変更可） |
 | **ステータス**（1つだけ） | `status:project` | `#fb8500` | カンバン `Project`（Orange）。`AI` と一緒に付けると複数の子 Issueに自動分割 |
 | | `status:backlog` | `#cfd3d7` | カンバン `Backlog`（Gray） |
 | | `status:ready` | `#0969da` | カンバン `Ready`（Blue）。`AI` と一緒に付けると実装開始 |
-| | `status:inprogress` | `#1a7f37` | カンバン `InProgress`（Green） |
-| | `status:inreview` | `#fbca04` | カンバン `InReview`（Yellow） |
+| | `status:inprogress` | `#1a7f37` | カンバン `InProgress`（Green）。実装中・修正中 |
+| | `status:inreview` | `#fbca04` | カンバン `InReview`（Yellow）。PR レビュー待ち |
 | | `status:release` | `#8250df` | カンバン `Release`（Purple）。子 Issue・単体 Issueの完了状態 |
-| | `status:wait` | `#cf222e` | カンバン `Wait`（Red） |
+| | `status:wait` | `#cf222e` | カンバン `Wait`（Red）。人間の判断待ち |
 | | `status:done` | `#f778ba` | カンバン `Done`（Pink）。`Project`（親 Issue）の完了状態 |
-| **影響度**（1つだけ） | `impact:low` / `medium` / `high` | 緑/黄/赤系 | システムへの影響の大きさ |
-| **深刻度**（1つだけ） | `severity:low` / `medium` / `high` | 青/黄/赤系 | 機能・ビジネス上の深刻さ |
-| **差分チェック結果** | `auto-release:eligible` | `#0e8a16` | 合格。Approve すると自動マージされる |
-| | `auto-release:blocked` | `#d93f0b` | 不合格。自動マージしない |
-| **その他** | `ai-discovered` | `#0052cc` | リリース後に AI が起票した改善案 |
-| | `human-decision-required` | `#b60205` | 仕様作成時に人の判断が必要だった Issue|
+| **影響度 / Impact**（1つだけ） | `impact:low` | `#c2e0c6` | システムへの影響度：低 |
+| | `impact:medium` | `#fef2c0` | システムへの影響度：中 |
+| | `impact:high` | `#f9d0c4` | システムへの影響度：高 |
+| **深刻度 / Severity**（1つだけ） | `severity:low` | `#bfdadc` | 機能・ビジネス上の深刻度：低 |
+| | `severity:medium` | `#f9c513` | 機能・ビジネス上の深刻度：中 |
+| | `severity:high` | `#d93f0b` | 機能・ビジネス上の深刻度：高 |
+| **PR ゲート・自律ループ制御** | `auto-release:eligible` | `#0e8a16` | 差分チェック合格。人間が Approve すると自動マージされる |
+| | `auto-release:blocked` | `#d93f0b` | 差分チェック不合格・エスカレーション。自動マージしない |
+| | `ai-discovered` | `#0052cc` | リリース後の自律ループで AI が起票した改善 Issue |
+| | `human-decision-required` | `#b60205` | 人間のレビュー・判断が必要な状態（`status:wait` と併用） |
 
 </details>
 
@@ -546,7 +558,7 @@ gh secret list   --repo "$TARGET_REPO"
 
 ## 7. 設定リファレンス
 
-`.github/ai-loop.config.json` の例です（値はデフォルト）。
+`.github/ai-loop.config.json` の設定例です（[`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) と同じ内容。`<...>` は自分の値に置き換えてください）。デフォルト値（キーを省略したときの値）は下の表の「型（デフォルト）」を見てください。
 
 ```json
 {
@@ -632,7 +644,7 @@ gh secret list   --repo "$TARGET_REPO"
 | `board.fields` / `statuses` | `object` | カンバンの項目名とステータス名（`setup-board.sh` で作ったものと合わせる） |
 | `nodeVersion` | `string`（`"24"`） | lint / test などを実行する Node.js のバージョン |
 | `packageManager` | `string`（`"pnpm@10.11.0"`） | 使うパッケージマネージャ（例: `"pnpm@10.11.0"`, `"yarn@4.5.0"`, `"npm"`）。`"npm"` / `"npm@..."` のときは Corepack をスキップして Node.js 同梱の `npm` をそのまま使います（`package-lock.json` をコミットし `commands.install: "npm ci"` にするのを推奨） |
-| `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test` は実装・チェック時に順番に実行（`""` 空文字ならスキップ）。`smokeTest` はリリース後に実行 |
+| `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test` は実装・チェック時に順番に実行（`""` 空文字ならスキップ。デフォルトは `"pnpm install --frozen-lockfile"` / `"pnpm lint"` / `"pnpm typecheck"` / `"pnpm build"` / `"pnpm test"`）。`smokeTest` はリリース後に実行（デフォルト `""`。未指定ならスキップ） |
 | `guardrails.riskMatrix` | `object` | リスク表。Impact（行）× Severity（列）ごとに `true`: AI に任せる / `false`: `Wait` へ。一部だけ書いても OK |
 | `guardrails.gate1.enabled` | `boolean`（`true`） | チェック①（実装前のリスク表チェック）を使うか |
 | `guardrails.gate1.requireRiskLabels` | `boolean`（`true`） | Impact / Severity ラベルがない Issueを `Wait` に移すか |
@@ -643,12 +655,12 @@ gh secret list   --repo "$TARGET_REPO"
 | `guardrails.maxChangedLines` | `number \| null`（`400`） | 1 PRで変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
 | `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ |
 | `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
-| `guardrails.protectedGlobs` | `string[]` | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
+| `guardrails.protectedGlobs` | `string[]`（`[".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"]`） | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
 | `guardrails.forbidTestDeletion` | `boolean`（`true`） | 既存テストの削除（ファイル削除・`it()` / `test()` の減少）を禁止するか |
 | `reviewers` | `string[]`（`[]`） | PRを作ったときにレビュアーに指定する GitHub ユーザー名 |
 | `loop.enabled` | `boolean`（`true`） | リリース後に次の改善案を探して Issueを起票するか |
 | `loop.maxOpenAiBacklogIssues` | `number`（`2`） | AI が起票した未着手の Issueの上限数（作りすぎ防止） |
-| `loop.focusAreas` | `string[]` | 改善案を探すときに優先して見るディレクトリ |
+| `loop.focusAreas` | `string[]`（`[]`） | 改善案を探すときに優先して見るディレクトリ。空ならリポジトリ全体（保護パスを除く）を対象にする |
 
 ---
 
