@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { extractJsonFromModelOutput } from "../src/core/claude-runner.ts";
 import { formatGitHubNoreplyIdentity } from "../src/core/github-client.ts";
@@ -6,11 +9,14 @@ import {
   applyVerifiedChecklistIndices,
   extractUncheckedChecklistItems,
   renderMarkdownTemplate,
+  renderMarkdownTemplateWithOverride,
   renderPrompt,
+  resolveRepoTemplatePath,
   renderTemplateString,
   upsertPullRequestSection,
 } from "../src/core/template-engine.ts";
-import { hasSpecMarker } from "../src/policies/risk-policy.ts";
+import { buildProjectIntegrationPrVariables } from "../src/policies/pull-request-policy.ts";
+import { extractLinkedIssueNumber, hasSpecMarker } from "../src/policies/risk-policy.ts";
 
 describe("template-engine & claude JSON parser", () => {
   it("renders placeholders safely without recursive expansion or $-pattern bugs", () => {
@@ -75,6 +81,31 @@ describe("template-engine & claude JSON parser", () => {
     );
     assert.ok(issueGateComment.includes("Header"));
     assert.ok(issueGateComment.includes("#46"));
+  });
+
+  it("renders the built-in project integration PR body template", () => {
+    const vars = buildProjectIntegrationPrVariables({
+      parentNumber: 71,
+      parentTitle: "親 Project",
+      parentBody: "<!-- ai-spec-generated -->\n| a | b |\n| --- | --- |\n\n## 1. 概要・目的\n統合の目的です。\n\n## 2. 調査\n- x",
+      subIssues: [
+        { number: 73, title: "子 B" },
+        { number: 72, title: "子 A" },
+      ],
+      headBranch: "ai/project-71",
+      baseBranch: "main",
+    });
+    const body = renderMarkdownTemplate("github/pull-request/project-body.md", vars);
+    assert.ok(body.includes("## 概要"));
+    assert.ok(body.includes("Closes #71"));
+    assert.ok(body.includes("統合の目的です。"));
+    assert.ok(body.includes("## 変更内容"));
+    assert.ok(body.includes("- #72 子 A\n- #73 子 B"));
+    assert.ok(body.includes("`ai/project-71`"));
+    assert.ok(body.includes("`main`"));
+    assert.ok(body.includes("自動マージ"));
+    assert.ok(!body.includes("{{"));
+    assert.equal(extractLinkedIssueNumber(body), 71);
   });
 
   it("extracts JSON from Claude CLI envelope and fenced markdown responses", () => {
@@ -168,5 +199,94 @@ describe("template-engine & claude JSON parser", () => {
         email: "example-ai-loop[bot]@users.noreply.github.com",
       },
     );
+  });
+
+  describe("renderMarkdownTemplateWithOverride", () => {
+    const builtin = "github/pull-request/body.md";
+    const vars = { ISSUE_NUMBER: 72, BASE_BRANCH_NOTE: "note" };
+
+    const withRepo = (fn: (root: string) => void) => {
+      const root = mkdtempSync(join(tmpdir(), "ai-loop-tpl-"));
+      try {
+        fn(root);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    const captureWarn = (fn: () => void): string[] => {
+      const original = console.warn;
+      const messages: string[] = [];
+      console.warn = (...args: unknown[]) => {
+        messages.push(args.map(String).join(" "));
+      };
+      try {
+        fn();
+      } finally {
+        console.warn = original;
+      }
+      return messages;
+    };
+
+    it("returns the built-in template unchanged when overridePath is empty", () => {
+      withRepo((root) => {
+        const warnings = captureWarn(() => {
+          assert.equal(
+            renderMarkdownTemplateWithOverride(builtin, "", vars, { repoRoot: root }),
+            renderMarkdownTemplate(builtin, vars),
+          );
+        });
+        assert.equal(warnings.length, 0);
+      });
+    });
+
+    it("renders a custom template inside repoRoot", () => {
+      withRepo((root) => {
+        mkdirSync(join(root, ".github"), { recursive: true });
+        writeFileSync(
+          join(root, ".github", "pr-body.md"),
+          "Custom body for #{{ISSUE_NUMBER}} ({{UNKNOWN}})",
+          "utf8",
+        );
+        assert.equal(
+          renderMarkdownTemplateWithOverride(builtin, ".github/pr-body.md", vars, {
+            repoRoot: root,
+          }),
+          "Custom body for #72 ({{UNKNOWN}})",
+        );
+        assert.equal(
+          resolveRepoTemplatePath("./.github/pr-body.md", root)?.endsWith("pr-body.md"),
+          true,
+        );
+      });
+    });
+
+    it("warns and falls back for missing, absolute, or outside paths without throwing", () => {
+      withRepo((root) => {
+        const outside = mkdtempSync(join(tmpdir(), "ai-loop-outside-"));
+        try {
+          writeFileSync(join(outside, "outside.md"), "OUTSIDE", "utf8");
+          const expected = renderMarkdownTemplate(builtin, vars);
+          const paths = [
+            "missing.md",
+            "../outside.md",
+            "sub/../../outside.md",
+            join(outside, "outside.md"),
+          ];
+          for (const p of paths) {
+            const warnings = captureWarn(() => {
+              assert.equal(
+                renderMarkdownTemplateWithOverride(builtin, p, vars, { repoRoot: root }),
+                expected,
+              );
+            });
+            assert.equal(warnings.length, 1, `expected warning for ${p}`);
+            assert.equal(resolveRepoTemplatePath(p, root), null);
+          }
+        } finally {
+          rmSync(outside, { recursive: true, force: true });
+        }
+      });
+    });
   });
 });

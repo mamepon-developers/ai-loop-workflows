@@ -3,11 +3,12 @@ import {
   normalizeRiskMatrix,
 } from "../core/config-loader.ts";
 import {
-  AI_PROJECT_BRANCH_PREFIX,
   AUTOMATED_SYSTEM_COMMENT_PREFIXES,
   BOT_LOGIN_SUFFIX,
   DEFAULT_AI_LABEL,
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
+  DEFAULT_ISSUE_BRANCH_PATTERN,
+  DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
   DEFAULT_KANBAN_RECONCILE_MODE,
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
   DEFAULT_MAX_REVIEW_ITERATIONS,
@@ -50,6 +51,7 @@ import type {
   LoopConfig,
   MergeConflictActionDecision,
   ParentProjectCompletionDecision,
+  PartialBranchNamingConfig,
   PartialRiskMatrixConfig,
   ProjectChildSpecItem,
   ProjectDecompositionEligibility,
@@ -64,6 +66,10 @@ import type {
   SpecWriterEligibility,
   SpecWriterOutput,
 } from "../types/domain.ts";
+import {
+  expandBranchNamePattern,
+  normalizeBranchNamePattern,
+} from "./branch-naming-policy.ts";
 import { matchesAnyGlob } from "./diff-guardrail-policy.ts";
 
 export const SPEC_GENERATED_MARKER = SPEC_GENERATED_MARKER_CONST;
@@ -624,16 +630,57 @@ export function evaluateParentProjectCompletion({
 }
 
 /**
- * Builds the Project integration branch name (`ai/project-<parentIssueNumber>`).
+ * Builds the Project integration branch name by expanding `pattern`
+ * (default: `ai/project-{{ISSUE_NUMBER}}` → `ai/project-<parentIssueNumber>`).
+ * An invalid `pattern` falls back to the default pattern.
  * Throws for non-positive, non-integer, or NaN issue numbers to avoid invalid branch names.
  */
-export function buildProjectBaseBranchName(parentIssueNumber: number): string {
+export function buildProjectBaseBranchName(
+  parentIssueNumber: number,
+  pattern: string = DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+): string {
   if (!Number.isInteger(parentIssueNumber) || parentIssueNumber <= 0) {
     throw new Error(
       `Invalid parent issue number for Project branch: ${String(parentIssueNumber)}`,
     );
   }
-  return `${AI_PROJECT_BRANCH_PREFIX}${parentIssueNumber}`;
+  const normalized = normalizeBranchNamePattern(
+    pattern,
+    DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+  );
+  return expandBranchNamePattern(normalized, parentIssueNumber);
+}
+
+/**
+ * Builds the working branch name for an Issue implementation.
+ * Uses `branches.childIssue` when the Issue has a parent Project, otherwise `branches.issue`
+ * (default for both: `ai/issue-{{ISSUE_NUMBER}}`). A missing or invalid `childIssue`
+ * pattern falls back to the (normalized) `issue` pattern, and a missing or invalid `issue`
+ * pattern falls back to the default pattern.
+ * Throws for non-positive, non-integer, or NaN issue numbers.
+ */
+export function buildIssueBranchName({
+  issueNumber,
+  hasParentProject,
+  branches,
+}: {
+  issueNumber: number;
+  hasParentProject: boolean;
+  branches?: PartialBranchNamingConfig;
+}): string {
+  if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
+    throw new Error(
+      `Invalid issue number for Issue branch: ${String(issueNumber)}`,
+    );
+  }
+  const issuePattern = normalizeBranchNamePattern(
+    branches?.issue,
+    DEFAULT_ISSUE_BRANCH_PATTERN,
+  );
+  const pattern = hasParentProject
+    ? normalizeBranchNamePattern(branches?.childIssue, issuePattern)
+    : issuePattern;
+  return expandBranchNamePattern(pattern, issueNumber);
 }
 
 /**
@@ -658,12 +705,15 @@ export function resolveImplementationBaseBranch({
   parentLabels = [],
   parentEvents = [],
   projectBranchExists = false,
+  projectBranchPattern = DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
 }: {
   defaultBranch: string;
   parentIssueNumber?: number | null;
   parentLabels?: string[];
   parentEvents?: GitHubIssueEvent[];
   projectBranchExists?: boolean;
+  /** Project integration branch name pattern (`branches.projectBase`). Invalid values fall back to the default. */
+  projectBranchPattern?: string;
 }): ImplementationBaseBranchDecision {
   if (
     parentIssueNumber === null ||
@@ -692,7 +742,10 @@ export function resolveImplementationBaseBranch({
     };
   }
 
-  const projectBranch = buildProjectBaseBranchName(parentIssueNumber);
+  const projectBranch = buildProjectBaseBranchName(
+    parentIssueNumber,
+    projectBranchPattern,
+  );
   if (!projectBranchExists) {
     return {
       baseBranch: defaultBranch,

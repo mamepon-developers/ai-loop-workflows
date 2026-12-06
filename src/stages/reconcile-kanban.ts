@@ -25,8 +25,14 @@ const modeOverride = (process.env.STAGE_RECONCILE_MODE ?? "").trim();
 const dryRun = process.env.STAGE_DRY_RUN === "true";
 const token = process.env.GH_TOKEN || process.env.PROJECT_PAT || "";
 
-const gh = createGitHubClient(token);
 const config = loadRepoConfig(configPath);
+const gh = createGitHubClient(token, {
+  projectIntegration: {
+    branches: config.branches,
+    pullRequest: config.pullRequest.projectIntegration,
+    reviewers: config.reviewers,
+  },
+});
 const reconcileMode = modeOverride
   ? normalizeReconcileMode(modeOverride)
   : config.board.reconcileMode;

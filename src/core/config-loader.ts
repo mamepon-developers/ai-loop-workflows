@@ -1,18 +1,28 @@
 import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import type {
   AiLoopConfig,
+  BranchNamingConfig,
   GuardrailsConfig,
   KanbanReconcileMode,
   PartialAiLoopConfig,
+  PartialBranchNamingConfig,
   PartialGuardrailsConfig,
+  PartialPullRequestTemplateConfig,
+  PartialPullRequestTemplatesConfig,
   PartialRiskMatrixConfig,
+  PullRequestTemplateConfig,
+  PullRequestTemplatesConfig,
   RiskMatrixConfig,
 } from "../types/domain.ts";
+import { normalizeBranchNamePattern } from "../policies/branch-naming-policy.ts";
 import {
   DEFAULT_AI_LABEL,
   DEFAULT_ANTHROPIC_OIDC_AUDIENCE,
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
   DEFAULT_CONFIG_PATH,
+  DEFAULT_ISSUE_BRANCH_PATTERN,
+  DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   DEFAULT_KANBAN_RECONCILE_MODE,
   DEFAULT_MAX_CHANGED_FILES,
   DEFAULT_MAX_CHANGED_LINES,
@@ -21,6 +31,8 @@ import {
   DEFAULT_NODE_VERSION,
   DEFAULT_OUTPUT_LANGUAGE,
   DEFAULT_PACKAGE_MANAGER,
+  DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+  DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
   DEFAULT_PROTECTED_GLOBS,
 } from "./constants.ts";
 
@@ -96,6 +108,21 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
     maxOpenAiBacklogIssues: DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
     focusAreas: [],
   },
+  branches: {
+    projectBase: DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+    issue: DEFAULT_ISSUE_BRANCH_PATTERN,
+    childIssue: DEFAULT_ISSUE_BRANCH_PATTERN,
+  },
+  pullRequest: {
+    issue: {
+      titleTemplate: DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
+      bodyTemplatePath: "",
+    },
+    projectIntegration: {
+      titleTemplate: DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
+      bodyTemplatePath: "",
+    },
+  },
 };
 
 export function normalizeRiskMatrix(
@@ -158,6 +185,75 @@ export function normalizeOutputLanguage(raw?: unknown): string {
   return raw.trim() || DEFAULT_OUTPUT_LANGUAGE;
 }
 
+/**
+ * Normalizes branch naming patterns. Invalid values fall back to the defaults;
+ * `childIssue` falls back to the normalized `issue` pattern.
+ */
+export function normalizeBranchesConfig(
+  raw?: PartialBranchNamingConfig,
+): BranchNamingConfig {
+  const projectBase = normalizeBranchNamePattern(
+    raw?.projectBase,
+    DEFAULT_CONFIG.branches.projectBase,
+  );
+  const issue = normalizeBranchNamePattern(
+    raw?.issue,
+    DEFAULT_CONFIG.branches.issue,
+  );
+  const childIssue = normalizeBranchNamePattern(raw?.childIssue, issue);
+  return { projectBase, issue, childIssue };
+}
+
+/**
+ * Normalizes a PR body template path. Returns the trimmed relative path, or an empty
+ * string (= use the built-in template) when unset, non-string, absolute, or containing
+ * `..` segments.
+ */
+export function normalizeTemplatePath(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return "";
+  if (isAbsolute(trimmed) || /^[\\/]/.test(trimmed) || /^[A-Za-z]:/.test(trimmed)) {
+    return "";
+  }
+  if (trimmed.split(/[\\/]/).includes("..")) return "";
+  return trimmed;
+}
+
+function normalizeTitleTemplate(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  return raw.trim() || fallback;
+}
+
+function normalizePullRequestTemplateConfig(
+  raw: PartialPullRequestTemplateConfig | undefined,
+  defaults: PullRequestTemplateConfig,
+): PullRequestTemplateConfig {
+  return {
+    titleTemplate: normalizeTitleTemplate(
+      raw?.titleTemplate,
+      defaults.titleTemplate,
+    ),
+    bodyTemplatePath: normalizeTemplatePath(raw?.bodyTemplatePath),
+  };
+}
+
+/** Normalizes PR title / body template settings for Issue PRs and Project integration PRs. */
+export function normalizePullRequestConfig(
+  raw?: PartialPullRequestTemplatesConfig,
+): PullRequestTemplatesConfig {
+  return {
+    issue: normalizePullRequestTemplateConfig(
+      raw?.issue,
+      DEFAULT_CONFIG.pullRequest.issue,
+    ),
+    projectIntegration: normalizePullRequestTemplateConfig(
+      raw?.projectIntegration,
+      DEFAULT_CONFIG.pullRequest.projectIntegration,
+    ),
+  };
+}
+
 export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
   const aiLabel = String(raw.aiLabel ?? "").trim() || DEFAULT_CONFIG.aiLabel;
   return {
@@ -202,6 +298,8 @@ export function normalizeConfig(raw: PartialAiLoopConfig = {}): AiLoopConfig {
         ? raw.loop.focusAreas
         : DEFAULT_CONFIG.loop.focusAreas,
     },
+    branches: normalizeBranchesConfig(raw.branches),
+    pullRequest: normalizePullRequestConfig(raw.pullRequest),
   };
 }
 

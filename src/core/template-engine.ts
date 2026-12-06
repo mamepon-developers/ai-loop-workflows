@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve } from "node:path";
 import type { ChecklistItem } from "../types/domain.ts";
 import {
   PR_SECTION_END_MARKER,
@@ -44,6 +44,73 @@ export function renderMarkdownTemplate(
   const filePath = resolve(TEMPLATES_DIR, templateFileName);
   const raw = readFileSync(filePath, "utf8");
   return renderTemplateString(raw, variables);
+}
+
+function isInsideDirectory(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+/**
+ * Resolves a caller-repository-relative template path safely.
+ * Returns the absolute file path when it points to an existing regular file inside `repoRoot`,
+ * otherwise returns `null` (empty path, absolute path, `..` escape, symlink escape, or missing file).
+ */
+export function resolveRepoTemplatePath(
+  overridePath: string | null | undefined,
+  repoRoot: string = process.cwd(),
+): string | null {
+  const trimmed = String(overridePath ?? "").trim();
+  if (!trimmed || isAbsolute(trimmed)) return null;
+
+  const root = resolve(repoRoot);
+  const candidate = resolve(root, trimmed);
+  if (!isInsideDirectory(root, candidate)) return null;
+  if (!existsSync(candidate)) return null;
+
+  try {
+    const realRoot = realpathSync(root);
+    const realCandidate = realpathSync(candidate);
+    if (!isInsideDirectory(realRoot, realCandidate)) return null;
+    if (!statSync(realCandidate).isFile()) return null;
+    return realCandidate;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Renders a caller-repository custom template when `overridePath` points to a safe existing file
+ * inside `repoRoot`; otherwise falls back to the built-in template without throwing.
+ */
+export function renderMarkdownTemplateWithOverride(
+  builtinTemplateFileName: string,
+  overridePath: string | null | undefined,
+  variables: TemplateVariables = {},
+  options: { repoRoot?: string } = {},
+): string {
+  const requested = String(overridePath ?? "").trim();
+  if (requested) {
+    const resolved = resolveRepoTemplatePath(
+      requested,
+      options.repoRoot ?? process.cwd(),
+    );
+    if (resolved) {
+      try {
+        return renderTemplateString(readFileSync(resolved, "utf8"), variables);
+      } catch (err) {
+        console.warn(
+          `[template-engine] Failed to read custom template "${requested}"; falling back to built-in "${builtinTemplateFileName}":`,
+          err,
+        );
+      }
+    } else {
+      console.warn(
+        `[template-engine] Custom template "${requested}" is missing or outside the repository; falling back to built-in "${builtinTemplateFileName}".`,
+      );
+    }
+  }
+  return renderMarkdownTemplate(builtinTemplateFileName, variables);
 }
 
 export const PR_SECTION_START = PR_SECTION_START_MARKER;
