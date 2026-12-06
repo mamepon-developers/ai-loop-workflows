@@ -1,5 +1,6 @@
 import { renderTemplateString } from "../core/template-engine.ts";
 import type { TemplateVariables } from "../core/template-engine.ts";
+import type { RelatedIssueSummary } from "../types/domain.ts";
 import { extractLinkedIssueNumber } from "./risk-policy.ts";
 
 export interface PullRequestTitleVariables {
@@ -65,4 +66,113 @@ export function ensureLinkedIssueReference(
   const reference = `${keyword} #${issueNumber}`;
   const rest = current.replace(/^\s*\n/, "");
   return rest ? `${reference}\n\n${rest}` : reference;
+}
+
+/** Default maximum length (in characters) of the parent Project overview embedded in an integration PR body. */
+export const PROJECT_OVERVIEW_MAX_CHARS = 1500;
+
+const NO_PROJECT_OVERVIEW = "(概要なし)";
+const NO_SUB_ISSUES = "(子 Issue なし)";
+const OVERVIEW_HEADING_RE = /^##\s+(?:\d+\.\s*)?概要(?:・目的)?\s*$/;
+const SECTION_BOUNDARY_RE = /^#{1,2}\s/;
+
+function stripLeadingTable(text: string): string {
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length && lines[i].trim() === "") i++;
+  if (i < lines.length && lines[i].trim().startsWith("|")) {
+    while (i < lines.length && lines[i].trim().startsWith("|")) i++;
+    return lines.slice(i).join("\n");
+  }
+  return text;
+}
+
+function truncateWithEllipsis(text: string, maxChars: number): string {
+  const limit = Math.max(1, Math.floor(maxChars));
+  const chars = Array.from(text);
+  if (chars.length <= limit) return text;
+  return `${chars.slice(0, Math.max(0, limit - 1)).join("").trimEnd()}…`;
+}
+
+/**
+ * Extracts the overview of a parent Project Issue body for use in an integration PR.
+ * Uses the `## 1. 概要・目的` (or `## 概要`) section when present; otherwise the leading part of the body.
+ * HTML comments and a leading risk table are removed, and the result is truncated to `maxChars`
+ * with an ellipsis. Returns `(概要なし)` when nothing remains.
+ */
+export function extractProjectOverview(
+  body: string | null | undefined,
+  maxChars: number,
+): string {
+  const cleaned = String(body ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/<!--[\s\S]*?-->/g, "");
+  const lines = cleaned.split("\n");
+  const headingIndex = lines.findIndex((line) => OVERVIEW_HEADING_RE.test(line.trim()));
+  let section: string;
+  if (headingIndex >= 0) {
+    const rest = lines.slice(headingIndex + 1);
+    const end = rest.findIndex((line) => SECTION_BOUNDARY_RE.test(line.trim()));
+    section = (end >= 0 ? rest.slice(0, end) : rest).join("\n");
+  } else {
+    section = cleaned;
+  }
+  const overview = stripLeadingTable(section).trim();
+  if (!overview) return NO_PROJECT_OVERVIEW;
+  return truncateWithEllipsis(overview, maxChars);
+}
+
+/**
+ * Formats sub-Issues as a Markdown list (`- #<number> <title>`) sorted by Issue number ascending.
+ * Titles are optional; returns `(子 Issue なし)` for an empty list.
+ */
+export function formatSubIssueList(
+  subIssues: ReadonlyArray<Pick<RelatedIssueSummary, "number" | "title">> | null | undefined,
+): string {
+  const items = [...(subIssues ?? [])].sort((a, b) => a.number - b.number);
+  if (items.length === 0) return NO_SUB_ISSUES;
+  return items
+    .map((issue) => {
+      const title = String(issue.title ?? "").replace(/\s+/g, " ").trim();
+      return title ? `- #${issue.number} ${title}` : `- #${issue.number}`;
+    })
+    .join("\n");
+}
+
+export interface ProjectIntegrationPrInput {
+  parentNumber: number;
+  parentTitle?: string | null;
+  parentBody?: string | null;
+  subIssues: ReadonlyArray<Pick<RelatedIssueSummary, "number" | "title">>;
+  headBranch: string;
+  baseBranch: string;
+  overviewMaxChars?: number;
+}
+
+export interface ProjectIntegrationPrVariables extends TemplateVariables {
+  ISSUE_NUMBER: number;
+  ISSUE_TITLE: string;
+  PROJECT_OVERVIEW: string;
+  SUB_ISSUE_LIST: string;
+  HEAD_BRANCH: string;
+  BASE_BRANCH: string;
+}
+
+/**
+ * Builds all template variables required by `templates/github/pull-request/project-body.md`.
+ */
+export function buildProjectIntegrationPrVariables(
+  input: ProjectIntegrationPrInput,
+): ProjectIntegrationPrVariables {
+  return {
+    ISSUE_NUMBER: input.parentNumber,
+    ISSUE_TITLE: String(input.parentTitle ?? "").replace(/\s+/g, " ").trim(),
+    PROJECT_OVERVIEW: extractProjectOverview(
+      input.parentBody,
+      input.overviewMaxChars ?? PROJECT_OVERVIEW_MAX_CHARS,
+    ),
+    SUB_ISSUE_LIST: formatSubIssueList(input.subIssues),
+    HEAD_BRANCH: input.headBranch,
+    BASE_BRANCH: input.baseBranch,
+  };
 }
