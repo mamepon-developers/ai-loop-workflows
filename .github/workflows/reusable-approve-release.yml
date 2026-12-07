@@ -111,6 +111,12 @@ jobs:
             fi
           fi
 
+      - name: Install AI Loop Engine Dependencies
+        run: |
+          if [ -f "${RUNNER_TEMP}/ai-loop-engine/package-lock.json" ]; then
+            npm --prefix "${RUNNER_TEMP}/ai-loop-engine" ci --omit=dev --no-audit --no-fund
+          fi
+
       - name: Run Release Promotion UseCase
         env:
           ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic-federation-rule-id }}
@@ -124,4 +130,9 @@ jobs:
           GH_APP_SLUG: ${{ steps.app-token.outputs.app-slug || '' }}
           STAGE_PR_NUMBER: ${{ inputs.pr-number }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
-        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/promote-release.ts"
+        run: |
+          if [ -x "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" ]; then
+            "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" "${RUNNER_TEMP}/ai-loop-engine/src/stages/promote-release.ts"
+          else
+            node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/promote-release.ts"
+          fi
