@@ -1,0 +1,68 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { Container } from "inversify";
+import { BranchName, IssueNumber, KanbanStatus, PullRequestNumber, RiskImpact, RiskSeverity } from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { BranchLogic } from "../src/logic/implement/BranchLogic.ts";
+import { CacheLogic } from "../src/logic/implement/CacheLogic.ts";
+import { ConfigLogic } from "../src/logic/implement/ConfigLogic.ts";
+import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
+import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
+import { PrMergeLogic } from "../src/logic/implement/PrMergeLogic.ts";
+import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
+import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
+import type { IKanbanLogic } from "../src/logic/interfaces/IKanbanLogic.ts";
+import type { IPrMergeLogic } from "../src/logic/interfaces/IPrMergeLogic.ts";
+import type { IProjectLogic } from "../src/logic/interfaces/IProjectLogic.ts";
+import type { IRiskLogic } from "../src/logic/interfaces/IRiskLogic.ts";
+
+const STATUSES = { project: "Project", backlog: "Backlog", ready: "Ready", inprogress: "InProgress", inreview: "InReview", release: "Release", done: "Done", wait: "Wait" } as const;
+const buildContainer = (): Container => { const c = new Container(); for (const [t, impl] of [[DI_TYPES.BranchLogic, BranchLogic], [DI_TYPES.ConfigLogic, ConfigLogic], [DI_TYPES.CacheLogic, CacheLogic], [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic], [DI_TYPES.KanbanLogic, KanbanLogic], [DI_TYPES.RiskLogic, RiskLogic], [DI_TYPES.ProjectLogic, ProjectLogic], [DI_TYPES.PrMergeLogic, PrMergeLogic]] as const) c.bind(t).to(impl as never).inSingletonScope(); return c; };
+
+describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () => {
+  it("keeps all src/logic/ modules free of external I/O, process.env, and sibling src/ layers", () => {
+    const root = join(import.meta.dirname, "..", "src", "logic");
+    for (const sub of ["interfaces", "implement"]) for (const f of readdirSync(join(root, sub))) {
+      const src = readFileSync(join(root, sub, f), "utf8");
+      assert.doesNotMatch(src, /node:(fs|child_process|http|https|net|os)|\bfetch\s*\(|process\.env/, f);
+      assert.doesNotMatch(src, /from\s+["'][^"']*\/(router|handler|presenter|repository|stages|policies|types)\//, f);
+    }
+  });
+  it("evaluates RiskLogic, KanbanLogic, ProjectLogic & PrMergeLogic rules via DI", () => {
+    const c = buildContainer(), risk = c.get<IRiskLogic>(DI_TYPES.RiskLogic), kanban = c.get<IKanbanLogic>(DI_TYPES.KanbanLogic), proj = c.get<IProjectLogic>(DI_TYPES.ProjectLogic), pr = c.get<IPrMergeLogic>(DI_TYPES.PrMergeLogic), num = new IssueNumber(158);
+    assert.equal(risk.evaluateGate1({ labels: ["status:ready"] }).skipWithoutEscalation, true);
+    assert.equal(risk.evaluateGate1({ labels: ["AI", "human-decision-required", "impact:low", "severity:low"] }).nextStatusOnReject?.equals(KanbanStatus.Wait), true);
+    assert.equal(risk.evaluateGate1({ labels: ["AI", "impact:low", "severity:medium"] }).eligible, true);
+    assert.equal(risk.evaluateGate1({ labels: ["AI", "impact:high", "severity:low"] }).nextStatusOnReject?.equals(KanbanStatus.Wait), true);
+    assert.equal(risk.evaluateGate2({ guardrailResult: { passed: true }, aiJudgeResult: { impact: "Low", severity: "Low", spec_aligned: true } }).nextStatus.equals(KanbanStatus.InReview), true);
+    assert.equal(risk.evaluateGate2({ guardrailResult: { passed: false }, aiJudgeResult: { impact: "Low", severity: "Low", spec_aligned: true } }).nextStatus.equals(KanbanStatus.Wait), true);
+    assert.equal(risk.evaluateSpecInitialStatus().equals(KanbanStatus.Backlog) && risk.shouldDeferBlankIssueSpec({ needsHumanDecision: true, issueBody: "<!-- note -->" }), true);
+    assert.equal(risk.evaluateSpecWriteEligibility({ eventAction: "labeled", issueState: "open", issueBody: "", currentLabels: ["AI", "status:backlog"] }).eligible, true);
+    assert.equal(risk.evaluateSpecWriteEligibility({ eventAction: "labeled", issueState: "open", issueBody: "", currentLabels: ["AI", "status:backlog", "human-decision-required"] }).eligible, false);
+    assert.equal(kanban.resolveLatestStatus(["status:ready", "status:inprogress"], [{ id: 10, event: "labeled", label: { name: "status:inprogress" } }, { id: 20, event: "labeled", label: { name: "status:ready" } }])?.equals(KanbanStatus.Ready), true);
+    assert.equal(kanban.resolveKanbanSyncIntent({ eventAction: "closed", currentLabels: ["status:project"], subIssueCount: 2 }).status?.equals(KanbanStatus.Done), true);
+    assert.equal(kanban.resolveKanbanSyncIntent({ eventAction: "closed", currentLabels: ["status:inreview"], hasParent: true }).status?.equals(KanbanStatus.Release), true);
+    assert.equal(kanban.evaluateKanbanDriftItem({ issueNumber: num, issueState: "open", currentLabels: ["status:ready"], boardStatusOptionName: "InProgress", statuses: STATUSES, reconcileMode: "board-wins" }).direction, "board_to_label");
+    assert.equal(kanban.evaluateKanbanDriftItem({ issueNumber: num, issueState: "open", currentLabels: ["status:ready"], boardStatusOptionName: "InProgress", statuses: STATUSES, reconcileMode: "label-wins" }).direction, "label_to_board");
+    assert.equal(kanban.evaluateKanbanDriftItem({ issueNumber: num, issueState: "open", currentLabels: ["status:ready"], issueEvents: [{ id: 1, event: "labeled", label: { name: "status:ready" }, created_at: "2026-12-07T12:00:00Z" }], boardStatusOptionName: "Backlog", statuses: STATUSES, nowMs: Date.parse("2026-12-07T12:00:20Z") }).direction, "none");
+    assert.match(kanban.formatHumanIssueComments([{ body: "⚠️ **auto**", user: { login: "u" } }, { body: "bot", user: { login: "app[bot]", type: "Bot" } }, { body: "Use feature branch", user: { login: "alice" } }]), /@alice[\s\S]*Use feature branch/);
+    assert.equal(proj.evaluateDecompositionEligibility({ issueState: "open", currentLabels: ["AI", "status:project"] }).eligible, true);
+    const child = proj.normalizeDecomposedChildTask({ title: " High task ", impact: "High", severity: "Low", ai_eligible: true });
+    assert.equal(!child.aiEligible && child.initialStatus.equals(KanbanStatus.Backlog) && child.impact.equals(RiskImpact.High) && child.severity.equals(RiskSeverity.Low), true);
+    assert.equal(proj.resolveImplementationBaseBranch({ defaultBranch: new BranchName("develop"), parentIssueNumber: new IssueNumber(152), parentLabels: ["status:project"], projectBranchExists: true, projectBranchPattern: "feature/base-issue-{{ISSUE_NUMBER}}" }).baseBranch.getValue(), "feature/base-issue-152");
+    assert.equal(proj.evaluateParentProjectCompletion({ parentState: "open", parentLabels: ["status:project"], subIssues: [{ issueNumber: new IssueNumber(154), labels: ["status:release"] }] }).shouldComplete, true);
+    assert.equal(proj.evaluateProjectIntegrationAction({ projectBranchExists: true, existingIntegrationPrNumber: null }).action, "open_integration_pr");
+    assert.equal(proj.evaluateProjectIntegrationAction({ projectBranchExists: true, existingIntegrationPrNumber: new PullRequestNumber(170) }).action, "already_open");
+    assert.equal(pr.extractLinkedIssueNumber("Closes #158")?.getValue(), 158);
+    assert.equal(pr.evaluateReviewRevision({ prState: "open", prLabels: ["AI"], reviews: [{ id: 1, state: "CHANGES_REQUESTED", body: "Split interface", user: { login: "bob" } }], maxReviewIterations: 2 }).shouldRevise, true);
+    assert.equal(pr.evaluateReviewRevision({ prState: "open", prLabels: ["AI"], reviews: [{ id: 1, state: "CHANGES_REQUESTED", body: "a", user: { login: "bob" } }, { id: 2, state: "CHANGES_REQUESTED", body: "b", user: { login: "bob" } }], maxReviewIterations: 1 }).escalateToWait, true);
+    assert.equal(pr.evaluateReleasePromotion({ issueNumber: new IssueNumber(158), prState: "open", prLabels: ["AI", "auto-release:eligible"] }).shouldPromote, true);
+    assert.equal(pr.evaluateMergeConflictAction({ mergeable: false, mergeableState: "dirty", autoRebaseOnConflict: true }).action, "rebase_and_merge");
+    assert.equal(pr.canAttemptAiConflictResolution({ conflictedFiles: [".github/workflows/ci.yml"], protectedGlobs: [".github/**"], hasAnthropicAuth: true }).allowed, false);
+    assert.equal(pr.shouldExplicitlyCloseLinkedIssueAfterMerge({ baseBranch: "feature/base-issue-152", defaultBranch: "develop" }), true);
+    assert.equal(pr.evaluateDiscoveryQuota({ loopConfig: { enabled: true, maxOpenAiBacklogIssues: 2 }, openAiBacklogCount: 2 }).shouldDiscover, false);
+  });
+});

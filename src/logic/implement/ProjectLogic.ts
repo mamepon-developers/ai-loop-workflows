@@ -1,0 +1,49 @@
+import { inject, injectable } from "inversify";
+import { DEFAULT_AI_LABEL, DEFAULT_ISSUE_BRANCH_PATTERN, DEFAULT_PROJECT_BASE_BRANCH_PATTERN, PROJECT_DECOMPOSED_MARKER } from "../../../core/entities/constants/index.ts";
+import type { ProjectChildTaskDto, RiskMatrixDto } from "../../../core/entities/dto/index.ts";
+import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import type { BranchName, IssueNumber } from "../../../core/entities/vo/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
+import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
+import type { ImplementationBaseBranchDecisionDto, IProjectLogic, ParentProjectCompletionDecisionDto, ProjectDecompositionEligibilityDto, ProjectIntegrationActionDto, RawChildTaskInputDto } from "../interfaces/IProjectLogic.ts";
+import type { IRiskLogic } from "../interfaces/IRiskLogic.ts";
+import { DEFAULT_RISK_MATRIX_DTO } from "./ConfigLogic.ts";
+
+@injectable()
+export class ProjectLogic implements IProjectLogic {
+  constructor(@inject(DI_TYPES.BranchLogic) private readonly branchLogic: IBranchLogic, @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic, @inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic) {}
+  isProjectIssue({ currentLabels, issueEvents = [], hasParent = false, subIssueCount = 0 }: Parameters<IProjectLogic["isProjectIssue"]>[0]): boolean {
+    const latest = !hasParent ? this.kanbanLogic.resolveLatestStatus(currentLabels, issueEvents) : null;
+    return !hasParent && Boolean(latest?.equals(KanbanStatus.Project) || latest?.equals(KanbanStatus.Done) || subIssueCount > 0);
+  }
+  resolveTerminalStatus(input: Parameters<IProjectLogic["resolveTerminalStatus"]>[0]): KanbanStatus { return this.isProjectIssue(input) ? KanbanStatus.Done : KanbanStatus.Release; }
+  evaluateDecompositionEligibility({ issueState, issueBody = "", currentLabels, issueEvents = [], aiLabel = DEFAULT_AI_LABEL, hasParent = false, existingSubIssueCount = 0 }: Parameters<IProjectLogic["evaluateDecompositionEligibility"]>[0]): ProjectDecompositionEligibilityDto {
+    const ok = String(issueState ?? "").toLowerCase() === "open" && this.riskLogic.hasLabel(currentLabels, aiLabel) && Boolean(this.kanbanLogic.resolveLatestStatus(currentLabels, issueEvents)?.equals(KanbanStatus.Project)) && !hasParent && existingSubIssueCount === 0 && !String(issueBody ?? "").includes(PROJECT_DECOMPOSED_MARKER);
+    return { eligible: ok, skipWithoutEscalation: !ok, reason: ok ? "Eligible for decomposition." : "Ineligible or already decomposed." };
+  }
+  normalizeDecomposedChildTask(task: RawChildTaskInputDto, riskMatrix: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO): ProjectChildTaskDto & { readonly initialStatus: KanbanStatus } {
+    const impact = this.riskLogic.normalizeImpact(task.impact, "Low"), severity = this.riskLogic.normalizeSeverity(task.severity, "Low");
+    return { title: String(task.title ?? "").trim(), aiEligible: task.ai_eligible !== false && this.riskLogic.isAllowedInMatrix(impact, severity, riskMatrix), impact, severity, specMarkdown: String(task.spec_markdown ?? ""), initialStatus: KanbanStatus.Backlog };
+  }
+  buildProjectBaseBranch(parentIssueNumber: IssueNumber, pattern = DEFAULT_PROJECT_BASE_BRANCH_PATTERN): BranchName { return this.branchLogic.expandPattern(this.branchLogic.normalizePattern(pattern, DEFAULT_PROJECT_BASE_BRANCH_PATTERN), parentIssueNumber); }
+  buildIssueWorkingBranch({ issueNumber, hasParentProject, branches }: Parameters<IProjectLogic["buildIssueWorkingBranch"]>[0]): BranchName {
+    const issuePat = this.branchLogic.normalizePattern(branches?.issue, DEFAULT_ISSUE_BRANCH_PATTERN);
+    return this.branchLogic.expandPattern(hasParentProject ? this.branchLogic.normalizePattern(branches?.childIssue, issuePat) : issuePat, issueNumber);
+  }
+  resolveImplementationBaseBranch({ defaultBranch, parentIssueNumber, parentLabels = [], parentEvents = [], projectBranchExists = false, projectBranchPattern = DEFAULT_PROJECT_BASE_BRANCH_PATTERN }: Parameters<IProjectLogic["resolveImplementationBaseBranch"]>[0]): ImplementationBaseBranchDecisionDto {
+    if (!parentIssueNumber?.isValid() || !this.kanbanLogic.resolveLatestStatus(parentLabels, parentEvents)?.equals(KanbanStatus.Project)) return { baseBranch: defaultBranch, isProjectBranch: false, reason: "No active parent Project." };
+    const projBranch = this.buildProjectBaseBranch(parentIssueNumber, projectBranchPattern);
+    return projectBranchExists ? { baseBranch: projBranch, isProjectBranch: true, reason: `Targeting "${projBranch.getValue()}".` } : { baseBranch: defaultBranch, isProjectBranch: false, reason: `Branch "${projBranch.getValue()}" missing.` };
+  }
+  evaluateParentProjectCompletion({ parentState, parentLabels, parentEvents = [], parentBoardStatusOptionName = "", statuses, subIssues }: Parameters<IProjectLogic["evaluateParentProjectCompletion"]>[0]): ParentProjectCompletionDecisionDto {
+    if (subIssues.length === 0) return { shouldComplete: false, reason: "No sub-issues." };
+    const effective = this.kanbanLogic.resolveLatestStatus(parentLabels, parentEvents) ?? (statuses ? this.kanbanLogic.resolveStatusFromBoardOption(parentBoardStatusOptionName, statuses) : null);
+    if (!effective?.equals(KanbanStatus.Project)) return { shouldComplete: false, reason: `Parent status is "${effective?.getValue() ?? "unset"}".` };
+    const pending = subIssues.filter((c) => !this.kanbanLogic.resolveLatestStatus(c.labels)?.equals(KanbanStatus.Release));
+    return pending.length > 0 ? { shouldComplete: false, reason: `Pending: ${pending.map((c) => `#${c.issueNumber.getValue()}`).join(", ")}.` } : { shouldComplete: true, reason: `All ${subIssues.length} sub-issue(s) released (state="${parentState}").` };
+  }
+  evaluateProjectIntegrationAction({ projectBranchExists, existingIntegrationPrNumber }: Parameters<IProjectLogic["evaluateProjectIntegrationAction"]>[0]): ProjectIntegrationActionDto {
+    return !projectBranchExists ? { action: "skip_no_integration_branch", reason: "No integration branch." } : existingIntegrationPrNumber?.isValid() ? { action: "already_open", reason: `PR #${existingIntegrationPrNumber.getValue()} already open.` } : { action: "open_integration_pr", reason: "Ready to open integration PR." };
+  }
+}
