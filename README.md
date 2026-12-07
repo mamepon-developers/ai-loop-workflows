@@ -229,6 +229,86 @@ TypeScript は `tsx`（InversifyJS デコレータ対応）で直接実行しま
 エンジン内部は独立した **`core/`（VO・DTO・定数・エラー/結果型・共通ユーティリティ）** と **`src/` 配下の 5 レイヤー（`router` / `handler` / `presenter` / `repository` / `logic`）＋ 起動シム `stages/`** で構成され、各レイヤーは `interfaces/I*.ts`（抽象）と `implement/*.ts`（`@injectable()` 具象）に分離して Composition Root（`src/di.config.ts`）で依存性逆転（DIP）結合しています。
 また、このリポジトリ自身にも呼び出し用ワークフロー（9本）と `.github/ai-loop.config.json`・`CLAUDE.md` を配置し、自身の開発に適用しています（`reusable-*.yml` と呼び出し用 `*.yml` は同一 `.github/workflows/` 内で共存します）。
 
+### 5.1 レイヤー構成と依存方向
+
+矢印は「呼び出す／参照する」向きです。各レイヤーの具象（`implement/*.ts`）は他レイヤーの `interfaces/I*.ts` だけを参照し、具象同士の結合は Composition Root（`src/di.config.ts`）に集約しています。
+`core/` は全レイヤーから参照できますが、`core/` から `src/` へは依存しません。`logic` は外部 I/O（FS / HTTP / Shell / `process.env`）を一切持たない純粋判定層で、外部への書き込みは `presenter`（GitHub API）、Claude との通信は `repository`（Claude Code CLI / Anthropic OIDC）だけが行います。
+
+```mermaid
+flowchart TB
+    WF["reusable-*.yml"] --> STAGES["src/stages/*.ts<br/>(薄い起動シム)"]
+    STAGES -->|"createContainer()"| DI["src/di.config.ts<br/>(Composition Root)"]
+    DI -. "interfaces/I*.ts と implement/*.ts を結合" .-> ROUTER
+    STAGES -->|"run(stage)"| ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"]
+    ROUTER --> HANDLER["handler<br/>*Handler (11)"]
+    HANDLER --> LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
+    HANDLER --> PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
+    HANDLER --> REPOSITORY["repository<br/>ClaudeRepository / OidcAuthProvider"]
+    ROUTER -->|"現在状態の取得"| GH[("GitHub API")]
+    PRESENTER -->|"Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT"| GH
+    REPOSITORY --> CLAUDE[("Claude Code CLI / Anthropic OIDC")]
+
+    subgraph CORE["core/ (src/ への依存禁止)"]
+        direction LR
+        VO["vo"] ~~~ DTO["dto"] ~~~ CONST["constants"] ~~~ ERR["errors"] ~~~ UTIL["utility"]
+    end
+
+    STAGES --> CORE
+    ROUTER --> CORE
+    HANDLER --> CORE
+    LOGIC --> CORE
+    PRESENTER --> CORE
+    REPOSITORY --> CORE
+```
+
+### 5.2 実行シーケンス（例: `write-spec`）
+
+10 本の stage はすべて同じ構造で、`WorkflowRouter.run()` が stage 名に応じた Context DTO を `GitHubContextLoader` で組み立て、対応する Handler へ振り分けます。代表例として spec-writer（`WriteSpecHandler`）の流れを示します（エラー時は `postComment` と `human-decision-required` ラベル付与を行い `Backlog` のまま停止します）。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller as 呼び出し側 spec-writer.yml
+    participant Reusable as reusable-spec-writer.yml
+    participant Stage as src/stages/write-spec.ts
+    participant Router as WorkflowRouter
+    participant Loader as GitHubContextLoader
+    participant Handler as WriteSpecHandler
+    participant Logic as RiskLogic
+    participant Repo as ClaudeRepository
+    participant Presenter as IssuePresenter / KanbanPresenter
+    participant GH as GitHub API
+    participant Claude as Claude Code CLI
+
+    Caller->>Reusable: uses (workflow_call)
+    Reusable->>Stage: tsx src/stages/write-spec.ts
+    Stage->>Stage: createContainer(process.env)
+    Stage->>Router: run("write-spec")
+    Router->>Loader: loadWriteSpecContext()
+    Loader->>GH: Issue / ラベル / イベント / カンバン状態を取得
+    Loader-->>Router: WriteSpecContextDto
+    Router->>Handler: handle(ctx)
+    Handler->>Logic: evaluateSpecWriteEligibility()
+    Logic-->>Handler: eligible
+    Handler->>Presenter: syncIssueKanban(Backlog)
+    Presenter->>GH: Projects v2 Status 更新
+    Handler->>Repo: runJson("spec-writer.md", CLAUDE_TOOLS_READONLY)
+    Repo->>Claude: OIDC 認証 + claude -p (JSON 推論)
+    Claude-->>Repo: 仕様 JSON
+    Repo-->>Handler: impact / severity / 仕様セクション
+    Handler->>Logic: normalizeImpact() / normalizeSeverity()
+    Handler->>Loader: ctx.reloadLatestState()
+    Handler->>Logic: evaluateSpecWriteEligibility() (再判定)
+    Handler->>Presenter: renderSpecBody() → updateIssueBody()
+    Presenter->>GH: Issue 本文を更新
+    Handler->>Presenter: syncIssueKanban(targetStatus, impact, severity)
+    Presenter->>GH: Status / Impact / Severity 更新
+    Handler-->>Router: LogicResult
+    Router-->>Stage: LogicResult (失敗時は exit 1)
+```
+
+### 5.3 ディレクトリツリー
+
 ```text
 ai-loop-workflows/
 ├── .github/
