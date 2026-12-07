@@ -9,4 +9,6 @@ export const DI_TYPES = {
   OidcAuthProvider: Symbol.for("DI.OidcAuthProvider"), ClaudeRepository: Symbol.for("DI.ClaudeRepository"),
   IssuePresenter: Symbol.for("DI.IssuePresenter"), PullRequestPresenter: Symbol.for("DI.PullRequestPresenter"),
   KanbanPresenter: Symbol.for("DI.KanbanPresenter"), ActionOutputPresenter: Symbol.for("DI.ActionOutputPresenter"),
+  AdvanceParentProjectHandler: Symbol.for("DI.AdvanceParentProjectHandler"), SyncKanbanHandler: Symbol.for("DI.SyncKanbanHandler"),
+  ReconcileKanbanHandler: Symbol.for("DI.ReconcileKanbanHandler"), ResolveCacheHandler: Symbol.for("DI.ResolveCacheHandler"),
 } as const;
