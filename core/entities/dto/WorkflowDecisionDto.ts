@@ -1,4 +1,9 @@
-import type { IssueNumber, KanbanStatus, RiskImpact, RiskSeverity } from "../vo/index.ts";
+import type {
+  IssueNumber,
+  KanbanStatus,
+  RiskImpact,
+  RiskSeverity,
+} from "../vo/index.ts";
 
 /** Result of diff guardrail evaluation. */
 export interface GuardrailEvaluationDto {

@@ -1,23 +1,50 @@
-import type { KanbanStatusValue, LabelName, RiskLevelValue } from "../vo/index.ts";
+import type {
+  KanbanStatusValue,
+  LabelName,
+  RiskLevelValue,
+} from "../vo/index.ts";
 
-export type KanbanReconcileModeDto = "board-wins" | "label-wins" | "latest-wins";
+export type KanbanReconcileModeDto =
+  | "board-wins"
+  | "label-wins"
+  | "latest-wins";
 
-export type RiskMatrixDto = Readonly<Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>>;
+export type RiskMatrixDto = Readonly<
+  Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>
+>;
 
 export interface BoardConfigDto {
   readonly owner: string;
   readonly projectNumber: number | null;
   readonly reconcileMode: KanbanReconcileModeDto;
-  readonly fields: { readonly status: string; readonly impact: string; readonly severity: string };
+  readonly fields: {
+    readonly status: string;
+    readonly impact: string;
+    readonly severity: string;
+  };
   readonly statuses: Readonly<Record<KanbanStatusValue, string>>;
 }
 
-export type RepoCommandsDto = Readonly<Record<"install" | "lint" | "typecheck" | "build" | "test" | "smokeTest", string>>;
+export type RepoCommandsDto = Readonly<
+  Record<
+    "install" | "lint" | "typecheck" | "build" | "test" | "smokeTest",
+    string
+  >
+>;
 
 export interface GuardrailsConfigDto {
   readonly riskMatrix: RiskMatrixDto;
-  readonly gate1: { readonly enabled: boolean; readonly requireRiskLabels: boolean; readonly maxChangedLines: number | null };
-  readonly gate2: { readonly enabled: boolean; readonly checkRiskMatrix: boolean; readonly checkSpecAlignment: boolean; readonly maxChangedLines: number | null };
+  readonly gate1: {
+    readonly enabled: boolean;
+    readonly requireRiskLabels: boolean;
+    readonly maxChangedLines: number | null;
+  };
+  readonly gate2: {
+    readonly enabled: boolean;
+    readonly checkRiskMatrix: boolean;
+    readonly checkSpecAlignment: boolean;
+    readonly maxChangedLines: number | null;
+  };
   readonly maxChangedFiles: number | null;
   readonly maxChangedLines: number | null;
   readonly maxReviewIterations: number;
@@ -26,7 +53,12 @@ export interface GuardrailsConfigDto {
   readonly forbidTestDeletion: boolean;
 }
 
-type OidcConfigKey = "federationRuleId" | "organizationId" | "serviceAccountId" | "workspaceId" | "audience";
+type OidcConfigKey =
+  | "federationRuleId"
+  | "organizationId"
+  | "serviceAccountId"
+  | "workspaceId"
+  | "audience";
 export interface AnthropicConfigDto {
   readonly oidc: Readonly<Record<OidcConfigKey, string>>;
 }
@@ -38,9 +70,13 @@ export interface LoopConfigDto {
 }
 
 /** Branch name patterns containing the `{{ISSUE_NUMBER}}` placeholder. */
-export type BranchPatternsDto = Readonly<Record<"projectBase" | "issue" | "childIssue", string>>;
+export type BranchPatternsDto = Readonly<
+  Record<"projectBase" | "issue" | "childIssue", string>
+>;
 
-export type PullRequestTemplateDto = Readonly<Record<"titleTemplate" | "bodyTemplatePath", string>>;
+export type PullRequestTemplateDto = Readonly<
+  Record<"titleTemplate" | "bodyTemplatePath", string>
+>;
 
 export interface PullRequestTemplatesDto {
   readonly issue: PullRequestTemplateDto;

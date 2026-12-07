@@ -10,9 +10,14 @@ import type { SyncKanbanContextDto } from "../../handler/interfaces/ISyncKanbanH
 import type { WriteSpecContextDto } from "../../handler/interfaces/IWriteSpecHandler.ts";
 
 export interface IGitHubContextLoader {
-  loadSyncKanbanContext(): Promise<SyncKanbanContextDto>; loadReconcileKanbanContext(): Promise<ReconcileKanbanContextDto>;
-  loadResolveCacheContext(): Promise<ResolveCacheContextDto>; loadDecomposeProjectContext(): Promise<DecomposeProjectContextDto>;
-  loadWriteSpecContext(): Promise<WriteSpecContextDto>; loadImplementContext(): Promise<ImplementContextDto>;
-  loadEvaluateGateContext(): Promise<EvaluateGateContextDto>; loadRevisePrContext(): Promise<RevisePrContextDto>;
-  loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto>; loadDeployAndDiscoverContext(): Promise<DeployAndDiscoverContextDto>;
+  loadSyncKanbanContext(): Promise<SyncKanbanContextDto>;
+  loadReconcileKanbanContext(): Promise<ReconcileKanbanContextDto>;
+  loadResolveCacheContext(): Promise<ResolveCacheContextDto>;
+  loadDecomposeProjectContext(): Promise<DecomposeProjectContextDto>;
+  loadWriteSpecContext(): Promise<WriteSpecContextDto>;
+  loadImplementContext(): Promise<ImplementContextDto>;
+  loadEvaluateGateContext(): Promise<EvaluateGateContextDto>;
+  loadRevisePrContext(): Promise<RevisePrContextDto>;
+  loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto>;
+  loadDeployAndDiscoverContext(): Promise<DeployAndDiscoverContextDto>;
 }

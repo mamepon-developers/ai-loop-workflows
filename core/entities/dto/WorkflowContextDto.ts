@@ -1,4 +1,13 @@
-import type { BranchName, IssueNumber, KanbanStatus, LabelName, PullRequestNumber, RepositorySlug, RiskImpact, RiskSeverity } from "../vo/index.ts";
+import type {
+  BranchName,
+  IssueNumber,
+  KanbanStatus,
+  LabelName,
+  PullRequestNumber,
+  RepositorySlug,
+  RiskImpact,
+  RiskSeverity,
+} from "../vo/index.ts";
 
 export type GitHubItemStateDto = "open" | "closed";
 

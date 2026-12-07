@@ -4,11 +4,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const canonicalizeIfExists = (p: string): string => (existsSync(p) ? realpathSync(p) : p);
+const canonicalizeIfExists = (p: string): string =>
+  existsSync(p) ? realpathSync(p) : p;
 
 /** Engine repository root (`core/entities/utility` -> repository root). */
 export const ENGINE_ROOT: string = resolve(__dirname, "../../..");
-export const ENGINE_TSCONFIG_PATH: string = canonicalizeIfExists(resolve(ENGINE_ROOT, "tsconfig.json"));
+export const ENGINE_TSCONFIG_PATH: string = canonicalizeIfExists(
+  resolve(ENGINE_ROOT, "tsconfig.json"),
+);
 export const PROMPTS_DIR: string = resolve(ENGINE_ROOT, "prompts");
 export const TEMPLATES_DIR: string = resolve(ENGINE_ROOT, "templates");
 
@@ -31,8 +34,13 @@ export type StageBootstrapOptions = {
  * then immediately restores `TSX_TSCONFIG_PATH` in `env` so child processes in caller repos
  * resolve their own `tsconfig.json`.
  */
-export function ensureEngineTsconfig(entrypointPath: string, options: StageBootstrapOptions = {}): void {
-  const tsconfigPath = canonicalizeIfExists(options.tsconfigPath ?? ENGINE_TSCONFIG_PATH);
+export function ensureEngineTsconfig(
+  entrypointPath: string,
+  options: StageBootstrapOptions = {},
+): void {
+  const tsconfigPath = canonicalizeIfExists(
+    options.tsconfigPath ?? ENGINE_TSCONFIG_PATH,
+  );
   const env = options.env ?? process.env;
   if (env.TSX_TSCONFIG_PATH !== tsconfigPath) {
     const orig = env.TSX_TSCONFIG_PATH;
@@ -46,10 +54,14 @@ export function ensureEngineTsconfig(entrypointPath: string, options: StageBoots
     const execPath = options.execPath ?? process.execPath;
     const execArgv = options.execArgv ?? process.execArgv;
     const args = (options.argv ?? process.argv).slice(2);
-    const res = (options.spawnFn ?? spawnSync)(execPath, [...execArgv, entrypointPath, ...args], {
-      stdio: "inherit",
-      env: childEnv,
-    });
+    const res = (options.spawnFn ?? spawnSync)(
+      execPath,
+      [...execArgv, entrypointPath, ...args],
+      {
+        stdio: "inherit",
+        env: childEnv,
+      },
+    );
     (options.exitFn ?? process.exit)(res.status ?? 1);
     return;
   }

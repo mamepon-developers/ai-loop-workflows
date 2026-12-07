@@ -1,5 +1,3 @@
-export { ValueObject } from "./ValueObject.ts";
-export type { Primitive } from "./ValueObject.ts";
 export {
   BranchName,
   IssueNumber,
@@ -7,6 +5,9 @@ export {
   PullRequestNumber,
   RepositorySlug,
 } from "./GitHubTargetVo.ts";
+export type { Primitive } from "./ValueObject.ts";
+export { ValueObject } from "./ValueObject.ts";
+export type { KanbanStatusValue, RiskLevelValue } from "./WorkflowDomainVo.ts";
 export {
   KANBAN_STATUS_VALUES,
   KanbanStatus,
@@ -14,4 +15,3 @@ export {
   RiskImpact,
   RiskSeverity,
 } from "./WorkflowDomainVo.ts";
-export type { KanbanStatusValue, RiskLevelValue } from "./WorkflowDomainVo.ts";

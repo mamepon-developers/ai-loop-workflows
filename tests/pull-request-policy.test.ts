@@ -69,7 +69,7 @@ describe("pull-request-policy", () => {
         "feat: Title (#3)",
       );
       assert.equal(
-        renderPullRequestTitle(" $`\"\\\n ", vars, DEFAULT_TITLE),
+        renderPullRequestTitle(' $`"\\\n ', vars, DEFAULT_TITLE),
         "feat: Title (#3)",
       );
       assert.equal(
@@ -81,26 +81,41 @@ describe("pull-request-policy", () => {
 
   describe("ensureLinkedIssueReference", () => {
     it("returns the body unchanged when the linked Issue is already extractable", () => {
-      for (const body of ["Refs #72\n\nBody", "Body\n\nCloses #72", "fixes #72"]) {
+      for (const body of [
+        "Refs #72\n\nBody",
+        "Body\n\nCloses #72",
+        "fixes #72",
+      ]) {
         assert.equal(ensureLinkedIssueReference(body, 72, "Refs"), body);
       }
     });
 
     it("prepends the reference and a blank line when missing", () => {
-      const out = ensureLinkedIssueReference("## Summary\nCustom body", 72, "Refs");
+      const out = ensureLinkedIssueReference(
+        "## Summary\nCustom body",
+        72,
+        "Refs",
+      );
       assert.equal(out, "Refs #72\n\n## Summary\nCustom body");
       assert.equal(extractLinkedIssueNumber(out), 72);
     });
 
     it("prepends when the body references a different Issue first", () => {
-      const out = ensureLinkedIssueReference("Refs #5 related work", 72, "Closes");
+      const out = ensureLinkedIssueReference(
+        "Refs #5 related work",
+        72,
+        "Closes",
+      );
       assert.equal(out, "Closes #72\n\nRefs #5 related work");
       assert.equal(extractLinkedIssueNumber(out), 72);
     });
 
     it("handles empty bodies", () => {
       assert.equal(ensureLinkedIssueReference("", 72, "Refs"), "Refs #72");
-      assert.equal(ensureLinkedIssueReference(null, 72, "Closes"), "Closes #72");
+      assert.equal(
+        ensureLinkedIssueReference(null, 72, "Closes"),
+        "Closes #72",
+      );
     });
   });
 
@@ -128,7 +143,10 @@ describe("pull-request-policy", () => {
 
     it("supports a plain `## 概要` heading", () => {
       assert.equal(
-        extractProjectOverview("intro\n\n## 概要\n本文です。\n\n## 詳細\nxxx", 500),
+        extractProjectOverview(
+          "intro\n\n## 概要\n本文です。\n\n## 詳細\nxxx",
+          500,
+        ),
         "本文です。",
       );
     });
@@ -160,8 +178,14 @@ describe("pull-request-policy", () => {
     it("returns (概要なし) for an empty body or empty section", () => {
       assert.equal(extractProjectOverview("", 100), "(概要なし)");
       assert.equal(extractProjectOverview(null, 100), "(概要なし)");
-      assert.equal(extractProjectOverview("<!-- only -->\n", 100), "(概要なし)");
-      assert.equal(extractProjectOverview("## 1. 概要・目的\n\n## 2. 次", 100), "(概要なし)");
+      assert.equal(
+        extractProjectOverview("<!-- only -->\n", 100),
+        "(概要なし)",
+      );
+      assert.equal(
+        extractProjectOverview("## 1. 概要・目的\n\n## 2. 次", 100),
+        "(概要なし)",
+      );
     });
   });
 
@@ -178,7 +202,10 @@ describe("pull-request-policy", () => {
     });
 
     it("outputs only the number when the title is missing", () => {
-      assert.equal(formatSubIssueList([{ number: 9 }, { number: 3, title: "  " }]), "- #3\n- #9");
+      assert.equal(
+        formatSubIssueList([{ number: 9 }, { number: 3, title: "  " }]),
+        "- #3\n- #9",
+      );
     });
 
     it("returns (子 Issue なし) for an empty list", () => {
@@ -212,9 +239,20 @@ describe("pull-request-policy", () => {
 
     it("applies the default and custom overview length limit", () => {
       const body = `## 概要\n${"x".repeat(PROJECT_OVERVIEW_MAX_CHARS + 10)}`;
-      const base = { parentNumber: 1, subIssues: [], headBranch: "h", baseBranch: "b" };
-      const def = buildProjectIntegrationPrVariables({ ...base, parentBody: body });
-      assert.equal(Array.from(def.PROJECT_OVERVIEW).length, PROJECT_OVERVIEW_MAX_CHARS);
+      const base = {
+        parentNumber: 1,
+        subIssues: [],
+        headBranch: "h",
+        baseBranch: "b",
+      };
+      const def = buildProjectIntegrationPrVariables({
+        ...base,
+        parentBody: body,
+      });
+      assert.equal(
+        Array.from(def.PROJECT_OVERVIEW).length,
+        PROJECT_OVERVIEW_MAX_CHARS,
+      );
       const custom = buildProjectIntegrationPrVariables({
         ...base,
         parentBody: body,
@@ -255,21 +293,40 @@ describe("project integration PR line", () => {
       "",
       "1. #2 child",
     ].join("\n");
-    const once = upsertProjectIntegrationPrLine(body, formatProjectIntegrationPrLine(PR));
-    assert.equal(once, body.replace(formatProjectIntegrationPrLine(), formatProjectIntegrationPrLine(PR)));
+    const once = upsertProjectIntegrationPrLine(
+      body,
+      formatProjectIntegrationPrLine(PR),
+    );
+    assert.equal(
+      once,
+      body.replace(
+        formatProjectIntegrationPrLine(),
+        formatProjectIntegrationPrLine(PR),
+      ),
+    );
     assert.ok(!once.includes("未作成"));
-    assert.equal(upsertProjectIntegrationPrLine(once, formatProjectIntegrationPrLine(PR)), once);
+    assert.equal(
+      upsertProjectIntegrationPrLine(once, formatProjectIntegrationPrLine(PR)),
+      once,
+    );
   });
 
   it("appends the line when the marker is absent or the body is empty", () => {
     const line = formatProjectIntegrationPrLine(PR);
-    assert.equal(upsertProjectIntegrationPrLine("legacy body\n\n", line), `legacy body\n\n${line}\n`);
+    assert.equal(
+      upsertProjectIntegrationPrLine("legacy body\n\n", line),
+      `legacy body\n\n${line}\n`,
+    );
     assert.equal(upsertProjectIntegrationPrLine(null, line), `${line}\n`);
   });
 
   it("preserves CRLF line endings when replacing or appending the line", () => {
     const line = formatProjectIntegrationPrLine(PR);
-    const crlfBody = ["## 分割", formatProjectIntegrationPrLine(), "1. #2 child"].join("\r\n");
+    const crlfBody = [
+      "## 分割",
+      formatProjectIntegrationPrLine(),
+      "1. #2 child",
+    ].join("\r\n");
     assert.equal(
       upsertProjectIntegrationPrLine(crlfBody, line),
       ["## 分割", line, "1. #2 child"].join("\r\n"),
@@ -299,11 +356,15 @@ describe("project integration PR line", () => {
     assert.equal(isProjectIntegrationPrLinePending("no marker"), true);
     assert.equal(isProjectIntegrationPrLinePending(null), true);
     assert.equal(
-      isProjectIntegrationPrLinePending(`a\r\n${formatProjectIntegrationPrLine()}\r\nb`),
+      isProjectIntegrationPrLinePending(
+        `a\r\n${formatProjectIntegrationPrLine()}\r\nb`,
+      ),
       true,
     );
     assert.equal(
-      isProjectIntegrationPrLinePending(`a\n${formatProjectIntegrationPrLine(PR)}\nb`),
+      isProjectIntegrationPrLinePending(
+        `a\n${formatProjectIntegrationPrLine(PR)}\nb`,
+      ),
       false,
     );
   });

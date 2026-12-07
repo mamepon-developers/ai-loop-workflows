@@ -1,4 +1,7 @@
-import type { AiLoopConfigDto, IssueContextDto } from "../../../core/entities/dto/index.ts";
+import type {
+  AiLoopConfigDto,
+  IssueContextDto,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import type { IssueEventInputDto } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -22,5 +25,7 @@ export interface SyncKanbanResultDto {
 }
 
 export interface ISyncKanbanHandler {
-  handle(context: SyncKanbanContextDto): Promise<LogicResult<SyncKanbanResultDto>>;
+  handle(
+    context: SyncKanbanContextDto,
+  ): Promise<LogicResult<SyncKanbanResultDto>>;
 }

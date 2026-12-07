@@ -2,10 +2,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { DEFAULT_CONFIG, normalizeConfig, parseConfigJson, type PartialAiLoopConfig } from "./helpers/di-policy-adapters.ts";
+import {
+  DEFAULT_CONFIG,
+  normalizeConfig,
+  type PartialAiLoopConfig,
+  parseConfigJson,
+} from "./helpers/di-policy-adapters.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
-const CALLER_GITHUB_DIR = join(REPO_ROOT, "templates", "caller-repo", ".github");
+const CALLER_GITHUB_DIR = join(
+  REPO_ROOT,
+  "templates",
+  "caller-repo",
+  ".github",
+);
 
 function readRepoFile(...segments: string[]): string {
   return readFileSync(join(...segments), "utf8");
@@ -18,7 +28,10 @@ describe("templates/caller-repo starter ai-loop.config.json", () => {
     const parsed = JSON.parse(raw) as PartialAiLoopConfig;
     assert.ok(parsed.branches, "branches should be present");
     assert.ok(parsed.pullRequest?.issue, "pullRequest.issue should be present");
-    assert.ok(parsed.pullRequest?.projectIntegration, "pullRequest.projectIntegration should be present");
+    assert.ok(
+      parsed.pullRequest?.projectIntegration,
+      "pullRequest.projectIntegration should be present",
+    );
   });
 
   it("normalizes branches and pullRequest to the built-in defaults", () => {
@@ -29,7 +42,11 @@ describe("templates/caller-repo starter ai-loop.config.json", () => {
 });
 
 describe("templates/caller-repo starter review-gate.yml", () => {
-  const workflow = readRepoFile(CALLER_GITHUB_DIR, "workflows", "review-gate.yml");
+  const workflow = readRepoFile(
+    CALLER_GITHUB_DIR,
+    "workflows",
+    "review-gate.yml",
+  );
 
   it("triggers on AI-labeled PRs or default ai/issue-* branches", () => {
     const ifLine = workflow
@@ -68,7 +85,12 @@ describe("branch naming / PR template documentation", () => {
   });
 
   it("starter CLAUDE.md describes branch names via branches.* settings", () => {
-    const claudeMd = readRepoFile(REPO_ROOT, "templates", "caller-repo", "CLAUDE.md");
+    const claudeMd = readRepoFile(
+      REPO_ROOT,
+      "templates",
+      "caller-repo",
+      "CLAUDE.md",
+    );
     assert.match(claudeMd, /branches\.\*/);
     assert.match(claudeMd, /branches\.projectBase/);
     assert.match(claudeMd, /統合 PR は人間がレビューしてマージします/);

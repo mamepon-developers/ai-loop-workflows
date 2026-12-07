@@ -7,7 +7,10 @@ function captureLabelCreation(): {
   fetchImpl: typeof fetch;
 } {
   const posts: Array<Record<string, unknown>> = [];
-  const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+  const fetchImpl = (async (
+    _url: string | URL | Request,
+    init?: RequestInit,
+  ) => {
     const method = init?.method ?? "GET";
     if (method === "GET") {
       return new Response(JSON.stringify({ message: "Not Found" }), {

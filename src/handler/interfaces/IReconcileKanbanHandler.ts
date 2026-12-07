@@ -1,6 +1,13 @@
-import type { AiLoopConfigDto, BoardIssueSnapshotDto, KanbanReconcileModeDto } from "../../../core/entities/dto/index.ts";
+import type {
+  AiLoopConfigDto,
+  BoardIssueSnapshotDto,
+  KanbanReconcileModeDto,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { IssueNumber, RepositorySlug } from "../../../core/entities/vo/index.ts";
+import type {
+  IssueNumber,
+  RepositorySlug,
+} from "../../../core/entities/vo/index.ts";
 import type { IssueEventInputDto } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { AdvanceParentProjectContextDto } from "./IAdvanceParentProjectHandler.ts";
 
@@ -18,8 +25,12 @@ export interface ReconcileKanbanContextDto {
   readonly reconcileModeOverride?: KanbanReconcileModeDto | null;
   readonly dryRun?: boolean;
   readonly nowMs?: number;
-  readonly loadIssueEvents?: (issueNumber: IssueNumber) => Promise<readonly IssueEventInputDto[]>;
-  readonly loadParentAdvanceContext?: (issueNumber: IssueNumber) => Promise<AdvanceParentProjectContextDto | null>;
+  readonly loadIssueEvents?: (
+    issueNumber: IssueNumber,
+  ) => Promise<readonly IssueEventInputDto[]>;
+  readonly loadParentAdvanceContext?: (
+    issueNumber: IssueNumber,
+  ) => Promise<AdvanceParentProjectContextDto | null>;
 }
 
 export interface ReconcileKanbanResultDto {
@@ -29,5 +40,7 @@ export interface ReconcileKanbanResultDto {
 }
 
 export interface IReconcileKanbanHandler {
-  handle(context: ReconcileKanbanContextDto): Promise<LogicResult<ReconcileKanbanResultDto>>;
+  handle(
+    context: ReconcileKanbanContextDto,
+  ): Promise<LogicResult<ReconcileKanbanResultDto>>;
 }

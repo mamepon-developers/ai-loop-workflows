@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import * as constantsModule from "../core/entities/constants/index.ts";
-import * as githubClientModule from "../core/entities/utility/GitHubHttpClient.ts";
 import {
   CLAUDE_MAX_TURNS,
   DEFAULT_AI_LABEL,
@@ -19,15 +18,16 @@ import {
   PROJECT_DECOMPOSED_MARKER,
   SPEC_GENERATED_MARKER,
 } from "../core/entities/constants/index.ts";
+import * as githubClientModule from "../core/entities/utility/GitHubHttpClient.ts";
 import {
   DEFAULT_CONFIG,
   MAX_INLINE_DIFF_HUNK_CHARS,
   MAX_PROMPT_DIFF_CHARS,
   normalizeConfig,
-  PR_SECTION_END,
-  PR_SECTION_START,
   PROJECT_DECOMPOSED_MARKER as POLICY_PROJECT_DECOMPOSED_MARKER,
   SPEC_GENERATED_MARKER as POLICY_SPEC_MARKER,
+  PR_SECTION_END,
+  PR_SECTION_START,
 } from "./helpers/di-policy-adapters.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -102,7 +102,10 @@ describe("standard label definitions stay in sync across constants, setup-labels
     assert.equal(descKeys.length, 19);
     assert.deepEqual(descKeys, colorKeys);
     for (const key of descKeys) {
-      assert.ok(LABEL_DESCRIPTIONS[key].length > 0, `empty description: ${key}`);
+      assert.ok(
+        LABEL_DESCRIPTIONS[key].length > 0,
+        `empty description: ${key}`,
+      );
     }
     assert.equal(
       LABEL_DESCRIPTIONS["status:ready"],
@@ -114,7 +117,8 @@ describe("standard label definitions stay in sync across constants, setup-labels
     const script = readRepoFile(
       "templates/caller-repo/.github/scripts/setup-labels.sh",
     );
-    const pattern = /^create_label\s+"([^"]+)"\s+"([0-9a-fA-F]{6})"\s+"([^"]*)"\s*$/gm;
+    const pattern =
+      /^create_label\s+"([^"]+)"\s+"([0-9a-fA-F]{6})"\s+"([^"]*)"\s*$/gm;
     const entries = [...script.matchAll(pattern)].map((m) => ({
       name: m[1],
       color: m[2],
@@ -131,7 +135,11 @@ describe("standard label definitions stay in sync across constants, setup-labels
     );
     for (const { name, color, desc } of entries) {
       assert.equal(color, LABEL_COLORS[name], `color mismatch: ${name}`);
-      assert.equal(desc, LABEL_DESCRIPTIONS[name], `description mismatch: ${name}`);
+      assert.equal(
+        desc,
+        LABEL_DESCRIPTIONS[name],
+        `description mismatch: ${name}`,
+      );
     }
   });
 
@@ -141,16 +149,28 @@ describe("standard label definitions stay in sync across constants, setup-labels
     const stepEnd = readme.indexOf("### Step 4.", stepStart);
     assert.ok(stepStart >= 0 && stepEnd > stepStart);
     const step3 = readme.slice(stepStart, stepEnd);
-    assert.ok(!step3.includes("<details>"), "label table must not be collapsed");
-    assert.match(step3, /^\| ラベル \| 色 \| 付与者 \| 主な付与タイミング・ワークフロー \| 用途 \|$/m);
+    assert.ok(
+      !step3.includes("<details>"),
+      "label table must not be collapsed",
+    );
+    assert.match(
+      step3,
+      /^\| ラベル \| 色 \| 付与者 \| 主な付与タイミング・ワークフロー \| 用途 \|$/m,
+    );
     assert.match(step3, /主な付与タイミング・ワークフロー/);
 
     const rows = step3.split("\n").filter((line) => line.startsWith("|"));
     for (const [name, color] of Object.entries(LABEL_COLORS)) {
       const row = rows.find((line) => line.includes(`| \`${name}\` |`));
       assert.ok(row, `README table row missing for ${name}`);
-      assert.ok(row.includes(`\`#${color}\``), `README color mismatch for ${name}`);
-      const cells = row.split("|").slice(1, -1).map((c) => c.trim());
+      assert.ok(
+        row.includes(`\`#${color}\``),
+        `README color mismatch for ${name}`,
+      );
+      const cells = row
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim());
       assert.equal(cells.length, 5, `unexpected column count for ${name}`);
       assert.ok(cells[2].length > 0, `assignee missing for ${name}`);
       assert.ok(cells[3].length > 0, `timing missing for ${name}`);
@@ -163,11 +183,18 @@ describe("standard label definitions stay in sync across constants, setup-labels
     const stepEnd = readme.indexOf("### Step 4.", stepStart);
     assert.ok(stepStart >= 0 && stepEnd > stepStart);
     const step3 = readme.slice(stepStart, stepEnd);
-    assert.ok(!step3.includes("付与者（👤/🤖）"), "legacy 付与者（👤/🤖） header must be removed");
+    assert.ok(
+      !step3.includes("付与者（👤/🤖）"),
+      "legacy 付与者（👤/🤖） header must be removed",
+    );
     assert.ok(step3.includes("👤 人間 / 🤖 AI"), "assignee legend must remain");
     const headerCount = step3
       .split("\n")
-      .filter((line) => line.trim() === "| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |").length;
+      .filter(
+        (line) =>
+          line.trim() ===
+          "| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |",
+      ).length;
     assert.equal(headerCount, 5);
   });
 
@@ -216,10 +243,17 @@ describe("standard label definitions stay in sync across constants, setup-labels
       .split("\n")
       .filter((line) => line.startsWith("##### "))
       .map((line) => line.slice("##### ".length).trim());
-    assert.deepEqual(headings, groups.map((g) => g.heading));
-    assert.ok(!/^\| 種類 \|/m.test(step3), "legacy 種類 column must be removed");
+    assert.deepEqual(
+      headings,
+      groups.map((g) => g.heading),
+    );
+    assert.ok(
+      !/^\| 種類 \|/m.test(step3),
+      "legacy 種類 column must be removed",
+    );
 
-    const header = "| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |";
+    const header =
+      "| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |";
     const allLabels = groups.flatMap((g) => g.labels);
     assert.equal(allLabels.length, 19);
     assert.deepEqual([...allLabels].sort(), Object.keys(LABEL_COLORS).sort());
@@ -227,7 +261,9 @@ describe("standard label definitions stay in sync across constants, setup-labels
     groups.forEach(({ heading, labels }, i) => {
       const start = step3.indexOf(`##### ${heading}\n`);
       const next = groups[i + 1];
-      const end = next ? step3.indexOf(`##### ${next.heading}\n`, start) : step3.length;
+      const end = next
+        ? step3.indexOf(`##### ${next.heading}\n`, start)
+        : step3.length;
       assert.ok(start >= 0 && end > start, `section missing for ${heading}`);
       const section = step3.slice(start, end);
       const lines = section.split("\n");
@@ -254,7 +290,11 @@ describe("unused Composite Actions (actions/) are removed in favor of reusable w
       include: string[];
     };
     assert.equal(tsconfig.include.includes("actions/**/*.ts"), false);
-    assert.deepEqual(tsconfig.include, ["core/**/*.ts", "src/**/*.ts", "tests/**/*.ts"]);
+    assert.deepEqual(tsconfig.include, [
+      "core/**/*.ts",
+      "src/**/*.ts",
+      "tests/**/*.ts",
+    ]);
   });
 
   it("does not list actions/ in the README directory tree", () => {
@@ -269,7 +309,11 @@ describe("unused Composite Actions (actions/) are removed in favor of reusable w
       "DEFAULT_GUARDRAIL_HEAD_REF",
       "DEFAULT_GUARDRAIL_REPORT_PATH",
     ]) {
-      assert.equal(name in constantsModule, false, `unexpected export: ${name}`);
+      assert.equal(
+        name in constantsModule,
+        false,
+        `unexpected export: ${name}`,
+      );
     }
     assert.equal("setActionOutput" in githubClientModule, false);
   });

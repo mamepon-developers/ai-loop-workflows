@@ -1,11 +1,22 @@
 import { injectable } from "inversify";
-import { DEFAULT_MAX_CHANGED_FILES, DEFAULT_MAX_CHANGED_LINES, DEFAULT_PROTECTED_GLOBS } from "../../../core/entities/constants/index.ts";
+import {
+  DEFAULT_MAX_CHANGED_FILES,
+  DEFAULT_MAX_CHANGED_LINES,
+  DEFAULT_PROTECTED_GLOBS,
+} from "../../../core/entities/constants/index.ts";
 import type { GuardrailEvaluationDto } from "../../../core/entities/dto/index.ts";
-import type { DiffFileStatDto, EvaluateDiffGuardrailsInputDto, IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
+import type {
+  DiffFileStatDto,
+  EvaluateDiffGuardrailsInputDto,
+  IDiffGuardrailLogic,
+} from "../interfaces/IDiffGuardrailLogic.ts";
 
 function resolveRenamedPath(path: string): string {
   const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(path);
-  if (braced) return `${braced[1]}${braced[3]}${braced[4]}`.replace(/\/{2,}/g, "/").replace(/^\//, "");
+  if (braced)
+    return `${braced[1]}${braced[3]}${braced[4]}`
+      .replace(/\/{2,}/g, "/")
+      .replace(/^\//, "");
   const idx = path.indexOf(" => ");
   return idx !== -1 ? path.slice(idx + 4) : path;
 }
@@ -15,63 +26,119 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
   globToRegExp(glob: string): RegExp {
     let rx = "^";
     for (let i = 0; i < glob.length; ) {
-      const ch = glob[i]!;
+      const ch = glob[i];
       if (ch === "*") {
-        const dbl = glob[i + 1] === "*", slash = dbl && glob[i + 2] === "/";
+        const dbl = glob[i + 1] === "*",
+          slash = dbl && glob[i + 2] === "/";
         rx += slash ? "(?:.*/)?" : dbl ? ".*" : "[^/]*";
         i += slash ? 3 : dbl ? 2 : 1;
       } else {
-        rx += ch === "?" ? "[^/]" : "\\^$+?.()|{}[]".includes(ch) ? `\\${ch}` : ch;
+        rx +=
+          ch === "?" ? "[^/]" : "\\^$+?.()|{}[]".includes(ch) ? `\\${ch}` : ch;
         i += 1;
       }
     }
     return new RegExp(`${rx}$`);
   }
 
-  matchesAnyGlob(filePath: string, globs: readonly string[]): readonly string[] {
+  matchesAnyGlob(
+    filePath: string,
+    globs: readonly string[],
+  ): readonly string[] {
     const clean = filePath.replace(/^\/+/, "");
     return globs.filter((g) => this.globToRegExp(g).test(clean));
   }
 
   parseNumstat(numstatOutput: string): readonly DiffFileStatDto[] {
-    return String(numstatOutput ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
-      const [a, d, ...rest] = line.split("\t");
-      return { filePath: resolveRenamedPath(rest.join("\t")), added: a === "-" ? 0 : Number(a) || 0, deleted: d === "-" ? 0 : Number(d) || 0 };
-    });
+    return String(numstatOutput ?? "")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [a, d, ...rest] = line.split("\t");
+        return {
+          filePath: resolveRenamedPath(rest.join("\t")),
+          added: a === "-" ? 0 : Number(a) || 0,
+          deleted: d === "-" ? 0 : Number(d) || 0,
+        };
+      });
   }
 
   detectTestDeletions(rawDiffOutput: string): readonly string[] {
     const violations: string[] = [];
-    for (const block of String(rawDiffOutput ?? "").split(/^diff --git /m).slice(1)) {
-      const filePath = (block.split("\n")[0] ?? "").match(/a\/(.+?) b\/(.+)/)?.[2] ?? "";
+    for (const block of String(rawDiffOutput ?? "")
+      .split(/^diff --git /m)
+      .slice(1)) {
+      const filePath =
+        (block.split("\n")[0] ?? "").match(/a\/(.+?) b\/(.+)/)?.[2] ?? "";
       if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(filePath)) continue;
-      if (/^deleted file mode /m.test(block)) { violations.push(`Deleted test file: ${filePath}`); continue; }
-      let removed = 0, added = 0;
+      if (/^deleted file mode /m.test(block)) {
+        violations.push(`Deleted test file: ${filePath}`);
+        continue;
+      }
+      let removed = 0,
+        added = 0;
       for (const line of block.split("\n")) {
         if (line.startsWith("---") || line.startsWith("+++")) continue;
-        if (/^\-\s*(it|test)\s*\(/.test(line)) removed += 1;
+        if (/^-\s*(it|test)\s*\(/.test(line)) removed += 1;
         else if (/^\+\s*(it|test)\s*\(/.test(line)) added += 1;
       }
-      if (removed > added) violations.push(`Existing test cases removed in ${filePath} (removed: ${removed}, added: ${added})`);
+      if (removed > added)
+        violations.push(
+          `Existing test cases removed in ${filePath} (removed: ${removed}, added: ${added})`,
+        );
     }
     return violations;
   }
 
-  evaluate({ numstatOutput, rawDiffOutput = "", guardrails = {} }: EvaluateDiffGuardrailsInputDto): GuardrailEvaluationDto {
-    const maxFiles = guardrails.maxChangedFiles !== undefined ? guardrails.maxChangedFiles : DEFAULT_MAX_CHANGED_FILES;
-    const maxLines = guardrails.gate2?.maxChangedLines !== undefined ? guardrails.gate2.maxChangedLines : guardrails.maxChangedLines !== undefined ? guardrails.maxChangedLines : DEFAULT_MAX_CHANGED_LINES;
-    const globs = Array.isArray(guardrails.protectedGlobs) ? guardrails.protectedGlobs : DEFAULT_PROTECTED_GLOBS;
+  evaluate({
+    numstatOutput,
+    rawDiffOutput = "",
+    guardrails = {},
+  }: EvaluateDiffGuardrailsInputDto): GuardrailEvaluationDto {
+    const maxFiles =
+      guardrails.maxChangedFiles !== undefined
+        ? guardrails.maxChangedFiles
+        : DEFAULT_MAX_CHANGED_FILES;
+    const maxLines =
+      guardrails.gate2?.maxChangedLines !== undefined
+        ? guardrails.gate2.maxChangedLines
+        : guardrails.maxChangedLines !== undefined
+          ? guardrails.maxChangedLines
+          : DEFAULT_MAX_CHANGED_LINES;
+    const globs = Array.isArray(guardrails.protectedGlobs)
+      ? guardrails.protectedGlobs
+      : DEFAULT_PROTECTED_GLOBS;
     const files = this.parseNumstat(numstatOutput);
-    const totalLinesChanged = files.reduce((s, f) => s + f.added + f.deleted, 0);
+    const totalLinesChanged = files.reduce(
+      (s, f) => s + f.added + f.deleted,
+      0,
+    );
     const violations: string[] = [];
 
-    if (maxFiles !== null && maxFiles > 0 && files.length > maxFiles) violations.push(`Changed files (${files.length}) exceeds maxChangedFiles (${maxFiles}).`);
-    if (maxLines !== null && maxLines > 0 && totalLinesChanged > maxLines) violations.push(`Total changed lines (${totalLinesChanged}) exceeds gate2.maxChangedLines (${maxLines}).`);
+    if (maxFiles !== null && maxFiles > 0 && files.length > maxFiles)
+      violations.push(
+        `Changed files (${files.length}) exceeds maxChangedFiles (${maxFiles}).`,
+      );
+    if (maxLines !== null && maxLines > 0 && totalLinesChanged > maxLines)
+      violations.push(
+        `Total changed lines (${totalLinesChanged}) exceeds gate2.maxChangedLines (${maxLines}).`,
+      );
     for (const f of files) {
       const m = this.matchesAnyGlob(f.filePath, globs);
-      if (m.length > 0) violations.push(`Protected path modified: \`${f.filePath}\` (matched: ${m.join(", ")})`);
+      if (m.length > 0)
+        violations.push(
+          `Protected path modified: \`${f.filePath}\` (matched: ${m.join(", ")})`,
+        );
     }
-    if ((guardrails.forbidTestDeletion ?? true) && rawDiffOutput) violations.push(...this.detectTestDeletions(rawDiffOutput));
-    return { passed: violations.length === 0, changedFilesCount: files.length, totalLinesChanged, changedFiles: files.map((f) => f.filePath), violations };
+    if ((guardrails.forbidTestDeletion ?? true) && rawDiffOutput)
+      violations.push(...this.detectTestDeletions(rawDiffOutput));
+    return {
+      passed: violations.length === 0,
+      changedFilesCount: files.length,
+      totalLinesChanged,
+      changedFiles: files.map((f) => f.filePath),
+      violations,
+    };
   }
 }

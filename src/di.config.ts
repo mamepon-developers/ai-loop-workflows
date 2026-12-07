@@ -1,6 +1,13 @@
 import "reflect-metadata";
 import { Container } from "inversify";
-import { GitHubHttpClient, ShellExecutor, TemplateRenderer, type IGitHubHttpClient, type IShellExecutor, type ITemplateRenderer } from "../core/entities/utility/index.ts";
+import {
+  GitHubHttpClient,
+  type IGitHubHttpClient,
+  type IShellExecutor,
+  type ITemplateRenderer,
+  ShellExecutor,
+  TemplateRenderer,
+} from "../core/entities/utility/index.ts";
 import { DI_TYPES } from "./DITypes.ts";
 import { AdvanceParentProjectHandler } from "./handler/implement/AdvanceParentProjectHandler.ts";
 import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
@@ -31,25 +38,61 @@ import { GitHubContextLoader } from "./router/implement/GitHubContextLoader.ts";
 import { WorkflowRouter } from "./router/implement/WorkflowRouter.ts";
 
 /** Composition Root: sole file binding interfaces (`DI_TYPES`) to `@injectable()` concrete implementations. */
-export function createContainer(env: NodeJS.ProcessEnv = process.env): Container {
+export function createContainer(
+  env: NodeJS.ProcessEnv = process.env,
+): Container {
   const container = new Container();
   let http: GitHubHttpClient | null = null;
-  const getHttp = (): GitHubHttpClient => (http ??= new GitHubHttpClient(env.GH_TOKEN || env.PROJECT_PAT || ""));
+  const getHttp = (): GitHubHttpClient =>
+    (http ??= new GitHubHttpClient(env.GH_TOKEN || env.PROJECT_PAT || ""));
   container.bind<NodeJS.ProcessEnv>(DI_TYPES.ProcessEnv).toConstantValue(env);
-  container.bind<string>(DI_TYPES.ActionOutputPath).toConstantValue(env.GITHUB_OUTPUT ?? "");
-  container.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toDynamicValue(() => new TemplateRenderer()).inSingletonScope();
-  container.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toDynamicValue(() => new ShellExecutor()).inSingletonScope();
-  container.bind<IGitHubHttpClient>(DI_TYPES.GitHubHttpClient).toConstantValue({ rest: (p, i) => getHttp().rest(p, i), graphql: (q, v, h) => getHttp().graphql(q, v, h) });
+  container
+    .bind<string>(DI_TYPES.ActionOutputPath)
+    .toConstantValue(env.GITHUB_OUTPUT ?? "");
+  container
+    .bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer)
+    .toDynamicValue(() => new TemplateRenderer())
+    .inSingletonScope();
+  container
+    .bind<IShellExecutor>(DI_TYPES.ShellExecutor)
+    .toDynamicValue(() => new ShellExecutor())
+    .inSingletonScope();
+  container.bind<IGitHubHttpClient>(DI_TYPES.GitHubHttpClient).toConstantValue({
+    rest: (p, i) => getHttp().rest(p, i),
+    graphql: (q, v, h) => getHttp().graphql(q, v, h),
+  });
   for (const [token, impl] of [
-    [DI_TYPES.BranchLogic, BranchLogic], [DI_TYPES.CacheLogic, CacheLogic], [DI_TYPES.ConfigLogic, ConfigLogic], [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
-    [DI_TYPES.KanbanLogic, KanbanLogic], [DI_TYPES.RiskLogic, RiskLogic], [DI_TYPES.ProjectLogic, ProjectLogic], [DI_TYPES.PrMergeLogic, PrMergeLogic],
-    [DI_TYPES.OidcAuthProvider, OidcAuthProviderImpl], [DI_TYPES.ClaudeRepository, ClaudeRepositoryImpl],
-    [DI_TYPES.KanbanPresenter, KanbanPresenter], [DI_TYPES.IssuePresenter, IssuePresenter], [DI_TYPES.PullRequestPresenter, PullRequestPresenter], [DI_TYPES.ActionOutputPresenter, ActionOutputPresenter],
-    [DI_TYPES.AdvanceParentProjectHandler, AdvanceParentProjectHandler], [DI_TYPES.SyncKanbanHandler, SyncKanbanHandler], [DI_TYPES.ReconcileKanbanHandler, ReconcileKanbanHandler],
-    [DI_TYPES.ResolveCacheHandler, ResolveCacheHandler], [DI_TYPES.DecomposeProjectHandler, DecomposeProjectHandler], [DI_TYPES.WriteSpecHandler, WriteSpecHandler],
-    [DI_TYPES.EvaluateGateHandler, EvaluateGateHandler], [DI_TYPES.ImplementHandler, ImplementHandler], [DI_TYPES.RevisePrHandler, RevisePrHandler],
-    [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler], [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
-    [DI_TYPES.GitHubContextLoader, GitHubContextLoader], [DI_TYPES.WorkflowRouter, WorkflowRouter],
-  ] as const) container.bind(token).to(impl as never).inSingletonScope();
+    [DI_TYPES.BranchLogic, BranchLogic],
+    [DI_TYPES.CacheLogic, CacheLogic],
+    [DI_TYPES.ConfigLogic, ConfigLogic],
+    [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
+    [DI_TYPES.KanbanLogic, KanbanLogic],
+    [DI_TYPES.RiskLogic, RiskLogic],
+    [DI_TYPES.ProjectLogic, ProjectLogic],
+    [DI_TYPES.PrMergeLogic, PrMergeLogic],
+    [DI_TYPES.OidcAuthProvider, OidcAuthProviderImpl],
+    [DI_TYPES.ClaudeRepository, ClaudeRepositoryImpl],
+    [DI_TYPES.KanbanPresenter, KanbanPresenter],
+    [DI_TYPES.IssuePresenter, IssuePresenter],
+    [DI_TYPES.PullRequestPresenter, PullRequestPresenter],
+    [DI_TYPES.ActionOutputPresenter, ActionOutputPresenter],
+    [DI_TYPES.AdvanceParentProjectHandler, AdvanceParentProjectHandler],
+    [DI_TYPES.SyncKanbanHandler, SyncKanbanHandler],
+    [DI_TYPES.ReconcileKanbanHandler, ReconcileKanbanHandler],
+    [DI_TYPES.ResolveCacheHandler, ResolveCacheHandler],
+    [DI_TYPES.DecomposeProjectHandler, DecomposeProjectHandler],
+    [DI_TYPES.WriteSpecHandler, WriteSpecHandler],
+    [DI_TYPES.EvaluateGateHandler, EvaluateGateHandler],
+    [DI_TYPES.ImplementHandler, ImplementHandler],
+    [DI_TYPES.RevisePrHandler, RevisePrHandler],
+    [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
+    [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
+    [DI_TYPES.GitHubContextLoader, GitHubContextLoader],
+    [DI_TYPES.WorkflowRouter, WorkflowRouter],
+  ] as const)
+    container
+      .bind(token)
+      .to(impl as never)
+      .inSingletonScope();
   return container;
 }

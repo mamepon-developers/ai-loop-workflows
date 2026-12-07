@@ -1,15 +1,37 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import * as coreConstants from "../core/entities/constants/index.ts";
-import { BranchName, IssueNumber, KanbanStatus, LabelName, PullRequestNumber, RepositorySlug, RiskImpact, RiskSeverity } from "../core/entities/vo/index.ts";
-import type { AiLoopConfigDto, IssueContextDto, ParentProjectHierarchyDto, PullRequestContextDto, ReviewGateVerdictDto } from "../core/entities/dto/index.ts";
+import type {
+  AiLoopConfigDto,
+  IssueContextDto,
+  ParentProjectHierarchyDto,
+  PullRequestContextDto,
+  ReviewGateVerdictDto,
+} from "../core/entities/dto/index.ts";
+import {
+  BranchName,
+  IssueNumber,
+  KanbanStatus,
+  LabelName,
+  PullRequestNumber,
+  RepositorySlug,
+  RiskImpact,
+  RiskSeverity,
+} from "../core/entities/vo/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 test("core/entities/constants and core/entities/dto do not depend on src/", () => {
-  for (const dir of ["constants", "dto"].map((d) => join(ROOT, "core", "entities", d))) {
-    for (const file of readdirSync(dir)) assert.doesNotMatch(readFileSync(join(dir, file), "utf8"), /from\s+["'][^"']*\/src\//, file);
+  for (const dir of ["constants", "dto"].map((d) =>
+    join(ROOT, "core", "entities", d),
+  )) {
+    for (const file of readdirSync(dir))
+      assert.doesNotMatch(
+        readFileSync(join(dir, file), "utf8"),
+        /from\s+["'][^"']*\/src\//,
+        file,
+      );
   }
 });
 
@@ -24,7 +46,11 @@ test("core labels and guardrail defaults match expected workflow thresholds (19 
   assert.equal(Object.keys(coreConstants.LABEL_COLORS).length, 19);
   assert.equal(Object.keys(coreConstants.LABEL_DESCRIPTIONS).length, 19);
   assert.ok(coreConstants.AUTOMATED_SYSTEM_COMMENT_PREFIXES.length > 0);
-  const thresholds = (c: typeof coreConstants) => [c.DEFAULT_MAX_CHANGED_FILES, c.DEFAULT_MAX_CHANGED_LINES, c.DEFAULT_MAX_REVIEW_ITERATIONS];
+  const thresholds = (c: typeof coreConstants) => [
+    c.DEFAULT_MAX_CHANGED_FILES,
+    c.DEFAULT_MAX_CHANGED_LINES,
+    c.DEFAULT_MAX_REVIEW_ITERATIONS,
+  ];
   assert.deepEqual(thresholds(coreConstants), [12, 400, 3]);
   assert.equal(coreConstants.CLAUDE_MAX_TURNS.IMPLEMENTER, 50);
   assert.equal(coreConstants.CLAUDE_MAX_TURNS.PR_REVISER, 50);
@@ -32,23 +58,51 @@ test("core labels and guardrail defaults match expected workflow thresholds (19 
 
 test("context and decision DTOs are built from value objects", () => {
   const issue: IssueContextDto = {
-    repository: new RepositorySlug("mamepon-developers/ai-loop-workflows"), issueNumber: new IssueNumber(155), state: "open",
-    title: "constants and DTOs", body: "", labels: [new LabelName("AI"), new LabelName("status:ready")],
-    status: KanbanStatus.Ready, impact: RiskImpact.Low, severity: RiskSeverity.Low,
+    repository: new RepositorySlug("mamepon-developers/ai-loop-workflows"),
+    issueNumber: new IssueNumber(155),
+    state: "open",
+    title: "constants and DTOs",
+    body: "",
+    labels: [new LabelName("AI"), new LabelName("status:ready")],
+    status: KanbanStatus.Ready,
+    impact: RiskImpact.Low,
+    severity: RiskSeverity.Low,
   };
   const pr: PullRequestContextDto = {
-    repository: issue.repository, pullRequestNumber: new PullRequestNumber(168), linkedIssueNumber: issue.issueNumber,
-    headBranch: new BranchName("feature/issue-155"), baseBranch: new BranchName("feature/base-issue-152"), title: "feat", body: "",
-    labels: [new LabelName("AI"), new LabelName(coreConstants.LABEL_AUTO_RELEASE_ELIGIBLE)],
+    repository: issue.repository,
+    pullRequestNumber: new PullRequestNumber(168),
+    linkedIssueNumber: issue.issueNumber,
+    headBranch: new BranchName("feature/issue-155"),
+    baseBranch: new BranchName("feature/base-issue-152"),
+    title: "feat",
+    body: "",
+    labels: [
+      new LabelName("AI"),
+      new LabelName(coreConstants.LABEL_AUTO_RELEASE_ELIGIBLE),
+    ],
   };
   const hierarchy: ParentProjectHierarchyDto = {
-    parent: { ...issue, issueNumber: new IssueNumber(152), status: KanbanStatus.Project }, subIssues: [issue], integrationBranch: pr.baseBranch,
+    parent: {
+      ...issue,
+      issueNumber: new IssueNumber(152),
+      status: KanbanStatus.Project,
+    },
+    subIssues: [issue],
+    integrationBranch: pr.baseBranch,
   };
   const verdict: ReviewGateVerdictDto = {
-    eligible: true, nextStatus: KanbanStatus.InReview, impact: RiskImpact.Low, severity: RiskSeverity.Low,
-    specAligned: true, hardPassed: true, verdictHeader: "ok", nextStepGuide: "",
+    eligible: true,
+    nextStatus: KanbanStatus.InReview,
+    impact: RiskImpact.Low,
+    severity: RiskSeverity.Low,
+    specAligned: true,
+    hardPassed: true,
+    verdictHeader: "ok",
+    nextStepGuide: "",
   };
-  assert.ok(issue.repository.isValid() && issue.labels.every((l) => l.isValid()));
+  assert.ok(
+    issue.repository.isValid() && issue.labels.every((l) => l.isValid()),
+  );
   assert.ok(pr.headBranch.isValid() && pr.baseBranch.isValid());
   assert.equal(pr.linkedIssueNumber?.getValue(), 155);
   assert.equal(issue.state, "open");
@@ -58,9 +112,23 @@ test("context and decision DTOs are built from value objects", () => {
 });
 
 test("AiLoopConfigDto can wrap the caller-repo starter config with VO-typed fields", () => {
-  const raw = JSON.parse(readFileSync(join(ROOT, "templates", "caller-repo", ".github", "ai-loop.config.json"), "utf8"));
-  const config: AiLoopConfigDto = { ...raw, aiLabel: new LabelName(raw.aiLabel) };
+  const raw = JSON.parse(
+    readFileSync(
+      join(ROOT, "templates", "caller-repo", ".github", "ai-loop.config.json"),
+      "utf8",
+    ),
+  );
+  const config: AiLoopConfigDto = {
+    ...raw,
+    aiLabel: new LabelName(raw.aiLabel),
+  };
   assert.equal(config.aiLabel.isValid(), true);
-  assert.equal(config.branches.issue, coreConstants.DEFAULT_ISSUE_BRANCH_PATTERN);
-  assert.equal(config.pullRequest.issue.titleTemplate, coreConstants.DEFAULT_ISSUE_PR_TITLE_TEMPLATE);
+  assert.equal(
+    config.branches.issue,
+    coreConstants.DEFAULT_ISSUE_BRANCH_PATTERN,
+  );
+  assert.equal(
+    config.pullRequest.issue.titleTemplate,
+    coreConstants.DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
+  );
 });

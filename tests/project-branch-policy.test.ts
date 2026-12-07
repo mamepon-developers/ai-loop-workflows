@@ -196,7 +196,11 @@ describe("evaluateProjectIntegrationAction", () => {
         projectBranchExists: true,
         existingIntegrationPrNumber: invalid,
       });
-      assert.equal(result.action, "open_integration_pr", `input: ${String(invalid)}`);
+      assert.equal(
+        result.action,
+        "open_integration_pr",
+        `input: ${String(invalid)}`,
+      );
     }
   });
 });
@@ -221,18 +225,34 @@ describe("formatPullRequestBaseBranchNote", () => {
       parentLabels: ["status:project"],
       projectBranchExists: true,
     });
-    const note = formatPullRequestBaseBranchNote({ decision, parentIssueNumber: 64 });
+    const note = formatPullRequestBaseBranchNote({
+      decision,
+      parentIssueNumber: 64,
+    });
     assert.match(note, /親 Project #64/);
     assert.match(note, /`ai\/project-64`/);
   });
 
   it("returns an empty string for default-branch PRs or invalid parent numbers", () => {
     const fallback = resolveImplementationBaseBranch({ defaultBranch: "main" });
-    assert.equal(formatPullRequestBaseBranchNote({ decision: fallback, parentIssueNumber: 64 }), "");
-    const projectDecision = { baseBranch: "ai/project-64", isProjectBranch: true, reason: "" };
+    assert.equal(
+      formatPullRequestBaseBranchNote({
+        decision: fallback,
+        parentIssueNumber: 64,
+      }),
+      "",
+    );
+    const projectDecision = {
+      baseBranch: "ai/project-64",
+      isProjectBranch: true,
+      reason: "",
+    };
     for (const invalid of [null, undefined, 0, -1, 1.5]) {
       assert.equal(
-        formatPullRequestBaseBranchNote({ decision: projectDecision, parentIssueNumber: invalid }),
+        formatPullRequestBaseBranchNote({
+          decision: projectDecision,
+          parentIssueNumber: invalid,
+        }),
         "",
         `input: ${String(invalid)}`,
       );
@@ -248,7 +268,10 @@ describe("formatPullRequestBaseBranchNote", () => {
     });
     const projectBody = renderMarkdownTemplate("github/pull-request/body.md", {
       ISSUE_NUMBER: 73,
-      BASE_BRANCH_NOTE: formatPullRequestBaseBranchNote({ decision, parentIssueNumber: 64 }),
+      BASE_BRANCH_NOTE: formatPullRequestBaseBranchNote({
+        decision,
+        parentIssueNumber: 64,
+      }),
     });
     assert.ok(projectBody.includes("Refs #73"));
     assert.ok(projectBody.includes("親 Project #64"));
@@ -303,7 +326,10 @@ describe("buildProjectBaseBranchName with naming pattern", () => {
   it("still throws for invalid issue numbers with a custom pattern", () => {
     for (const invalid of [0, -1, 1.5, Number.NaN]) {
       assert.throws(() =>
-        buildProjectBaseBranchName(invalid, "feature/base-issue-{{ISSUE_NUMBER}}"),
+        buildProjectBaseBranchName(
+          invalid,
+          "feature/base-issue-{{ISSUE_NUMBER}}",
+        ),
       );
     }
   });
@@ -318,14 +344,22 @@ describe("buildIssueBranchName", () => {
 
   it("uses branches.childIssue when the Issue has a parent Project", () => {
     assert.equal(
-      buildIssueBranchName({ issueNumber: 72, hasParentProject: true, branches }),
+      buildIssueBranchName({
+        issueNumber: 72,
+        hasParentProject: true,
+        branches,
+      }),
       "feature/child-issue-72",
     );
   });
 
   it("uses branches.issue when the Issue has no parent Project", () => {
     assert.equal(
-      buildIssueBranchName({ issueNumber: 72, hasParentProject: false, branches }),
+      buildIssueBranchName({
+        issueNumber: 72,
+        hasParentProject: false,
+        branches,
+      }),
       "feature/issue-72",
     );
   });
@@ -424,7 +458,11 @@ describe("resolveImplementationBaseBranch with projectBranchPattern", () => {
     const cases = [
       { ...projectParent, projectBranchExists: true },
       { ...projectParent, projectBranchExists: false },
-      { ...projectParent, parentLabels: ["status:backlog"], projectBranchExists: true },
+      {
+        ...projectParent,
+        parentLabels: ["status:backlog"],
+        projectBranchExists: true,
+      },
       { ...projectParent, parentIssueNumber: null, projectBranchExists: true },
     ];
     for (const input of cases) {
