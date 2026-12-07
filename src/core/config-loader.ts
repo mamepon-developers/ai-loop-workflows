@@ -89,11 +89,13 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
     gate1: {
       enabled: true,
       requireRiskLabels: true,
+      maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
     },
     gate2: {
       enabled: true,
       checkRiskMatrix: true,
       checkSpecAlignment: true,
+      maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
     },
     maxChangedFiles: DEFAULT_MAX_CHANGED_FILES,
     maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
@@ -162,9 +164,50 @@ export function normalizeMaxReviewIterations(raw: unknown): number {
     : DEFAULT_MAX_REVIEW_ITERATIONS;
 }
 
+type MaxChangedLinesValue = { valid: true; value: number | null } | { valid: false };
+
+/**
+ * 変更行数上限の 1 値を検証する。0 以上の整数または `null` のみ有効で、
+ * `0` / `null` は「上限なし」として `null` に揃える。それ以外は未指定扱い。
+ */
+function parseMaxChangedLines(raw: unknown): MaxChangedLinesValue {
+  if (raw === null) return { valid: true, value: null };
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 0) {
+    return { valid: true, value: raw === 0 ? null : raw };
+  }
+  return { valid: false };
+}
+
+/**
+ * 関門①／関門② の変更行数上限を正規化する。
+ * - 関門②: `gate2.maxChangedLines` → 互換 `maxChangedLines` → デフォルト(400)
+ * - 関門①: `gate1.maxChangedLines` → 関門② の値
+ * - 関門② に上限がある場合、関門① は常に `関門① <= 関門②` に切り詰める。
+ */
+export function normalizeGateMaxChangedLines(raw?: PartialGuardrailsConfig): {
+  gate1: number | null;
+  gate2: number | null;
+} {
+  const gate2Raw = parseMaxChangedLines(raw?.gate2?.maxChangedLines);
+  const legacyRaw = parseMaxChangedLines(raw?.maxChangedLines);
+  const gate2 = gate2Raw.valid
+    ? gate2Raw.value
+    : legacyRaw.valid
+      ? legacyRaw.value
+      : DEFAULT_MAX_CHANGED_LINES;
+
+  const gate1Raw = parseMaxChangedLines(raw?.gate1?.maxChangedLines);
+  let gate1 = gate1Raw.valid ? gate1Raw.value : gate2;
+  if (gate2 !== null && (gate1 === null || gate1 > gate2)) {
+    gate1 = gate2;
+  }
+  return { gate1, gate2 };
+}
+
 export function normalizeGuardrailsConfig(
   raw?: PartialGuardrailsConfig,
 ): GuardrailsConfig {
+  const maxChangedLines = normalizeGateMaxChangedLines(raw);
   return {
     ...DEFAULT_CONFIG.guardrails,
     ...(raw ?? {}),
@@ -173,11 +216,14 @@ export function normalizeGuardrailsConfig(
     gate1: {
       ...DEFAULT_CONFIG.guardrails.gate1,
       ...(raw?.gate1 ?? {}),
+      maxChangedLines: maxChangedLines.gate1,
     },
     gate2: {
       ...DEFAULT_CONFIG.guardrails.gate2,
       ...(raw?.gate2 ?? {}),
+      maxChangedLines: maxChangedLines.gate2,
     },
+    maxChangedLines: maxChangedLines.gate2,
     protectedGlobs: Array.isArray(raw?.protectedGlobs)
       ? raw.protectedGlobs
       : DEFAULT_CONFIG.guardrails.protectedGlobs,

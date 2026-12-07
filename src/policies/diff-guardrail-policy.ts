@@ -136,13 +136,14 @@ export function evaluateDiffGuardrails({
     );
   }
 
+  const gate2MaxChangedLines = rules.gate2.maxChangedLines;
   if (
-    rules.maxChangedLines !== null &&
-    rules.maxChangedLines > 0 &&
-    totalLinesChanged > rules.maxChangedLines
+    gate2MaxChangedLines !== null &&
+    gate2MaxChangedLines > 0 &&
+    totalLinesChanged > gate2MaxChangedLines
   ) {
     violations.push(
-      `Total changed lines (${totalLinesChanged}) exceeds maxChangedLines (${rules.maxChangedLines}).`,
+      `Total changed lines (${totalLinesChanged}) exceeds gate2.maxChangedLines (${gate2MaxChangedLines}).`,
     );
   }
 

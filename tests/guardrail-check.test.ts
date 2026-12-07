@@ -181,3 +181,40 @@ describe("evaluateDiffGuardrails", () => {
     );
   });
 });
+
+describe("evaluateDiffGuardrails gate2.maxChangedLines", () => {
+  const numstatOutput = Array.from(
+    { length: 9 },
+    (_, idx) => `40\t10\tsrc/f${idx}.ts`,
+  ).join("\n");
+
+  it("judges changed lines by gate2.maxChangedLines, not gate1", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput,
+      config: {
+        guardrails: {
+          gate1: { maxChangedLines: 100 },
+          gate2: { maxChangedLines: 500 },
+          protectedGlobs: [],
+        },
+      },
+    });
+    assert.equal(res.totalLinesChanged, 450);
+    assert.equal(res.passed, true);
+    assert.ok(!res.violations.some((v) => v.includes("maxChangedLines")));
+  });
+
+  it("reports a gate2.maxChangedLines violation when the diff exceeds gate2", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput,
+      config: {
+        guardrails: {
+          gate2: { maxChangedLines: 400 },
+          protectedGlobs: [],
+        },
+      },
+    });
+    assert.equal(res.passed, false);
+    assert.ok(res.violations.some((v) => v.includes("gate2.maxChangedLines (400)")));
+  });
+});

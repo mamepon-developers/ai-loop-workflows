@@ -386,3 +386,81 @@ describe("normalizeMaxReviewIterations", () => {
     assert.equal(normalizeConfig({}).guardrails.maxReviewIterations, 3);
   });
 });
+
+describe("gate1 / gate2 maxChangedLines normalization", () => {
+  function lines(raw: PartialAiLoopConfig): [number | null, number | null, number | null] {
+    const g = normalizeConfig(raw).guardrails;
+    return [g.gate1.maxChangedLines, g.gate2.maxChangedLines, g.maxChangedLines];
+  }
+
+  it("defaults both gates (and the legacy key) to 400", () => {
+    assert.deepEqual(lines({}), [400, 400, 400]);
+  });
+
+  it("allows gate1 and gate2 to be configured separately", () => {
+    assert.deepEqual(
+      lines({ guardrails: { gate1: { maxChangedLines: 300 }, gate2: { maxChangedLines: 500 } } }),
+      [300, 500, 500],
+    );
+  });
+
+  it("clamps gate1 to gate2 when gate1 exceeds gate2", () => {
+    assert.deepEqual(
+      lines({ guardrails: { gate1: { maxChangedLines: 600 }, gate2: { maxChangedLines: 500 } } }),
+      [500, 500, 500],
+    );
+  });
+
+  it("does not allow gate1 to be unlimited when gate2 has a limit", () => {
+    assert.deepEqual(
+      lines({ guardrails: { gate1: { maxChangedLines: null }, gate2: { maxChangedLines: 500 } } }),
+      [500, 500, 500],
+    );
+    assert.deepEqual(
+      lines({ guardrails: { gate1: { maxChangedLines: 0 }, gate2: { maxChangedLines: 500 } } }),
+      [500, 500, 500],
+    );
+  });
+
+  it("treats gate2 = 0 / null as unlimited, and gate1 follows when omitted", () => {
+    assert.deepEqual(lines({ guardrails: { gate2: { maxChangedLines: 0 } } }), [null, null, null]);
+    assert.deepEqual(lines({ guardrails: { gate2: { maxChangedLines: null } } }), [null, null, null]);
+  });
+
+  it("keeps gate1 as-is when gate2 is unlimited", () => {
+    assert.deepEqual(
+      lines({ guardrails: { gate1: { maxChangedLines: 200 }, gate2: { maxChangedLines: null } } }),
+      [200, null, null],
+    );
+  });
+
+  it("falls back to the legacy guardrails.maxChangedLines", () => {
+    assert.deepEqual(lines({ guardrails: { maxChangedLines: 250 } }), [250, 250, 250]);
+    assert.deepEqual(
+      lines({ guardrails: { maxChangedLines: 250, gate1: { maxChangedLines: 100 } } }),
+      [100, 250, 250],
+    );
+    assert.deepEqual(
+      lines({ guardrails: { maxChangedLines: 250, gate2: { maxChangedLines: 500 } } }),
+      [500, 500, 500],
+    );
+  });
+
+  it("treats negative, fractional and non-numeric values as unspecified", () => {
+    for (const invalid of [-1, 1.5, "abc"] as unknown[]) {
+      const bad = invalid as number;
+      assert.deepEqual(
+        lines({ guardrails: { gate1: { maxChangedLines: bad }, gate2: { maxChangedLines: bad } } }),
+        [400, 400, 400],
+      );
+      assert.deepEqual(
+        lines({ guardrails: { maxChangedLines: 250, gate2: { maxChangedLines: bad } } }),
+        [250, 250, 250],
+      );
+      assert.deepEqual(
+        lines({ guardrails: { maxChangedLines: bad, gate1: { maxChangedLines: bad } } }),
+        [400, 400, 400],
+      );
+    }
+  });
+});

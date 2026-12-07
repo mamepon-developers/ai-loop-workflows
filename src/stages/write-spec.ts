@@ -164,8 +164,9 @@ try {
         ? String(config.guardrails.maxChangedFiles)
         : "上限なし",
     MAX_CHANGED_LINES:
-      config.guardrails.maxChangedLines && config.guardrails.maxChangedLines > 0
-        ? String(config.guardrails.maxChangedLines)
+      config.guardrails.gate1.maxChangedLines &&
+      config.guardrails.gate1.maxChangedLines > 0
+        ? String(config.guardrails.gate1.maxChangedLines)
         : "上限なし",
   });
 
