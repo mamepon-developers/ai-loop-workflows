@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { PROJECT_INTEGRATION_PR_LINE_MARKER } from "../core/entities/constants/index.ts";
 import {
   buildProjectIntegrationPrVariables,
   ensureLinkedIssueReference,
+  extractLinkedIssueNumber,
   extractProjectOverview,
   formatProjectIntegrationPrLine,
   formatSubIssueList,
@@ -10,9 +12,7 @@ import {
   PROJECT_OVERVIEW_MAX_CHARS,
   renderPullRequestTitle,
   upsertProjectIntegrationPrLine,
-} from "../src/policies/pull-request-policy.ts";
-import { extractLinkedIssueNumber } from "../src/policies/risk-policy.ts";
-import { PROJECT_INTEGRATION_PR_LINE_MARKER } from "../src/core/constants.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 const DEFAULT_TITLE = "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})";
 

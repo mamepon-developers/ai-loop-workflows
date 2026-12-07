@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { renderPrompt } from "../src/core/template-engine.ts";
+import { renderPrompt } from "./helpers/di-policy-adapters.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -14,10 +14,10 @@ const LANGUAGE_PROMPTS = [
 ];
 
 const LANGUAGE_STAGES = [
-  "src/stages/write-spec.ts",
-  "src/stages/decompose-project.ts",
-  "src/stages/deploy-and-discover.ts",
-  "src/stages/evaluate-gate.ts",
+  "src/handler/implement/WriteSpecHandler.ts",
+  "src/handler/implement/DecomposeProjectHandler.ts",
+  "src/handler/implement/DeployAndDiscoverHandler.ts",
+  "src/handler/implement/EvaluateGateHandler.ts",
 ];
 
 function readRepoFile(relativePath: string): string {

@@ -5,7 +5,7 @@ import {
   createGitHubClient,
   isRetryableHttpStatus,
   isTransientGraphQLError,
-} from "../src/core/github-client.ts";
+} from "./helpers/di-github-client-adapter.ts";
 
 function jsonResponse(body: unknown, status = 200, extraHeaders?: HeadersInit): Response {
   return new Response(JSON.stringify(body), {

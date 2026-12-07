@@ -3,20 +3,21 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { extractJsonFromModelOutput } from "../src/core/claude-runner.ts";
-import { formatGitHubNoreplyIdentity } from "../src/core/github-client.ts";
 import {
   applyVerifiedChecklistIndices,
+  buildProjectIntegrationPrVariables,
+  extractJsonFromModelOutput,
+  extractLinkedIssueNumber,
   extractUncheckedChecklistItems,
+  formatGitHubNoreplyIdentity,
+  hasSpecMarker,
   renderMarkdownTemplate,
   renderMarkdownTemplateWithOverride,
   renderPrompt,
-  resolveRepoTemplatePath,
   renderTemplateString,
+  resolveRepoTemplatePath,
   upsertPullRequestSection,
-} from "../src/core/template-engine.ts";
-import { buildProjectIntegrationPrVariables } from "../src/policies/pull-request-policy.ts";
-import { extractLinkedIssueNumber, hasSpecMarker } from "../src/policies/risk-policy.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 describe("template-engine & claude JSON parser", () => {
   it("renders placeholders safely without recursive expansion or $-pattern bugs", () => {

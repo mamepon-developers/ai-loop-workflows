@@ -1,0 +1,101 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { Container, injectable } from "inversify";
+import { TemplateRenderer } from "../core/entities/utility/index.ts";
+import type { ITemplateRenderer } from "../core/entities/utility/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import type { ClaudeProcessRunnerFn, OidcConfigDto, PreparedClaudeAuthEnvDto, ResolvedAnthropicAuthDto } from "../src/repository/dto/InternalClaudeInvocationDto.ts";
+import { ClaudeRepositoryImpl } from "../src/repository/implement/ClaudeRepositoryImpl.ts";
+import { OidcAuthProviderImpl } from "../src/repository/implement/OidcAuthProviderImpl.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
+
+describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
+  it("keeps src/repository/ free of router / handler / presenter / logic / legacy dependencies", () => {
+    const repoRoot = join(import.meta.dirname, "..", "src", "repository");
+    for (const sub of ["dto", "interfaces", "implement"]) {
+      for (const file of readdirSync(join(repoRoot, sub))) {
+        const src = readFileSync(join(repoRoot, sub, file), "utf8");
+        assert.doesNotMatch(src, /from\s+["'][^"']*\/(router|handler|presenter|logic|stages|policies|types)\//, file);
+      }
+    }
+    const implSrc = readFileSync(join(repoRoot, "implement", "ClaudeRepositoryImpl.ts"), "utf8");
+    assert.doesNotMatch(implSrc, /OidcAuthProviderImpl/, "ClaudeRepositoryImpl must not import concrete OidcAuthProviderImpl");
+  });
+
+  it("resolves OidcAuthProviderImpl via Inversify and handles OIDC / ANTHROPIC_API_KEY fallback & profile writing", async () => {
+    const c = new Container();
+    c.bind<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider).to(OidcAuthProviderImpl).inSingletonScope();
+    const oidc = c.get<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider);
+
+    const resolvedOidc = oidc.resolveAuth({ ANTHROPIC_FEDERATION_RULE_ID: "fdrl_1", ANTHROPIC_ORGANIZATION_ID: "org_1" });
+    assert.equal(resolvedOidc.mode, "oidc");
+    if (resolvedOidc.mode === "oidc") assert.equal(resolvedOidc.oidc.audience, "https://api.anthropic.com");
+
+    const resolvedKey = oidc.resolveAuth({ ANTHROPIC_API_KEY: "sk-ant-key" });
+    assert.deepEqual(resolvedKey, { mode: "api-key", apiKey: "sk-ant-key" });
+    assert.equal(oidc.hasConfiguredAuth({ ANTHROPIC_API_KEY: "sk-ant-key" }), true);
+    assert.equal(oidc.hasConfiguredAuth({}), false);
+    assert.throws(() => oidc.resolveAuth({ ANTHROPIC_FEDERATION_RULE_ID: "fdrl_only" }), /requires both/);
+
+    const preparedKey = await oidc.prepareAuthEnv(undefined, { ANTHROPIC_API_KEY: "sk-ant-fallback" });
+    assert.equal(preparedKey.env.ANTHROPIC_API_KEY, "sk-ant-fallback");
+    preparedKey.cleanup();
+
+    const dir = mkdtempSync(join(tmpdir(), "repo-oidc-"));
+    try {
+      const profileDir = oidc.writeFederationProfile(dir, { federationRuleId: "f", organizationId: "o", serviceAccountId: "s", workspaceId: "w", audience: "https://api.anthropic.com" });
+      const profilePath = join(profileDir, "configs", "default.json");
+      assert.equal(existsSync(profilePath), true);
+      assert.deepEqual(JSON.parse(readFileSync(profilePath, "utf8")), { version: "1.0", authentication: { type: "oidc_federation" } });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves ClaudeRepositoryImpl with mocked IOidcAuthProvider & processRunner for runJson and runAgent", async () => {
+    let cleanedUp = 0;
+    const calls: Array<{ cmd: string; args: readonly string[]; inheritStdio: boolean; token?: string }> = [];
+
+    @injectable()
+    class MockOidcAuth implements IOidcAuthProvider {
+      resolveAuth(): ResolvedAnthropicAuthDto { return { mode: "api-key", apiKey: "mock-key" }; }
+      hasConfiguredAuth(): boolean { return true; }
+      async fetchGitHubOidcToken(): Promise<string> { return "jwt"; }
+      writeFederationProfile(baseDir: string, _o: OidcConfigDto): string { return baseDir; }
+      async prepareAuthEnv(): Promise<PreparedClaudeAuthEnvDto> {
+        return { env: { MOCK_TOKEN: "oidc-ok" }, cleanup: () => { cleanedUp += 1; } };
+      }
+    }
+
+    const fakeRunner: ClaudeProcessRunnerFn = async (cmd, args, opts) => {
+      calls.push({ cmd, args, inheritStdio: opts.inheritStdio, token: opts.env.MOCK_TOKEN });
+      const envelope = JSON.stringify({ type: "result", subtype: "success", is_error: false, result: '```json\n{"impact":"Low","ok":true}\n```' });
+      return { code: 0, stdout: envelope, stderr: "" };
+    };
+
+    const c = new Container();
+    c.bind<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider).to(MockOidcAuth).inSingletonScope();
+    c.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toConstantValue(new TemplateRenderer());
+    c.bind<ClaudeProcessRunnerFn>(DI_TYPES.ClaudeProcessRunner).toConstantValue(fakeRunner);
+    c.bind<IClaudeRepository>(DI_TYPES.ClaudeRepository).to(ClaudeRepositoryImpl).inSingletonScope();
+
+    const repo = c.get<IClaudeRepository>(DI_TYPES.ClaudeRepository);
+    const jsonRes = await repo.runJson<{ impact: string; ok: boolean }>({ prompt: "Evaluate {{TARGET}}", variables: { TARGET: "issue-159" }, maxTurns: 8 });
+    assert.deepEqual(jsonRes, { impact: "Low", ok: true });
+    assert.equal(calls[0]?.args[1], "Evaluate issue-159");
+    assert.equal(calls[0]?.inheritStdio, false);
+    assert.equal(calls[0]?.token, "oidc-ok");
+
+    await repo.runAgent({ promptFileName: "review-judge.md", variables: { OUTPUT_LANGUAGE: "Japanese" }, maxTurns: 5 });
+    assert.equal(calls[1]?.inheritStdio, true);
+    assert.equal(cleanedUp, 2);
+
+    assert.throws(() => repo.extractJson(JSON.stringify({ type: "result", subtype: "err", is_error: true, result: "boom" })), /Claude Code reported an error/);
+    assert.throws(() => repo.extractJson(""), /empty output/);
+  });
+});

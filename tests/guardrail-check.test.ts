@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normalizeConfig } from "../src/core/config-loader.ts";
 import {
   evaluateDiffGuardrails,
+  normalizeConfig,
   parseNumstat,
-} from "../src/policies/diff-guardrail-policy.ts";
-import type { PartialAiLoopConfig } from "../src/types/domain.ts";
+  type PartialAiLoopConfig,
+} from "./helpers/di-policy-adapters.ts";
 
 const sampleMonorepoConfig: PartialAiLoopConfig = {
   guardrails: {

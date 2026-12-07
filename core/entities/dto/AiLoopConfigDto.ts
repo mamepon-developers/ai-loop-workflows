@@ -1,0 +1,64 @@
+import type { KanbanStatusValue, LabelName, RiskLevelValue } from "../vo/index.ts";
+
+export type KanbanReconcileModeDto = "board-wins" | "label-wins" | "latest-wins";
+
+export type RiskMatrixDto = Readonly<Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>>;
+
+export interface BoardConfigDto {
+  readonly owner: string;
+  readonly projectNumber: number | null;
+  readonly reconcileMode: KanbanReconcileModeDto;
+  readonly fields: { readonly status: string; readonly impact: string; readonly severity: string };
+  readonly statuses: Readonly<Record<KanbanStatusValue, string>>;
+}
+
+export type RepoCommandsDto = Readonly<Record<"install" | "lint" | "typecheck" | "build" | "test" | "smokeTest", string>>;
+
+export interface GuardrailsConfigDto {
+  readonly riskMatrix: RiskMatrixDto;
+  readonly gate1: { readonly enabled: boolean; readonly requireRiskLabels: boolean; readonly maxChangedLines: number | null };
+  readonly gate2: { readonly enabled: boolean; readonly checkRiskMatrix: boolean; readonly checkSpecAlignment: boolean; readonly maxChangedLines: number | null };
+  readonly maxChangedFiles: number | null;
+  readonly maxChangedLines: number | null;
+  readonly maxReviewIterations: number;
+  readonly autoRebaseOnConflict: boolean;
+  readonly protectedGlobs: readonly string[];
+  readonly forbidTestDeletion: boolean;
+}
+
+type OidcConfigKey = "federationRuleId" | "organizationId" | "serviceAccountId" | "workspaceId" | "audience";
+export interface AnthropicConfigDto {
+  readonly oidc: Readonly<Record<OidcConfigKey, string>>;
+}
+
+export interface LoopConfigDto {
+  readonly enabled: boolean;
+  readonly maxOpenAiBacklogIssues: number;
+  readonly focusAreas: readonly string[];
+}
+
+/** Branch name patterns containing the `{{ISSUE_NUMBER}}` placeholder. */
+export type BranchPatternsDto = Readonly<Record<"projectBase" | "issue" | "childIssue", string>>;
+
+export type PullRequestTemplateDto = Readonly<Record<"titleTemplate" | "bodyTemplatePath", string>>;
+
+export interface PullRequestTemplatesDto {
+  readonly issue: PullRequestTemplateDto;
+  readonly projectIntegration: PullRequestTemplateDto;
+}
+
+/** Fully-resolved `ai-loop.config.json` passed between layers. */
+export interface AiLoopConfigDto {
+  readonly aiLabel: LabelName;
+  readonly language: string;
+  readonly anthropic: AnthropicConfigDto;
+  readonly board: BoardConfigDto;
+  readonly nodeVersion: string;
+  readonly packageManager: string;
+  readonly commands: RepoCommandsDto;
+  readonly guardrails: GuardrailsConfigDto;
+  readonly reviewers: readonly string[];
+  readonly loop: LoopConfigDto;
+  readonly branches: BranchPatternsDto;
+  readonly pullRequest: PullRequestTemplatesDto;
+}

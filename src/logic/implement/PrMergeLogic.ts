@@ -1,0 +1,97 @@
+import { inject, injectable } from "inversify";
+import { DEFAULT_AI_LABEL, DEFAULT_AUTO_REBASE_ON_CONFLICT, DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES, DEFAULT_MAX_REVIEW_ITERATIONS, LABEL_AUTO_RELEASE_BLOCKED, LABEL_AUTO_RELEASE_ELIGIBLE, REVISION_SUMMARY_COMMENT_MARKER } from "../../../core/entities/constants/index.ts";
+import type { ReleasePromotionDecisionDto } from "../../../core/entities/dto/index.ts";
+import { BranchName, IssueNumber } from "../../../core/entities/vo/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
+import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
+import type { DiscoveryQuotaDecisionDto, IPrMergeLogic, MergeConflictActionDto, PullRequestInlineCommentInputDto, PullRequestReviewInputDto, ReviewRevisionDecisionDto, RevisionReplyDto } from "../interfaces/IPrMergeLogic.ts";
+import type { IRiskLogic } from "../interfaces/IRiskLogic.ts";
+
+const branchStr = (b: BranchName | string): string => (b instanceof BranchName ? b.getValue() : String(b ?? "")).trim(), MAX_SUMMARY_CHARS = 60_000;
+
+@injectable()
+export class PrMergeLogic implements IPrMergeLogic {
+  constructor(@inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic, @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic, @inject(DI_TYPES.DiffGuardrailLogic) private readonly diffGuardrailLogic: IDiffGuardrailLogic) {}
+  extractLinkedIssueNumber(text?: string | null): IssueNumber | null {
+    const m = String(text ?? "").match(/\b(?:Closes|Fixes|Resolves|Refs|Issue)\s+#(\d+)\b/i), vo = m ? new IssueNumber(Number(m[1])) : null;
+    return vo?.isValid() ? vo : null;
+  }
+  selectRevisionReplyTargetComments(inlineComments: readonly PullRequestInlineCommentInputDto[] = [], targetReviewId?: number | null): readonly PullRequestInlineCommentInputDto[] {
+    const human = inlineComments.filter((c) => !this.kanbanLogic.isBotLogin(c.user?.login, c.user?.type) && Boolean(String(c.body ?? "").trim()));
+    if (!targetReviewId) return human;
+    const rel = human.filter((c) => c.pull_request_review_id === targetReviewId);
+    return rel.length > 0 ? rel : human;
+  }
+  sanitizeRevisionReplies(replies: unknown, allowedIds: Iterable<number>): readonly RevisionReplyDto[] {
+    if (!Array.isArray(replies)) return [];
+    const allowed = new Set(allowedIds), seen = new Set<number>(), out: RevisionReplyDto[] = [];
+    for (const item of replies) {
+      if (!item || typeof item !== "object") continue;
+      const { comment_id: id, reply } = item as { comment_id?: unknown; reply?: unknown };
+      const text = typeof reply === "string" ? reply.trim() : "";
+      if (typeof id === "number" && Number.isInteger(id) && allowed.has(id) && !seen.has(id) && text) { seen.add(id); out.push({ comment_id: id, reply: text }); }
+    }
+    return out;
+  }
+  selectPendingRevisionReview({ reviews = [], prComments = [] }: Parameters<IPrMergeLogic["selectPendingRevisionReview"]>[0]): PullRequestReviewInputDto | null {
+    const toTime = (v?: string | null): number => Date.parse(String(v ?? "")) || 0;
+    let latest: PullRequestReviewInputDto | null = null;
+    for (const r of reviews) {
+      if (String(r.state ?? "").toUpperCase() !== "CHANGES_REQUESTED" || this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type)) continue;
+      if (!latest || toTime(r.submitted_at) >= toTime(latest.submitted_at)) latest = r;
+    }
+    if (!latest) return null;
+    const revTime = toTime(latest.submitted_at);
+    const answered = prComments.some((c) => String(c.body ?? "").includes(REVISION_SUMMARY_COMMENT_MARKER) && toTime(c.created_at) >= revTime);
+    const approvedLater = reviews.some((r) => String(r.state ?? "").toUpperCase() === "APPROVED" && !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type) && toTime(r.submitted_at) > revTime);
+    return answered || approvedLater ? null : latest;
+  }
+  buildRevisionSummaryComment({ reviewerLogin, reviewUrl, iteration, maxIterations, commitSha, summary, changedFiles = [], resumedFromWait = false }: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0]): string {
+    const mention = reviewerLogin ? `@${reviewerLogin} ` : "", revRef = reviewUrl ? `[レビュー](${reviewUrl})` : "レビュー";
+    const files = changedFiles.map((f) => f.trim()).filter(Boolean), fileList = files.length > 0 ? files.map((f) => `- \`${f}\``).join("\n") : "- (なし)";
+    const body = [REVISION_SUMMARY_COMMENT_MARKER, `🔧 ${mention}${revRef}の指摘（Round ${iteration}/${maxIterations}）を反映しました。`, ...(resumedFromWait ? ["⏯️ `Wait` から人間の再開指示（`status:ready`）を受けて対応しました。"] : []), "", `**コミット**: ${commitSha}`, "", "### 修正サマリー", String(summary ?? "").trim() || "（要約生成に失敗しました）", "", "### 変更ファイル", fileList].join("\n");
+    const notice = "\n\n…(文字数上限のため省略)";
+    return body.length <= MAX_SUMMARY_CHARS ? body : body.slice(0, MAX_SUMMARY_CHARS - notice.length) + notice;
+  }
+  formatReviewFeedback({ reviews = [], inlineComments = [], targetReviewId }: Parameters<IPrMergeLogic["formatReviewFeedback"]>[0]): string {
+    const humanRevs = reviews.filter((r) => String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" && !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type));
+    const target = (targetReviewId ? humanRevs.find((r) => r.id === targetReviewId) : undefined) ?? humanRevs.at(-1), sections: string[] = [];
+    if (target && String(target.body ?? "").trim()) sections.push(`### レビュー全体コメント (@${target.user?.login || "reviewer"})\n${String(target.body).trim()}`);
+    const inline = this.selectRevisionReplyTargetComments(inlineComments, target?.id ?? targetReviewId ?? null);
+    if (inline.length > 0) sections.push(`### ファイル・行単位のインライン指摘\n\n${inline.map((c, i) => `#### 指摘 ${i + 1}: \`${(c.line ?? c.original_line) ? `${c.path}:${c.line ?? c.original_line}` : c.path}\` (@${c.user?.login || "reviewer"})${c.diff_hunk ? `\n\`\`\`diff\n${c.diff_hunk.slice(-800)}\n\`\`\`` : ""}\n${c.body.trim()}`).join("\n\n")}`);
+    return sections.join("\n\n").trim();
+  }
+  evaluateReviewRevision({ prState, prLabels, linkedIssueLabels = [], reviews = [], inlineComments = [], targetReviewId, maxReviewIterations = DEFAULT_MAX_REVIEW_ITERATIONS, aiLabel = DEFAULT_AI_LABEL }: Parameters<IPrMergeLogic["evaluateReviewRevision"]>[0]): ReviewRevisionDecisionDto {
+    const maxIterations = Number.isInteger(maxReviewIterations) && maxReviewIterations >= 1 ? maxReviewIterations : DEFAULT_MAX_REVIEW_ITERATIONS;
+    if (String(prState ?? "").toLowerCase() !== "open" || (!this.riskLogic.hasLabel(prLabels, aiLabel) && !this.riskLogic.hasLabel(linkedIssueLabels, aiLabel))) return { shouldRevise: false, escalateToWait: false, iteration: 0, maxIterations, feedbackMarkdown: "", reason: "Skipped." };
+    const humanRevs = reviews.filter((r) => String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" && !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type));
+    const matched = targetReviewId ? reviews.find((r) => r.id === targetReviewId) : undefined;
+    if (matched && this.kanbanLogic.isBotLogin(matched.user?.login, matched.user?.type)) return { shouldRevise: false, escalateToWait: false, iteration: humanRevs.length, maxIterations, feedbackMarkdown: "", reason: "Bot review ignored." };
+    const iteration = Math.max(1, humanRevs.length);
+    if (iteration > maxIterations) return { shouldRevise: false, escalateToWait: true, iteration, maxIterations, feedbackMarkdown: "", reason: `自動手直し回数が上限（${maxIterations}回）を超過しました（今回: ${iteration}回目）。` };
+    const feedbackMarkdown = this.formatReviewFeedback({ reviews, inlineComments, targetReviewId });
+    return feedbackMarkdown ? { shouldRevise: true, escalateToWait: false, iteration, maxIterations, feedbackMarkdown, reason: `Round ${iteration}/${maxIterations}.` } : { shouldRevise: false, escalateToWait: true, iteration, maxIterations, feedbackMarkdown: "", reason: "変更要求に具体的な指摘が含まれていません。" };
+  }
+  evaluateReleasePromotion({ issueNumber, prState, prLabels, linkedIssueLabels = [], aiLabel = DEFAULT_AI_LABEL }: Parameters<IPrMergeLogic["evaluateReleasePromotion"]>[0]): ReleasePromotionDecisionDto {
+    if (String(prState ?? "").toLowerCase() !== "open" || (!this.riskLogic.hasLabel(prLabels, aiLabel) && !this.riskLogic.hasLabel(linkedIssueLabels, aiLabel))) return { issueNumber, shouldPromote: false, escalateToWait: false, reason: "Skipped." };
+    const ok = !this.riskLogic.hasLabel(prLabels, LABEL_AUTO_RELEASE_BLOCKED) && this.riskLogic.hasLabel(prLabels, LABEL_AUTO_RELEASE_ELIGIBLE);
+    return { issueNumber, shouldPromote: ok, escalateToWait: !ok, reason: ok ? "Eligible for auto-release." : "Escalating to Wait." };
+  }
+  evaluateMergeConflictAction({ mergeable, mergeableState = "", autoRebaseOnConflict = DEFAULT_AUTO_REBASE_ON_CONFLICT }: Parameters<IPrMergeLogic["evaluateMergeConflictAction"]>[0]): MergeConflictActionDto {
+    const state = String(mergeableState ?? "").trim().toLowerCase();
+    return mergeable === false || state === "dirty" || state === "behind" ? (autoRebaseOnConflict ? { action: "rebase_and_merge", reason: "Rebase required." } : { action: "escalate_wait", reason: "自動リベース無効のため Wait へ退避。" }) : { action: "merge_direct", reason: "Mergeable." };
+  }
+  canAttemptAiConflictResolution({ conflictedFiles, protectedGlobs = [], hasAnthropicAuth }: Parameters<IPrMergeLogic["canAttemptAiConflictResolution"]>[0]): { readonly allowed: boolean; readonly reason: string } {
+    if (conflictedFiles.length === 0) return { allowed: false, reason: "No conflicted files." };
+    for (const f of conflictedFiles) if (this.diffGuardrailLogic.matchesAnyGlob(f, protectedGlobs).length > 0) return { allowed: false, reason: `保護パス（\`${f}\`）にコンフリクト。` };
+    return hasAnthropicAuth ? { allowed: true, reason: "Safe." } : { allowed: false, reason: "Anthropic 認証未設定。" };
+  }
+  hasUnresolvedConflictMarkers(content: string): boolean { return /^(?:<{7}|={7}|>{7})(?:\s|$)/m.test(String(content ?? "")); }
+  shouldExplicitlyCloseLinkedIssueAfterMerge({ baseBranch, defaultBranch }: Parameters<IPrMergeLogic["shouldExplicitlyCloseLinkedIssueAfterMerge"]>[0]): boolean { const b = branchStr(baseBranch), d = branchStr(defaultBranch); return Boolean(b && d && b !== d); }
+  evaluateDiscoveryQuota({ loopConfig = {}, openAiBacklogCount = 0 }: Parameters<IPrMergeLogic["evaluateDiscoveryQuota"]>[0]): DiscoveryQuotaDecisionDto {
+    if (loopConfig.enabled === false) return { shouldDiscover: false, reason: "Discovery disabled." };
+    const max = Number(loopConfig.maxOpenAiBacklogIssues ?? DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES);
+    return { shouldDiscover: openAiBacklogCount < max, reason: `${openAiBacklogCount}/${max}` };
+  }
+}

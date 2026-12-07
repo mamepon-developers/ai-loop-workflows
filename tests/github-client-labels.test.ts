@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createGitHubClient } from "../src/core/github-client.ts";
+import { createGitHubClient } from "./helpers/di-github-client-adapter.ts";
 
 function captureLabelCreation(): {
   posts: Array<Record<string, unknown>>;

@@ -17,10 +17,10 @@ import {
   evaluateSpecWriterEligibility,
   extractLinkedIssueNumber,
   formatAllowedRiskCells,
-  hasHumanDecisionRequiredLabel,
   formatHumanIssueComments,
   formatPullRequestReviewFeedback,
   hasAiLabel,
+  hasHumanDecisionRequiredLabel,
   hasProjectDecomposedMarker,
   hasSpecMarker,
   hasUnresolvedConflictMarkers,
@@ -36,8 +36,8 @@ import {
   shouldDeferBlankIssueSpec,
   shouldDeferBlankIssueSpecOnWait,
   stripHtmlComments,
-} from "../src/policies/risk-policy.ts";
-import type { RiskLevel } from "../src/types/domain.ts";
+  type RiskLevel,
+} from "./helpers/di-policy-adapters.ts";
 
 describe("risk-policy state machine rules (Ready -> Release + Wait escalation)", () => {
   it("detects spec marker and extracts linked issue numbers (Refs/Closes/Fixes)", () => {

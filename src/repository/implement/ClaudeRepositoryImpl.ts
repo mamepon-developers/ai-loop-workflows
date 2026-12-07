@@ -1,0 +1,126 @@
+import { spawn } from "node:child_process";
+import { inject, injectable, optional } from "inversify";
+import { CLAUDE_MAX_TURNS, CLAUDE_TOOLS_AGENT_WRITE, CLAUDE_TOOLS_READONLY } from "../../../core/entities/constants/index.ts";
+import type { ITemplateRenderer } from "../../../core/entities/utility/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { ClaudeInvocationRequestDto, ClaudeProcessResultDto, ClaudeProcessRunOptionsDto, ClaudeProcessRunnerFn } from "../dto/InternalClaudeInvocationDto.ts";
+import type { IClaudeRepository } from "../interfaces/IClaudeRepository.ts";
+import type { IOidcAuthProvider } from "../interfaces/IOidcAuthProvider.ts";
+
+const MAX_PREVIEW_CHARS = 300;
+const isPlainObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+function findResultEnvelope(outer: unknown): Record<string, unknown> | undefined {
+  if (Array.isArray(outer)) {
+    for (let i = outer.length - 1; i >= 0; i--) {
+      const ev: unknown = outer[i];
+      if (isPlainObject(ev) && ev.type === "result") return ev;
+    }
+    return undefined;
+  }
+  return isPlainObject(outer) && outer.type === "result" ? outer : undefined;
+}
+
+function defaultProcessRunner(command: string, args: readonly string[], options: ClaudeProcessRunOptionsDto): Promise<ClaudeProcessResultDto> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, [...args], {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: options.inheritStdio ? "inherit" : ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "", stderr = "";
+    if (!options.inheritStdio) {
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr?.on("data", (chunk: string) => { stderr += chunk; });
+    }
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+@injectable()
+export class ClaudeRepositoryImpl implements IClaudeRepository {
+  private readonly runProcess: ClaudeProcessRunnerFn;
+
+  constructor(
+    @inject(DI_TYPES.OidcAuthProvider) private readonly oidcAuth: IOidcAuthProvider,
+    @inject(DI_TYPES.TemplateRenderer) private readonly templateRenderer: ITemplateRenderer,
+    @inject(DI_TYPES.ClaudeProcessRunner) @optional() processRunner?: ClaudeProcessRunnerFn,
+  ) {
+    this.runProcess = processRunner ?? defaultProcessRunner;
+  }
+
+  private resolvePromptText(req: ClaudeInvocationRequestDto): string {
+    if (req.promptFileName) return this.templateRenderer.renderPrompt(req.promptFileName, req.variables);
+    const direct = req.prompt !== undefined ? this.templateRenderer.renderTemplateString(req.prompt, req.variables) : "";
+    if (!direct.trim()) throw new Error("Claude invocation requires either promptFileName or a non-empty prompt.");
+    return direct;
+  }
+
+  extractJson<T = Record<string, unknown>>(rawStdout: string): T {
+    const trimmed = String(rawStdout ?? "").trim();
+    if (!trimmed) throw new Error("Claude Code returned empty output.");
+
+    let candidate = trimmed;
+    let outer: unknown;
+    try { outer = JSON.parse(trimmed); } catch { outer = undefined; }
+
+    const envelope = findResultEnvelope(outer);
+    if (envelope) {
+      const subtype = typeof envelope.subtype === "string" ? envelope.subtype : "unknown";
+      if (envelope.is_error === true) {
+        const preview = typeof envelope.result === "string" ? envelope.result.slice(0, MAX_PREVIEW_CHARS) : "";
+        throw new Error(`Claude Code reported an error (subtype: ${subtype}): ${preview}`);
+      }
+      if (typeof envelope.result !== "string") {
+        throw new Error(`Claude Code envelope did not contain a string result (subtype: ${subtype})`);
+      }
+      candidate = envelope.result.trim();
+    } else if (isPlainObject(outer)) {
+      return outer as T;
+    }
+
+    const stripped = candidate.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    const start = stripped.indexOf("{"), end = stripped.lastIndexOf("}");
+    if (start === -1 || end === -1 || end < start) {
+      throw new Error(`Failed to locate JSON object in model output: ${stripped.slice(0, MAX_PREVIEW_CHARS)}`);
+    }
+    try {
+      return JSON.parse(stripped.slice(start, end + 1)) as T;
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new Error(`Failed to parse JSON object in model output: ${reason}: ${stripped.slice(start, start + MAX_PREVIEW_CHARS)}`, { cause: err });
+    }
+  }
+
+  async runJson<T = Record<string, unknown>>(req: ClaudeInvocationRequestDto): Promise<T> {
+    const prompt = this.resolvePromptText(req);
+    const allowedTools = req.allowedTools ?? CLAUDE_TOOLS_READONLY;
+    const maxTurns = req.maxTurns ?? CLAUDE_MAX_TURNS.DEFAULT_JSON;
+    const cwd = req.cwd ?? process.cwd();
+    const auth = await this.oidcAuth.prepareAuthEnv(req.oidcConfig);
+    try {
+      const res = await this.runProcess("claude", ["-p", prompt, "--allowedTools", allowedTools, "--max-turns", String(maxTurns), "--output-format", "json"], { cwd, env: auth.env, inheritStdio: false });
+      if (res.code !== 0) throw new Error(`Claude Code CLI failed (exit ${res.code}): ${res.stderr || res.stdout}`);
+      return this.extractJson<T>(res.stdout);
+    } finally {
+      auth.cleanup();
+    }
+  }
+
+  async runAgent(req: ClaudeInvocationRequestDto): Promise<void> {
+    const prompt = this.resolvePromptText(req);
+    const allowedTools = req.allowedTools ?? CLAUDE_TOOLS_AGENT_WRITE;
+    const maxTurns = req.maxTurns ?? CLAUDE_MAX_TURNS.IMPLEMENTER;
+    const cwd = req.cwd ?? process.cwd();
+    const auth = await this.oidcAuth.prepareAuthEnv(req.oidcConfig);
+    try {
+      const res = await this.runProcess("claude", ["-p", prompt, "--allowedTools", allowedTools, "--max-turns", String(maxTurns)], { cwd, env: auth.env, inheritStdio: true });
+      if (res.code !== 0) throw new Error(`Claude Code implementation agent exited with code ${res.code}`);
+    } finally {
+      auth.cleanup();
+    }
+  }
+}

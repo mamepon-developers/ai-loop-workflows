@@ -1,23 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  MAX_REVISION_SUMMARY_CHARS,
-  REVISION_SUMMARY_COMMENT_MARKER,
-} from "../src/core/constants.ts";
-import { createGitHubClient } from "../src/core/github-client.ts";
-import { postRevisionSummary } from "../src/core/revision-summary-poster.ts";
+import { REVISION_SUMMARY_COMMENT_MARKER } from "../core/entities/constants/index.ts";
+import { createGitHubClient } from "./helpers/di-github-client-adapter.ts";
 import {
   buildRevisionSummaryComment,
+  MAX_REVISION_SUMMARY_CHARS,
+  postRevisionSummary,
   sanitizeRevisionReplies,
   selectPendingRevisionReview,
   selectRevisionReplyTargetComments,
-} from "../src/policies/risk-policy.ts";
-import type {
-  GitHubComment,
-  GitHubPullRequestReview,
-  GitHubPullRequestReviewComment,
-  RevisionSummaryOutput,
-} from "../src/types/domain.ts";
+  type GitHubComment,
+  type GitHubPullRequestReview,
+  type GitHubPullRequestReviewComment,
+  type RevisionSummaryOutput,
+} from "./helpers/di-policy-adapters.ts";
 
 function comment(
   id: number,

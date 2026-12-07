@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Container, inject, injectable } from "inversify";
-import { loadRepoConfig } from "../src/core/config-loader.ts";
+import { loadRepoConfig } from "./helpers/di-policy-adapters.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 

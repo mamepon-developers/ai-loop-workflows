@@ -4,15 +4,16 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { CLAUDE_CLI_NPM_PACKAGE, CLAUDE_CLI_PREFIX_ENV } from "../src/core/constants.ts";
-import { ensureClaudeCliInstalled } from "../src/core/shell-runner.ts";
 import {
+  CLAUDE_CLI_NPM_PACKAGE,
+  CLAUDE_CLI_PREFIX_ENV,
+  ensureClaudeCliInstalled,
   formatGitHubActionsOutputs,
   formatIsoWeekBucket,
   planClaudeCliInstall,
   resolvePackageManagerCache,
   resolvePackageManagerStorePaths,
-} from "../src/policies/cache-policy.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 const existsOnly =
   (...files: string[]) =>

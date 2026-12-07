@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DEFAULT_CONFIG } from "../src/core/config-loader.ts";
-import { DEFAULT_BASE_BRANCH } from "../src/core/constants.ts";
+import { DEFAULT_BASE_BRANCH } from "../core/entities/constants/index.ts";
 import {
   createGitHubClient,
   isProjectItemAlreadyExistsError,
-} from "../src/core/github-client.ts";
-import { renderPrompt } from "../src/core/template-engine.ts";
+} from "./helpers/di-github-client-adapter.ts";
+import { DEFAULT_CONFIG, renderPrompt } from "./helpers/di-policy-adapters.ts";
 
 describe("project hierarchy client & project-decomposer prompt integration", () => {
   it("renders project-decomposer.md with repo guardrail limits cleanly", () => {

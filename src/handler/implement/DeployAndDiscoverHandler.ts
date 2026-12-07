@@ -1,0 +1,48 @@
+import { inject, injectable } from "inversify";
+import { CLAUDE_MAX_TURNS, CLAUDE_TOOLS_READONLY, LABEL_AI_DISCOVERED } from "../../../core/entities/constants/index.ts";
+import { ErrorCode, fail, ok, type LogicResult } from "../../../core/entities/errors/index.ts";
+import { shellQuote, type IShellExecutor } from "../../../core/entities/utility/index.ts";
+import { KanbanStatus, type IssueNumber } from "../../../core/entities/vo/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
+import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
+import type { DeployAndDiscoverContextDto, DeployAndDiscoverResultDto, IDeployAndDiscoverHandler } from "../interfaces/IDeployAndDiscoverHandler.ts";
+
+@injectable()
+export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
+  constructor(@inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic, @inject(DI_TYPES.ClaudeRepository) private readonly claudeRepo: IClaudeRepository, @inject(DI_TYPES.IssuePresenter) private readonly issuePresenter: IIssuePresenter, @inject(DI_TYPES.KanbanPresenter) private readonly kanbanPresenter: IKanbanPresenter, @inject(DI_TYPES.AdvanceParentProjectHandler) private readonly advanceParentHandler: IAdvanceParentProjectHandler, @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor) {}
+  async handle(ctx: DeployAndDiscoverContextDto): Promise<LogicResult<DeployAndDiscoverResultDto>> {
+    const { repository: repo, config } = ctx, releasedIssueNumbers: IssueNumber[] = [];
+    let advancedParentCount = 0;
+    if (!ctx.discoverOnly) {
+      try {
+        if (config.commands.smokeTest.trim()) this.shell.run(config.commands.smokeTest, { cwd: ctx.cwd });
+        else { this.shell.setupPackageManager({ packageManager: config.packageManager, commands: config.commands }, { cwd: ctx.cwd }); if (config.commands.build.trim()) this.shell.run(config.commands.build, { cwd: ctx.cwd }); }
+        if (ctx.sshDeploy) this.shell.run(`ssh -i ${shellQuote(ctx.sshDeploy.keyPath)} -o StrictHostKeyChecking=accept-new ${shellQuote(`${ctx.sshDeploy.user || "ubuntu"}@${ctx.sshDeploy.host}`)} ${shellQuote(ctx.sshDeploy.command)}`, { cwd: ctx.cwd });
+        for (const target of ctx.releaseTargets) {
+          await this.issuePresenter.postComment(repo, target.issueNumber, "🚀 **Release デプロイ＆疎通ヘルスチェック検証に成功しました**: **`Release`** に到達したため、本 Issue を完了クローズしました。");
+          await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: target.issueNumber, board: config.board, status: KanbanStatus.Release });
+          await this.issuePresenter.closeIssue(repo, target.issueNumber);
+          releasedIssueNumbers.push(target.issueNumber);
+          const advCtx = target.parentAdvanceContext ?? (ctx.loadParentAdvanceContext ? await ctx.loadParentAdvanceContext(target.issueNumber) : null);
+          if (advCtx) { const adv = await this.advanceParentHandler.handle(advCtx); if (adv.success && adv.data?.action === "opened_integration_pr") advancedParentCount += 1; }
+        }
+      } catch (err) {
+        for (const target of ctx.releaseTargets) {
+          await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: target.issueNumber, board: config.board, status: KanbanStatus.Wait }).catch(() => {});
+          await this.issuePresenter.postWaitComment(repo, target.issueNumber, `Release デプロイまたは疎通検証で問題が発生しました${ctx.runUrl ? `（実行ログ: ${ctx.runUrl}）` : ""}。`).catch(() => {});
+        }
+        return fail(ErrorCode.ExternalServiceError, err instanceof Error ? err.message : String(err));
+      }
+    }
+    if (!this.prMergeLogic.evaluateDiscoveryQuota({ loopConfig: config.loop, openAiBacklogCount: ctx.openAiBacklogCount }).shouldDiscover) return ok(ErrorCode.Success, { releasedIssueNumbers, advancedParentCount, discoveredIssueNumber: null });
+    const discovery = await this.claudeRepo.runJson<{ title?: string }>({ promptFileName: "issue-discoverer.md", allowedTools: CLAUDE_TOOLS_READONLY, maxTurns: CLAUDE_MAX_TURNS.ISSUE_DISCOVERER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { FOCUS_AREAS: config.loop.focusAreas.join(", ") || "リポジトリ全体（保護パスを除く）", REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel: config.aiLabel.getValue() }), RECENT_ISSUES_LIST: ctx.recentIssueTitles.map((t) => `- ${t}`).join("\n") || "(なし)", OUTPUT_LANGUAGE: config.language } });
+    const newTitle = String(discovery.title ?? "").trim();
+    if (!newTitle) return ok(ErrorCode.Success, { releasedIssueNumbers, advancedParentCount, discoveredIssueNumber: null });
+    const created = await this.issuePresenter.createIssue(repo, { title: newTitle, body: "", labels: [config.aiLabel, LABEL_AI_DISCOVERED] });
+    return ok(ErrorCode.Success, { releasedIssueNumbers, advancedParentCount, discoveredIssueNumber: created.issueNumber });
+  }
+}
