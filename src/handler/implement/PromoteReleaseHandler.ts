@@ -1,0 +1,83 @@
+import { readFileSync } from "node:fs";
+import { inject, injectable } from "inversify";
+import { CLAUDE_MAX_TURNS, CLAUDE_TOOLS_AGENT_WRITE } from "../../../core/entities/constants/index.ts";
+import { ErrorCode, ok, type LogicResult } from "../../../core/entities/errors/index.ts";
+import { shellQuote, type IShellExecutor } from "../../../core/entities/utility/index.ts";
+import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
+import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
+import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
+import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type { IOidcAuthProvider } from "../../repository/interfaces/IOidcAuthProvider.ts";
+import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
+import type { IPromoteReleaseHandler, PromoteReleaseContextDto, PromoteReleaseResultDto } from "../interfaces/IPromoteReleaseHandler.ts";
+
+@injectable()
+export class PromoteReleaseHandler implements IPromoteReleaseHandler {
+  constructor(@inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic, @inject(DI_TYPES.DiffGuardrailLogic) private readonly diffGuardrailLogic: IDiffGuardrailLogic, @inject(DI_TYPES.OidcAuthProvider) private readonly oidcAuth: IOidcAuthProvider, @inject(DI_TYPES.ClaudeRepository) private readonly claudeRepo: IClaudeRepository, @inject(DI_TYPES.IssuePresenter) private readonly issuePresenter: IIssuePresenter, @inject(DI_TYPES.PullRequestPresenter) private readonly prPresenter: IPullRequestPresenter, @inject(DI_TYPES.KanbanPresenter) private readonly kanbanPresenter: IKanbanPresenter, @inject(DI_TYPES.AdvanceParentProjectHandler) private readonly advanceParentHandler: IAdvanceParentProjectHandler, @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor) {}
+  private async escalateWait(ctx: PromoteReleaseContextDto, reason: string): Promise<LogicResult<PromoteReleaseResultDto>> {
+    await this.prPresenter.setAutoReleaseGateLabel(ctx.pullRequest.repository, ctx.pullRequest.pullRequestNumber, false);
+    if (ctx.linkedIssue) {
+      await this.kanbanPresenter.syncIssueKanban({ repository: ctx.pullRequest.repository, issueNumber: ctx.linkedIssue.issueNumber, board: ctx.config.board, status: KanbanStatus.Wait });
+      await this.issuePresenter.postWaitComment(ctx.pullRequest.repository, ctx.linkedIssue.issueNumber, `PR #${ctx.pullRequest.pullRequestNumber.getValue()} の自動マージを保留しました: ${reason}${ctx.runUrl ? `\n（実行ログ: ${ctx.runUrl}）` : ""}`);
+    }
+    return ok(ErrorCode.Success, { outcome: "escalated_wait", rebased: false, explicitlyClosedIssue: false, advancedParent: false });
+  }
+  private async finalizeMerged(ctx: PromoteReleaseContextDto, rebased: boolean): Promise<LogicResult<PromoteReleaseResultDto>> {
+    const { pullRequest: pr, linkedIssue, config } = ctx, repo = pr.repository;
+    let explicitlyClosedIssue = false, advancedParent = false;
+    if (linkedIssue) {
+      await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: linkedIssue.issueNumber, board: config.board, status: KanbanStatus.Release });
+      if (this.prMergeLogic.shouldExplicitlyCloseLinkedIssueAfterMerge({ baseBranch: pr.baseBranch, defaultBranch: ctx.defaultBranch }) && linkedIssue.state === "open") {
+        await this.issuePresenter.closeIssue(repo, linkedIssue.issueNumber); explicitlyClosedIssue = true;
+      }
+      const advCtx = ctx.parentAdvanceContext ?? (ctx.loadParentAdvanceContext ? await ctx.loadParentAdvanceContext() : null);
+      if (advCtx) { const adv = await this.advanceParentHandler.handle(advCtx); advancedParent = Boolean(adv.success && adv.data?.action === "opened_integration_pr"); }
+    }
+    return ok(ErrorCode.Success, { outcome: "merged", rebased, explicitlyClosedIssue, advancedParent });
+  }
+  async handle(ctx: PromoteReleaseContextDto): Promise<LogicResult<PromoteReleaseResultDto>> {
+    const { pullRequest: pr, linkedIssue, config } = ctx, repo = pr.repository, prNum = pr.pullRequestNumber;
+    const promo = this.prMergeLogic.evaluateReleasePromotion({ issueNumber: linkedIssue?.issueNumber ?? new IssueNumber(prNum.getValue()), prState: ctx.prState, prLabels: pr.labels, linkedIssueLabels: linkedIssue?.labels, aiLabel: config.aiLabel });
+    if (!promo.shouldPromote) {
+      if (promo.escalateToWait && linkedIssue) await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: linkedIssue.issueNumber, board: config.board, status: KanbanStatus.Wait });
+      return ok(ErrorCode.Success, { outcome: promo.escalateToWait ? "escalated_wait" : "skipped", rebased: false, explicitlyClosedIssue: false, advancedParent: false });
+    }
+    const action = this.prMergeLogic.evaluateMergeConflictAction({ mergeable: ctx.mergeable, mergeableState: ctx.mergeableState, autoRebaseOnConflict: config.guardrails.autoRebaseOnConflict });
+    if (action.action === "escalate_wait") return this.escalateWait(ctx, action.reason);
+    if (action.action === "merge_direct") {
+      try { await this.prPresenter.squashMerge(repo, prNum); return this.finalizeMerged(ctx, false); }
+      catch { if (!config.guardrails.autoRebaseOnConflict) return this.escalateWait(ctx, "直接マージに失敗し、自動リベースが無効です。"); }
+    }
+    const baseRef = pr.baseBranch.getValue(), headRef = pr.headBranch.getValue();
+    try {
+      const author = ctx.commitAuthor ?? { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" };
+      this.shell.run(`git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git fetch origin ${shellQuote(baseRef)} ${shellQuote(headRef)} && git checkout -B ${shellQuote(headRef)} ${shellQuote(`origin/${headRef}`)}`, { cwd: ctx.cwd });
+      let rebaseClean = true;
+      try { this.shell.run(`git rebase ${shellQuote(`origin/${baseRef}`)}`, { cwd: ctx.cwd }); } catch { rebaseClean = false; }
+      if (!rebaseClean) {
+        const conflicted = this.shell.capture("git diff --name-only --diff-filter=U", { cwd: ctx.cwd }).split("\n").map((f) => f.trim()).filter(Boolean);
+        const allow = this.prMergeLogic.canAttemptAiConflictResolution({ conflictedFiles: conflicted, protectedGlobs: config.guardrails.protectedGlobs, hasAnthropicAuth: ctx.hasAnthropicAuth ?? this.oidcAuth.hasConfiguredAuth(undefined, config.anthropic.oidc) });
+        if (!allow.allowed) { try { this.shell.run("git rebase --abort", { cwd: ctx.cwd }); } catch { /* ignore */ } return this.escalateWait(ctx, allow.reason); }
+        this.shell.setupPackageManager({ packageManager: config.packageManager, commands: config.commands }, { cwd: ctx.cwd });
+        await this.claudeRepo.runAgent({ promptFileName: "conflict-resolver.md", allowedTools: CLAUDE_TOOLS_AGENT_WRITE, maxTurns: CLAUDE_MAX_TURNS.CONFLICT_RESOLVER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { PR_NUMBER: prNum.getValue(), BASE_BRANCH: baseRef, ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A", ISSUE_TITLE: linkedIssue?.title || pr.title, ISSUE_BODY: linkedIssue?.body || "", CONFLICTED_FILES_LIST: conflicted.map((f) => `- \`${f}\``).join("\n"), REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel: config.aiLabel.getValue() }) } });
+        const readFn = ctx.readWorkspaceFile ?? ((p: string) => readFileSync(p, "utf8"));
+        for (const f of conflicted) if (this.prMergeLogic.hasUnresolvedConflictMarkers(readFn(f))) throw new Error(`Unresolved conflict markers in "${f}".`);
+        this.shell.run("git add -A && GIT_EDITOR=true git rebase --continue", { cwd: ctx.cwd });
+      } else this.shell.setupPackageManager({ packageManager: config.packageManager, commands: config.commands }, { cwd: ctx.cwd });
+      this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
+      const gr = this.diffGuardrailLogic.evaluate({ numstatOutput: this.shell.capture(`git diff --numstat ${shellQuote(`origin/${baseRef}...HEAD`)}`, { cwd: ctx.cwd }), rawDiffOutput: this.shell.capture(`git diff ${shellQuote(`origin/${baseRef}...HEAD`)}`, { cwd: ctx.cwd }), guardrails: config.guardrails });
+      if (!gr.passed) throw new Error(`Post-rebase diff violated guardrails: ${gr.violations.join("; ")}`);
+      this.prPresenter.pushBranch(pr.headBranch, { forceWithLease: true, cwd: ctx.cwd });
+      await this.prPresenter.squashMerge(repo, prNum);
+      if (linkedIssue) await this.issuePresenter.postComment(repo, linkedIssue.issueNumber, `🔄 **PR #${prNum.getValue()} を \`${baseRef}\` 最新コミットへ自動リベースし、品質ゲート＆ガードレール再検証を通過したため自動マージしました**。`);
+      return this.finalizeMerged(ctx, true);
+    } catch (err) {
+      try { this.shell.run("git rebase --abort", { cwd: ctx.cwd }); } catch { /* ignore */ }
+      return this.escalateWait(ctx, err instanceof Error ? err.message : String(err));
+    }
+  }
+}

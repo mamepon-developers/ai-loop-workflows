@@ -1,0 +1,69 @@
+import { inject, injectable } from "inversify";
+import { CLAUDE_MAX_TURNS, CLAUDE_TOOLS_AGENT_WRITE, CLAUDE_TOOLS_JUDGE } from "../../../core/entities/constants/index.ts";
+import { ErrorCode, fail, ok, type LogicResult } from "../../../core/entities/errors/index.ts";
+import { shellQuote, type IShellExecutor } from "../../../core/entities/utility/index.ts";
+import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
+import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
+import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
+import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
+import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
+import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type { IImplementHandler, ImplementContextDto, ImplementResultDto } from "../interfaces/IImplementHandler.ts";
+type AcceptanceJson = { verified_indices?: number[]; unmet_required_indices?: number[]; summary?: string };
+
+@injectable()
+export class ImplementHandler implements IImplementHandler {
+  constructor(@inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic, @inject(DI_TYPES.ProjectLogic) private readonly projectLogic: IProjectLogic, @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic, @inject(DI_TYPES.ClaudeRepository) private readonly claudeRepo: IClaudeRepository, @inject(DI_TYPES.IssuePresenter) private readonly issuePresenter: IIssuePresenter, @inject(DI_TYPES.PullRequestPresenter) private readonly prPresenter: IPullRequestPresenter, @inject(DI_TYPES.KanbanPresenter) private readonly kanbanPresenter: IKanbanPresenter, @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor) {}
+  async handle(ctx: ImplementContextDto): Promise<LogicResult<ImplementResultDto>> {
+    const { issue, config } = ctx, repo = issue.repository, num = issue.issueNumber, aiLabel = config.aiLabel.getValue();
+    const gate1 = this.riskLogic.evaluateGate1({ labels: issue.labels, aiLabel: config.aiLabel, guardrails: config.guardrails });
+    if (!gate1.eligible && gate1.skipWithoutEscalation) return ok(ErrorCode.Success, { outcome: "skipped", pullRequestNumber: null, workingBranch: null, baseBranch: null });
+    if (!gate1.eligible) {
+      await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: num, board: config.board, status: gate1.nextStatusOnReject ?? KanbanStatus.Wait });
+      await this.issuePresenter.postWaitComment(repo, num, gate1.reason);
+      return ok(ErrorCode.Success, { outcome: "escalated_wait", pullRequestNumber: null, workingBranch: null, baseBranch: null });
+    }
+    const baseDec = this.projectLogic.resolveImplementationBaseBranch({ defaultBranch: ctx.defaultBranch, parentIssueNumber: ctx.parentIssueNumber, parentLabels: ctx.parentLabels, parentEvents: ctx.parentEvents, projectBranchExists: ctx.projectBranchExists, projectBranchPattern: config.branches.projectBase });
+    const baseBranch = baseDec.baseBranch, workingBranch = this.projectLogic.buildIssueWorkingBranch({ issueNumber: num, hasParentProject: baseDec.isProjectBranch, branches: config.branches });
+    await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: num, board: config.board, status: KanbanStatus.InProgress });
+    try {
+      this.shell.setupPackageManager({ packageManager: config.packageManager, commands: config.commands }, { cwd: ctx.cwd });
+      this.shell.run(`git fetch origin ${shellQuote(baseBranch.getValue())} && git checkout -B ${shellQuote(workingBranch.getValue())} ${shellQuote(`origin/${baseBranch.getValue()}`)}`, { cwd: ctx.cwd });
+      const humanComments = this.kanbanLogic.formatHumanIssueComments(ctx.issueComments ?? []);
+      await this.claudeRepo.runAgent({ promptFileName: "implementer.md", allowedTools: CLAUDE_TOOLS_AGENT_WRITE, maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { ISSUE_NUMBER: num.getValue(), ISSUE_TITLE: issue.title, ISSUE_BODY: issue.body, HUMAN_COMMENTS: humanComments, REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }), CMD_LINT: config.commands.lint, CMD_TYPECHECK: config.commands.typecheck, CMD_BUILD: config.commands.build, CMD_TEST: config.commands.test } });
+      this.shell.runQualityGates(config.commands, { restoreFormatterChanges: true, cwd: ctx.cwd });
+      if (!this.shell.capture("git status --porcelain", { cwd: ctx.cwd }).trim()) throw new Error("No code changes were produced by Claude Code.");
+      const author = ctx.commitAuthor ?? { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" };
+      this.shell.run(`git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(`feat: implement #${num.getValue()} (${issue.title})`)}`, { cwd: ctx.cwd });
+      this.prPresenter.pushBranch(workingBranch, { forceWithLease: true, cwd: ctx.cwd });
+      const rendered = this.prPresenter.renderIssuePr({ issueNumber: num, issueTitle: issue.title, headBranch: workingBranch, baseBranch, parentProjectIssueNumber: baseDec.isProjectBranch ? ctx.parentIssueNumber : null, template: config.pullRequest.issue, repoRoot: ctx.repoRoot });
+      const pr = await this.prPresenter.createOrUpdatePullRequest(repo, { headBranch: workingBranch, baseBranch, title: rendered.title, body: rendered.body });
+      await this.issuePresenter.addLabels(repo, new IssueNumber(pr.pullRequestNumber.getValue()), [config.aiLabel]);
+      if (config.reviewers.length > 0) await this.prPresenter.requestReviewers(repo, pr.pullRequestNumber, config.reviewers);
+      const currentBody = ctx.reloadIssueBody ? await ctx.reloadIssueBody() : issue.body;
+      let workingBody = currentBody;
+      const unchecked = this.issuePresenter.extractUncheckedChecklist(workingBody);
+      if (unchecked.length > 0) {
+        const check = await this.claudeRepo.runJson<AcceptanceJson>({ promptFileName: "acceptance-checker.md", allowedTools: CLAUDE_TOOLS_JUDGE, maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { ISSUE_NUMBER: num.getValue(), ISSUE_TITLE: issue.title, ISSUE_BODY: workingBody, HUMAN_COMMENTS: humanComments, CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked), QUALITY_GATES_STATUS: "全品質ゲート通過済み", IMPLEMENTED_DIFF: this.shell.capture(`git diff ${shellQuote(`origin/${baseBranch.getValue()}...HEAD`)}`, { cwd: ctx.cwd }).slice(0, 35_000) } });
+        workingBody = this.issuePresenter.applyVerifiedChecklist(workingBody, Array.isArray(check.verified_indices) ? check.verified_indices.filter(Number.isInteger) : []);
+        const unmet = Array.isArray(check.unmet_required_indices) ? check.unmet_required_indices.filter(Number.isInteger) : [];
+        if (unmet.length > 0) {
+          const partial = this.issuePresenter.upsertPullRequestSection(workingBody, pr.htmlUrl);
+          if (partial !== currentBody) await this.issuePresenter.updateIssueBody(repo, num, partial);
+          throw new Error(`Unmet required acceptance criteria indices: [${unmet.join(", ")}]`);
+        }
+      }
+      const nextBody = this.issuePresenter.upsertPullRequestSection(workingBody, pr.htmlUrl);
+      if (nextBody !== currentBody) await this.issuePresenter.updateIssueBody(repo, num, nextBody);
+      await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: num, board: config.board, status: KanbanStatus.InReview });
+      return ok(ErrorCode.Success, { outcome: "implemented", pullRequestNumber: pr.pullRequestNumber, workingBranch, baseBranch });
+    } catch (err) {
+      await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: num, board: config.board, status: KanbanStatus.Wait }).catch(() => {});
+      await this.issuePresenter.postWaitComment(repo, num, `自動実装または品質ゲートで問題が発生しました${ctx.runUrl ? `（実行ログ: ${ctx.runUrl}）` : ""}。`).catch(() => {});
+      return fail(ErrorCode.ExternalServiceError, err instanceof Error ? err.message : String(err));
+    }
+  }
+}
