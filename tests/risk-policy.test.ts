@@ -17,6 +17,7 @@ import {
   evaluateSpecWriterEligibility,
   extractLinkedIssueNumber,
   formatAllowedRiskCells,
+  hasHumanDecisionRequiredLabel,
   formatHumanIssueComments,
   formatPullRequestReviewFeedback,
   hasAiLabel,
@@ -1192,6 +1193,28 @@ describe("Backlog Issues are never escalated to Wait (Ready onward only)", () =>
 
     const resolved = evaluateImplementationEligibility(["AI", "status:ready", "impact:low", "severity:low"], "AI");
     assert.equal(resolved.eligible, true);
+  });
+
+  it("hasHumanDecisionRequiredLabel matches case-insensitively and ignores surrounding whitespace", () => {
+    assert.equal(hasHumanDecisionRequiredLabel(["AI", "human-decision-required"]), true);
+    assert.equal(hasHumanDecisionRequiredLabel([" Human-Decision-Required "]), true);
+    assert.equal(hasHumanDecisionRequiredLabel(["AI", "status:ready"]), false);
+    assert.equal(hasHumanDecisionRequiredLabel([]), false);
+
+    const decision = evaluateImplementationEligibility(
+      ["AI", "status:ready", "impact:low", "severity:low", "Human-Decision-Required"],
+      "AI",
+    );
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.nextStatusOnReject, "wait");
+
+    const spec = evaluateSpecWriteEligibility({
+      eventAction: "labeled",
+      issueState: "open",
+      issueBody: "",
+      currentLabels: ["AI", "status:backlog", "HUMAN-DECISION-REQUIRED"],
+    });
+    assert.equal(spec.eligible, false);
   });
 
   it("labeled spec write is skipped for blank Backlog Issues carrying human-decision-required (no re-run loop)", () => {

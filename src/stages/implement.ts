@@ -43,6 +43,7 @@ import {
   formatAllowedRiskCells,
   formatHumanIssueComments,
   formatPullRequestBaseBranchNote,
+  hasHumanDecisionRequiredLabel,
   resolveImplementationBaseBranch,
 } from "../policies/risk-policy.ts";
 import type {
@@ -84,10 +85,9 @@ if (!eligibility.eligible) {
     board: config.board,
     statusKey: eligibility.nextStatusOnReject ?? "wait",
   });
-  const allowedCells = formatAllowedRiskCells(config.guardrails.riskMatrix);
-  const guidance = labelNames.includes(LABEL_HUMAN_DECISION_REQUIRED)
+  const guidance = hasHumanDecisionRequiredLabel(labelNames)
     ? `未解決の人間判断（\`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベル）が残っています（現在のラベル: \`${labelNames.join(", ")}\`）。Issue 本文・コメントで判断内容を確定し、\`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを外した上で再度 \`status:ready\` を付与してください。`
-    : `\`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行う設定は ${allowedCells} です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスク分割または \`.github/ai-loop.config.json\` の \`guardrails.riskMatrix\` 設定を見直した上で再度 \`status:ready\` を付与してください。`;
+    : `\`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行う設定は ${formatAllowedRiskCells(config.guardrails.riskMatrix)} です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスク分割または \`.github/ai-loop.config.json\` の \`guardrails.riskMatrix\` 設定を見直した上で再度 \`status:ready\` を付与してください。`;
   await gh.commentIssue(
     repo,
     issueNumber,

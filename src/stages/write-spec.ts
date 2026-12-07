@@ -286,8 +286,10 @@ try {
   await gh.commentIssue(
     repo,
     issueNumber,
-    "⚠️ **事前調査中にエラーが発生しました**: 人間の確認・判断が必要です。Status は **`Backlog`** のままです（Issue 本文を確認・編集してから `Ready` へ移してください）。",
+    `⚠️ **事前調査中にエラーが発生しました**: 人間の確認・判断が必要です。Status は **\`Backlog\`** のまま \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを付与しました（Issue 本文を確認・編集し、判断が済んだら \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを外してから \`Ready\` へ移してください。ラベルが残ったまま Ready にすると \`Wait\` へ移動します）。`,
   );
+  // Label before the Kanban sync so queued labeled events (e.g. status:backlog) never re-trigger write-spec
+  await gh.addLabels(repo, issueNumber, [LABEL_HUMAN_DECISION_REQUIRED]);
   await gh.syncIssueKanban({
     repo,
     issueNumber,

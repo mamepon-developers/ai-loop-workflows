@@ -109,6 +109,14 @@ export function hasAiLabel(
   return labelNames.some((l) => String(l).trim().toLowerCase() === target);
 }
 
+/**
+ * Returns true when the Issue still carries the `human-decision-required` label
+ * (case-insensitive, surrounding whitespace ignored; consistent with `hasAiLabel`).
+ */
+export function hasHumanDecisionRequiredLabel(labelNames: string[] = []): boolean {
+  return hasAiLabel(labelNames, LABEL_HUMAN_DECISION_REQUIRED);
+}
+
 const RISK_LEVEL_ORDER: readonly RiskLevel[] = ["Low", "Medium", "High"];
 
 /**
@@ -287,7 +295,7 @@ export function evaluateImplementationEligibility(
     };
   }
 
-  if (labelNames.includes(LABEL_HUMAN_DECISION_REQUIRED)) {
+  if (hasHumanDecisionRequiredLabel(labelNames)) {
     return {
       eligible: false,
       skipWithoutEscalation: false,
@@ -1057,7 +1065,7 @@ export function evaluateSpecWriteEligibility({
     if (hasSpecMarker(issueBody)) {
       return result(false, "Spec marker already present; skipping AI spec generation.");
     }
-    if (currentLabels.includes(LABEL_HUMAN_DECISION_REQUIRED)) {
+    if (hasHumanDecisionRequiredLabel(currentLabels)) {
       return result(false, `Issue carries "${LABEL_HUMAN_DECISION_REQUIRED}" label (awaiting human decision); skipping AI spec generation.`);
     }
     if (effectiveStatusKey !== "backlog") {
