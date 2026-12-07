@@ -86,7 +86,6 @@ flowchart LR
     IR -->|"👤 Approve"| REL["Release (タスク完了)"]
     PRJ -->|"🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
     IPR -->|"👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
-    PRJ -->|"👤 Close"| DN
     REL -.->|"↺ 次Issue起票"| B
 
     PRJ -.->|"⚠️ 要判断"| W["Wait"]
