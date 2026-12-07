@@ -850,11 +850,14 @@ gh secret list   --repo "$TARGET_REPO"
 このリポジトリ（`mamepon-developers/ai-loop-workflows`）自身も、自分自身のワークフローとカンバンで自律運用しています（設定例として [`.github/ai-loop.config.json`](./.github/ai-loop.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます）。
 
 ```bash
-npm ci                             # 依存パッケージのインストール
-npm run typecheck                  # 型チェック (tsc --noEmit)
-npm test                           # 単体テスト (node --experimental-strip-types --test)
+pnpm install --frozen-lockfile     # 依存パッケージのインストール
+pnpm lint:check                    # Lint・フォーマット検査 (biome check .)
+pnpm typecheck                     # 型チェック (tsc --noEmit)
+pnpm test                          # 単体テスト (node --import tsx --test)
 bash .github/scripts/smoke-test.sh # スモークテスト一括実行
 ```
+
+Push / Pull Request 時には CI ワークフロー（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）が Lint・型チェック・単体テストを自動実行します。
 
 ---
 
