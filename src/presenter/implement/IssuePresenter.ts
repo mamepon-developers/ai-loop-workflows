@@ -125,12 +125,15 @@ export class IssuePresenter implements IIssuePresenter {
     return String(markdown ?? "")
       .split("\n")
       .map((line) => {
-        if (FENCE_RE.test(line)) {
+        // CRLF 行の末尾 `\r` を分離して判定し、書き換え時に元の改行コードを保持する。
+        const eol = line.endsWith("\r") ? "\r" : "",
+          content = eol ? line.slice(0, -1) : line;
+        if (FENCE_RE.test(content)) {
           inFence = !inFence;
           return line;
         }
-        const m = !inFence ? line.match(UNCHECKED_RE) : null;
-        return m ? (set.has(idx++) ? `${m[1]}[x]${m[2]}` : line) : line;
+        const m = !inFence ? content.match(UNCHECKED_RE) : null;
+        return m ? (set.has(idx++) ? `${m[1]}[x]${m[2]}${eol}` : line) : line;
       })
       .join("\n");
   }

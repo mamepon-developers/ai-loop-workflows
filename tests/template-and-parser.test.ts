@@ -188,6 +188,55 @@ describe("template-engine & claude JSON parser", () => {
     assert.ok(updated.includes("- [x] `pnpm lint` / `pnpm test` が通る。"));
   });
 
+  it("checks off CRLF checklist items while preserving line endings", () => {
+    const countCrlf = (s: string) => (s.match(/\r\n/g) ?? []).length;
+    const input = "## AC\r\n- [ ] A\r\n- [ ] B\r\n- [ ] C";
+    const updated = applyVerifiedChecklistIndices(input, [0, 2]);
+    assert.equal(updated, "## AC\r\n- [x] A\r\n- [ ] B\r\n- [x] C");
+    assert.equal(countCrlf(updated), countCrlf(input));
+
+    // Both functions detect the same set of items for CRLF input
+    const items = extractUncheckedChecklistItems(input);
+    const all = applyVerifiedChecklistIndices(
+      input,
+      items.map((item) => item.index),
+    );
+    assert.equal(items.length, 3);
+    assert.equal((all.match(/\[x\]/g) ?? []).length, items.length);
+    assert.equal(countCrlf(all), countCrlf(input));
+
+    // Empty indices return the input unchanged
+    assert.equal(applyVerifiedChecklistIndices(input, []), input);
+  });
+
+  it("skips fenced checklist items in CRLF bodies", () => {
+    const input = "- [ ] A\r\n```\r\n- [ ] in-fence\r\n```\r\n- [ ] B\r\n";
+    const updated = applyVerifiedChecklistIndices(input, [0, 1]);
+    assert.equal(
+      updated,
+      "- [x] A\r\n```\r\n- [ ] in-fence\r\n```\r\n- [x] B\r\n",
+    );
+    assert.equal(
+      (updated.match(/\r\n/g) ?? []).length,
+      (input.match(/\r\n/g) ?? []).length,
+    );
+  });
+
+  it("keeps checklist indices aligned with extraction for mixed line endings", () => {
+    const input = "## AC\r\n- [ ] A\n- [ ] B\r\n- [ ] C\n- [ ] D";
+    const items = extractUncheckedChecklistItems(input);
+    assert.equal(items.length, 4);
+    const last = items[items.length - 1];
+    assert.equal(last.text, "D");
+
+    const updated = applyVerifiedChecklistIndices(input, [last.index]);
+    assert.equal(updated, "## AC\r\n- [ ] A\n- [ ] B\r\n- [ ] C\n- [x] D");
+
+    const onlyB = applyVerifiedChecklistIndices(input, [items[1].index]);
+    assert.equal(items[1].text, "B");
+    assert.equal(onlyB, "## AC\r\n- [ ] A\n- [x] B\r\n- [ ] C\n- [ ] D");
+  });
+
   it("formats GitHub noreply commit identities for GitHub App bots and users", () => {
     assert.deepEqual(
       formatGitHubNoreplyIdentity({
