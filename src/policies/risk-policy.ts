@@ -22,6 +22,7 @@ import {
   LABEL_PREFIX_STATUS,
   MAX_INLINE_DIFF_HUNK_CHARS,
   MAX_ISSUE_COMMENTS_CONTEXT_CHARS,
+  MAX_REVISION_SUMMARY_CHARS,
   MAX_SINGLE_ISSUE_COMMENT_CHARS,
   PR_MERGEABLE_STATE_BEHIND,
   PR_MERGEABLE_STATE_DIRTY,
@@ -29,6 +30,7 @@ import {
   PROJECT_DECOMPOSED_MARKER as PROJECT_DECOMPOSED_MARKER_CONST,
   RECONCILE_IN_FLIGHT_GRACE_MS,
   REVIEW_STATE_CHANGES_REQUESTED,
+  REVISION_SUMMARY_COMMENT_MARKER,
   SPEC_GENERATED_MARKER as SPEC_GENERATED_MARKER_CONST,
 } from "../core/constants.ts";
 import type {
@@ -60,6 +62,7 @@ import type {
   ReleasePromotionDecision,
   ReviewGateVerdict,
   ReviewRevisionDecision,
+  RevisionReplyItem,
   RiskLevel,
   RiskMatrixConfig,
   SpecWriteEligibility,
@@ -1237,20 +1240,10 @@ export function formatPullRequestReviewFeedback({
   }
 
   const targetId = targetReview?.id ?? targetReviewId ?? null;
-  const relevantInline = inlineComments.filter((c) => {
-    if (isBotLogin(c.user?.login, c.user?.type)) return false;
-    if (!String(c.body ?? "").trim()) return false;
-    return targetId ? c.pull_request_review_id === targetId : true;
-  });
-
-  const fallbackInline =
-    relevantInline.length > 0
-      ? relevantInline
-      : inlineComments.filter(
-          (c) =>
-            !isBotLogin(c.user?.login, c.user?.type) &&
-            Boolean(String(c.body ?? "").trim()),
-        );
+  const fallbackInline = selectRevisionReplyTargetComments(
+    inlineComments,
+    targetId,
+  );
 
   if (fallbackInline.length > 0) {
     const formattedInline = fallbackInline.map((c, idx) => {
@@ -1267,6 +1260,100 @@ export function formatPullRequestReviewFeedback({
   }
 
   return sections.join("\n\n").trim();
+}
+
+/**
+ * Selects the human inline review comments that belong to the target review
+ * (falling back to all human comments when none match). Bot and empty comments
+ * are always excluded. Shared by the revision prompt and the reply targets.
+ */
+export function selectRevisionReplyTargetComments(
+  inlineComments: GitHubPullRequestReviewComment[] = [],
+  targetReviewId?: number | null,
+): GitHubPullRequestReviewComment[] {
+  const human = inlineComments.filter(
+    (c) =>
+      !isBotLogin(c.user?.login, c.user?.type) &&
+      Boolean(String(c.body ?? "").trim()),
+  );
+  if (!targetReviewId) return human;
+  const relevant = human.filter(
+    (c) => c.pull_request_review_id === targetReviewId,
+  );
+  return relevant.length > 0 ? relevant : human;
+}
+
+/**
+ * Drops model-generated replies whose `comment_id` is not an allowed integer ID,
+ * whose reply text is blank, or which duplicate an earlier `comment_id`.
+ */
+export function sanitizeRevisionReplies(
+  replies: unknown,
+  allowedIds: Iterable<number>,
+): RevisionReplyItem[] {
+  if (!Array.isArray(replies)) return [];
+  const allowed = new Set(allowedIds);
+  const seen = new Set<number>();
+  const result: RevisionReplyItem[] = [];
+  for (const item of replies) {
+    if (!item || typeof item !== "object") continue;
+    const { comment_id: commentId, reply } = item as Partial<RevisionReplyItem>;
+    if (!Number.isInteger(commentId)) continue;
+    const id = commentId as number;
+    if (!allowed.has(id) || seen.has(id)) continue;
+    const text = typeof reply === "string" ? reply.trim() : "";
+    if (!text) continue;
+    seen.add(id);
+    result.push({ comment_id: id, reply: text });
+  }
+  return result;
+}
+
+/**
+ * Builds the PR conversation comment summarizing an AI review-revision round.
+ * The result is capped at `MAX_REVISION_SUMMARY_CHARS`.
+ */
+export function buildRevisionSummaryComment({
+  reviewerLogin,
+  reviewUrl,
+  iteration,
+  maxIterations,
+  commitSha,
+  summary,
+  changedFiles = [],
+}: {
+  reviewerLogin?: string | null;
+  reviewUrl?: string | null;
+  iteration: number;
+  maxIterations: number;
+  commitSha: string;
+  summary?: string | null;
+  changedFiles?: string[];
+}): string {
+  const mention = reviewerLogin ? `@${reviewerLogin} ` : "";
+  const reviewRef = reviewUrl ? `[レビュー](${reviewUrl})` : "レビュー";
+  const summaryText =
+    String(summary ?? "").trim() || "（要約生成に失敗しました）";
+  const files = changedFiles.map((f) => f.trim()).filter(Boolean);
+  const fileList =
+    files.length > 0 ? files.map((f) => `- \`${f}\``).join("\n") : "- (なし)";
+
+  const body = [
+    REVISION_SUMMARY_COMMENT_MARKER,
+    `🔧 ${mention}${reviewRef}の指摘（Round ${iteration}/${maxIterations}）を反映しました。`,
+    "",
+    `**コミット**: ${commitSha}`,
+    "",
+    "### 修正サマリー",
+    summaryText,
+    "",
+    "### 変更ファイル",
+    fileList,
+  ].join("\n");
+
+  if (body.length <= MAX_REVISION_SUMMARY_CHARS) return body;
+  const notice = "\n\n…(文字数上限のため省略)";
+  return body.slice(0, MAX_REVISION_SUMMARY_CHARS - notice.length) + notice;
 }
 
 /**

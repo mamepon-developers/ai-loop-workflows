@@ -27,15 +27,20 @@ import {
   renderPrompt,
 } from "../core/template-engine.ts";
 import {
+  buildRevisionSummaryComment,
   evaluateReviewRevisionEligibility,
   extractLinkedIssueNumber,
   formatHumanIssueComments,
   formatPullRequestReviewFeedback,
   isBotLogin,
+  sanitizeRevisionReplies,
+  selectRevisionReplyTargetComments,
 } from "../policies/risk-policy.ts";
 import type {
   AcceptanceCheckOutput,
   GitHubPullRequest,
+  GitHubPullRequestReview,
+  RevisionSummaryOutput,
 } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
@@ -122,6 +127,76 @@ if (linkedIssueNumber) {
     board: config.board,
     statusKey: "inprogress",
   });
+}
+
+/**
+ * Best-effort: posts a revision summary comment on the PR and threaded replies to
+ * each targeted inline review comment. Never throws (failures only warn).
+ */
+async function postRevisionSummary(
+  targetReview: GitHubPullRequestReview | undefined,
+): Promise<void> {
+  try {
+    const commitSha = shCapture("git rev-parse HEAD").trim();
+    const changedFiles = shCapture("git diff --name-only HEAD~1 HEAD")
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+    const replyTargets = selectRevisionReplyTargetComments(
+      inlineComments,
+      targetReview?.id ?? targetReviewId,
+    );
+
+    let output: RevisionSummaryOutput = {};
+    try {
+      const summaryPrompt = renderPrompt("revision-summarizer.md", {
+        PR_NUMBER: prNumber,
+        ITERATION: decision.iteration,
+        MAX_ITERATIONS: decision.maxIterations,
+        REVIEW_FEEDBACK_MARKDOWN: reviewFeedbackMarkdown || "(指摘本文なし)",
+        REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
+          replyTargets.map((c) => ({ id: c.id, path: c.path, line: c.line ?? c.original_line, body: c.body })),
+          null,
+          2,
+        ),
+        REVISION_DIFF: shCapture("git diff HEAD~1 HEAD").slice(0, MAX_PROMPT_DIFF_CHARS),
+        OUTPUT_LANGUAGE: config.language,
+      });
+      output = await runClaudeJson<RevisionSummaryOutput>({
+        prompt: summaryPrompt,
+        allowedTools: CLAUDE_TOOLS_JUDGE,
+        maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
+        oidcConfig: config.anthropic.oidc,
+      });
+    } catch (err) {
+      console.warn("[revise-pr] Revision summary generation failed; posting fallback:", err);
+    }
+
+    await gh.commentIssue(
+      repo,
+      prNumber,
+      buildRevisionSummaryComment({
+        reviewerLogin: targetReview?.user?.login,
+        reviewUrl: targetReview?.html_url,
+        iteration: decision.iteration,
+        maxIterations: decision.maxIterations,
+        commitSha,
+        summary: typeof output.summary === "string" ? output.summary : "",
+        changedFiles,
+      }),
+    );
+
+    const ids = replyTargets.map((c) => c.id);
+    for (const { comment_id: id, reply } of sanitizeRevisionReplies(output.replies, ids)) {
+      // Replies to replies are unsupported by GitHub; thread onto the root comment instead.
+      const rootId = replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id;
+      await gh
+        .replyToPullRequestReviewComment(repo, prNumber, rootId, reply)
+        .catch((err) => console.warn(`[revise-pr] Failed to reply to comment ${id}:`, err));
+    }
+  } catch (err) {
+    console.warn("[revise-pr] Failed to post revision summary (ignored):", err);
+  }
 }
 
 try {
@@ -225,6 +300,7 @@ try {
     ...(targetReview?.user?.login ? [targetReview.user.login] : []),
     ...config.reviewers,
   ];
+  await postRevisionSummary(targetReview);
   await gh.requestPullRequestReviewers(repo, prNumber, reviewersToNotify);
 
   if (linkedIssueNumber) {
