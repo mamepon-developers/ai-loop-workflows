@@ -632,10 +632,9 @@ gh secret list   --repo "$TARGET_REPO"
       "enabled": true,
       "checkRiskMatrix": true,
       "checkSpecAlignment": true,
-      "maxChangedLines": 400
+      "maxChangedLines": 500
     },
     "maxChangedFiles": 12,
-    "maxChangedLines": 400,
     "maxReviewIterations": 3,
     "autoRebaseOnConflict": true,
     "protectedGlobs": [
@@ -694,7 +693,7 @@ gh secret list   --repo "$TARGET_REPO"
 | `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issueの仕様からずれていないかを確認するか |
 | `guardrails.gate2.maxChangedLines` | `number \| null`（`400`） | 関門②（PR作成後の実差分）の変更行数（追加 + 削除）上限。`null` か `0` で無制限。未指定なら旧キー `guardrails.maxChangedLines` を使います |
 | `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PRで変更できるファイル数の上限。`null` か `0` で無制限 |
-| `guardrails.maxChangedLines` | `number \| null`（`400`） | 互換用の旧キー。`gate2.maxChangedLines`（および `gate1.maxChangedLines`）が未指定のときのフォールバックとして使われます。`null` か `0` で無制限。不正値（負数・小数・非数値）は未指定扱い |
+| `guardrails.maxChangedLines` | `number \| null`（`400`） | 互換用の旧キー。`gate2.maxChangedLines`（および `gate1.maxChangedLines`）が未指定のときのフォールバックとして使われます。`null` か `0` で無制限。0 以上の整数（数値文字列も可）以外の不正値（負数・小数・非数値）は未指定扱い（`gate1` / `gate2` の `maxChangedLines` も同様） |
 | `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ。1 以上の整数（数値文字列も可）。不正値（0・負数・小数・非数値）はデフォルト `3` にフォールバック |
 | `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
 | `guardrails.protectedGlobs` | `string[]`（`[".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"]`） | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   DEFAULT_CONFIG,
+  formatLimitForPrompt,
   loadRepoConfig,
   normalizeConfig,
   normalizeMaxReviewIterations,
@@ -462,5 +463,33 @@ describe("gate1 / gate2 maxChangedLines normalization", () => {
         [400, 400, 400],
       );
     }
+  });
+
+  it("accepts numeric strings for maxChangedLines like maxReviewIterations", () => {
+    const raw = {
+      guardrails: { gate1: { maxChangedLines: " 300 " }, gate2: { maxChangedLines: "500" } },
+    } as unknown as PartialAiLoopConfig;
+    assert.deepEqual(lines(raw), [300, 500, 500]);
+    const legacy = { guardrails: { maxChangedLines: "0" } } as unknown as PartialAiLoopConfig;
+    assert.deepEqual(lines(legacy), [null, null, null]);
+  });
+
+  it("ignores non-plain-object gate1 / gate2 values instead of spreading them", () => {
+    for (const bad of ["off", ["x", "y"], 42]) {
+      const g = normalizeConfig({
+        guardrails: { gate1: bad, gate2: bad, maxChangedLines: 250 },
+      } as unknown as PartialAiLoopConfig).guardrails;
+      assert.deepEqual(g.gate1, { ...DEFAULT_CONFIG.guardrails.gate1, maxChangedLines: 250 });
+      assert.deepEqual(g.gate2, { ...DEFAULT_CONFIG.guardrails.gate2, maxChangedLines: 250 });
+      assert.ok(!("0" in g.gate1) && !("0" in g.gate2));
+    }
+  });
+});
+
+describe("formatLimitForPrompt", () => {
+  it("stringifies positive limits and renders null / 0 as 上限なし", () => {
+    assert.equal(formatLimitForPrompt(400), "400");
+    assert.equal(formatLimitForPrompt(null), "上限なし");
+    assert.equal(formatLimitForPrompt(0), "上限なし");
   });
 });

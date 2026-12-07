@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { runClaudeJson } from "../core/claude-runner.ts";
-import { loadRepoConfig } from "../core/config-loader.ts";
+import { formatLimitForPrompt, loadRepoConfig } from "../core/config-loader.ts";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
@@ -163,11 +163,7 @@ try {
       config.guardrails.maxChangedFiles && config.guardrails.maxChangedFiles > 0
         ? String(config.guardrails.maxChangedFiles)
         : "上限なし",
-    MAX_CHANGED_LINES:
-      config.guardrails.gate1.maxChangedLines &&
-      config.guardrails.gate1.maxChangedLines > 0
-        ? String(config.guardrails.gate1.maxChangedLines)
-        : "上限なし",
+    MAX_CHANGED_LINES: formatLimitForPrompt(config.guardrails.gate1.maxChangedLines),
   });
 
   const specResult = await runClaudeJson<SpecWriterOutput>({
