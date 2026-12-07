@@ -2,6 +2,8 @@ import type { ClaudeInvocationRequestDto } from "../dto/InternalClaudeInvocation
 
 export interface IClaudeRepository {
   extractJson<T = Record<string, unknown>>(rawStdout: string): T;
-  runJson<T = Record<string, unknown>>(request: ClaudeInvocationRequestDto): Promise<T>;
+  runJson<T = Record<string, unknown>>(
+    request: ClaudeInvocationRequestDto,
+  ): Promise<T>;
   runAgent(request: ClaudeInvocationRequestDto): Promise<void>;
 }

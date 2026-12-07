@@ -1,4 +1,7 @@
-import type { BranchName, IssueNumber } from "../../../core/entities/vo/index.ts";
+import type {
+  BranchName,
+  IssueNumber,
+} from "../../../core/entities/vo/index.ts";
 
 export interface IBranchLogic {
   isValidBranchName(name: string): boolean;

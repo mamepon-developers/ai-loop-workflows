@@ -17,7 +17,10 @@ import {
 describe("branch naming constants", () => {
   it("defines placeholder and default patterns while keeping legacy prefixes", () => {
     assert.equal(BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER, "{{ISSUE_NUMBER}}");
-    assert.equal(DEFAULT_PROJECT_BASE_BRANCH_PATTERN, "ai/project-{{ISSUE_NUMBER}}");
+    assert.equal(
+      DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+      "ai/project-{{ISSUE_NUMBER}}",
+    );
     assert.equal(DEFAULT_ISSUE_BRANCH_PATTERN, "ai/issue-{{ISSUE_NUMBER}}");
     assert.equal(AI_ISSUE_BRANCH_PREFIX, "ai/issue-");
     assert.equal(AI_PROJECT_BRANCH_PREFIX, "ai/project-");
@@ -26,11 +29,17 @@ describe("branch naming constants", () => {
 
 describe("expandBranchNamePattern", () => {
   it("expands the default project pattern", () => {
-    assert.equal(expandBranchNamePattern(DEFAULT_PROJECT_BASE_BRANCH_PATTERN, 71), "ai/project-71");
+    assert.equal(
+      expandBranchNamePattern(DEFAULT_PROJECT_BASE_BRANCH_PATTERN, 71),
+      "ai/project-71",
+    );
   });
 
   it("expands the default issue pattern", () => {
-    assert.equal(expandBranchNamePattern(DEFAULT_ISSUE_BRANCH_PATTERN, 5), "ai/issue-5");
+    assert.equal(
+      expandBranchNamePattern(DEFAULT_ISSUE_BRANCH_PATTERN, 5),
+      "ai/issue-5",
+    );
   });
 
   it("expands a custom pattern", () => {
@@ -42,20 +51,35 @@ describe("expandBranchNamePattern", () => {
 
   it("throws for invalid issue numbers", () => {
     for (const n of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      assert.throws(() => expandBranchNamePattern(DEFAULT_ISSUE_BRANCH_PATTERN, n), /Invalid issue number/);
+      assert.throws(
+        () => expandBranchNamePattern(DEFAULT_ISSUE_BRANCH_PATTERN, n),
+        /Invalid issue number/,
+      );
     }
   });
 
   it("throws when the pattern does not contain the placeholder exactly once", () => {
-    for (const pattern of ["feature/fixed", "a-{{ISSUE_NUMBER}}-{{ISSUE_NUMBER}}"]) {
-      assert.throws(() => expandBranchNamePattern(pattern, 71), /exactly once/, pattern);
+    for (const pattern of [
+      "feature/fixed",
+      "a-{{ISSUE_NUMBER}}-{{ISSUE_NUMBER}}",
+    ]) {
+      assert.throws(
+        () => expandBranchNamePattern(pattern, 71),
+        /exactly once/,
+        pattern,
+      );
     }
   });
 });
 
 describe("isValidGitBranchName", () => {
   it("accepts typical branch names", () => {
-    for (const name of ["main", "ai/project-71", "feature/base-issue-71", "release/v1.2.3"]) {
+    for (const name of [
+      "main",
+      "ai/project-71",
+      "feature/base-issue-71",
+      "release/v1.2.3",
+    ]) {
       assert.equal(isValidGitBranchName(name), true, name);
     }
   });
@@ -109,14 +133,23 @@ describe("isValidGitBranchName", () => {
 
 describe("isValidBranchNamePattern", () => {
   it("accepts patterns with exactly one placeholder and a valid expansion", () => {
-    assert.equal(isValidBranchNamePattern(DEFAULT_PROJECT_BASE_BRANCH_PATTERN), true);
+    assert.equal(
+      isValidBranchNamePattern(DEFAULT_PROJECT_BASE_BRANCH_PATTERN),
+      true,
+    );
     assert.equal(isValidBranchNamePattern(DEFAULT_ISSUE_BRANCH_PATTERN), true);
-    assert.equal(isValidBranchNamePattern("feature/base-issue-{{ISSUE_NUMBER}}"), true);
+    assert.equal(
+      isValidBranchNamePattern("feature/base-issue-{{ISSUE_NUMBER}}"),
+      true,
+    );
   });
 
   it("rejects patterns without or with multiple placeholders", () => {
     assert.equal(isValidBranchNamePattern("feature/base"), false);
-    assert.equal(isValidBranchNamePattern("a-{{ISSUE_NUMBER}}-{{ISSUE_NUMBER}}"), false);
+    assert.equal(
+      isValidBranchNamePattern("a-{{ISSUE_NUMBER}}-{{ISSUE_NUMBER}}"),
+      false,
+    );
   });
 
   it("rejects patterns whose expansion is not a valid branch name", () => {
@@ -139,7 +172,10 @@ describe("isValidBranchNamePattern", () => {
       "feature/$(id)-{{ISSUE_NUMBER}}",
     ]) {
       assert.equal(isValidBranchNamePattern(pattern), false, pattern);
-      assert.equal(normalizeBranchNamePattern(pattern, DEFAULT_ISSUE_BRANCH_PATTERN), DEFAULT_ISSUE_BRANCH_PATTERN);
+      assert.equal(
+        normalizeBranchNamePattern(pattern, DEFAULT_ISSUE_BRANCH_PATTERN),
+        DEFAULT_ISSUE_BRANCH_PATTERN,
+      );
     }
   });
 });
@@ -149,14 +185,33 @@ describe("normalizeBranchNamePattern", () => {
 
   it("returns trimmed value for valid patterns", () => {
     assert.equal(
-      normalizeBranchNamePattern("  feature/base-issue-{{ISSUE_NUMBER}}  ", fallback),
+      normalizeBranchNamePattern(
+        "  feature/base-issue-{{ISSUE_NUMBER}}  ",
+        fallback,
+      ),
       "feature/base-issue-{{ISSUE_NUMBER}}",
     );
   });
 
   it("returns fallback for non-string, empty, or invalid input", () => {
-    for (const raw of [undefined, null, 42, {}, "", "   ", "no-placeholder", "a..{{ISSUE_NUMBER}}", "a b{{ISSUE_NUMBER}}", "x//{{ISSUE_NUMBER}}", "x-{{ISSUE_NUMBER}}/"]) {
-      assert.equal(normalizeBranchNamePattern(raw, fallback), fallback, JSON.stringify(raw));
+    for (const raw of [
+      undefined,
+      null,
+      42,
+      {},
+      "",
+      "   ",
+      "no-placeholder",
+      "a..{{ISSUE_NUMBER}}",
+      "a b{{ISSUE_NUMBER}}",
+      "x//{{ISSUE_NUMBER}}",
+      "x-{{ISSUE_NUMBER}}/",
+    ]) {
+      assert.equal(
+        normalizeBranchNamePattern(raw, fallback),
+        fallback,
+        JSON.stringify(raw),
+      );
     }
   });
 });

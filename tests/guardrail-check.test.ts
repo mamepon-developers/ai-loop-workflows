@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import {
   evaluateDiffGuardrails,
   normalizeConfig,
-  parseNumstat,
   type PartialAiLoopConfig,
+  parseNumstat,
 } from "./helpers/di-policy-adapters.ts";
 
 const sampleMonorepoConfig: PartialAiLoopConfig = {
@@ -218,7 +218,9 @@ describe("evaluateDiffGuardrails gate2.maxChangedLines", () => {
       },
     });
     assert.equal(res.passed, false);
-    assert.ok(res.violations.some((v) => v.includes("gate2.maxChangedLines (400)")));
+    assert.ok(
+      res.violations.some((v) => v.includes("gate2.maxChangedLines (400)")),
+    );
   });
 });
 
@@ -230,11 +232,17 @@ describe("parseNumstat rename handling", () => {
   });
 
   it("resolves braced renames at the end of the path", () => {
-    assert.equal(parseNumstat("0\t0\tsrc/{a.ts => b.ts}")[0].filePath, "src/b.ts");
+    assert.equal(
+      parseNumstat("0\t0\tsrc/{a.ts => b.ts}")[0].filePath,
+      "src/b.ts",
+    );
   });
 
   it("resolves braced renames without a prefix", () => {
-    assert.equal(parseNumstat("1\t1\t{old => new}/x.ts")[0].filePath, "new/x.ts");
+    assert.equal(
+      parseNumstat("1\t1\t{old => new}/x.ts")[0].filePath,
+      "new/x.ts",
+    );
   });
 
   it("normalizes duplicate slashes when the old side is empty", () => {
@@ -244,7 +252,10 @@ describe("parseNumstat rename handling", () => {
   });
 
   it("normalizes duplicate slashes when the new side is empty", () => {
-    assert.equal(parseNumstat("1\t0\tsrc/{sub => }/a.ts")[0].filePath, "src/a.ts");
+    assert.equal(
+      parseNumstat("1\t0\tsrc/{sub => }/a.ts")[0].filePath,
+      "src/a.ts",
+    );
   });
 
   it("resolves renames without braces", () => {

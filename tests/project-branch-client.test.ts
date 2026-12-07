@@ -75,10 +75,7 @@ describe("github-client project branch / PR REST helpers", () => {
       status: 200,
       body: { object: { sha: "abc" } },
     }));
-    assert.equal(
-      await gh.branchExists("org/repo", "feat/a#b c%d?e"),
-      true,
-    );
+    assert.equal(await gh.branchExists("org/repo", "feat/a#b c%d?e"), true);
     assert.equal(
       calls[0]?.url,
       `${API}/repos/org/repo/git/ref/heads/feat/a%23b%20c%25d%3Fe`,
@@ -111,7 +108,10 @@ describe("github-client project branch / PR REST helpers", () => {
       }
       return {
         status: 201,
-        body: { ref: "refs/heads/ai/project-64", object: { sha: "base-sha-123" } },
+        body: {
+          ref: "refs/heads/ai/project-64",
+          object: { sha: "base-sha-123" },
+        },
       };
     });
     const result = await gh.createBranchFromBase("org/repo", {
@@ -193,7 +193,7 @@ describe("github-client project branch / PR REST helpers", () => {
       base: "main",
     });
     assert.equal(num, 42);
-    const url = new URL(calls[0]!.url);
+    const url = new URL(calls[0].url);
     assert.equal(calls[0]?.method, "GET");
     assert.equal(url.pathname, "/repos/org/repo/pulls");
     assert.equal(url.searchParams.get("state"), "open");

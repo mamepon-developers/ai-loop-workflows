@@ -7,7 +7,11 @@ import {
   isTransientGraphQLError,
 } from "./helpers/di-github-client-adapter.ts";
 
-function jsonResponse(body: unknown, status = 200, extraHeaders?: HeadersInit): Response {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  extraHeaders?: HeadersInit,
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -30,7 +34,10 @@ describe("github-client exponential backoff retry", () => {
     );
 
     assert.equal(isRetryableHttpStatus(401), false);
-    assert.equal(isRetryableHttpStatus(403, "Resource not accessible by integration"), false);
+    assert.equal(
+      isRetryableHttpStatus(403, "Resource not accessible by integration"),
+      false,
+    );
     assert.equal(isRetryableHttpStatus(404), false);
     assert.equal(isRetryableHttpStatus(422), false);
 
@@ -45,7 +52,10 @@ describe("github-client exponential backoff retry", () => {
     );
     assert.equal(
       isTransientGraphQLError([
-        { type: "FORBIDDEN", message: "Resource not accessible by integration" },
+        {
+          type: "FORBIDDEN",
+          message: "Resource not accessible by integration",
+        },
       ]),
       false,
     );
@@ -220,7 +230,7 @@ describe("github-client exponential backoff retry", () => {
     assert.equal(sleeps.length, 0);
 
     await assert.rejects(
-      () => gh.graphql("query { organization(login: \"x\") { id } }"),
+      () => gh.graphql('query { organization(login: "x") { id } }'),
       /Resource not accessible by integration/,
     );
     assert.equal(restCalls, 2);

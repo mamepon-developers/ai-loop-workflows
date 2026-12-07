@@ -1,24 +1,76 @@
 import "reflect-metadata";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  CLAUDE_MAX_TURNS, CLAUDE_TOOLS_JUDGE, COREPACK_NPM_PACKAGE, DEFAULT_AI_LABEL, DEFAULT_AUTO_REBASE_ON_CONFLICT,
-  DEFAULT_KANBAN_RECONCILE_MODE, DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES, DEFAULT_MAX_REVIEW_ITERATIONS,
-  DEFAULT_PROJECT_BASE_BRANCH_PATTERN, LABEL_HUMAN_DECISION_REQUIRED, LABEL_PREFIX_STATUS,
-  PR_SECTION_END_MARKER, PR_SECTION_START_MARKER, PROJECT_DECOMPOSED_MARKER, SPEC_GENERATED_MARKER,
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_JUDGE,
+  COREPACK_NPM_PACKAGE,
+  DEFAULT_AI_LABEL,
+  DEFAULT_AUTO_REBASE_ON_CONFLICT,
+  DEFAULT_KANBAN_RECONCILE_MODE,
+  DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+  DEFAULT_MAX_REVIEW_ITERATIONS,
+  DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+  LABEL_HUMAN_DECISION_REQUIRED,
+  LABEL_PREFIX_STATUS,
+  PR_SECTION_END_MARKER,
+  PR_SECTION_START_MARKER,
+  PROJECT_DECOMPOSED_MARKER,
+  SPEC_GENERATED_MARKER,
 } from "../../core/entities/constants/index.ts";
-import type { AiLoopConfigDto, BoardConfigDto, GuardrailEvaluationDto, KanbanReconcileModeDto } from "../../core/entities/dto/index.ts";
-import { ShellExecutor, resolveSafeFilePath, usesCorepack, type ITemplateRenderer, type ShellOptions, type TemplateVariables } from "../../core/entities/utility/index.ts";
-import { BranchName, IssueNumber, KanbanStatus, type KanbanStatusValue, PullRequestNumber, type RiskLevelValue } from "../../core/entities/vo/index.ts";
+import type {
+  AiLoopConfigDto,
+  BoardConfigDto,
+  GuardrailEvaluationDto,
+  KanbanReconcileModeDto,
+} from "../../core/entities/dto/index.ts";
+import {
+  type ITemplateRenderer,
+  resolveSafeFilePath,
+  ShellExecutor,
+  type ShellOptions,
+  type TemplateVariables,
+  usesCorepack,
+} from "../../core/entities/utility/index.ts";
+import {
+  BranchName,
+  IssueNumber,
+  KanbanStatus,
+  type KanbanStatusValue,
+  PullRequestNumber,
+  type RiskLevelValue,
+} from "../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../src/DITypes.ts";
 import { createContainer } from "../../src/di.config.ts";
 import type { IBranchLogic } from "../../src/logic/interfaces/IBranchLogic.ts";
-import type { ICacheLogic, PackageManagerCacheName, StorePathsOptionsDto } from "../../src/logic/interfaces/ICacheLogic.ts";
+import type {
+  ICacheLogic,
+  PackageManagerCacheName,
+  StorePathsOptionsDto,
+} from "../../src/logic/interfaces/ICacheLogic.ts";
 import type { IConfigLogic } from "../../src/logic/interfaces/IConfigLogic.ts";
-import type { DiffFileStatDto, IDiffGuardrailLogic } from "../../src/logic/interfaces/IDiffGuardrailLogic.ts";
-import type { IKanbanLogic, IssueCommentInputDto, IssueEventInputDto } from "../../src/logic/interfaces/IKanbanLogic.ts";
-import type { IPrMergeLogic, PullRequestInlineCommentInputDto, PullRequestReviewInputDto, RevisionReplyDto } from "../../src/logic/interfaces/IPrMergeLogic.ts";
-import type { IProjectLogic, RawChildTaskInputDto } from "../../src/logic/interfaces/IProjectLogic.ts";
-import type { AiJudgeResultInputDto, IRiskLogic } from "../../src/logic/interfaces/IRiskLogic.ts";
+import type {
+  DiffFileStatDto,
+  IDiffGuardrailLogic,
+} from "../../src/logic/interfaces/IDiffGuardrailLogic.ts";
+import type {
+  IKanbanLogic,
+  IssueCommentInputDto,
+  IssueEventInputDto,
+} from "../../src/logic/interfaces/IKanbanLogic.ts";
+import type {
+  IPrMergeLogic,
+  PullRequestInlineCommentInputDto,
+  PullRequestReviewInputDto,
+  RevisionReplyDto,
+} from "../../src/logic/interfaces/IPrMergeLogic.ts";
+import type {
+  IProjectLogic,
+  RawChildTaskInputDto,
+} from "../../src/logic/interfaces/IProjectLogic.ts";
+import type {
+  AiJudgeResultInputDto,
+  IRiskLogic,
+} from "../../src/logic/interfaces/IRiskLogic.ts";
 import type { IActionOutputPresenter } from "../../src/presenter/interfaces/IActionOutputPresenter.ts";
 import type { IIssuePresenter } from "../../src/presenter/interfaces/IIssuePresenter.ts";
 import type { IPullRequestPresenter } from "../../src/presenter/interfaces/IPullRequestPresenter.ts";
@@ -31,10 +83,19 @@ export type KanbanStatusKey = KanbanStatusValue;
 export type BoardConfig = BoardConfigDto;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PartialAiLoopConfig = Record<string, any>;
-export type GitHubComment = IssueCommentInputDto & { id?: number; html_url?: string };
-export type GitHubPullRequestReview = PullRequestReviewInputDto & { state: string; body: string | null };
+export type GitHubComment = IssueCommentInputDto & {
+  id?: number;
+  html_url?: string;
+};
+export type GitHubPullRequestReview = PullRequestReviewInputDto & {
+  state: string;
+  body: string | null;
+};
 export type GitHubPullRequestReviewComment = PullRequestInlineCommentInputDto;
-export type RevisionSummaryOutput = { summary?: string; replies?: RevisionReplyDto[] };
+export type RevisionSummaryOutput = {
+  summary?: string;
+  replies?: RevisionReplyDto[];
+};
 
 export const CLAUDE_CLI_NPM_PACKAGE = "@anthropic-ai/claude-code";
 export const CLAUDE_CLI_PREFIX_ENV = "AI_LOOP_CLAUDE_CLI_PREFIX";
@@ -51,7 +112,9 @@ const container = createContainer({});
 const branchLogic = container.get<IBranchLogic>(DI_TYPES.BranchLogic);
 const configLogic = container.get<IConfigLogic>(DI_TYPES.ConfigLogic);
 const cacheLogic = container.get<ICacheLogic>(DI_TYPES.CacheLogic);
-const diffGuardrailLogic = container.get<IDiffGuardrailLogic>(DI_TYPES.DiffGuardrailLogic);
+const diffGuardrailLogic = container.get<IDiffGuardrailLogic>(
+  DI_TYPES.DiffGuardrailLogic,
+);
 const kanbanLogic = container.get<IKanbanLogic>(DI_TYPES.KanbanLogic);
 const riskLogic = container.get<IRiskLogic>(DI_TYPES.RiskLogic);
 const projectLogic = container.get<IProjectLogic>(DI_TYPES.ProjectLogic);
@@ -59,261 +122,970 @@ const prMergeLogic = container.get<IPrMergeLogic>(DI_TYPES.PrMergeLogic);
 const oidcAuth = container.get<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider);
 const claudeRepo = container.get<IClaudeRepository>(DI_TYPES.ClaudeRepository);
 const issuePresenter = container.get<IIssuePresenter>(DI_TYPES.IssuePresenter);
-const prPresenter = container.get<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter);
-const outputPresenter = container.get<IActionOutputPresenter>(DI_TYPES.ActionOutputPresenter);
-const templateRenderer = container.get<ITemplateRenderer>(DI_TYPES.TemplateRenderer);
+const prPresenter = container.get<IPullRequestPresenter>(
+  DI_TYPES.PullRequestPresenter,
+);
+const outputPresenter = container.get<IActionOutputPresenter>(
+  DI_TYPES.ActionOutputPresenter,
+);
+const templateRenderer = container.get<ITemplateRenderer>(
+  DI_TYPES.TemplateRenderer,
+);
 
-export type PlainAiLoopConfig = Omit<AiLoopConfigDto, "aiLabel"> & { readonly aiLabel: string };
-const toPlainConfig = (dto: AiLoopConfigDto): PlainAiLoopConfig => ({ ...dto, aiLabel: dto.aiLabel.getValue() });
+export type PlainAiLoopConfig = Omit<AiLoopConfigDto, "aiLabel"> & {
+  readonly aiLabel: string;
+};
+const toPlainConfig = (dto: AiLoopConfigDto): PlainAiLoopConfig => ({
+  ...dto,
+  aiLabel: dto.aiLabel.getValue(),
+});
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const parseConfigJson = (text: string, sourcePath: string): Record<string, any> => configLogic.parseConfigJson(text, sourcePath);
-export const normalizeConfig = (raw?: Record<string, unknown>): PlainAiLoopConfig => toPlainConfig(configLogic.normalizeConfig(raw));
+export const parseConfigJson = (
+  text: string,
+  sourcePath: string,
+): Record<string, any> => configLogic.parseConfigJson(text, sourcePath);
+export const normalizeConfig = (
+  raw?: Record<string, unknown>,
+): PlainAiLoopConfig => toPlainConfig(configLogic.normalizeConfig(raw));
 export const DEFAULT_CONFIG: PlainAiLoopConfig = normalizeConfig({});
 export const loadRepoConfig = (configPath?: string): PlainAiLoopConfig => {
   const p = String(configPath ?? "").trim();
-  return p && existsSync(p) ? normalizeConfig(parseConfigJson(readFileSync(p, "utf8"), p) as Record<string, unknown>) : normalizeConfig({});
+  return p && existsSync(p)
+    ? normalizeConfig(
+        parseConfigJson(readFileSync(p, "utf8"), p) as Record<string, unknown>,
+      )
+    : normalizeConfig({});
 };
-export const normalizeMaxReviewIterations = (raw: unknown): number => configLogic.normalizeMaxReviewIterations(raw);
-export const normalizeOutputLanguage = (raw?: unknown): string => configLogic.normalizeOutputLanguage(raw);
-export const normalizeTemplatePath = (raw: unknown): string => configLogic.normalizeTemplatePath(raw);
-export const formatLimitForPrompt = (limit: number | null): string => (limit !== null && limit > 0 ? String(limit) : "上限なし");
+export const normalizeMaxReviewIterations = (raw: unknown): number =>
+  configLogic.normalizeMaxReviewIterations(raw);
+export const normalizeOutputLanguage = (raw?: unknown): string =>
+  configLogic.normalizeOutputLanguage(raw);
+export const normalizeTemplatePath = (raw: unknown): string =>
+  configLogic.normalizeTemplatePath(raw);
+export const formatLimitForPrompt = (limit: number | null): string =>
+  limit !== null && limit > 0 ? String(limit) : "上限なし";
 
-export const isValidGitBranchName = (name: string): boolean => branchLogic.isValidBranchName(name);
-export const isValidBranchNamePattern = (pattern: string): boolean => branchLogic.isValidPattern(pattern);
-export const normalizeBranchNamePattern = (raw: unknown, fb: string): string => branchLogic.normalizePattern(raw, fb);
-export const expandBranchNamePattern = (pattern: string, num: number): string => branchLogic.expandPattern(pattern, num).getValue();
+export const isValidGitBranchName = (name: string): boolean =>
+  branchLogic.isValidBranchName(name);
+export const isValidBranchNamePattern = (pattern: string): boolean =>
+  branchLogic.isValidPattern(pattern);
+export const normalizeBranchNamePattern = (raw: unknown, fb: string): string =>
+  branchLogic.normalizePattern(raw, fb);
+export const expandBranchNamePattern = (pattern: string, num: number): string =>
+  branchLogic.expandPattern(pattern, num).getValue();
 
-const LOCKFILES = ["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "npm-shrinkwrap.json"] as const;
-export const resolvePackageManagerCache = (existsFn: (path: string) => boolean, packageManager?: string) =>
-  cacheLogic.resolvePackageManagerCache(LOCKFILES.filter((f) => existsFn(f)), packageManager);
-export const planClaudeCliInstall = (input: Parameters<ICacheLogic["planClaudeCliInstall"]>[0]) => cacheLogic.planClaudeCliInstall(input);
-export const formatIsoWeekBucket = (date?: Date): string => cacheLogic.formatIsoWeekBucket(date);
-export const resolvePackageManagerStorePaths = (manager: PackageManagerCacheName, options: StorePathsOptionsDto) => [...cacheLogic.resolvePackageManagerStorePaths(manager, options)];
-export const formatGitHubActionsOutputs = (outputs: Record<string, string>): string => outputPresenter.formatOutputs(outputs);
-export function ensureClaudeCliInstalled(deps: { env?: NodeJS.ProcessEnv; isOnPath?: () => boolean; fileExists?: (p: string) => boolean; runCommand?: (cmd: string) => void } = {}): void {
-  const env = deps.env ?? process.env, prefix = (env[CLAUDE_CLI_PREFIX_ENV] ?? "").trim();
-  const plan = cacheLogic.planClaudeCliInstall({ claudeOnPath: deps.isOnPath ? deps.isOnPath() : false, prefix, cachedBinaryExists: Boolean(prefix && (deps.fileExists ? deps.fileExists(`${prefix}/bin/claude`) : existsSync(`${prefix}/bin/claude`))), packageName: CLAUDE_CLI_NPM_PACKAGE });
-  if (plan.action === "install") (deps.runCommand ?? ((c: string) => new ShellExecutor().run(c)))(plan.command);
-  if ("binDir" in plan && plan.binDir && !(env.PATH ?? "").split(":").includes(plan.binDir)) env.PATH = `${plan.binDir}:${env.PATH ?? ""}`;
+const LOCKFILES = [
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+] as const;
+export const resolvePackageManagerCache = (
+  existsFn: (path: string) => boolean,
+  packageManager?: string,
+) =>
+  cacheLogic.resolvePackageManagerCache(
+    LOCKFILES.filter((f) => existsFn(f)),
+    packageManager,
+  );
+export const planClaudeCliInstall = (
+  input: Parameters<ICacheLogic["planClaudeCliInstall"]>[0],
+) => cacheLogic.planClaudeCliInstall(input);
+export const formatIsoWeekBucket = (date?: Date): string =>
+  cacheLogic.formatIsoWeekBucket(date);
+export const resolvePackageManagerStorePaths = (
+  manager: PackageManagerCacheName,
+  options: StorePathsOptionsDto,
+) => [...cacheLogic.resolvePackageManagerStorePaths(manager, options)];
+export const formatGitHubActionsOutputs = (
+  outputs: Record<string, string>,
+): string => outputPresenter.formatOutputs(outputs);
+export function ensureClaudeCliInstalled(
+  deps: {
+    env?: NodeJS.ProcessEnv;
+    isOnPath?: () => boolean;
+    fileExists?: (p: string) => boolean;
+    runCommand?: (cmd: string) => void;
+  } = {},
+): void {
+  const env = deps.env ?? process.env,
+    prefix = (env[CLAUDE_CLI_PREFIX_ENV] ?? "").trim();
+  const plan = cacheLogic.planClaudeCliInstall({
+    claudeOnPath: deps.isOnPath ? deps.isOnPath() : false,
+    prefix,
+    cachedBinaryExists: Boolean(
+      prefix &&
+        (deps.fileExists
+          ? deps.fileExists(`${prefix}/bin/claude`)
+          : existsSync(`${prefix}/bin/claude`)),
+    ),
+    packageName: CLAUDE_CLI_NPM_PACKAGE,
+  });
+  if (plan.action === "install")
+    (deps.runCommand ?? ((c: string) => new ShellExecutor().run(c)))(
+      plan.command,
+    );
+  if (
+    "binDir" in plan &&
+    plan.binDir &&
+    !(env.PATH ?? "").split(":").includes(plan.binDir)
+  )
+    env.PATH = `${plan.binDir}:${env.PATH ?? ""}`;
 }
 
-export const usesCorepackPackageManager = (pm?: string): boolean => usesCorepack(pm);
-export function buildPackageManagerSetupCommands(config: { packageManager?: string; commands: { install?: string } }): string[] {
+export const usesCorepackPackageManager = (pm?: string): boolean =>
+  usesCorepack(pm);
+export function buildPackageManagerSetupCommands(config: {
+  packageManager?: string;
+  commands: { install?: string };
+}): string[] {
   const cmds: string[] = [];
-  if (usesCorepack(config.packageManager)) cmds.push(`npm install -g ${COREPACK_NPM_PACKAGE}`, "corepack enable", `corepack prepare "${String(config.packageManager)}" --activate`);
-  if (config.commands.install?.trim()) cmds.push(config.commands.install.trim());
+  if (usesCorepack(config.packageManager))
+    cmds.push(
+      `npm install -g ${COREPACK_NPM_PACKAGE}`,
+      "corepack enable",
+      `corepack prepare "${String(config.packageManager)}" --activate`,
+    );
+  if (config.commands.install?.trim())
+    cmds.push(config.commands.install.trim());
   return cmds;
 }
-export function setupPackageManagerAndDeps(config: { packageManager?: string; commands: Record<string, string> }, runFn?: (cmd: string, opts?: ShellOptions) => void): void {
+export function setupPackageManagerAndDeps(
+  config: { packageManager?: string; commands: Record<string, string> },
+  runFn?: (cmd: string, opts?: ShellOptions) => void,
+): void {
   new ShellExecutor({ runFn }).setupPackageManager(config);
 }
-export function runQualityGates(config: { commands: Record<string, string> }, runFn?: (cmd: string, opts?: ShellOptions) => void): void {
+export function runQualityGates(
+  config: { commands: Record<string, string> },
+  runFn?: (cmd: string, opts?: ShellOptions) => void,
+): void {
   new ShellExecutor({ runFn }).runQualityGates(config.commands);
 }
 
-export const parseNumstat = (numstatOutput: string): DiffFileStatDto[] => [...diffGuardrailLogic.parseNumstat(numstatOutput)];
-export function evaluateDiffGuardrails({ numstatOutput, rawDiffOutput = "", config = {} }: { numstatOutput: string; rawDiffOutput?: string; config?: Record<string, unknown> }): GuardrailEvaluationDto {
-  const rawG = (config.guardrails ?? {}) as Record<string, unknown>, normG = configLogic.normalizeGuardrails(rawG);
-  const res = diffGuardrailLogic.evaluate({ numstatOutput, rawDiffOutput, guardrails: { ...normG, ...(Array.isArray(rawG.protectedGlobs) ? { protectedGlobs: rawG.protectedGlobs as string[] } : {}) } });
-  return { ...res, changedFiles: [...res.changedFiles], violations: [...res.violations] };
+export const parseNumstat = (numstatOutput: string): DiffFileStatDto[] => [
+  ...diffGuardrailLogic.parseNumstat(numstatOutput),
+];
+export function evaluateDiffGuardrails({
+  numstatOutput,
+  rawDiffOutput = "",
+  config = {},
+}: {
+  numstatOutput: string;
+  rawDiffOutput?: string;
+  config?: Record<string, unknown>;
+}): GuardrailEvaluationDto {
+  const rawG = (config.guardrails ?? {}) as Record<string, unknown>,
+    normG = configLogic.normalizeGuardrails(rawG);
+  const res = diffGuardrailLogic.evaluate({
+    numstatOutput,
+    rawDiffOutput,
+    guardrails: {
+      ...normG,
+      ...(Array.isArray(rawG.protectedGlobs)
+        ? { protectedGlobs: rawG.protectedGlobs as string[] }
+        : {}),
+    },
+  });
+  return {
+    ...res,
+    changedFiles: [...res.changedFiles],
+    violations: [...res.violations],
+  };
 }
 
-export const extractJsonFromModelOutput = <T = Record<string, unknown>>(rawStdout: string): T => claudeRepo.extractJson<T>(rawStdout);
-export const resolveAnthropicAuth = (env: NodeJS.ProcessEnv, configOidc?: Partial<OidcConfigDto>) => {
+export const extractJsonFromModelOutput = <T = Record<string, unknown>>(
+  rawStdout: string,
+): T => claudeRepo.extractJson<T>(rawStdout);
+export const resolveAnthropicAuth = (
+  env: NodeJS.ProcessEnv,
+  configOidc?: Partial<OidcConfigDto>,
+) => {
   const r = oidcAuth.resolveAuth(env, configOidc);
-  return r.mode === "oidc" ? { mode: "oidc" as const, oidc: r.oidc } : { mode: "api-key" as const, apiKey: r.apiKey };
+  return r.mode === "oidc"
+    ? { mode: "oidc" as const, oidc: r.oidc }
+    : { mode: "api-key" as const, apiKey: r.apiKey };
 };
-export const writeOidcFederationProfile = (baseDir: string, oidc: OidcConfigDto): string => oidcAuth.writeFederationProfile(baseDir, oidc);
+export const writeOidcFederationProfile = (
+  baseDir: string,
+  oidc: OidcConfigDto,
+): string => oidcAuth.writeFederationProfile(baseDir, oidc);
 
-export const renderTemplateString = (tpl: string, vars?: TemplateVariables): string => templateRenderer.renderTemplateString(tpl, vars);
-export const renderPrompt = (file: string, vars?: TemplateVariables): string => templateRenderer.renderPrompt(file, vars);
-export const renderMarkdownTemplate = (file: string, vars?: TemplateVariables): string => templateRenderer.renderMarkdownTemplate(file, vars);
-export const renderMarkdownTemplateWithOverride = (builtin: string, overridePath: string | null | undefined, vars?: TemplateVariables, opts?: { repoRoot?: string }): string =>
-  templateRenderer.renderMarkdownTemplateWithOverride(builtin, overridePath, vars, opts);
-export const resolveRepoTemplatePath = (relPath: string | null | undefined, repoRoot: string = process.cwd()): string | null => resolveSafeFilePath(repoRoot, relPath);
-export const upsertPullRequestSection = (body: string, url: string): string => issuePresenter.upsertPullRequestSection(body, url);
-export const extractUncheckedChecklistItems = (md: string) => [...issuePresenter.extractUncheckedChecklist(md)];
-export const applyVerifiedChecklistIndices = (md: string, indices: number[]): string => issuePresenter.applyVerifiedChecklist(md, indices);
-export const formatGitHubNoreplyIdentity = ({ id, login }: { id?: number | null; login: string }) => ({
-  name: login, email: typeof id === "number" && id > 0 ? `${id}+${login}@users.noreply.github.com` : `${login}@users.noreply.github.com`,
+export const renderTemplateString = (
+  tpl: string,
+  vars?: TemplateVariables,
+): string => templateRenderer.renderTemplateString(tpl, vars);
+export const renderPrompt = (file: string, vars?: TemplateVariables): string =>
+  templateRenderer.renderPrompt(file, vars);
+export const renderMarkdownTemplate = (
+  file: string,
+  vars?: TemplateVariables,
+): string => templateRenderer.renderMarkdownTemplate(file, vars);
+export const renderMarkdownTemplateWithOverride = (
+  builtin: string,
+  overridePath: string | null | undefined,
+  vars?: TemplateVariables,
+  opts?: { repoRoot?: string },
+): string =>
+  templateRenderer.renderMarkdownTemplateWithOverride(
+    builtin,
+    overridePath,
+    vars,
+    opts,
+  );
+export const resolveRepoTemplatePath = (
+  relPath: string | null | undefined,
+  repoRoot: string = process.cwd(),
+): string | null => resolveSafeFilePath(repoRoot, relPath);
+export const upsertPullRequestSection = (body: string, url: string): string =>
+  issuePresenter.upsertPullRequestSection(body, url);
+export const extractUncheckedChecklistItems = (md: string) => [
+  ...issuePresenter.extractUncheckedChecklist(md),
+];
+export const applyVerifiedChecklistIndices = (
+  md: string,
+  indices: number[],
+): string => issuePresenter.applyVerifiedChecklist(md, indices);
+export const formatGitHubNoreplyIdentity = ({
+  id,
+  login,
+}: {
+  id?: number | null;
+  login: string;
+}) => ({
+  name: login,
+  email:
+    typeof id === "number" && id > 0
+      ? `${id}+${login}@users.noreply.github.com`
+      : `${login}@users.noreply.github.com`,
 });
 
-export const renderPullRequestTitle = (tpl: string | null | undefined, vars: { ISSUE_NUMBER: number; ISSUE_TITLE: string; HEAD_BRANCH?: string; BASE_BRANCH?: string }, fb: string): string =>
-  prPresenter.renderTitle(tpl, vars, fb);
-export const ensureLinkedIssueReference = (body: string | null | undefined, issueNumber: number, keyword: "Refs" | "Closes" = "Refs"): string =>
-  prPresenter.ensureLinkedIssueReference(String(body ?? ""), new IssueNumber(issueNumber), keyword);
-export function extractProjectOverview(body: string | null | undefined, maxChars: number = PROJECT_OVERVIEW_MAX_CHARS): string {
-  const cleaned = String(body ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, ""), lines = cleaned.split("\n");
-  const h = lines.findIndex((l) => /^##\s+(?:\d+\.\s*)?概要(?:・目的)?\s*$/.test(l.trim()));
+export const renderPullRequestTitle = (
+  tpl: string | null | undefined,
+  vars: {
+    ISSUE_NUMBER: number;
+    ISSUE_TITLE: string;
+    HEAD_BRANCH?: string;
+    BASE_BRANCH?: string;
+  },
+  fb: string,
+): string => prPresenter.renderTitle(tpl, vars, fb);
+export const ensureLinkedIssueReference = (
+  body: string | null | undefined,
+  issueNumber: number,
+  keyword: "Refs" | "Closes" = "Refs",
+): string =>
+  prPresenter.ensureLinkedIssueReference(
+    String(body ?? ""),
+    new IssueNumber(issueNumber),
+    keyword,
+  );
+export function extractProjectOverview(
+  body: string | null | undefined,
+  maxChars: number = PROJECT_OVERVIEW_MAX_CHARS,
+): string {
+  const cleaned = String(body ?? "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/<!--[\s\S]*?-->/g, ""),
+    lines = cleaned.split("\n");
+  const h = lines.findIndex((l) =>
+    /^##\s+(?:\d+\.\s*)?概要(?:・目的)?\s*$/.test(l.trim()),
+  );
   let sec = cleaned;
-  if (h >= 0) { const rest = lines.slice(h + 1), end = rest.findIndex((l) => /^#{1,2}\s/.test(l.trim())); sec = (end >= 0 ? rest.slice(0, end) : rest).join("\n"); }
-  const secLines = sec.split("\n"); let i = 0;
-  while (i < secLines.length && secLines[i]!.trim() === "") i++;
-  if (i < secLines.length && secLines[i]!.trim().startsWith("|")) while (i < secLines.length && secLines[i]!.trim().startsWith("|")) i++;
-  const text = secLines.slice(i).join("\n").trim(), chars = Array.from(text);
-  return !text ? "(概要なし)" : chars.length <= maxChars ? text : `${chars.slice(0, maxChars - 1).join("").trimEnd()}…`;
+  if (h >= 0) {
+    const rest = lines.slice(h + 1),
+      end = rest.findIndex((l) => /^#{1,2}\s/.test(l.trim()));
+    sec = (end >= 0 ? rest.slice(0, end) : rest).join("\n");
+  }
+  const secLines = sec.split("\n");
+  let i = 0;
+  while (i < secLines.length && secLines[i].trim() === "") i++;
+  if (i < secLines.length && secLines[i].trim().startsWith("|"))
+    while (i < secLines.length && secLines[i].trim().startsWith("|")) i++;
+  const text = secLines.slice(i).join("\n").trim(),
+    chars = Array.from(text);
+  return !text
+    ? "(概要なし)"
+    : chars.length <= maxChars
+      ? text
+      : `${chars
+          .slice(0, maxChars - 1)
+          .join("")
+          .trimEnd()}…`;
 }
-export function formatSubIssueList(subIssues?: ReadonlyArray<{ number: number; title?: string | null }> | null): string {
+export function formatSubIssueList(
+  subIssues?: ReadonlyArray<{ number: number; title?: string | null }> | null,
+): string {
   const items = [...(subIssues ?? [])].sort((a, b) => a.number - b.number);
-  return items.length === 0 ? "(子 Issue なし)" : items.map((s) => { const t = String(s.title ?? "").replace(/\s+/g, " ").trim(); return t ? `- #${s.number} ${t}` : `- #${s.number}`; }).join("\n");
+  return items.length === 0
+    ? "(子 Issue なし)"
+    : items
+        .map((s) => {
+          const t = String(s.title ?? "")
+            .replace(/\s+/g, " ")
+            .trim();
+          return t ? `- #${s.number} ${t}` : `- #${s.number}`;
+        })
+        .join("\n");
 }
-export const buildProjectIntegrationPrVariables = (inp: { parentNumber: number; parentTitle?: string | null; parentBody?: string | null; subIssues?: ReadonlyArray<{ number: number; title?: string | null }> | null; headBranch: string; baseBranch: string; overviewMaxChars?: number }) => ({
-  ISSUE_NUMBER: inp.parentNumber, ISSUE_TITLE: String(inp.parentTitle ?? "").replace(/\s+/g, " ").trim(),
-  PROJECT_OVERVIEW: extractProjectOverview(inp.parentBody, inp.overviewMaxChars ?? PROJECT_OVERVIEW_MAX_CHARS),
-  SUB_ISSUE_LIST: formatSubIssueList(inp.subIssues), HEAD_BRANCH: inp.headBranch, BASE_BRANCH: inp.baseBranch,
+export const buildProjectIntegrationPrVariables = (inp: {
+  parentNumber: number;
+  parentTitle?: string | null;
+  parentBody?: string | null;
+  subIssues?: ReadonlyArray<{ number: number; title?: string | null }> | null;
+  headBranch: string;
+  baseBranch: string;
+  overviewMaxChars?: number;
+}) => ({
+  ISSUE_NUMBER: inp.parentNumber,
+  ISSUE_TITLE: String(inp.parentTitle ?? "")
+    .replace(/\s+/g, " ")
+    .trim(),
+  PROJECT_OVERVIEW: extractProjectOverview(
+    inp.parentBody,
+    inp.overviewMaxChars ?? PROJECT_OVERVIEW_MAX_CHARS,
+  ),
+  SUB_ISSUE_LIST: formatSubIssueList(inp.subIssues),
+  HEAD_BRANCH: inp.headBranch,
+  BASE_BRANCH: inp.baseBranch,
 });
-export const formatProjectIntegrationPrLine = (pr?: { number: number; html_url?: string | null; htmlUrl?: string | null } | null): string =>
-  issuePresenter.formatProjectIntegrationPrLine(pr ? { number: pr.number, htmlUrl: pr.htmlUrl ?? pr.html_url } : null);
-export function upsertProjectIntegrationPrLine(body: string | null | undefined, line: string): string {
+export const formatProjectIntegrationPrLine = (
+  pr?: {
+    number: number;
+    html_url?: string | null;
+    htmlUrl?: string | null;
+  } | null,
+): string =>
+  issuePresenter.formatProjectIntegrationPrLine(
+    pr ? { number: pr.number, htmlUrl: pr.htmlUrl ?? pr.html_url } : null,
+  );
+export function upsertProjectIntegrationPrLine(
+  body: string | null | undefined,
+  line: string,
+): string {
   const m = line.match(/\[#(\d+)\]\(([^)]+)\)|#(\d+)/);
-  return issuePresenter.upsertProjectIntegrationPrLine(String(body ?? ""), m ? { number: Number(m[1] ?? m[3]), htmlUrl: m[2] ?? null } : null);
+  return issuePresenter.upsertProjectIntegrationPrLine(
+    String(body ?? ""),
+    m ? { number: Number(m[1] ?? m[3]), htmlUrl: m[2] ?? null } : null,
+  );
 }
-export function isProjectIntegrationPrLinePending(body: string | null | undefined): boolean {
-  const placeholder = formatProjectIntegrationPrLine(), lines = String(body ?? "").split("\n");
-  let inFence = false, found = false, pending = false;
+export function isProjectIntegrationPrLinePending(
+  body: string | null | undefined,
+): boolean {
+  const placeholder = formatProjectIntegrationPrLine(),
+    lines = String(body ?? "").split("\n");
+  let inFence = false,
+    found = false,
+    pending = false;
   for (const raw of lines) {
     const l = raw.replace(/\r$/, "");
-    if (/^\s*(`{3,}|~{3,})/.test(l)) { inFence = !inFence; continue; }
-    if (!inFence && !/^\s*>/.test(l) && l.trimEnd().endsWith("<!-- ai-loop:project-integration-pr -->")) { found = true; if (l.trimEnd() === placeholder) pending = true; }
+    if (/^\s*(`{3,}|~{3,})/.test(l)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (
+      !inFence &&
+      !/^\s*>/.test(l) &&
+      l.trimEnd().endsWith("<!-- ai-loop:project-integration-pr -->")
+    ) {
+      found = true;
+      if (l.trimEnd() === placeholder) pending = true;
+    }
   }
   return !found || pending;
 }
 
-export const hasSpecMarker = (body?: string | null): boolean => String(body ?? "").includes(SPEC_GENERATED_MARKER);
-export const hasProjectDecomposedMarker = (body?: string | null): boolean => String(body ?? "").includes(PROJECT_DECOMPOSED_MARKER);
-export const extractLinkedIssueNumber = (text?: string | null): number | null => prMergeLogic.extractLinkedIssueNumber(text)?.getValue() ?? null;
-export const evaluateSpecInitialStatus = (_spec?: unknown): "backlog" | "wait" => riskLogic.evaluateSpecInitialStatus().getValue() as "backlog" | "wait";
-export const hasAiLabel = (labels: string[] = [], aiLabel: string = DEFAULT_AI_LABEL): boolean => riskLogic.hasLabel(labels, aiLabel || DEFAULT_AI_LABEL);
-export const hasHumanDecisionRequiredLabel = (labels: string[] = []): boolean => riskLogic.hasHumanDecisionRequiredLabel(labels);
-export const isAiAllowedRiskMatrix = (imp?: RiskLevel | null, sev?: RiskLevel | null, matrix?: Record<string, unknown>): boolean =>
-  Boolean(imp && sev && riskLogic.isAllowedInMatrix(riskLogic.normalizeImpact(imp), riskLogic.normalizeSeverity(sev), matrix ? configLogic.normalizeRiskMatrix(matrix) : undefined));
-export const formatAllowedRiskCells = (matrix?: Record<string, unknown>): string =>
-  riskLogic.formatAllowedRiskCells(matrix ? configLogic.normalizeRiskMatrix(matrix) : undefined);
+export const hasSpecMarker = (body?: string | null): boolean =>
+  String(body ?? "").includes(SPEC_GENERATED_MARKER);
+export const hasProjectDecomposedMarker = (body?: string | null): boolean =>
+  String(body ?? "").includes(PROJECT_DECOMPOSED_MARKER);
+export const extractLinkedIssueNumber = (text?: string | null): number | null =>
+  prMergeLogic.extractLinkedIssueNumber(text)?.getValue() ?? null;
+export const evaluateSpecInitialStatus = (
+  _spec?: unknown,
+): "backlog" | "wait" =>
+  riskLogic.evaluateSpecInitialStatus().getValue() as "backlog" | "wait";
+export const hasAiLabel = (
+  labels: string[] = [],
+  aiLabel: string = DEFAULT_AI_LABEL,
+): boolean => riskLogic.hasLabel(labels, aiLabel || DEFAULT_AI_LABEL);
+export const hasHumanDecisionRequiredLabel = (labels: string[] = []): boolean =>
+  riskLogic.hasHumanDecisionRequiredLabel(labels);
+export const isAiAllowedRiskMatrix = (
+  imp?: RiskLevel | null,
+  sev?: RiskLevel | null,
+  matrix?: Record<string, unknown>,
+): boolean =>
+  Boolean(
+    imp &&
+      sev &&
+      riskLogic.isAllowedInMatrix(
+        riskLogic.normalizeImpact(imp),
+        riskLogic.normalizeSeverity(sev),
+        matrix ? configLogic.normalizeRiskMatrix(matrix) : undefined,
+      ),
+  );
+export const formatAllowedRiskCells = (
+  matrix?: Record<string, unknown>,
+): string =>
+  riskLogic.formatAllowedRiskCells(
+    matrix ? configLogic.normalizeRiskMatrix(matrix) : undefined,
+  );
 
-export function evaluateImplementationEligibility(labels: string[] = [], aiLabel: string = DEFAULT_AI_LABEL, opts: { riskMatrix?: Record<string, unknown>; gate1?: Record<string, unknown> } = {}) {
-  const res = riskLogic.evaluateGate1({ labels, aiLabel, guardrails: configLogic.normalizeGuardrails({ riskMatrix: opts.riskMatrix, gate1: opts.gate1 }) });
-  return { eligible: res.eligible, skipWithoutEscalation: res.skipWithoutEscalation, nextStatusOnReject: (res.nextStatusOnReject?.getValue() ?? null) as "wait" | null, reason: res.reason };
+export function evaluateImplementationEligibility(
+  labels: string[] = [],
+  aiLabel: string = DEFAULT_AI_LABEL,
+  opts: {
+    riskMatrix?: Record<string, unknown>;
+    gate1?: Record<string, unknown>;
+  } = {},
+) {
+  const res = riskLogic.evaluateGate1({
+    labels,
+    aiLabel,
+    guardrails: configLogic.normalizeGuardrails({
+      riskMatrix: opts.riskMatrix,
+      gate1: opts.gate1,
+    }),
+  });
+  return {
+    eligible: res.eligible,
+    skipWithoutEscalation: res.skipWithoutEscalation,
+    nextStatusOnReject: (res.nextStatusOnReject?.getValue() ?? null) as
+      | "wait"
+      | null,
+    reason: res.reason,
+  };
 }
-export function evaluateReviewGateVerdict({ guardrailResult, aiJudgeResult, riskMatrix, gate2 }: { guardrailResult: { passed: boolean }; aiJudgeResult: AiJudgeResultInputDto; riskMatrix?: Record<string, unknown>; gate2?: Record<string, unknown> }) {
-  const v = riskLogic.evaluateGate2({ guardrailResult, aiJudgeResult, guardrails: configLogic.normalizeGuardrails({ riskMatrix, gate2 }) });
-  return { eligible: v.eligible, nextIssueStatusKey: v.nextStatus.getValue() as "inreview" | "wait", impact: v.impact.getValue(), severity: v.severity.getValue(), specAligned: v.specAligned, hardPassed: v.hardPassed, verdictHeader: v.verdictHeader, nextStepGuide: v.nextStepGuide };
+export function evaluateReviewGateVerdict({
+  guardrailResult,
+  aiJudgeResult,
+  riskMatrix,
+  gate2,
+}: {
+  guardrailResult: { passed: boolean };
+  aiJudgeResult: AiJudgeResultInputDto;
+  riskMatrix?: Record<string, unknown>;
+  gate2?: Record<string, unknown>;
+}) {
+  const v = riskLogic.evaluateGate2({
+    guardrailResult,
+    aiJudgeResult,
+    guardrails: configLogic.normalizeGuardrails({ riskMatrix, gate2 }),
+  });
+  return {
+    eligible: v.eligible,
+    nextIssueStatusKey: v.nextStatus.getValue() as "inreview" | "wait",
+    impact: v.impact.getValue(),
+    severity: v.severity.getValue(),
+    specAligned: v.specAligned,
+    hardPassed: v.hardPassed,
+    verdictHeader: v.verdictHeader,
+    nextStepGuide: v.nextStepGuide,
+  };
 }
-export const evaluateReleasePromotion = ({ prState, labelNames = [], linkedIssueLabels = [], aiLabel = DEFAULT_AI_LABEL }: { prState: string; labelNames?: string[]; linkedIssueLabels?: string[]; aiLabel?: string }) => {
-  const r = prMergeLogic.evaluateReleasePromotion({ issueNumber: new IssueNumber(1), prState, prLabels: labelNames, linkedIssueLabels, aiLabel });
-  return { shouldPromote: r.shouldPromote, escalateToWait: r.escalateToWait, reason: r.reason };
+export const evaluateReleasePromotion = ({
+  prState,
+  labelNames = [],
+  linkedIssueLabels = [],
+  aiLabel = DEFAULT_AI_LABEL,
+}: {
+  prState: string;
+  labelNames?: string[];
+  linkedIssueLabels?: string[];
+  aiLabel?: string;
+}) => {
+  const r = prMergeLogic.evaluateReleasePromotion({
+    issueNumber: new IssueNumber(1),
+    prState,
+    prLabels: labelNames,
+    linkedIssueLabels,
+    aiLabel,
+  });
+  return {
+    shouldPromote: r.shouldPromote,
+    escalateToWait: r.escalateToWait,
+    reason: r.reason,
+  };
 };
-export const evaluateReviewRevisionEligibility = ({ prState, prLabels = [], linkedIssueLabels = [], reviews = [], inlineComments = [], targetReviewId, maxReviewIterations = DEFAULT_MAX_REVIEW_ITERATIONS, aiLabel = DEFAULT_AI_LABEL }: { prState: string; prLabels?: string[]; linkedIssueLabels?: string[]; reviews?: GitHubPullRequestReview[]; inlineComments?: GitHubPullRequestReviewComment[]; targetReviewId?: number | null; maxReviewIterations?: number; aiLabel?: string }) => {
-  const r = prMergeLogic.evaluateReviewRevision({ prState, prLabels, linkedIssueLabels, reviews, inlineComments, targetReviewId, maxReviewIterations, aiLabel });
-  return { shouldRevise: r.shouldRevise, escalateToWait: r.escalateToWait, iteration: r.iteration, maxIterations: r.maxIterations, reason: r.reason };
+export const evaluateReviewRevisionEligibility = ({
+  prState,
+  prLabels = [],
+  linkedIssueLabels = [],
+  reviews = [],
+  inlineComments = [],
+  targetReviewId,
+  maxReviewIterations = DEFAULT_MAX_REVIEW_ITERATIONS,
+  aiLabel = DEFAULT_AI_LABEL,
+}: {
+  prState: string;
+  prLabels?: string[];
+  linkedIssueLabels?: string[];
+  reviews?: GitHubPullRequestReview[];
+  inlineComments?: GitHubPullRequestReviewComment[];
+  targetReviewId?: number | null;
+  maxReviewIterations?: number;
+  aiLabel?: string;
+}) => {
+  const r = prMergeLogic.evaluateReviewRevision({
+    prState,
+    prLabels,
+    linkedIssueLabels,
+    reviews,
+    inlineComments,
+    targetReviewId,
+    maxReviewIterations,
+    aiLabel,
+  });
+  return {
+    shouldRevise: r.shouldRevise,
+    escalateToWait: r.escalateToWait,
+    iteration: r.iteration,
+    maxIterations: r.maxIterations,
+    reason: r.reason,
+  };
 };
-export const evaluateDiscoveryQuota = (inp: { loopConfig?: { enabled?: boolean; maxOpenAiBacklogIssues?: number; focusAreas?: string[] }; openAiBacklogCount?: number }) =>
-  prMergeLogic.evaluateDiscoveryQuota({ loopConfig: { maxOpenAiBacklogIssues: DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES, ...inp.loopConfig }, openAiBacklogCount: inp.openAiBacklogCount });
-export const evaluateMergeConflictAction = (inp: { mergeable?: boolean | null; mergeableState?: string | null; autoRebaseOnConflict?: boolean }) =>
-  prMergeLogic.evaluateMergeConflictAction({ autoRebaseOnConflict: DEFAULT_AUTO_REBASE_ON_CONFLICT, ...inp });
-export const canAttemptAiConflictResolution = (inp: { conflictedFiles: string[]; protectedGlobs?: string[]; hasAnthropicAuth: boolean }) => prMergeLogic.canAttemptAiConflictResolution(inp);
-export const hasUnresolvedConflictMarkers = (content: string): boolean => prMergeLogic.hasUnresolvedConflictMarkers(content);
+export const evaluateDiscoveryQuota = (inp: {
+  loopConfig?: {
+    enabled?: boolean;
+    maxOpenAiBacklogIssues?: number;
+    focusAreas?: string[];
+  };
+  openAiBacklogCount?: number;
+}) =>
+  prMergeLogic.evaluateDiscoveryQuota({
+    loopConfig: {
+      maxOpenAiBacklogIssues: DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+      ...inp.loopConfig,
+    },
+    openAiBacklogCount: inp.openAiBacklogCount,
+  });
+export const evaluateMergeConflictAction = (inp: {
+  mergeable?: boolean | null;
+  mergeableState?: string | null;
+  autoRebaseOnConflict?: boolean;
+}) =>
+  prMergeLogic.evaluateMergeConflictAction({
+    autoRebaseOnConflict: DEFAULT_AUTO_REBASE_ON_CONFLICT,
+    ...inp,
+  });
+export const canAttemptAiConflictResolution = (inp: {
+  conflictedFiles: string[];
+  protectedGlobs?: string[];
+  hasAnthropicAuth: boolean;
+}) => prMergeLogic.canAttemptAiConflictResolution(inp);
+export const hasUnresolvedConflictMarkers = (content: string): boolean =>
+  prMergeLogic.hasUnresolvedConflictMarkers(content);
 
-export const stripHtmlComments = (t?: string | null): string => String(t ?? "").replace(/<!--[\s\S]*?-->/g, "").replace(/<!--[\s\S]*$/, "");
-export const isIssueBodyEmptyOrCommentsOnly = (body?: string | null): boolean => riskLogic.isIssueBodyEmptyOrCommentsOnly(body);
-export const shouldDeferBlankIssueSpec = (inp: { needsHumanDecision?: boolean | null; issueBody?: string | null }): boolean =>
-  riskLogic.shouldDeferBlankIssueSpec({ needsHumanDecision: inp.needsHumanDecision === true, issueBody: inp.issueBody });
-export const shouldDeferBlankIssueSpecOnWait = (inp: { targetStatusKey: "backlog" | "wait"; issueBody?: string | null }): boolean =>
-  inp.targetStatusKey === "wait" && riskLogic.isIssueBodyEmptyOrCommentsOnly(inp.issueBody);
-export const buildBlankIssueWaitComment = ({ decisionReason, aiLabel, impact, severity }: { decisionReason?: string | null; aiLabel: string; impact: RiskLevel; severity: RiskLevel }): string =>
+export const stripHtmlComments = (t?: string | null): string =>
+  String(t ?? "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!--[\s\S]*$/, "");
+export const isIssueBodyEmptyOrCommentsOnly = (body?: string | null): boolean =>
+  riskLogic.isIssueBodyEmptyOrCommentsOnly(body);
+export const shouldDeferBlankIssueSpec = (inp: {
+  needsHumanDecision?: boolean | null;
+  issueBody?: string | null;
+}): boolean =>
+  riskLogic.shouldDeferBlankIssueSpec({
+    needsHumanDecision: inp.needsHumanDecision === true,
+    issueBody: inp.issueBody,
+  });
+export const shouldDeferBlankIssueSpecOnWait = (inp: {
+  targetStatusKey: "backlog" | "wait";
+  issueBody?: string | null;
+}): boolean =>
+  inp.targetStatusKey === "wait" &&
+  riskLogic.isIssueBodyEmptyOrCommentsOnly(inp.issueBody);
+export const buildBlankIssueWaitComment = ({
+  decisionReason,
+  aiLabel,
+  impact,
+  severity,
+}: {
+  decisionReason?: string | null;
+  aiLabel: string;
+  impact: RiskLevel;
+  severity: RiskLevel;
+}): string =>
   `⚠️ **人間の判断が必要です（Status: \`Backlog\`）**: タイトルのみの Issue のため本文は変更せず、Status は **\`Backlog\`** のまま \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを付与しました。\n\n**確認事項**: ${String(decisionReason ?? "").trim() || "Issue 本文が未記載のため、仕様確定にあたり人間の要件補足・設計判断が必要です。"}\n\n- 初期 Impact: **${impact}** / 初期 Severity: **${severity}**\n- 対応方法: 本文またはコメントで方針を追記し \`${LABEL_HUMAN_DECISION_REQUIRED}\` を外した上で \`${aiLabel}\` と \`status:ready\` を付与してください。`;
 
-export const isProjectIssue = (inp: { currentLabels?: string[]; issueEvents?: IssueEventInputDto[]; hasParent?: boolean; subIssueCount?: number }): boolean =>
-  projectLogic.isProjectIssue({ ...inp, currentLabels: inp.currentLabels ?? [] });
-export const resolveTerminalStatusKey = (inp: { currentLabels?: string[]; issueEvents?: IssueEventInputDto[]; hasParent?: boolean; subIssueCount?: number }): "release" | "done" =>
-  projectLogic.resolveTerminalStatus({ ...inp, currentLabels: inp.currentLabels ?? [] }).getValue() as "release" | "done";
-export const evaluateParentProjectCompletion = (inp: { parentState: string; parentLabels?: string[]; parentEvents?: IssueEventInputDto[]; parentBoardStatusOptionName?: string; statuses?: Readonly<Record<KanbanStatusValue, string>>; subIssues?: Array<{ number: number; state?: string; labels: string[] }> }) =>
-  projectLogic.evaluateParentProjectCompletion({ ...inp, parentLabels: inp.parentLabels ?? [], subIssues: (inp.subIssues ?? []).map((s) => ({ issueNumber: new IssueNumber(s.number), labels: s.labels })) });
-export const buildProjectBaseBranchName = (parentIssueNumber: number, pattern: string = DEFAULT_PROJECT_BASE_BRANCH_PATTERN): string =>
-  projectLogic.buildProjectBaseBranch(new IssueNumber(parentIssueNumber), pattern).getValue();
-export const buildIssueBranchName = (inp: { issueNumber: number; hasParentProject: boolean; branches?: { projectBase?: string; issue?: string; childIssue?: string } }): string =>
-  projectLogic.buildIssueWorkingBranch({ ...inp, issueNumber: new IssueNumber(inp.issueNumber) }).getValue();
-export function resolveImplementationBaseBranch(inp: { defaultBranch: string; parentIssueNumber?: number | null; parentLabels?: string[]; parentEvents?: IssueEventInputDto[]; projectBranchExists?: boolean; projectBranchPattern?: string }) {
-  const pNum = typeof inp.parentIssueNumber === "number" ? new IssueNumber(inp.parentIssueNumber) : null;
-  const r = projectLogic.resolveImplementationBaseBranch({ ...inp, defaultBranch: new BranchName(inp.defaultBranch), parentIssueNumber: pNum });
-  return { baseBranch: r.baseBranch.getValue(), isProjectBranch: r.isProjectBranch, reason: r.reason };
+export const isProjectIssue = (inp: {
+  currentLabels?: string[];
+  issueEvents?: IssueEventInputDto[];
+  hasParent?: boolean;
+  subIssueCount?: number;
+}): boolean =>
+  projectLogic.isProjectIssue({
+    ...inp,
+    currentLabels: inp.currentLabels ?? [],
+  });
+export const resolveTerminalStatusKey = (inp: {
+  currentLabels?: string[];
+  issueEvents?: IssueEventInputDto[];
+  hasParent?: boolean;
+  subIssueCount?: number;
+}): "release" | "done" =>
+  projectLogic
+    .resolveTerminalStatus({ ...inp, currentLabels: inp.currentLabels ?? [] })
+    .getValue() as "release" | "done";
+export const evaluateParentProjectCompletion = (inp: {
+  parentState: string;
+  parentLabels?: string[];
+  parentEvents?: IssueEventInputDto[];
+  parentBoardStatusOptionName?: string;
+  statuses?: Readonly<Record<KanbanStatusValue, string>>;
+  subIssues?: Array<{ number: number; state?: string; labels: string[] }>;
+}) =>
+  projectLogic.evaluateParentProjectCompletion({
+    ...inp,
+    parentLabels: inp.parentLabels ?? [],
+    subIssues: (inp.subIssues ?? []).map((s) => ({
+      issueNumber: new IssueNumber(s.number),
+      labels: s.labels,
+    })),
+  });
+export const buildProjectBaseBranchName = (
+  parentIssueNumber: number,
+  pattern: string = DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+): string =>
+  projectLogic
+    .buildProjectBaseBranch(new IssueNumber(parentIssueNumber), pattern)
+    .getValue();
+export const buildIssueBranchName = (inp: {
+  issueNumber: number;
+  hasParentProject: boolean;
+  branches?: { projectBase?: string; issue?: string; childIssue?: string };
+}): string =>
+  projectLogic
+    .buildIssueWorkingBranch({
+      ...inp,
+      issueNumber: new IssueNumber(inp.issueNumber),
+    })
+    .getValue();
+export function resolveImplementationBaseBranch(inp: {
+  defaultBranch: string;
+  parentIssueNumber?: number | null;
+  parentLabels?: string[];
+  parentEvents?: IssueEventInputDto[];
+  projectBranchExists?: boolean;
+  projectBranchPattern?: string;
+}) {
+  const pNum =
+    typeof inp.parentIssueNumber === "number"
+      ? new IssueNumber(inp.parentIssueNumber)
+      : null;
+  const r = projectLogic.resolveImplementationBaseBranch({
+    ...inp,
+    defaultBranch: new BranchName(inp.defaultBranch),
+    parentIssueNumber: pNum,
+  });
+  return {
+    baseBranch: r.baseBranch.getValue(),
+    isProjectBranch: r.isProjectBranch,
+    reason: r.reason,
+  };
 }
-export const shouldExplicitlyCloseLinkedIssueAfterMerge = (inp: { baseBranch: string; defaultBranch: string }): boolean => prMergeLogic.shouldExplicitlyCloseLinkedIssueAfterMerge(inp);
-export const evaluateProjectIntegrationAction = (inp: { projectBranchExists: boolean; existingIntegrationPrNumber?: number | null }) =>
-  projectLogic.evaluateProjectIntegrationAction({ projectBranchExists: inp.projectBranchExists, existingIntegrationPrNumber: typeof inp.existingIntegrationPrNumber === "number" ? new PullRequestNumber(inp.existingIntegrationPrNumber) : null });
-export const formatProjectBranchNote = ({ projectBranch, baseBranch }: { projectBranch: string; baseBranch: string }): string =>
+export const shouldExplicitlyCloseLinkedIssueAfterMerge = (inp: {
+  baseBranch: string;
+  defaultBranch: string;
+}): boolean => prMergeLogic.shouldExplicitlyCloseLinkedIssueAfterMerge(inp);
+export const evaluateProjectIntegrationAction = (inp: {
+  projectBranchExists: boolean;
+  existingIntegrationPrNumber?: number | null;
+}) =>
+  projectLogic.evaluateProjectIntegrationAction({
+    projectBranchExists: inp.projectBranchExists,
+    existingIntegrationPrNumber:
+      typeof inp.existingIntegrationPrNumber === "number"
+        ? new PullRequestNumber(inp.existingIntegrationPrNumber)
+        : null,
+  });
+export const formatProjectBranchNote = ({
+  projectBranch,
+  baseBranch,
+}: {
+  projectBranch: string;
+  baseBranch: string;
+}): string =>
   `統合ブランチ: \`${projectBranch}\`（base: \`${baseBranch}\`）— 子 Issue の PR はこのブランチ向けに作成されます。`;
-export function formatPullRequestBaseBranchNote({ decision, parentIssueNumber }: { decision: { baseBranch: string; isProjectBranch: boolean }; parentIssueNumber?: number | null }): string {
-  return decision.isProjectBranch && typeof parentIssueNumber === "number" && Number.isInteger(parentIssueNumber) && parentIssueNumber > 0
+export function formatPullRequestBaseBranchNote({
+  decision,
+  parentIssueNumber,
+}: {
+  decision: { baseBranch: string; isProjectBranch: boolean };
+  parentIssueNumber?: number | null;
+}): string {
+  return decision.isProjectBranch &&
+    typeof parentIssueNumber === "number" &&
+    Number.isInteger(parentIssueNumber) &&
+    parentIssueNumber > 0
     ? `\n\n> 🔀 親 Project #${parentIssueNumber} の統合ブランチ向け PR です（base: \`${decision.baseBranch}\`）。`
     : "";
 }
 
-export const evaluateProjectDecompositionEligibility = (inp: Omit<Parameters<IProjectLogic["evaluateDecompositionEligibility"]>[0], "currentLabels"> & { currentLabels?: string[] }) =>
-  projectLogic.evaluateDecompositionEligibility({ ...inp, currentLabels: inp.currentLabels ?? [] });
-export function evaluateSpecWriterEligibility(inp: { issueBody?: string | null; currentLabels?: string[]; issueEvents?: IssueEventInputDto[]; hasParent?: boolean; subIssueCount?: number }) {
-  const labels = inp.currentLabels ?? [], r = riskLogic.evaluateSpecWriteEligibility({ eventAction: "opened", issueState: "open", issueBody: inp.issueBody, currentLabels: labels, issueEvents: inp.issueEvents, hasParent: inp.hasParent, subIssueCount: inp.subIssueCount });
-  return { eligible: r.eligible, syncProjectBoard: r.syncProjectBoard, syncBacklogIfUnlabeled: !inp.hasParent && !labels.some((l) => String(l).trim().toLowerCase().startsWith(LABEL_PREFIX_STATUS)), reason: r.reason };
+export const evaluateProjectDecompositionEligibility = (
+  inp: Omit<
+    Parameters<IProjectLogic["evaluateDecompositionEligibility"]>[0],
+    "currentLabels"
+  > & { currentLabels?: string[] },
+) =>
+  projectLogic.evaluateDecompositionEligibility({
+    ...inp,
+    currentLabels: inp.currentLabels ?? [],
+  });
+export function evaluateSpecWriterEligibility(inp: {
+  issueBody?: string | null;
+  currentLabels?: string[];
+  issueEvents?: IssueEventInputDto[];
+  hasParent?: boolean;
+  subIssueCount?: number;
+}) {
+  const labels = inp.currentLabels ?? [],
+    r = riskLogic.evaluateSpecWriteEligibility({
+      eventAction: "opened",
+      issueState: "open",
+      issueBody: inp.issueBody,
+      currentLabels: labels,
+      issueEvents: inp.issueEvents,
+      hasParent: inp.hasParent,
+      subIssueCount: inp.subIssueCount,
+    });
+  return {
+    eligible: r.eligible,
+    syncProjectBoard: r.syncProjectBoard,
+    syncBacklogIfUnlabeled:
+      !inp.hasParent &&
+      !labels.some((l) =>
+        String(l).trim().toLowerCase().startsWith(LABEL_PREFIX_STATUS),
+      ),
+    reason: r.reason,
+  };
 }
-export function evaluateSpecWriteEligibility(inp: Omit<Parameters<IRiskLogic["evaluateSpecWriteEligibility"]>[0], "currentLabels"> & { currentLabels?: string[] }) {
-  const r = riskLogic.evaluateSpecWriteEligibility({ ...inp, currentLabels: inp.currentLabels ?? [] });
-  return { eligible: r.eligible, effectiveStatusKey: (r.effectiveStatus?.getValue() ?? "") as KanbanStatusKey | "", reason: r.reason };
+export function evaluateSpecWriteEligibility(
+  inp: Omit<
+    Parameters<IRiskLogic["evaluateSpecWriteEligibility"]>[0],
+    "currentLabels"
+  > & { currentLabels?: string[] },
+) {
+  const r = riskLogic.evaluateSpecWriteEligibility({
+    ...inp,
+    currentLabels: inp.currentLabels ?? [],
+  });
+  return {
+    eligible: r.eligible,
+    effectiveStatusKey: (r.effectiveStatus?.getValue() ?? "") as
+      | KanbanStatusKey
+      | "",
+    reason: r.reason,
+  };
 }
-export function normalizeDecomposedChildTask(task: RawChildTaskInputDto, riskMatrix?: Record<string, unknown>) {
-  const r = projectLogic.normalizeDecomposedChildTask(task, riskMatrix ? configLogic.normalizeRiskMatrix(riskMatrix) : undefined);
-  return { title: r.title, impact: r.impact.getValue(), severity: r.severity.getValue(), aiEligible: r.aiEligible, initialStatusKey: r.initialStatus.getValue() as "backlog" | "wait" };
+export function normalizeDecomposedChildTask(
+  task: RawChildTaskInputDto,
+  riskMatrix?: Record<string, unknown>,
+) {
+  const r = projectLogic.normalizeDecomposedChildTask(
+    task,
+    riskMatrix ? configLogic.normalizeRiskMatrix(riskMatrix) : undefined,
+  );
+  return {
+    title: r.title,
+    impact: r.impact.getValue(),
+    severity: r.severity.getValue(),
+    aiEligible: r.aiEligible,
+    initialStatusKey: r.initialStatus.getValue() as "backlog" | "wait",
+  };
 }
-export function resolveKanbanSyncIntent(inp: Parameters<IKanbanLogic["resolveKanbanSyncIntent"]>[0] & { aiLabel?: string }) {
+export function resolveKanbanSyncIntent(
+  inp: Parameters<IKanbanLogic["resolveKanbanSyncIntent"]>[0] & {
+    aiLabel?: string;
+  },
+) {
   const r = kanbanLogic.resolveKanbanSyncIntent(inp);
-  return { shouldSync: r.shouldSync, statusKey: (r.status?.getValue() ?? "") as KanbanStatusKey | "", impact: (r.impact?.getValue() ?? "") as RiskLevel | "", severity: (r.severity?.getValue() ?? "") as RiskLevel | "", reason: r.reason };
+  return {
+    shouldSync: r.shouldSync,
+    statusKey: (r.status?.getValue() ?? "") as KanbanStatusKey | "",
+    impact: (r.impact?.getValue() ?? "") as RiskLevel | "",
+    severity: (r.severity?.getValue() ?? "") as RiskLevel | "",
+    reason: r.reason,
+  };
 }
-export const resolveStatusKeyFromBoardOption = (opt: string | null | undefined, statuses: Readonly<Record<KanbanStatusValue, string>>): KanbanStatusKey | "" =>
-  (kanbanLogic.resolveStatusFromBoardOption(opt, statuses)?.getValue() ?? "") as KanbanStatusKey | "";
-export function evaluateKanbanDriftItem(inp: { issueNumber: number; issueState: string; currentLabels?: string[]; issueEvents?: IssueEventInputDto[]; boardStatusOptionName?: string; boardStatusUpdatedAt?: string; statuses: Readonly<Record<KanbanStatusValue, string>>; reconcileMode?: KanbanReconcileModeDto; nowMs?: number; graceMs?: number }) {
-  const r = kanbanLogic.evaluateKanbanDriftItem({ ...inp, currentLabels: inp.currentLabels ?? [], reconcileMode: inp.reconcileMode ?? DEFAULT_KANBAN_RECONCILE_MODE, issueNumber: new IssueNumber(inp.issueNumber) });
-  return { issueNumber: r.issueNumber.getValue(), direction: r.direction, targetStatusKey: (r.targetStatus?.getValue() ?? "") as KanbanStatusKey | "", issueStatusKey: (r.issueStatus?.getValue() ?? "") as KanbanStatusKey | "", boardStatusKey: (r.boardStatus?.getValue() ?? "") as KanbanStatusKey | "", reason: r.reason };
+export const resolveStatusKeyFromBoardOption = (
+  opt: string | null | undefined,
+  statuses: Readonly<Record<KanbanStatusValue, string>>,
+): KanbanStatusKey | "" =>
+  (kanbanLogic.resolveStatusFromBoardOption(opt, statuses)?.getValue() ?? "") as
+    | KanbanStatusKey
+    | "";
+export function evaluateKanbanDriftItem(inp: {
+  issueNumber: number;
+  issueState: string;
+  currentLabels?: string[];
+  issueEvents?: IssueEventInputDto[];
+  boardStatusOptionName?: string;
+  boardStatusUpdatedAt?: string;
+  statuses: Readonly<Record<KanbanStatusValue, string>>;
+  reconcileMode?: KanbanReconcileModeDto;
+  nowMs?: number;
+  graceMs?: number;
+}) {
+  const r = kanbanLogic.evaluateKanbanDriftItem({
+    ...inp,
+    currentLabels: inp.currentLabels ?? [],
+    reconcileMode: inp.reconcileMode ?? DEFAULT_KANBAN_RECONCILE_MODE,
+    issueNumber: new IssueNumber(inp.issueNumber),
+  });
+  return {
+    issueNumber: r.issueNumber.getValue(),
+    direction: r.direction,
+    targetStatusKey: (r.targetStatus?.getValue() ?? "") as KanbanStatusKey | "",
+    issueStatusKey: (r.issueStatus?.getValue() ?? "") as KanbanStatusKey | "",
+    boardStatusKey: (r.boardStatus?.getValue() ?? "") as KanbanStatusKey | "",
+    reason: r.reason,
+  };
 }
 
-export const isBotLogin = (login?: string | null, userType?: string | null): boolean => kanbanLogic.isBotLogin(login, userType);
-export const isAutomatedSystemComment = (body?: string | null): boolean => kanbanLogic.isAutomatedSystemComment(body);
-export const formatHumanIssueComments = (comments: GitHubComment[] = [], maxTotalChars?: number): string => kanbanLogic.formatHumanIssueComments(comments, maxTotalChars);
-export const formatPullRequestReviewFeedback = (inp: Parameters<IPrMergeLogic["formatReviewFeedback"]>[0]): string => prMergeLogic.formatReviewFeedback(inp);
-export const selectRevisionReplyTargetComments = (inlineComments: GitHubPullRequestReviewComment[] = [], targetReviewId?: number | null): GitHubPullRequestReviewComment[] =>
-  [...prMergeLogic.selectRevisionReplyTargetComments(inlineComments, targetReviewId)];
-export const sanitizeRevisionReplies = (replies: unknown, allowedIds: Iterable<number>): RevisionReplyDto[] => [...prMergeLogic.sanitizeRevisionReplies(replies, allowedIds)];
-export const selectPendingRevisionReview = (inp: { reviews?: GitHubPullRequestReview[]; prComments?: GitHubComment[] }): GitHubPullRequestReview | null =>
-  prMergeLogic.selectPendingRevisionReview(inp) as GitHubPullRequestReview | null;
-export const buildRevisionSummaryComment = (inp: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0]): string => prMergeLogic.buildRevisionSummaryComment(inp);
+export const isBotLogin = (
+  login?: string | null,
+  userType?: string | null,
+): boolean => kanbanLogic.isBotLogin(login, userType);
+export const isAutomatedSystemComment = (body?: string | null): boolean =>
+  kanbanLogic.isAutomatedSystemComment(body);
+export const formatHumanIssueComments = (
+  comments: GitHubComment[] = [],
+  maxTotalChars?: number,
+): string => kanbanLogic.formatHumanIssueComments(comments, maxTotalChars);
+export const formatPullRequestReviewFeedback = (
+  inp: Parameters<IPrMergeLogic["formatReviewFeedback"]>[0],
+): string => prMergeLogic.formatReviewFeedback(inp);
+export const selectRevisionReplyTargetComments = (
+  inlineComments: GitHubPullRequestReviewComment[] = [],
+  targetReviewId?: number | null,
+): GitHubPullRequestReviewComment[] => [
+  ...prMergeLogic.selectRevisionReplyTargetComments(
+    inlineComments,
+    targetReviewId,
+  ),
+];
+export const sanitizeRevisionReplies = (
+  replies: unknown,
+  allowedIds: Iterable<number>,
+): RevisionReplyDto[] => [
+  ...prMergeLogic.sanitizeRevisionReplies(replies, allowedIds),
+];
+export const selectPendingRevisionReview = (inp: {
+  reviews?: GitHubPullRequestReview[];
+  prComments?: GitHubComment[];
+}): GitHubPullRequestReview | null =>
+  prMergeLogic.selectPendingRevisionReview(
+    inp,
+  ) as GitHubPullRequestReview | null;
+export const buildRevisionSummaryComment = (
+  inp: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0],
+): string => prMergeLogic.buildRevisionSummaryComment(inp);
 
 export async function postRevisionSummary(p: {
-  gh: { commentIssue: (repo: string, prNumber: number, body: string) => Promise<void>; replyToPullRequestReviewComment: (repo: string, prNumber: number, id: number, body: string) => Promise<void> };
-  repo: string; prNumber: number; config: { language: string; anthropic: { oidc?: Partial<OidcConfigDto> } };
-  targetReview?: GitHubPullRequestReview | null; targetReviewId?: number | null; inlineComments: GitHubPullRequestReviewComment[];
-  reviewFeedbackMarkdown: string; iteration: number; maxIterations: number; resumedFromWait?: boolean;
-  deps?: { shCapture?: (command: string) => string; runClaudeJson?: (prompt: string) => Promise<RevisionSummaryOutput> };
+  gh: {
+    commentIssue: (
+      repo: string,
+      prNumber: number,
+      body: string,
+    ) => Promise<void>;
+    replyToPullRequestReviewComment: (
+      repo: string,
+      prNumber: number,
+      id: number,
+      body: string,
+    ) => Promise<void>;
+  };
+  repo: string;
+  prNumber: number;
+  config: { language: string; anthropic: { oidc?: Partial<OidcConfigDto> } };
+  targetReview?: GitHubPullRequestReview | null;
+  targetReviewId?: number | null;
+  inlineComments: GitHubPullRequestReviewComment[];
+  reviewFeedbackMarkdown: string;
+  iteration: number;
+  maxIterations: number;
+  resumedFromWait?: boolean;
+  deps?: {
+    shCapture?: (command: string) => string;
+    runClaudeJson?: (prompt: string) => Promise<RevisionSummaryOutput>;
+  };
 }): Promise<void> {
   try {
-    const capture = p.deps?.shCapture ?? ((cmd: string) => new ShellExecutor().capture(cmd));
+    const capture =
+      p.deps?.shCapture ?? ((cmd: string) => new ShellExecutor().capture(cmd));
     const commitSha = capture("git rev-parse HEAD").trim();
-    const changedFiles = capture("git diff --name-only HEAD~1 HEAD").split("\n").map((f) => f.trim()).filter(Boolean);
-    const replyTargets = selectRevisionReplyTargetComments(p.inlineComments, p.targetReview?.id ?? p.targetReviewId);
+    const changedFiles = capture("git diff --name-only HEAD~1 HEAD")
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+    const replyTargets = selectRevisionReplyTargetComments(
+      p.inlineComments,
+      p.targetReview?.id ?? p.targetReviewId,
+    );
     let output: RevisionSummaryOutput = {};
     try {
       const prompt = renderPrompt("revision-summarizer.md", {
-        PR_NUMBER: p.prNumber, ITERATION: p.iteration, MAX_ITERATIONS: p.maxIterations,
+        PR_NUMBER: p.prNumber,
+        ITERATION: p.iteration,
+        MAX_ITERATIONS: p.maxIterations,
         REVIEW_FEEDBACK_MARKDOWN: p.reviewFeedbackMarkdown || "(指摘本文なし)",
-        REPLY_TARGET_COMMENTS_JSON: JSON.stringify(replyTargets.map((c) => ({ id: c.id, path: c.path, line: c.line ?? c.original_line, body: c.body })), null, 2),
-        REVISION_DIFF: capture("git diff HEAD~1 HEAD").slice(0, MAX_PROMPT_DIFF_CHARS), OUTPUT_LANGUAGE: p.config.language,
+        REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
+          replyTargets.map((c) => ({
+            id: c.id,
+            path: c.path,
+            line: c.line ?? c.original_line,
+            body: c.body,
+          })),
+          null,
+          2,
+        ),
+        REVISION_DIFF: capture("git diff HEAD~1 HEAD").slice(
+          0,
+          MAX_PROMPT_DIFF_CHARS,
+        ),
+        OUTPUT_LANGUAGE: p.config.language,
       });
-      output = (await (p.deps?.runClaudeJson ? p.deps.runClaudeJson(prompt) : claudeRepo.runJson<RevisionSummaryOutput>({ prompt, allowedTools: CLAUDE_TOOLS_JUDGE, maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER, oidcConfig: p.config.anthropic.oidc }))) ?? {};
-    } catch { /* fallback summary */ }
-    await p.gh.commentIssue(p.repo, p.prNumber, buildRevisionSummaryComment({
-      reviewerLogin: p.targetReview?.user?.login, reviewUrl: p.targetReview?.html_url, iteration: p.iteration, maxIterations: p.maxIterations,
-      commitSha, summary: typeof output.summary === "string" ? output.summary : "", changedFiles, resumedFromWait: p.resumedFromWait,
-    }));
-    for (const { comment_id: id, reply } of sanitizeRevisionReplies(output.replies, replyTargets.map((c) => c.id))) {
-      const rootId = replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id;
-      await p.gh.replyToPullRequestReviewComment(p.repo, p.prNumber, rootId, reply).catch(() => {});
+      output =
+        (await (p.deps?.runClaudeJson
+          ? p.deps.runClaudeJson(prompt)
+          : claudeRepo.runJson<RevisionSummaryOutput>({
+              prompt,
+              allowedTools: CLAUDE_TOOLS_JUDGE,
+              maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
+              oidcConfig: p.config.anthropic.oidc,
+            }))) ?? {};
+    } catch {
+      /* fallback summary */
     }
-  } catch { /* best-effort */ }
+    await p.gh.commentIssue(
+      p.repo,
+      p.prNumber,
+      buildRevisionSummaryComment({
+        reviewerLogin: p.targetReview?.user?.login,
+        reviewUrl: p.targetReview?.html_url,
+        iteration: p.iteration,
+        maxIterations: p.maxIterations,
+        commitSha,
+        summary: typeof output.summary === "string" ? output.summary : "",
+        changedFiles,
+        resumedFromWait: p.resumedFromWait,
+      }),
+    );
+    for (const { comment_id: id, reply } of sanitizeRevisionReplies(
+      output.replies,
+      replyTargets.map((c) => c.id),
+    )) {
+      const rootId =
+        replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id;
+      await p.gh
+        .replyToPullRequestReviewComment(p.repo, p.prNumber, rootId, reply)
+        .catch(() => {});
+    }
+  } catch {
+    /* best-effort */
+  }
 }

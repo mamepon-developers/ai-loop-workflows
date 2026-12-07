@@ -1,7 +1,18 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
+import {
+  AppError,
+  ErrorCode,
+  fail,
+  ok,
+} from "../core/entities/errors/index.ts";
+import type {
+  KanbanStatusValue,
+  Primitive,
+  RiskLevelValue,
+} from "../core/entities/vo/index.ts";
 import {
   BranchName,
   IssueNumber,
@@ -12,14 +23,25 @@ import {
   RiskImpact,
   RiskSeverity,
 } from "../core/entities/vo/index.ts";
-import type { KanbanStatusValue, Primitive, RiskLevelValue } from "../core/entities/vo/index.ts";
-import { AppError, ErrorCode, fail, ok } from "../core/entities/errors/index.ts";
 
 test("RepositorySlug validates owner/repo format", () => {
-  for (const v of ["owner/repo", "mamepon-developers/ai-loop-workflows", "a/b.c_d-e"]) {
+  for (const v of [
+    "owner/repo",
+    "mamepon-developers/ai-loop-workflows",
+    "a/b.c_d-e",
+  ]) {
     assert.equal(new RepositorySlug(v).isValid(), true, v);
   }
-  for (const v of ["", "owner", "owner/", "/repo", "owner/repo/extra", "own er/repo", "-owner/repo", "owner/.."]) {
+  for (const v of [
+    "",
+    "owner",
+    "owner/",
+    "/repo",
+    "owner/repo/extra",
+    "own er/repo",
+    "-owner/repo",
+    "owner/..",
+  ]) {
     assert.equal(new RepositorySlug(v).isValid(), false, v);
   }
 });
@@ -34,17 +56,52 @@ test("IssueNumber and PullRequestNumber accept only positive integers", () => {
 });
 
 test("BranchName accepts valid git branch names", () => {
-  for (const v of ["main", "feature/issue-154", "feature/base-issue-152", "release/v1.2.3"]) {
+  for (const v of [
+    "main",
+    "feature/issue-154",
+    "feature/base-issue-152",
+    "release/v1.2.3",
+  ]) {
     assert.equal(new BranchName(v).isValid(), true, v);
   }
 });
 
 test("BranchName rejects whitespace, control, git-forbidden and shell characters", () => {
   const invalid = [
-    "", "@", "HEAD", "a b", "a\tb", "a\x00b", "a\x7fb",
-    "a~b", "a^b", "a:b", "a?b", "a*b", "a[b", "a\\b", "a..b", "a@{b", "a.lock", "a/b.lock/c",
-    "a\"b", "a'b", "a`b", "a$b", "a;b", "a&b", "a|b", "a<b", "a>b",
-    "/a", "a/", "a//b", "-a", "a.", ".a", "a/.b",
+    "",
+    "@",
+    "HEAD",
+    "a b",
+    "a\tb",
+    "a\x00b",
+    "a\x7fb",
+    "a~b",
+    "a^b",
+    "a:b",
+    "a?b",
+    "a*b",
+    "a[b",
+    "a\\b",
+    "a..b",
+    "a@{b",
+    "a.lock",
+    "a/b.lock/c",
+    'a"b',
+    "a'b",
+    "a`b",
+    "a$b",
+    "a;b",
+    "a&b",
+    "a|b",
+    "a<b",
+    "a>b",
+    "/a",
+    "a/",
+    "a//b",
+    "-a",
+    "a.",
+    ".a",
+    "a/.b",
   ];
   for (const v of invalid) {
     assert.equal(new BranchName(v).isValid(), false, JSON.stringify(v));
@@ -60,20 +117,48 @@ test("LabelName requires non-empty trimmed text", () => {
 
 test("KanbanStatus static instances cover the 8 statuses and are valid", () => {
   const statics = [
-    KanbanStatus.Project, KanbanStatus.Backlog, KanbanStatus.Ready, KanbanStatus.InProgress,
-    KanbanStatus.InReview, KanbanStatus.Release, KanbanStatus.Wait, KanbanStatus.Done,
+    KanbanStatus.Project,
+    KanbanStatus.Backlog,
+    KanbanStatus.Ready,
+    KanbanStatus.InProgress,
+    KanbanStatus.InReview,
+    KanbanStatus.Release,
+    KanbanStatus.Wait,
+    KanbanStatus.Done,
   ];
   assert.deepEqual(
     statics.map((s) => s.getValue()),
-    ["project", "backlog", "ready", "inprogress", "inreview", "release", "wait", "done"],
+    [
+      "project",
+      "backlog",
+      "ready",
+      "inprogress",
+      "inreview",
+      "release",
+      "wait",
+      "done",
+    ],
   );
   for (const s of statics) assert.equal(s.isValid(), true);
-  assert.equal(new KanbanStatus("unknown" as KanbanStatusValue).isValid(), false);
+  assert.equal(
+    new KanbanStatus("unknown" as KanbanStatusValue).isValid(),
+    false,
+  );
 });
 
 test("RiskImpact / RiskSeverity validate Low|Medium|High", () => {
-  assert.deepEqual([RiskImpact.Low, RiskImpact.Medium, RiskImpact.High].map((v) => v.getValue()), ["Low", "Medium", "High"]);
-  assert.deepEqual([RiskSeverity.Low, RiskSeverity.Medium, RiskSeverity.High].map((v) => v.getValue()), ["Low", "Medium", "High"]);
+  assert.deepEqual(
+    [RiskImpact.Low, RiskImpact.Medium, RiskImpact.High].map((v) =>
+      v.getValue(),
+    ),
+    ["Low", "Medium", "High"],
+  );
+  assert.deepEqual(
+    [RiskSeverity.Low, RiskSeverity.Medium, RiskSeverity.High].map((v) =>
+      v.getValue(),
+    ),
+    ["Low", "Medium", "High"],
+  );
   assert.equal(RiskImpact.High.isValid(), true);
   assert.equal(new RiskImpact("low" as RiskLevelValue).isValid(), false);
   assert.equal(new RiskSeverity("Critical" as RiskLevelValue).isValid(), false);
@@ -93,16 +178,31 @@ test("ValueObject.equals compares type and value", () => {
 
 test("LogicResult ok / fail build discriminated results", () => {
   assert.deepEqual(ok(), { success: true, code: ErrorCode.Success });
-  assert.deepEqual(ok(ErrorCode.Success, { id: 1 }), { success: true, code: "SUCCESS", data: { id: 1 } });
+  assert.deepEqual(ok(ErrorCode.Success, { id: 1 }), {
+    success: true,
+    code: "SUCCESS",
+    data: { id: 1 },
+  });
   const failed = fail<number>(ErrorCode.ValidationError, "bad input");
-  assert.deepEqual(failed, { success: false, code: "VALIDATION_ERROR", message: "bad input" });
-  assert.deepEqual(fail(ErrorCode.NotFound), { success: false, code: "NOT_FOUND" });
+  assert.deepEqual(failed, {
+    success: false,
+    code: "VALIDATION_ERROR",
+    message: "bad input",
+  });
+  assert.deepEqual(fail(ErrorCode.NotFound), {
+    success: false,
+    code: "NOT_FOUND",
+  });
   if (!failed.success) assert.equal(failed.message, "bad input");
 });
 
 test("AppError carries code, message and cause", () => {
   const cause = new Error("root");
-  const err = new AppError(ErrorCode.ExternalServiceError, "GitHub API failed", { cause });
+  const err = new AppError(
+    ErrorCode.ExternalServiceError,
+    "GitHub API failed",
+    { cause },
+  );
   assert.ok(err instanceof Error);
   assert.ok(err instanceof AppError);
   assert.equal(err.name, "AppError");

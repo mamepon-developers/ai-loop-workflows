@@ -1,7 +1,18 @@
-import type { GuardrailEvaluationDto, GuardrailsConfigDto } from "../../../core/entities/dto/index.ts";
+import type {
+  GuardrailEvaluationDto,
+  GuardrailsConfigDto,
+} from "../../../core/entities/dto/index.ts";
 
-export type DiffFileStatDto = { readonly filePath: string; readonly added: number; readonly deleted: number };
-export type EvaluateDiffGuardrailsInputDto = { readonly numstatOutput: string; readonly rawDiffOutput?: string; readonly guardrails?: Partial<GuardrailsConfigDto> };
+export type DiffFileStatDto = {
+  readonly filePath: string;
+  readonly added: number;
+  readonly deleted: number;
+};
+export type EvaluateDiffGuardrailsInputDto = {
+  readonly numstatOutput: string;
+  readonly rawDiffOutput?: string;
+  readonly guardrails?: Partial<GuardrailsConfigDto>;
+};
 
 export interface IDiffGuardrailLogic {
   globToRegExp(glob: string): RegExp;

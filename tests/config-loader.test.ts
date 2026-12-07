@@ -15,8 +15,8 @@ import {
   normalizeMaxReviewIterations,
   normalizeOutputLanguage,
   normalizeTemplatePath,
-  parseConfigJson,
   type PartialAiLoopConfig,
+  parseConfigJson,
 } from "./helpers/di-policy-adapters.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void): void {
@@ -198,7 +198,10 @@ describe("normalizeConfig branches", () => {
         childIssue: "feature/child-{{ISSUE_NUMBER}}",
       },
     });
-    assert.equal(config.branches.projectBase, "feature/base-issue-{{ISSUE_NUMBER}}");
+    assert.equal(
+      config.branches.projectBase,
+      "feature/base-issue-{{ISSUE_NUMBER}}",
+    );
     assert.equal(config.branches.issue, "feature/issue-{{ISSUE_NUMBER}}");
     assert.equal(config.branches.childIssue, "feature/child-{{ISSUE_NUMBER}}");
   });
@@ -216,7 +219,10 @@ describe("normalizeConfig branches", () => {
     const config = normalizeConfig({
       branches: { projectBase: "  feature/base-issue-{{ISSUE_NUMBER}}\t" },
     });
-    assert.equal(config.branches.projectBase, "feature/base-issue-{{ISSUE_NUMBER}}");
+    assert.equal(
+      config.branches.projectBase,
+      "feature/base-issue-{{ISSUE_NUMBER}}",
+    );
   });
 
   it("falls back to defaults for empty, placeholder-less, invalid, or non-string values", () => {
@@ -278,8 +284,14 @@ describe("normalizeConfig pullRequest", () => {
         },
       },
     });
-    assert.equal(config.pullRequest.issue.titleTemplate, "fix: {{ISSUE_TITLE}}");
-    assert.equal(config.pullRequest.issue.bodyTemplatePath, ".github/ai-loop/pr-body.md");
+    assert.equal(
+      config.pullRequest.issue.titleTemplate,
+      "fix: {{ISSUE_TITLE}}",
+    );
+    assert.equal(
+      config.pullRequest.issue.bodyTemplatePath,
+      ".github/ai-loop/pr-body.md",
+    );
     assert.equal(
       config.pullRequest.projectIntegration.titleTemplate,
       "Integrate #{{ISSUE_NUMBER}}",
@@ -335,7 +347,10 @@ describe("normalizeTemplatePath", () => {
 
   it("keeps relative paths including names that merely contain dots", () => {
     assert.equal(normalizeTemplatePath(" docs/..body.md "), "docs/..body.md");
-    assert.equal(normalizeTemplatePath("./templates/pr.md"), "./templates/pr.md");
+    assert.equal(
+      normalizeTemplatePath("./templates/pr.md"),
+      "./templates/pr.md",
+    );
   });
 });
 
@@ -362,7 +377,18 @@ describe("normalizeMaxReviewIterations", () => {
   });
 
   it("falls back to the default for invalid values", () => {
-    for (const raw of [0, -1, 2.5, Number.NaN, "abc", "", null, undefined, true, {}]) {
+    for (const raw of [
+      0,
+      -1,
+      2.5,
+      Number.NaN,
+      "abc",
+      "",
+      null,
+      undefined,
+      true,
+      {},
+    ]) {
       assert.equal(
         normalizeMaxReviewIterations(raw),
         DEFAULT_MAX_REVIEW_ITERATIONS,
@@ -389,9 +415,15 @@ describe("normalizeMaxReviewIterations", () => {
 });
 
 describe("gate1 / gate2 maxChangedLines normalization", () => {
-  function lines(raw: PartialAiLoopConfig): [number | null, number | null, number | null] {
+  function lines(
+    raw: PartialAiLoopConfig,
+  ): [number | null, number | null, number | null] {
     const g = normalizeConfig(raw).guardrails;
-    return [g.gate1.maxChangedLines, g.gate2.maxChangedLines, g.maxChangedLines];
+    return [
+      g.gate1.maxChangedLines,
+      g.gate2.maxChangedLines,
+      g.maxChangedLines,
+    ];
   }
 
   it("defaults both gates (and the legacy key) to 400", () => {
@@ -400,49 +432,88 @@ describe("gate1 / gate2 maxChangedLines normalization", () => {
 
   it("allows gate1 and gate2 to be configured separately", () => {
     assert.deepEqual(
-      lines({ guardrails: { gate1: { maxChangedLines: 300 }, gate2: { maxChangedLines: 500 } } }),
+      lines({
+        guardrails: {
+          gate1: { maxChangedLines: 300 },
+          gate2: { maxChangedLines: 500 },
+        },
+      }),
       [300, 500, 500],
     );
   });
 
   it("clamps gate1 to gate2 when gate1 exceeds gate2", () => {
     assert.deepEqual(
-      lines({ guardrails: { gate1: { maxChangedLines: 600 }, gate2: { maxChangedLines: 500 } } }),
+      lines({
+        guardrails: {
+          gate1: { maxChangedLines: 600 },
+          gate2: { maxChangedLines: 500 },
+        },
+      }),
       [500, 500, 500],
     );
   });
 
   it("does not allow gate1 to be unlimited when gate2 has a limit", () => {
     assert.deepEqual(
-      lines({ guardrails: { gate1: { maxChangedLines: null }, gate2: { maxChangedLines: 500 } } }),
+      lines({
+        guardrails: {
+          gate1: { maxChangedLines: null },
+          gate2: { maxChangedLines: 500 },
+        },
+      }),
       [500, 500, 500],
     );
     assert.deepEqual(
-      lines({ guardrails: { gate1: { maxChangedLines: 0 }, gate2: { maxChangedLines: 500 } } }),
+      lines({
+        guardrails: {
+          gate1: { maxChangedLines: 0 },
+          gate2: { maxChangedLines: 500 },
+        },
+      }),
       [500, 500, 500],
     );
   });
 
   it("treats gate2 = 0 / null as unlimited, and gate1 follows when omitted", () => {
-    assert.deepEqual(lines({ guardrails: { gate2: { maxChangedLines: 0 } } }), [null, null, null]);
-    assert.deepEqual(lines({ guardrails: { gate2: { maxChangedLines: null } } }), [null, null, null]);
+    assert.deepEqual(lines({ guardrails: { gate2: { maxChangedLines: 0 } } }), [
+      null,
+      null,
+      null,
+    ]);
+    assert.deepEqual(
+      lines({ guardrails: { gate2: { maxChangedLines: null } } }),
+      [null, null, null],
+    );
   });
 
   it("keeps gate1 as-is when gate2 is unlimited", () => {
     assert.deepEqual(
-      lines({ guardrails: { gate1: { maxChangedLines: 200 }, gate2: { maxChangedLines: null } } }),
+      lines({
+        guardrails: {
+          gate1: { maxChangedLines: 200 },
+          gate2: { maxChangedLines: null },
+        },
+      }),
       [200, null, null],
     );
   });
 
   it("falls back to the legacy guardrails.maxChangedLines", () => {
-    assert.deepEqual(lines({ guardrails: { maxChangedLines: 250 } }), [250, 250, 250]);
     assert.deepEqual(
-      lines({ guardrails: { maxChangedLines: 250, gate1: { maxChangedLines: 100 } } }),
+      lines({ guardrails: { maxChangedLines: 250 } }),
+      [250, 250, 250],
+    );
+    assert.deepEqual(
+      lines({
+        guardrails: { maxChangedLines: 250, gate1: { maxChangedLines: 100 } },
+      }),
       [100, 250, 250],
     );
     assert.deepEqual(
-      lines({ guardrails: { maxChangedLines: 250, gate2: { maxChangedLines: 500 } } }),
+      lines({
+        guardrails: { maxChangedLines: 250, gate2: { maxChangedLines: 500 } },
+      }),
       [500, 500, 500],
     );
   });
@@ -451,15 +522,24 @@ describe("gate1 / gate2 maxChangedLines normalization", () => {
     for (const invalid of [-1, 1.5, "abc"] as unknown[]) {
       const bad = invalid as number;
       assert.deepEqual(
-        lines({ guardrails: { gate1: { maxChangedLines: bad }, gate2: { maxChangedLines: bad } } }),
+        lines({
+          guardrails: {
+            gate1: { maxChangedLines: bad },
+            gate2: { maxChangedLines: bad },
+          },
+        }),
         [400, 400, 400],
       );
       assert.deepEqual(
-        lines({ guardrails: { maxChangedLines: 250, gate2: { maxChangedLines: bad } } }),
+        lines({
+          guardrails: { maxChangedLines: 250, gate2: { maxChangedLines: bad } },
+        }),
         [250, 250, 250],
       );
       assert.deepEqual(
-        lines({ guardrails: { maxChangedLines: bad, gate1: { maxChangedLines: bad } } }),
+        lines({
+          guardrails: { maxChangedLines: bad, gate1: { maxChangedLines: bad } },
+        }),
         [400, 400, 400],
       );
     }
@@ -467,10 +547,15 @@ describe("gate1 / gate2 maxChangedLines normalization", () => {
 
   it("accepts numeric strings for maxChangedLines like maxReviewIterations", () => {
     const raw = {
-      guardrails: { gate1: { maxChangedLines: " 300 " }, gate2: { maxChangedLines: "500" } },
+      guardrails: {
+        gate1: { maxChangedLines: " 300 " },
+        gate2: { maxChangedLines: "500" },
+      },
     } as unknown as PartialAiLoopConfig;
     assert.deepEqual(lines(raw), [300, 500, 500]);
-    const legacy = { guardrails: { maxChangedLines: "0" } } as unknown as PartialAiLoopConfig;
+    const legacy = {
+      guardrails: { maxChangedLines: "0" },
+    } as unknown as PartialAiLoopConfig;
     assert.deepEqual(lines(legacy), [null, null, null]);
   });
 
@@ -479,8 +564,14 @@ describe("gate1 / gate2 maxChangedLines normalization", () => {
       const g = normalizeConfig({
         guardrails: { gate1: bad, gate2: bad, maxChangedLines: 250 },
       } as unknown as PartialAiLoopConfig).guardrails;
-      assert.deepEqual(g.gate1, { ...DEFAULT_CONFIG.guardrails.gate1, maxChangedLines: 250 });
-      assert.deepEqual(g.gate2, { ...DEFAULT_CONFIG.guardrails.gate2, maxChangedLines: 250 });
+      assert.deepEqual(g.gate1, {
+        ...DEFAULT_CONFIG.guardrails.gate1,
+        maxChangedLines: 250,
+      });
+      assert.deepEqual(g.gate2, {
+        ...DEFAULT_CONFIG.guardrails.gate2,
+        maxChangedLines: 250,
+      });
       assert.ok(!("0" in g.gate1) && !("0" in g.gate2));
     }
   });

@@ -29,16 +29,22 @@ describe("resolvePackageManagerCache", () => {
   });
 
   it("enables npm cache when package-lock.json exists", () => {
-    assert.deepEqual(resolvePackageManagerCache(existsOnly("package-lock.json"), "npm"), {
-      cache: "npm",
-      cacheDependencyPath: "package-lock.json",
-    });
+    assert.deepEqual(
+      resolvePackageManagerCache(existsOnly("package-lock.json"), "npm"),
+      {
+        cache: "npm",
+        cacheDependencyPath: "package-lock.json",
+      },
+    );
   });
 
   it("prefers the lockfile matching the configured packageManager", () => {
     const exists = existsOnly("pnpm-lock.yaml", "package-lock.json");
     assert.equal(resolvePackageManagerCache(exists, "npm@10.9.0").cache, "npm");
-    assert.equal(resolvePackageManagerCache(exists, "pnpm@10.11.0").cache, "pnpm");
+    assert.equal(
+      resolvePackageManagerCache(exists, "pnpm@10.11.0").cache,
+      "pnpm",
+    );
     assert.equal(resolvePackageManagerCache(exists).cache, "pnpm");
   });
 
@@ -55,29 +61,53 @@ describe("planClaudeCliInstall", () => {
 
   it("skips when claude is already on PATH", () => {
     assert.deepEqual(
-      planClaudeCliInstall({ claudeOnPath: true, prefix: "/c", cachedBinaryExists: true, packageName: pkg }),
+      planClaudeCliInstall({
+        claudeOnPath: true,
+        prefix: "/c",
+        cachedBinaryExists: true,
+        packageName: pkg,
+      }),
       { action: "skip" },
     );
   });
 
   it("falls back to the legacy global install when no prefix is configured", () => {
     assert.deepEqual(
-      planClaudeCliInstall({ claudeOnPath: false, prefix: " ", cachedBinaryExists: false, packageName: pkg }),
+      planClaudeCliInstall({
+        claudeOnPath: false,
+        prefix: " ",
+        cachedBinaryExists: false,
+        packageName: pkg,
+      }),
       { action: "install", command: `npm install -g ${pkg}` },
     );
   });
 
   it("uses the cached binary on cache hit", () => {
     assert.deepEqual(
-      planClaudeCliInstall({ claudeOnPath: false, prefix: "/tmp/cli/", cachedBinaryExists: true, packageName: pkg }),
+      planClaudeCliInstall({
+        claudeOnPath: false,
+        prefix: "/tmp/cli/",
+        cachedBinaryExists: true,
+        packageName: pkg,
+      }),
       { action: "use-cache", binDir: "/tmp/cli/bin" },
     );
   });
 
   it("installs into the prefix on cache miss", () => {
     assert.deepEqual(
-      planClaudeCliInstall({ claudeOnPath: false, prefix: "/tmp/cli", cachedBinaryExists: false, packageName: pkg }),
-      { action: "install", command: `npm install -g --prefix "/tmp/cli" ${pkg}`, binDir: "/tmp/cli/bin" },
+      planClaudeCliInstall({
+        claudeOnPath: false,
+        prefix: "/tmp/cli",
+        cachedBinaryExists: false,
+        packageName: pkg,
+      }),
+      {
+        action: "install",
+        command: `npm install -g --prefix "/tmp/cli" ${pkg}`,
+        binDir: "/tmp/cli/bin",
+      },
     );
   });
 });
@@ -85,7 +115,10 @@ describe("planClaudeCliInstall", () => {
 describe("ensureClaudeCliInstalled", () => {
   it("does not reinstall on cache hit and prepends the cached bin dir to PATH", () => {
     const executed: string[] = [];
-    const env: NodeJS.ProcessEnv = { [CLAUDE_CLI_PREFIX_ENV]: "/cache/claude", PATH: "/usr/bin" };
+    const env: NodeJS.ProcessEnv = {
+      [CLAUDE_CLI_PREFIX_ENV]: "/cache/claude",
+      PATH: "/usr/bin",
+    };
     ensureClaudeCliInstalled({
       env,
       isOnPath: () => false,
@@ -98,14 +131,19 @@ describe("ensureClaudeCliInstalled", () => {
 
   it("installs into the prefix on cache miss", () => {
     const executed: string[] = [];
-    const env: NodeJS.ProcessEnv = { [CLAUDE_CLI_PREFIX_ENV]: "/cache/claude", PATH: "/usr/bin" };
+    const env: NodeJS.ProcessEnv = {
+      [CLAUDE_CLI_PREFIX_ENV]: "/cache/claude",
+      PATH: "/usr/bin",
+    };
     ensureClaudeCliInstalled({
       env,
       isOnPath: () => false,
       fileExists: () => false,
       runCommand: (c) => executed.push(c),
     });
-    assert.deepEqual(executed, [`npm install -g --prefix "/cache/claude" ${CLAUDE_CLI_NPM_PACKAGE}`]);
+    assert.deepEqual(executed, [
+      `npm install -g --prefix "/cache/claude" ${CLAUDE_CLI_NPM_PACKAGE}`,
+    ]);
     assert.equal(env.PATH, "/cache/claude/bin:/usr/bin");
   });
 
@@ -125,20 +163,39 @@ describe("ensureClaudeCliInstalled", () => {
 
 describe("resolve-cache workflow helpers & stage", () => {
   it("resolves store paths for npm, pnpm (Linux/macOS + PNPM_HOME), and yarn", () => {
-    assert.deepEqual(resolvePackageManagerStorePaths("npm", { homeDir: "/h", npmCacheDir: "/c/npm" }), ["/c/npm"]);
     assert.deepEqual(
-      resolvePackageManagerStorePaths("pnpm", { homeDir: "/h", platform: "linux", pnpmHome: "/p" }),
+      resolvePackageManagerStorePaths("npm", {
+        homeDir: "/h",
+        npmCacheDir: "/c/npm",
+      }),
+      ["/c/npm"],
+    );
+    assert.deepEqual(
+      resolvePackageManagerStorePaths("pnpm", {
+        homeDir: "/h",
+        platform: "linux",
+        pnpmHome: "/p",
+      }),
       ["/p/store", "/h/.local/share/pnpm/store", "/h/.cache/node/corepack"],
     );
     assert.deepEqual(
-      resolvePackageManagerStorePaths("pnpm", { homeDir: "/h", platform: "darwin" }),
+      resolvePackageManagerStorePaths("pnpm", {
+        homeDir: "/h",
+        platform: "darwin",
+      }),
       ["/h/Library/pnpm/store", "/h/.cache/node/corepack"],
     );
-    assert.equal(resolvePackageManagerStorePaths("yarn", { homeDir: "/h" }).length, 3);
+    assert.equal(
+      resolvePackageManagerStorePaths("yarn", { homeDir: "/h" }).length,
+      3,
+    );
   });
 
   it("formats ISO week buckets and single/multiline GitHub Actions outputs", () => {
-    assert.match(formatIsoWeekBucket(new Date("2026-12-06T00:00:00Z")), /^2026-W\d{2}$/);
+    assert.match(
+      formatIsoWeekBucket(new Date("2026-12-06T00:00:00Z")),
+      /^2026-W\d{2}$/,
+    );
     const out = formatGitHubActionsOutputs({ a: "1", b: "x\ny" });
     assert.match(out, /a=1\nb<<__AI_LOOP_EOF__\nx\ny\n__AI_LOOP_EOF__\n/);
   });
@@ -171,4 +228,3 @@ describe("resolve-cache workflow helpers & stage", () => {
     }
   });
 });
-

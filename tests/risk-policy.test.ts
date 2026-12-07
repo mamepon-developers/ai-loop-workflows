@@ -30,13 +30,13 @@ import {
   isIssueBodyEmptyOrCommentsOnly,
   isProjectIssue,
   normalizeDecomposedChildTask,
+  type RiskLevel,
   resolveKanbanSyncIntent,
   resolveStatusKeyFromBoardOption,
   resolveTerminalStatusKey,
   shouldDeferBlankIssueSpec,
   shouldDeferBlankIssueSpecOnWait,
   stripHtmlComments,
-  type RiskLevel,
 } from "./helpers/di-policy-adapters.ts";
 
 describe("risk-policy state machine rules (Ready -> Release + Wait escalation)", () => {
@@ -201,7 +201,13 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     const aiReadySwitch = resolveKanbanSyncIntent({
       eventAction: "labeled",
       triggerLabel: "status:ready",
-      currentLabels: ["AI", "status:backlog", "status:ready", "impact:low", "severity:low"],
+      currentLabels: [
+        "AI",
+        "status:backlog",
+        "status:ready",
+        "impact:low",
+        "severity:low",
+      ],
       issueEvents: [
         { id: 10, event: "labeled", label: { name: "status:backlog" } },
         { id: 20, event: "labeled", label: { name: "status:ready" } },
@@ -215,7 +221,13 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     const implementerAdvanced = resolveKanbanSyncIntent({
       eventAction: "labeled",
       triggerLabel: "status:ready",
-      currentLabels: ["AI", "status:ready", "status:inprogress", "impact:low", "severity:low"],
+      currentLabels: [
+        "AI",
+        "status:ready",
+        "status:inprogress",
+        "impact:low",
+        "severity:low",
+      ],
       issueEvents: [
         { id: 20, event: "labeled", label: { name: "status:ready" } },
         { id: 21, event: "labeled", label: { name: "status:inprogress" } },
@@ -229,7 +241,12 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     const doneToWait = resolveKanbanSyncIntent({
       eventAction: "labeled",
       triggerLabel: "status:wait",
-      currentLabels: ["status:done", "status:wait", "impact:low", "severity:low"],
+      currentLabels: [
+        "status:done",
+        "status:wait",
+        "impact:low",
+        "severity:low",
+      ],
       issueEvents: [
         { id: 30, event: "labeled", label: { name: "status:done" } },
         { id: 35, event: "labeled", label: { name: "status:wait" } },
@@ -279,7 +296,12 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     const impactDowngrade = resolveKanbanSyncIntent({
       eventAction: "labeled",
       triggerLabel: "impact:low",
-      currentLabels: ["status:wait", "impact:high", "impact:low", "severity:low"],
+      currentLabels: [
+        "status:wait",
+        "impact:high",
+        "impact:low",
+        "severity:low",
+      ],
       issueEvents: [
         { id: 40, event: "labeled", label: { name: "impact:high" } },
         { id: 45, event: "labeled", label: { name: "impact:low" } },
@@ -557,7 +579,11 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     // 3. Gate 2 toggles: custom riskMatrix, checkRiskMatrix=false, checkSpecAlignment=false, enabled=false
     const customGate2Ok = evaluateReviewGateVerdict({
       guardrailResult: { passed: true },
-      aiJudgeResult: { impact: "Medium", severity: "Medium", spec_aligned: true },
+      aiJudgeResult: {
+        impact: "Medium",
+        severity: "Medium",
+        spec_aligned: true,
+      },
       riskMatrix: customMatrix,
     });
     assert.equal(customGate2Ok.eligible, true);
@@ -717,7 +743,9 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
 
     // Truncation keeps the NEWEST human comment intact when maxTotalChars is tight
     const tight = formatHumanIssueComments(mixedComments, 120);
-    assert.ok(tight.includes("古いコメント 1 件は文字数上限のため省略されました"));
+    assert.ok(
+      tight.includes("古いコメント 1 件は文字数上限のため省略されました"),
+    );
     assert.ok(tight.includes("空文字や空白のみの文字列も null"));
     assert.equal(tight.includes("初期補足"), false);
   });
@@ -734,9 +762,18 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       wait: "Wait",
     };
 
-    assert.equal(resolveStatusKeyFromBoardOption("Project", statuses), "project");
-    assert.equal(resolveStatusKeyFromBoardOption("InReview", statuses), "inreview");
-    assert.equal(resolveStatusKeyFromBoardOption("in_progress", statuses), "inprogress");
+    assert.equal(
+      resolveStatusKeyFromBoardOption("Project", statuses),
+      "project",
+    );
+    assert.equal(
+      resolveStatusKeyFromBoardOption("InReview", statuses),
+      "inreview",
+    );
+    assert.equal(
+      resolveStatusKeyFromBoardOption("in_progress", statuses),
+      "inprogress",
+    );
     assert.equal(resolveStatusKeyFromBoardOption("", statuses), "");
 
     // 1. Aligned item -> idempotent none (zero mutations / zero loop)
@@ -882,23 +919,43 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
   it("Project Kanban status, Parent auto-Done when all sub-issues reach Release, and AI Project decomposition guardrails", () => {
     // 1. Project classification & terminal status key
     assert.equal(
-      isProjectIssue({ currentLabels: ["status:project"], hasParent: false, subIssueCount: 0 }),
+      isProjectIssue({
+        currentLabels: ["status:project"],
+        hasParent: false,
+        subIssueCount: 0,
+      }),
       true,
     );
     assert.equal(
-      isProjectIssue({ currentLabels: ["status:backlog"], hasParent: false, subIssueCount: 2 }),
+      isProjectIssue({
+        currentLabels: ["status:backlog"],
+        hasParent: false,
+        subIssueCount: 2,
+      }),
       true,
     );
     assert.equal(
-      isProjectIssue({ currentLabels: ["status:backlog"], hasParent: true, subIssueCount: 0 }),
+      isProjectIssue({
+        currentLabels: ["status:backlog"],
+        hasParent: true,
+        subIssueCount: 0,
+      }),
       false,
     );
     assert.equal(
-      resolveTerminalStatusKey({ currentLabels: ["status:ready"], hasParent: false, subIssueCount: 0 }),
+      resolveTerminalStatusKey({
+        currentLabels: ["status:ready"],
+        hasParent: false,
+        subIssueCount: 0,
+      }),
       "release",
     );
     assert.equal(
-      resolveTerminalStatusKey({ currentLabels: ["status:project"], hasParent: false, subIssueCount: 2 }),
+      resolveTerminalStatusKey({
+        currentLabels: ["status:project"],
+        hasParent: false,
+        subIssueCount: 2,
+      }),
       "done",
     );
 
@@ -942,7 +999,9 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
 
     // 3. Project + AI decomposition eligibility & idempotency
     assert.equal(
-      hasProjectDecomposedMarker("Summary\n<!-- ai-project-decomposed -->\nList"),
+      hasProjectDecomposedMarker(
+        "Summary\n<!-- ai-project-decomposed -->\nList",
+      ),
       true,
     );
     assert.equal(
@@ -1060,10 +1119,15 @@ describe("write-spec blank Issue Wait handling (keep body, comment instead)", ()
     assert.equal(isIssueBodyEmptyOrCommentsOnly(""), true);
     assert.equal(isIssueBodyEmptyOrCommentsOnly("  \n\t\n "), true);
     assert.equal(
-      isIssueBodyEmptyOrCommentsOnly("<!-- template hint -->\n\n<!--\nmulti\n-->"),
+      isIssueBodyEmptyOrCommentsOnly(
+        "<!-- template hint -->\n\n<!--\nmulti\n-->",
+      ),
       true,
     );
-    assert.equal(isIssueBodyEmptyOrCommentsOnly("<!-- hint -->\nログイン画面を直す"), false);
+    assert.equal(
+      isIssueBodyEmptyOrCommentsOnly("<!-- hint -->\nログイン画面を直す"),
+      false,
+    );
     assert.equal(isIssueBodyEmptyOrCommentsOnly("初期メモ"), false);
     assert.equal(stripHtmlComments("a<!-- x -->b").trim(), "ab");
     assert.equal(stripHtmlComments(null), "");
@@ -1077,11 +1141,17 @@ describe("write-spec blank Issue Wait handling (keep body, comment instead)", ()
       );
     }
     assert.equal(
-      shouldDeferBlankIssueSpecOnWait({ targetStatusKey: "backlog", issueBody: "" }),
+      shouldDeferBlankIssueSpecOnWait({
+        targetStatusKey: "backlog",
+        issueBody: "",
+      }),
       false,
     );
     assert.equal(
-      shouldDeferBlankIssueSpecOnWait({ targetStatusKey: "backlog", issueBody: null }),
+      shouldDeferBlankIssueSpecOnWait({
+        targetStatusKey: "backlog",
+        issueBody: null,
+      }),
       false,
     );
     assert.equal(
@@ -1101,7 +1171,10 @@ describe("write-spec blank Issue Wait handling (keep body, comment instead)", ()
       severity: "Medium",
     });
     assert.ok(withReason.startsWith("⚠️ **"));
-    assert.match(withReason, /認証方式（OAuth \/ パスワード）の選択が必要です。/);
+    assert.match(
+      withReason,
+      /認証方式（OAuth \/ パスワード）の選択が必要です。/,
+    );
     assert.match(withReason, /Impact: \*\*Low\*\*/);
     assert.match(withReason, /Severity: \*\*Medium\*\*/);
     assert.match(withReason, /`AI` と `status:ready`/);
@@ -1130,21 +1203,42 @@ describe("write-spec blank Issue Wait handling (keep body, comment instead)", ()
 
 describe("Backlog Issues are never escalated to Wait (Ready onward only)", () => {
   it("evaluateSpecInitialStatus returns backlog regardless of needs_human_decision", () => {
-    assert.equal(evaluateSpecInitialStatus({ needs_human_decision: true }), "backlog");
-    assert.equal(evaluateSpecInitialStatus({ needs_human_decision: false }), "backlog");
+    assert.equal(
+      evaluateSpecInitialStatus({ needs_human_decision: true }),
+      "backlog",
+    );
+    assert.equal(
+      evaluateSpecInitialStatus({ needs_human_decision: false }),
+      "backlog",
+    );
     assert.equal(evaluateSpecInitialStatus({}), "backlog");
   });
 
   it("shouldDeferBlankIssueSpec defers only blank Issues that need a human decision", () => {
     for (const issueBody of [null, "", "   \n", "<!-- only comment -->"]) {
-      assert.equal(shouldDeferBlankIssueSpec({ needsHumanDecision: true, issueBody }), true);
-      assert.equal(shouldDeferBlankIssueSpec({ needsHumanDecision: false, issueBody }), false);
+      assert.equal(
+        shouldDeferBlankIssueSpec({ needsHumanDecision: true, issueBody }),
+        true,
+      );
+      assert.equal(
+        shouldDeferBlankIssueSpec({ needsHumanDecision: false, issueBody }),
+        false,
+      );
     }
     assert.equal(
-      shouldDeferBlankIssueSpec({ needsHumanDecision: true, issueBody: "作成者の初期メモ: 設定画面を追加したい" }),
+      shouldDeferBlankIssueSpec({
+        needsHumanDecision: true,
+        issueBody: "作成者の初期メモ: 設定画面を追加したい",
+      }),
       false,
     );
-    assert.equal(shouldDeferBlankIssueSpec({ needsHumanDecision: undefined, issueBody: "" }), false);
+    assert.equal(
+      shouldDeferBlankIssueSpec({
+        needsHumanDecision: undefined,
+        issueBody: "",
+      }),
+      false,
+    );
   });
 
   it("buildBlankIssueWaitComment keeps the Issue in Backlog instead of moving to Wait", () => {
@@ -1157,28 +1251,49 @@ describe("Backlog Issues are never escalated to Wait (Ready onward only)", () =>
     assert.ok(comment.startsWith("⚠️ **"));
     assert.match(comment, /Backlog/);
     assert.match(comment, /human-decision-required/);
-    assert.doesNotMatch(comment, /`Wait`\*\* に移動しました|`Wait` に移動しました/);
+    assert.doesNotMatch(
+      comment,
+      /`Wait`\*\* に移動しました|`Wait` に移動しました/,
+    );
     assert.equal(isAutomatedSystemComment(comment), true);
   });
 
   it("normalizeDecomposedChildTask keeps human-owned child tasks in Backlog", () => {
-    const risky = normalizeDecomposedChildTask({ title: "x", ai_eligible: true, impact: "High", severity: "Low" });
+    const risky = normalizeDecomposedChildTask({
+      title: "x",
+      ai_eligible: true,
+      impact: "High",
+      severity: "Low",
+    });
     assert.equal(risky.aiEligible, false);
     assert.equal(risky.initialStatusKey, "backlog");
-    const human = normalizeDecomposedChildTask({ title: "y", ai_eligible: false, impact: "Low", severity: "Low" });
+    const human = normalizeDecomposedChildTask({
+      title: "y",
+      ai_eligible: false,
+      impact: "Low",
+      severity: "Low",
+    });
     assert.equal(human.aiEligible, false);
     assert.equal(human.initialStatusKey, "backlog");
   });
 
   it("Gate 1 escalates to Wait when human-decision-required remains at Ready", () => {
-    const labels = ["AI", "status:ready", "impact:low", "severity:low", "human-decision-required"];
+    const labels = [
+      "AI",
+      "status:ready",
+      "impact:low",
+      "severity:low",
+      "human-decision-required",
+    ];
     const decision = evaluateImplementationEligibility(labels, "AI");
     assert.equal(decision.eligible, false);
     assert.equal(decision.skipWithoutEscalation, false);
     assert.equal(decision.nextStatusOnReject, "wait");
     assert.match(decision.reason, /human-decision-required/);
 
-    const disabled = evaluateImplementationEligibility(labels, "AI", { gate1: { enabled: false } });
+    const disabled = evaluateImplementationEligibility(labels, "AI", {
+      gate1: { enabled: false },
+    });
     assert.equal(disabled.eligible, false);
     assert.equal(disabled.skipWithoutEscalation, false);
     assert.equal(disabled.nextStatusOnReject, "wait");
@@ -1191,18 +1306,33 @@ describe("Backlog Issues are never escalated to Wait (Ready onward only)", () =>
     assert.equal(noAi.skipWithoutEscalation, true);
     assert.equal(noAi.nextStatusOnReject, null);
 
-    const resolved = evaluateImplementationEligibility(["AI", "status:ready", "impact:low", "severity:low"], "AI");
+    const resolved = evaluateImplementationEligibility(
+      ["AI", "status:ready", "impact:low", "severity:low"],
+      "AI",
+    );
     assert.equal(resolved.eligible, true);
   });
 
   it("hasHumanDecisionRequiredLabel matches case-insensitively and ignores surrounding whitespace", () => {
-    assert.equal(hasHumanDecisionRequiredLabel(["AI", "human-decision-required"]), true);
-    assert.equal(hasHumanDecisionRequiredLabel([" Human-Decision-Required "]), true);
+    assert.equal(
+      hasHumanDecisionRequiredLabel(["AI", "human-decision-required"]),
+      true,
+    );
+    assert.equal(
+      hasHumanDecisionRequiredLabel([" Human-Decision-Required "]),
+      true,
+    );
     assert.equal(hasHumanDecisionRequiredLabel(["AI", "status:ready"]), false);
     assert.equal(hasHumanDecisionRequiredLabel([]), false);
 
     const decision = evaluateImplementationEligibility(
-      ["AI", "status:ready", "impact:low", "severity:low", "Human-Decision-Required"],
+      [
+        "AI",
+        "status:ready",
+        "impact:low",
+        "severity:low",
+        "Human-Decision-Required",
+      ],
       "AI",
     );
     assert.equal(decision.eligible, false);
@@ -1226,7 +1356,10 @@ describe("Backlog Issues are never escalated to Wait (Ready onward only)", () =>
     assert.equal(flagged.eligible, false);
     assert.match(flagged.reason, /human-decision-required/);
     assert.equal(
-      evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI", "status:backlog"] }).eligible,
+      evaluateSpecWriteEligibility({
+        ...base,
+        currentLabels: ["AI", "status:backlog"],
+      }).eligible,
       true,
     );
   });
@@ -1251,19 +1384,37 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
   };
 
   it("stripHtmlComments removes single-line, multi-line and multiple comments", () => {
-    assert.equal(stripHtmlComments("<!-- a -->x<!--\nb\nc\n-->y<!-- d -->"), "xy");
+    assert.equal(
+      stripHtmlComments("<!-- a -->x<!--\nb\nc\n-->y<!-- d -->"),
+      "xy",
+    );
     assert.equal(stripHtmlComments(undefined), "");
-    assert.equal(isIssueBodyEmptyOrCommentsOnly("<!-- ai-spec-generated -->\n## 1. 概要"), false);
+    assert.equal(
+      isIssueBodyEmptyOrCommentsOnly("<!-- ai-spec-generated -->\n## 1. 概要"),
+      false,
+    );
   });
 
   it("labeled: eligible for open AI Backlog Issue with blank / comments-only body", () => {
-    for (const issueBody of [null, "", "  \n", "<!-- hint -->\n<!--\nmulti\n-->"]) {
+    for (const issueBody of [
+      null,
+      "",
+      "  \n",
+      "<!-- hint -->\n<!--\nmulti\n-->",
+    ]) {
       const r = evaluateSpecWriteEligibility({ ...base, issueBody });
       assert.equal(r.eligible, true);
       assert.equal(r.effectiveStatusKey, "backlog");
       assert.ok(r.reason.length > 0);
     }
-    assert.equal(evaluateSpecWriteEligibility({ ...base, eventAction: "LABELED", currentLabels: ["ai", "status:backlog"] }).eligible, true);
+    assert.equal(
+      evaluateSpecWriteEligibility({
+        ...base,
+        eventAction: "LABELED",
+        currentLabels: ["ai", "status:backlog"],
+      }).eligible,
+      true,
+    );
   });
 
   it("labeled: falls back to board Status when no status:* label exists", () => {
@@ -1284,24 +1435,58 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
       });
       assert.equal(n.eligible, false, boardStatusOptionName);
     }
-    const noBoard = evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI"], boardStatusOptionName: "Backlog" });
+    const noBoard = evaluateSpecWriteEligibility({
+      ...base,
+      currentLabels: ["AI"],
+      boardStatusOptionName: "Backlog",
+    });
     assert.equal(noBoard.eligible, false);
     assert.equal(noBoard.effectiveStatusKey, "");
   });
 
   it("labeled: ineligible for human body, missing AI label, non-backlog, closed, Project, or marker", () => {
-    assert.equal(evaluateSpecWriteEligibility({ ...base, issueBody: "ログイン画面を直したい" }).eligible, false);
-    assert.equal(evaluateSpecWriteEligibility({ ...base, currentLabels: ["status:backlog"] }).eligible, false);
+    assert.equal(
+      evaluateSpecWriteEligibility({
+        ...base,
+        issueBody: "ログイン画面を直したい",
+      }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateSpecWriteEligibility({
+        ...base,
+        currentLabels: ["status:backlog"],
+      }).eligible,
+      false,
+    );
     for (const status of ["ready", "wait", "inprogress"]) {
-      const r = evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI", `status:${status}`] });
+      const r = evaluateSpecWriteEligibility({
+        ...base,
+        currentLabels: ["AI", `status:${status}`],
+      });
       assert.equal(r.eligible, false, status);
       assert.equal(r.effectiveStatusKey, status);
     }
-    assert.equal(evaluateSpecWriteEligibility({ ...base, issueState: "closed" }).eligible, false);
-    assert.equal(evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI", "status:project"] }).eligible, false);
-    assert.equal(evaluateSpecWriteEligibility({ ...base, subIssueCount: 2 }).eligible, false);
     assert.equal(
-      evaluateSpecWriteEligibility({ ...base, issueBody: "<!-- ai-spec-generated -->" }).eligible,
+      evaluateSpecWriteEligibility({ ...base, issueState: "closed" }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateSpecWriteEligibility({
+        ...base,
+        currentLabels: ["AI", "status:project"],
+      }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateSpecWriteEligibility({ ...base, subIssueCount: 2 }).eligible,
+      false,
+    );
+    assert.equal(
+      evaluateSpecWriteEligibility({
+        ...base,
+        issueBody: "<!-- ai-spec-generated -->",
+      }).eligible,
       false,
     );
   });
@@ -1329,7 +1514,11 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
     assert.equal(memo.eligible, true);
     assert.equal(memo.effectiveStatusKey, "");
     assert.equal(
-      evaluateSpecWriteEligibility({ eventAction: "", issueState: "open", issueBody: "メモ" }).eligible,
+      evaluateSpecWriteEligibility({
+        eventAction: "",
+        issueState: "open",
+        issueBody: "メモ",
+      }).eligible,
       true,
     );
     assert.equal(
@@ -1349,7 +1538,11 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
       false,
     );
     assert.equal(
-      evaluateSpecWriteEligibility({ eventAction: "opened", issueState: "open", subIssueCount: 1 }).eligible,
+      evaluateSpecWriteEligibility({
+        eventAction: "opened",
+        issueState: "open",
+        subIssueCount: 1,
+      }).eligible,
       false,
     );
   });

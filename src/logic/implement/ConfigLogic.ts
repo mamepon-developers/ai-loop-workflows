@@ -1,101 +1,291 @@
 import { inject, injectable } from "inversify";
 import {
-  DEFAULT_AI_LABEL, DEFAULT_AUTO_REBASE_ON_CONFLICT, DEFAULT_ISSUE_BRANCH_PATTERN, DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
-  DEFAULT_KANBAN_RECONCILE_MODE, DEFAULT_MAX_CHANGED_FILES, DEFAULT_MAX_CHANGED_LINES, DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
-  DEFAULT_MAX_REVIEW_ITERATIONS, DEFAULT_NODE_VERSION, DEFAULT_OUTPUT_LANGUAGE, DEFAULT_PACKAGE_MANAGER,
-  DEFAULT_PROJECT_BASE_BRANCH_PATTERN, DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE, DEFAULT_PROTECTED_GLOBS,
+  DEFAULT_AI_LABEL,
+  DEFAULT_AUTO_REBASE_ON_CONFLICT,
+  DEFAULT_ISSUE_BRANCH_PATTERN,
+  DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
+  DEFAULT_KANBAN_RECONCILE_MODE,
+  DEFAULT_MAX_CHANGED_FILES,
+  DEFAULT_MAX_CHANGED_LINES,
+  DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+  DEFAULT_MAX_REVIEW_ITERATIONS,
+  DEFAULT_NODE_VERSION,
+  DEFAULT_OUTPUT_LANGUAGE,
+  DEFAULT_PACKAGE_MANAGER,
+  DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+  DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
+  DEFAULT_PROTECTED_GLOBS,
 } from "../../../core/entities/constants/index.ts";
-import type { AiLoopConfigDto, BranchPatternsDto, GuardrailsConfigDto, KanbanReconcileModeDto, PullRequestTemplatesDto, RiskMatrixDto } from "../../../core/entities/dto/index.ts";
+import type {
+  AiLoopConfigDto,
+  BranchPatternsDto,
+  GuardrailsConfigDto,
+  KanbanReconcileModeDto,
+  PullRequestTemplatesDto,
+  RiskMatrixDto,
+} from "../../../core/entities/dto/index.ts";
 import { LabelName } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type { IConfigLogic } from "../interfaces/IConfigLogic.ts";
 
-const VALID_MODES = new Set<KanbanReconcileModeDto>(["board-wins", "label-wins", "latest-wins"]);
-export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = { Low: { Low: true, Medium: true, High: false }, Medium: { Low: true, Medium: false, High: false }, High: { Low: false, Medium: false, High: false } };
+const VALID_MODES = new Set<KanbanReconcileModeDto>([
+  "board-wins",
+  "label-wins",
+  "latest-wins",
+]);
+export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = {
+  Low: { Low: true, Medium: true, High: false },
+  Medium: { Low: true, Medium: false, High: false },
+  High: { Low: false, Medium: false, High: false },
+};
 
-const isRec = (v: unknown): v is Readonly<Record<string, unknown>> => v !== null && typeof v === "object" && !Array.isArray(v);
-const rec = (v: unknown): Readonly<Record<string, unknown>> => (isRec(v) ? v : {});
-const str = (v: unknown, fb: string): string => (typeof v === "string" ? v : fb);
-const trimmed = (v: unknown, fb: string): string => (typeof v === "string" ? v.trim() || fb : fb);
-const bool = (v: unknown, fb: boolean): boolean => (typeof v === "boolean" ? v : fb);
-const numOrNull = (v: unknown, fb: number | null): number | null => (v === null ? null : typeof v === "number" && Number.isFinite(v) ? v : fb);
-const strArr = (v: unknown, fb: readonly string[]): readonly string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : fb);
-const parseIntOpt = (v: unknown): number | undefined => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.trim()) : Number.NaN; return Number.isInteger(n) ? n : undefined; };
-const parseMaxLines = (v: unknown): { valid: true; value: number | null } | { valid: false } => { if (v === null) return { valid: true, value: null }; const n = parseIntOpt(v); return n !== undefined && n >= 0 ? { valid: true, value: n === 0 ? null : n } : { valid: false }; };
+const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+const rec = (v: unknown): Readonly<Record<string, unknown>> =>
+  isRec(v) ? v : {};
+const str = (v: unknown, fb: string): string =>
+  typeof v === "string" ? v : fb;
+const trimmed = (v: unknown, fb: string): string =>
+  typeof v === "string" ? v.trim() || fb : fb;
+const bool = (v: unknown, fb: boolean): boolean =>
+  typeof v === "boolean" ? v : fb;
+const numOrNull = (v: unknown, fb: number | null): number | null =>
+  v === null ? null : typeof v === "number" && Number.isFinite(v) ? v : fb;
+const strArr = (v: unknown, fb: readonly string[]): readonly string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : fb;
+const parseIntOpt = (v: unknown): number | undefined => {
+  const n =
+    typeof v === "number"
+      ? v
+      : typeof v === "string" && v.trim() !== ""
+        ? Number(v.trim())
+        : Number.NaN;
+  return Number.isInteger(n) ? n : undefined;
+};
+const parseMaxLines = (
+  v: unknown,
+): { valid: true; value: number | null } | { valid: false } => {
+  if (v === null) return { valid: true, value: null };
+  const n = parseIntOpt(v);
+  return n !== undefined && n >= 0
+    ? { valid: true, value: n === 0 ? null : n }
+    : { valid: false };
+};
 
 @injectable()
 export class ConfigLogic implements IConfigLogic {
-  constructor(@inject(DI_TYPES.BranchLogic) private readonly branchLogic: IBranchLogic) {}
+  constructor(
+    @inject(DI_TYPES.BranchLogic) private readonly branchLogic: IBranchLogic,
+  ) {}
 
-  parseConfigJson(text: string, sourcePath: string): Readonly<Record<string, unknown>> {
+  parseConfigJson(
+    text: string,
+    sourcePath: string,
+  ): Readonly<Record<string, unknown>> {
     let parsed: unknown;
-    try { parsed = JSON.parse(text); } catch (e: unknown) { throw new Error(`Failed to parse config file "${sourcePath}": ${e instanceof Error ? e.message : String(e)}`, { cause: e }); }
-    if (!isRec(parsed)) throw new Error(`Invalid config file "${sourcePath}": root must be a JSON object`);
+    try {
+      parsed = JSON.parse(text);
+    } catch (e: unknown) {
+      throw new Error(
+        `Failed to parse config file "${sourcePath}": ${e instanceof Error ? e.message : String(e)}`,
+        { cause: e },
+      );
+    }
+    if (!isRec(parsed))
+      throw new Error(
+        `Invalid config file "${sourcePath}": root must be a JSON object`,
+      );
     return parsed;
   }
 
   normalizeRiskMatrix(raw?: Readonly<Record<string, unknown>>): RiskMatrixDto {
-    const s = rec(raw), row = (k: "Low" | "Medium" | "High") => ({ Low: bool(rec(s[k]).Low, DEFAULT_RISK_MATRIX_DTO[k].Low), Medium: bool(rec(s[k]).Medium, DEFAULT_RISK_MATRIX_DTO[k].Medium), High: bool(rec(s[k]).High, DEFAULT_RISK_MATRIX_DTO[k].High) });
+    const s = rec(raw),
+      row = (k: "Low" | "Medium" | "High") => ({
+        Low: bool(rec(s[k]).Low, DEFAULT_RISK_MATRIX_DTO[k].Low),
+        Medium: bool(rec(s[k]).Medium, DEFAULT_RISK_MATRIX_DTO[k].Medium),
+        High: bool(rec(s[k]).High, DEFAULT_RISK_MATRIX_DTO[k].High),
+      });
     return { Low: row("Low"), Medium: row("Medium"), High: row("High") };
   }
 
   normalizeMaxReviewIterations(raw: unknown): number {
-    const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw.trim()) : Number.NaN;
+    const n =
+      typeof raw === "number"
+        ? raw
+        : typeof raw === "string" && raw.trim() !== ""
+          ? Number(raw.trim())
+          : Number.NaN;
     return Number.isInteger(n) && n >= 1 ? n : DEFAULT_MAX_REVIEW_ITERATIONS;
   }
 
-  normalizeGuardrails(raw?: Readonly<Record<string, unknown>>): GuardrailsConfigDto {
-    const s = rec(raw), g1 = rec(s.gate1), g2 = rec(s.gate2), g2Raw = parseMaxLines(g2.maxChangedLines), legRaw = parseMaxLines(s.maxChangedLines);
-    const g2Max = g2Raw.valid ? g2Raw.value : legRaw.valid ? legRaw.value : DEFAULT_MAX_CHANGED_LINES, g1Raw = parseMaxLines(g1.maxChangedLines);
-    const rawG1 = g1Raw.valid ? g1Raw.value : g2Max, g1Max = g2Max !== null && (rawG1 === null || rawG1 > g2Max) ? g2Max : rawG1;
+  normalizeGuardrails(
+    raw?: Readonly<Record<string, unknown>>,
+  ): GuardrailsConfigDto {
+    const s = rec(raw),
+      g1 = rec(s.gate1),
+      g2 = rec(s.gate2),
+      g2Raw = parseMaxLines(g2.maxChangedLines),
+      legRaw = parseMaxLines(s.maxChangedLines);
+    const g2Max = g2Raw.valid
+        ? g2Raw.value
+        : legRaw.valid
+          ? legRaw.value
+          : DEFAULT_MAX_CHANGED_LINES,
+      g1Raw = parseMaxLines(g1.maxChangedLines);
+    const rawG1 = g1Raw.valid ? g1Raw.value : g2Max,
+      g1Max =
+        g2Max !== null && (rawG1 === null || rawG1 > g2Max) ? g2Max : rawG1;
     return {
       riskMatrix: this.normalizeRiskMatrix(rec(s.riskMatrix)),
-      gate1: { enabled: bool(g1.enabled, true), requireRiskLabels: bool(g1.requireRiskLabels, true), maxChangedLines: g1Max },
-      gate2: { enabled: bool(g2.enabled, true), checkRiskMatrix: bool(g2.checkRiskMatrix, true), checkSpecAlignment: bool(g2.checkSpecAlignment, true), maxChangedLines: g2Max },
-      maxChangedFiles: numOrNull(s.maxChangedFiles, DEFAULT_MAX_CHANGED_FILES), maxChangedLines: g2Max,
-      maxReviewIterations: this.normalizeMaxReviewIterations(s.maxReviewIterations), autoRebaseOnConflict: bool(s.autoRebaseOnConflict, DEFAULT_AUTO_REBASE_ON_CONFLICT),
-      protectedGlobs: strArr(s.protectedGlobs, [...DEFAULT_PROTECTED_GLOBS]), forbidTestDeletion: bool(s.forbidTestDeletion, true),
+      gate1: {
+        enabled: bool(g1.enabled, true),
+        requireRiskLabels: bool(g1.requireRiskLabels, true),
+        maxChangedLines: g1Max,
+      },
+      gate2: {
+        enabled: bool(g2.enabled, true),
+        checkRiskMatrix: bool(g2.checkRiskMatrix, true),
+        checkSpecAlignment: bool(g2.checkSpecAlignment, true),
+        maxChangedLines: g2Max,
+      },
+      maxChangedFiles: numOrNull(s.maxChangedFiles, DEFAULT_MAX_CHANGED_FILES),
+      maxChangedLines: g2Max,
+      maxReviewIterations: this.normalizeMaxReviewIterations(
+        s.maxReviewIterations,
+      ),
+      autoRebaseOnConflict: bool(
+        s.autoRebaseOnConflict,
+        DEFAULT_AUTO_REBASE_ON_CONFLICT,
+      ),
+      protectedGlobs: strArr(s.protectedGlobs, [...DEFAULT_PROTECTED_GLOBS]),
+      forbidTestDeletion: bool(s.forbidTestDeletion, true),
     };
   }
 
   normalizeReconcileMode(raw: unknown): KanbanReconcileModeDto {
-    const c = typeof raw === "string" ? (raw.trim().toLowerCase() as KanbanReconcileModeDto) : null;
+    const c =
+      typeof raw === "string"
+        ? (raw.trim().toLowerCase() as KanbanReconcileModeDto)
+        : null;
     return c && VALID_MODES.has(c) ? c : DEFAULT_KANBAN_RECONCILE_MODE;
   }
 
-  normalizeOutputLanguage(raw: unknown): string { return trimmed(raw, DEFAULT_OUTPUT_LANGUAGE); }
+  normalizeOutputLanguage(raw: unknown): string {
+    return trimmed(raw, DEFAULT_OUTPUT_LANGUAGE);
+  }
 
-  normalizeBranches(raw?: Readonly<Record<string, unknown>>): BranchPatternsDto {
-    const s = rec(raw), projectBase = this.branchLogic.normalizePattern(s.projectBase, DEFAULT_PROJECT_BASE_BRANCH_PATTERN), issue = this.branchLogic.normalizePattern(s.issue, DEFAULT_ISSUE_BRANCH_PATTERN);
-    return { projectBase, issue, childIssue: this.branchLogic.normalizePattern(s.childIssue, issue) };
+  normalizeBranches(
+    raw?: Readonly<Record<string, unknown>>,
+  ): BranchPatternsDto {
+    const s = rec(raw),
+      projectBase = this.branchLogic.normalizePattern(
+        s.projectBase,
+        DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+      ),
+      issue = this.branchLogic.normalizePattern(
+        s.issue,
+        DEFAULT_ISSUE_BRANCH_PATTERN,
+      );
+    return {
+      projectBase,
+      issue,
+      childIssue: this.branchLogic.normalizePattern(s.childIssue, issue),
+    };
   }
 
   normalizeTemplatePath(raw: unknown): string {
     const t = typeof raw === "string" ? raw.trim() : "";
-    return !t || /^[\\/]/.test(t) || /^[A-Za-z]:/.test(t) || t.split(/[\\/]/).includes("..") ? "" : t;
+    return !t ||
+      /^[\\/]/.test(t) ||
+      /^[A-Za-z]:/.test(t) ||
+      t.split(/[\\/]/).includes("..")
+      ? ""
+      : t;
   }
 
-  normalizePullRequest(raw?: Readonly<Record<string, unknown>>): PullRequestTemplatesDto {
-    const s = rec(raw), tpl = (v: unknown, def: string) => ({ titleTemplate: trimmed(rec(v).titleTemplate, def), bodyTemplatePath: this.normalizeTemplatePath(rec(v).bodyTemplatePath) });
-    return { issue: tpl(s.issue, DEFAULT_ISSUE_PR_TITLE_TEMPLATE), projectIntegration: tpl(s.projectIntegration, DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE) };
-  }
-
-  normalizeConfig(raw: Readonly<Record<string, unknown>> = {}): AiLoopConfigDto {
-    const s = rec(raw), oidc = rec(rec(s.anthropic).oidc), b = rec(s.board), f = rec(b.fields), st = rec(b.statuses), c = rec(s.commands), l = rec(s.loop), mb = l.maxOpenAiBacklogIssues;
+  normalizePullRequest(
+    raw?: Readonly<Record<string, unknown>>,
+  ): PullRequestTemplatesDto {
+    const s = rec(raw),
+      tpl = (v: unknown, def: string) => ({
+        titleTemplate: trimmed(rec(v).titleTemplate, def),
+        bodyTemplatePath: this.normalizeTemplatePath(rec(v).bodyTemplatePath),
+      });
     return {
-      aiLabel: new LabelName(trimmed(s.aiLabel, DEFAULT_AI_LABEL)), language: this.normalizeOutputLanguage(s.language),
-      anthropic: { oidc: { federationRuleId: str(oidc.federationRuleId, ""), organizationId: str(oidc.organizationId, ""), serviceAccountId: str(oidc.serviceAccountId, ""), workspaceId: str(oidc.workspaceId, ""), audience: trimmed(oidc.audience, "https://api.anthropic.com") } },
-      board: {
-        owner: str(b.owner, ""), projectNumber: numOrNull(b.projectNumber, null), reconcileMode: this.normalizeReconcileMode(b.reconcileMode),
-        fields: { status: trimmed(f.status, "Status"), impact: trimmed(f.impact, "Impact"), severity: trimmed(f.severity, "Severity") },
-        statuses: { project: trimmed(st.project, "Project"), backlog: trimmed(st.backlog, "Backlog"), ready: trimmed(st.ready, "Ready"), inprogress: trimmed(st.inprogress, "InProgress"), inreview: trimmed(st.inreview, "InReview"), release: trimmed(st.release, "Release"), done: trimmed(st.done, "Done"), wait: trimmed(st.wait, "Wait") },
+      issue: tpl(s.issue, DEFAULT_ISSUE_PR_TITLE_TEMPLATE),
+      projectIntegration: tpl(
+        s.projectIntegration,
+        DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
+      ),
+    };
+  }
+
+  normalizeConfig(
+    raw: Readonly<Record<string, unknown>> = {},
+  ): AiLoopConfigDto {
+    const s = rec(raw),
+      oidc = rec(rec(s.anthropic).oidc),
+      b = rec(s.board),
+      f = rec(b.fields),
+      st = rec(b.statuses),
+      c = rec(s.commands),
+      l = rec(s.loop),
+      mb = l.maxOpenAiBacklogIssues;
+    return {
+      aiLabel: new LabelName(trimmed(s.aiLabel, DEFAULT_AI_LABEL)),
+      language: this.normalizeOutputLanguage(s.language),
+      anthropic: {
+        oidc: {
+          federationRuleId: str(oidc.federationRuleId, ""),
+          organizationId: str(oidc.organizationId, ""),
+          serviceAccountId: str(oidc.serviceAccountId, ""),
+          workspaceId: str(oidc.workspaceId, ""),
+          audience: trimmed(oidc.audience, "https://api.anthropic.com"),
+        },
       },
-      nodeVersion: trimmed(s.nodeVersion, DEFAULT_NODE_VERSION), packageManager: trimmed(s.packageManager, DEFAULT_PACKAGE_MANAGER),
-      commands: { install: str(c.install, "pnpm install --frozen-lockfile"), lint: str(c.lint, "pnpm lint"), typecheck: str(c.typecheck, "pnpm typecheck"), build: str(c.build, "pnpm build"), test: str(c.test, "pnpm test"), smokeTest: str(c.smokeTest, "") },
-      guardrails: this.normalizeGuardrails(rec(s.guardrails)), reviewers: strArr(s.reviewers, []),
-      loop: { enabled: bool(l.enabled, true), maxOpenAiBacklogIssues: typeof mb === "number" && Number.isInteger(mb) && mb >= 0 ? mb : DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES, focusAreas: strArr(l.focusAreas, []) },
-      branches: this.normalizeBranches(rec(s.branches)), pullRequest: this.normalizePullRequest(rec(s.pullRequest)),
+      board: {
+        owner: str(b.owner, ""),
+        projectNumber: numOrNull(b.projectNumber, null),
+        reconcileMode: this.normalizeReconcileMode(b.reconcileMode),
+        fields: {
+          status: trimmed(f.status, "Status"),
+          impact: trimmed(f.impact, "Impact"),
+          severity: trimmed(f.severity, "Severity"),
+        },
+        statuses: {
+          project: trimmed(st.project, "Project"),
+          backlog: trimmed(st.backlog, "Backlog"),
+          ready: trimmed(st.ready, "Ready"),
+          inprogress: trimmed(st.inprogress, "InProgress"),
+          inreview: trimmed(st.inreview, "InReview"),
+          release: trimmed(st.release, "Release"),
+          done: trimmed(st.done, "Done"),
+          wait: trimmed(st.wait, "Wait"),
+        },
+      },
+      nodeVersion: trimmed(s.nodeVersion, DEFAULT_NODE_VERSION),
+      packageManager: trimmed(s.packageManager, DEFAULT_PACKAGE_MANAGER),
+      commands: {
+        install: str(c.install, "pnpm install --frozen-lockfile"),
+        lint: str(c.lint, "pnpm lint"),
+        typecheck: str(c.typecheck, "pnpm typecheck"),
+        build: str(c.build, "pnpm build"),
+        test: str(c.test, "pnpm test"),
+        smokeTest: str(c.smokeTest, ""),
+      },
+      guardrails: this.normalizeGuardrails(rec(s.guardrails)),
+      reviewers: strArr(s.reviewers, []),
+      loop: {
+        enabled: bool(l.enabled, true),
+        maxOpenAiBacklogIssues:
+          typeof mb === "number" && Number.isInteger(mb) && mb >= 0
+            ? mb
+            : DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+        focusAreas: strArr(l.focusAreas, []),
+      },
+      branches: this.normalizeBranches(rec(s.branches)),
+      pullRequest: this.normalizePullRequest(rec(s.pullRequest)),
     };
   }
 }

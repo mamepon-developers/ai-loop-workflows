@@ -56,7 +56,9 @@ describe("template-engine & claude JSON parser", () => {
     });
     assert.ok(specBody.includes("status:ready"));
     assert.ok(specBody.includes("## 1. 概要・目的"));
-    assert.ok(specBody.includes("## 3. 実装仕様・受け入れ条件 (Acceptance Criteria)"));
+    assert.ok(
+      specBody.includes("## 3. 実装仕様・受け入れ条件 (Acceptance Criteria)"),
+    );
     assert.ok(specBody.includes("- [ ] ケースAを通す"));
 
     const prBody = renderMarkdownTemplate("github/pull-request/body.md", {
@@ -88,7 +90,8 @@ describe("template-engine & claude JSON parser", () => {
     const vars = buildProjectIntegrationPrVariables({
       parentNumber: 71,
       parentTitle: "親 Project",
-      parentBody: "<!-- ai-spec-generated -->\n| a | b |\n| --- | --- |\n\n## 1. 概要・目的\n統合の目的です。\n\n## 2. 調査\n- x",
+      parentBody:
+        "<!-- ai-spec-generated -->\n| a | b |\n| --- | --- |\n\n## 1. 概要・目的\n統合の目的です。\n\n## 2. 調査\n- x",
       subIssues: [
         { number: 73, title: "子 B" },
         { number: 72, title: "子 A" },
@@ -96,7 +99,10 @@ describe("template-engine & claude JSON parser", () => {
       headBranch: "ai/project-71",
       baseBranch: "main",
     });
-    const body = renderMarkdownTemplate("github/pull-request/project-body.md", vars);
+    const body = renderMarkdownTemplate(
+      "github/pull-request/project-body.md",
+      vars,
+    );
     assert.ok(body.includes("## 概要"));
     assert.ok(body.includes("Closes #71"));
     assert.ok(body.includes("統合の目的です。"));
@@ -233,7 +239,9 @@ describe("template-engine & claude JSON parser", () => {
       withRepo((root) => {
         const warnings = captureWarn(() => {
           assert.equal(
-            renderMarkdownTemplateWithOverride(builtin, "", vars, { repoRoot: root }),
+            renderMarkdownTemplateWithOverride(builtin, "", vars, {
+              repoRoot: root,
+            }),
             renderMarkdownTemplate(builtin, vars),
           );
         });
@@ -250,13 +258,20 @@ describe("template-engine & claude JSON parser", () => {
           "utf8",
         );
         assert.equal(
-          renderMarkdownTemplateWithOverride(builtin, ".github/pr-body.md", vars, {
-            repoRoot: root,
-          }),
+          renderMarkdownTemplateWithOverride(
+            builtin,
+            ".github/pr-body.md",
+            vars,
+            {
+              repoRoot: root,
+            },
+          ),
           "Custom body for #72 ({{UNKNOWN}})",
         );
         assert.equal(
-          resolveRepoTemplatePath("./.github/pr-body.md", root)?.endsWith("pr-body.md"),
+          resolveRepoTemplatePath("./.github/pr-body.md", root)?.endsWith(
+            "pr-body.md",
+          ),
           true,
         );
       });
@@ -277,7 +292,9 @@ describe("template-engine & claude JSON parser", () => {
           for (const p of paths) {
             const warnings = captureWarn(() => {
               assert.equal(
-                renderMarkdownTemplateWithOverride(builtin, p, vars, { repoRoot: root }),
+                renderMarkdownTemplateWithOverride(builtin, p, vars, {
+                  repoRoot: root,
+                }),
                 expected,
               );
             });

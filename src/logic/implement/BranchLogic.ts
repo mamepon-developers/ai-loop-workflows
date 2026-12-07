@@ -7,23 +7,52 @@ const SAMPLE_ISSUE = new IssueNumber(1);
 
 @injectable()
 export class BranchLogic implements IBranchLogic {
-  isValidBranchName(name: string): boolean { return new BranchName(name).isValid(); }
+  isValidBranchName(name: string): boolean {
+    return new BranchName(name).isValid();
+  }
 
-  expandPattern(pattern: string, issueNumber: IssueNumber | number): BranchName {
-    const vo = issueNumber instanceof IssueNumber ? issueNumber : new IssueNumber(issueNumber);
-    if (!vo.isValid()) throw new Error(`Invalid issue number for branch name pattern: ${String(vo.getValue())}`);
-    if (typeof pattern !== "string" || pattern.split(BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER).length - 1 !== 1) {
-      throw new Error(`Branch name pattern must contain ${BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER} exactly once: ${String(pattern)}`);
+  expandPattern(
+    pattern: string,
+    issueNumber: IssueNumber | number,
+  ): BranchName {
+    const vo =
+      issueNumber instanceof IssueNumber
+        ? issueNumber
+        : new IssueNumber(issueNumber);
+    if (!vo.isValid())
+      throw new Error(
+        `Invalid issue number for branch name pattern: ${String(vo.getValue())}`,
+      );
+    if (
+      typeof pattern !== "string" ||
+      pattern.split(BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER).length - 1 !== 1
+    ) {
+      throw new Error(
+        `Branch name pattern must contain ${BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER} exactly once: ${String(pattern)}`,
+      );
     }
-    const expanded = pattern.split(BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER).join(String(vo.getValue()));
-    if (/\{\{|\}\}/.test(expanded)) throw new Error(`Branch name pattern contains unresolved placeholder: ${pattern}`);
+    const expanded = pattern
+      .split(BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER)
+      .join(String(vo.getValue()));
+    if (/\{\{|\}\}/.test(expanded))
+      throw new Error(
+        `Branch name pattern contains unresolved placeholder: ${pattern}`,
+      );
     const branch = new BranchName(expanded);
-    if (!branch.isValid()) throw new Error(`Expanded branch name is invalid: ${expanded}`);
+    if (!branch.isValid())
+      throw new Error(`Expanded branch name is invalid: ${expanded}`);
     return branch;
   }
 
   isValidPattern(pattern: string): boolean {
-    try { return typeof pattern === "string" && this.expandPattern(pattern, SAMPLE_ISSUE).isValid(); } catch { return false; }
+    try {
+      return (
+        typeof pattern === "string" &&
+        this.expandPattern(pattern, SAMPLE_ISSUE).isValid()
+      );
+    } catch {
+      return false;
+    }
   }
 
   normalizePattern(raw: unknown, fallback: string): string {

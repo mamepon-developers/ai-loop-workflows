@@ -33,10 +33,10 @@ assignees: []
   - 入力 / 条件:
   - 期待値 / 振る舞い:
 - [ ] 既存のテストケースは変更・削除しない。
-- [ ] `npm run typecheck` および `npm test` がすべてエラーなしで通る。
+- [ ] `pnpm typecheck` および `pnpm test` がすべてエラーなしで通る。
 
 ## 4. テスト計画
-- `npm run typecheck` および `npm test` を実行し、全テストケースが pass することを確認します。
+- `pnpm typecheck` および `pnpm test` を実行し、全テストケースが pass することを確認します。
 
 ## 5. リスク評価根拠
 - 変更ファイル数・変更行数の見積もり（上限 12ファイル / 400行以内か）:
