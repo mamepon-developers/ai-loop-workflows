@@ -10,8 +10,8 @@ export type PackageManagerSetupInput = { packageManager?: string; commands: Part
 export interface IShellExecutor {
   run(command: string, options?: ShellOptions): void;
   capture(command: string, options?: ShellOptions): string;
-  setupPackageManager(input: PackageManagerSetupInput): void;
-  runQualityGates(commands: Partial<RepoCommandsDto>, options?: { restoreFormatterChanges?: boolean }): void;
+  setupPackageManager(input: PackageManagerSetupInput, options?: { cwd?: string }): void;
+  runQualityGates(commands: Partial<RepoCommandsDto>, options?: { restoreFormatterChanges?: boolean; cwd?: string }): void;
 }
 
 const QUALITY_GATE_KEYS = ["lint", "typecheck", "build", "test"] as const;
@@ -21,9 +21,12 @@ export function usesCorepack(packageManager?: string): boolean {
   return name !== "" && name !== "npm";
 }
 
+/** POSIX single-quote escaping: disables `$`, backtick and glob expansion in `bash -c`. */
+export const shellQuote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
+
 export function buildSetupCommands(input: PackageManagerSetupInput): string[] {
   const cmds: string[] = [];
-  if (usesCorepack(input.packageManager)) cmds.push(`npm install -g ${COREPACK_NPM_PACKAGE}`, "corepack enable", `corepack prepare "${input.packageManager}" --activate`);
+  if (usesCorepack(input.packageManager)) cmds.push(`npm install -g ${COREPACK_NPM_PACKAGE}`, "corepack enable", `corepack prepare ${shellQuote(String(input.packageManager))} --activate`);
   const install = String(input.commands.install ?? "").trim();
   if (install) cmds.push(install);
   return cmds;
@@ -52,23 +55,19 @@ export class ShellExecutor implements IShellExecutor {
   }
 
   run(command: string, options?: ShellOptions): void { this.runFn(command, options); }
-
   capture(command: string, options?: ShellOptions): string { return this.captureFn(command, options); }
-
-  setupPackageManager(input: PackageManagerSetupInput): void {
+  setupPackageManager(input: PackageManagerSetupInput, { cwd }: { cwd?: string } = {}): void {
     const env: NodeJS.ProcessEnv = { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" };
-    for (const cmd of buildSetupCommands(input)) this.runFn(cmd, { env });
+    for (const cmd of buildSetupCommands(input)) this.runFn(cmd, { cwd, env });
   }
 
-  /**
-   * Runs lint/typecheck/build/test in order. With `restoreFormatterChanges`, tracked files that were unchanged
-   * vs HEAD before the gates but modified by them (e.g. formatters) are restored via `git checkout`.
-   */
-  runQualityGates(commands: Partial<RepoCommandsDto>, options: { restoreFormatterChanges?: boolean } = {}): void {
-    const before = options.restoreFormatterChanges ? toPathSet(this.captureFn(CHANGED_TRACKED_FILES_COMMAND)) : null;
-    for (const cmd of QUALITY_GATE_KEYS.map((key) => String(commands[key] ?? "").trim())) if (cmd) this.runFn(cmd);
+  /** Runs lint/typecheck/build/test; `restoreFormatterChanges` reverts tracked files newly modified by the gates (formatters). */
+  runQualityGates(commands: Partial<RepoCommandsDto>, options: { restoreFormatterChanges?: boolean; cwd?: string } = {}): void {
+    const opts: ShellOptions = { cwd: options.cwd };
+    const before = options.restoreFormatterChanges ? toPathSet(this.captureFn(CHANGED_TRACKED_FILES_COMMAND, opts)) : null;
+    for (const cmd of QUALITY_GATE_KEYS.map((key) => String(commands[key] ?? "").trim())) if (cmd) this.runFn(cmd, opts);
     if (!before) return;
-    const touched = [...toPathSet(this.captureFn(CHANGED_TRACKED_FILES_COMMAND))].filter((p) => !before.has(p));
-    if (touched.length > 0) this.runFn(`git checkout -- ${touched.map((p) => JSON.stringify(p)).join(" ")}`);
+    const touched = [...toPathSet(this.captureFn(CHANGED_TRACKED_FILES_COMMAND, opts))].filter((p) => !before.has(p));
+    if (touched.length > 0) this.runFn(`git checkout -- ${touched.map(shellQuote).join(" ")}`, opts);
   }
 }

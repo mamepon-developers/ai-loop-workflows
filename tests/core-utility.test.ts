@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  ENGINE_ROOT, GitHubHttpClient, GitHubHttpError, PROMPTS_DIR, ShellExecutor, TEMPLATES_DIR, TemplateRenderer, buildSetupCommands, computeRetryDelayMs,
+  ENGINE_ROOT, GitHubHttpClient, GitHubHttpError, PROMPTS_DIR, ShellExecutor, TEMPLATES_DIR, TemplateRenderer, buildSetupCommands, computeRetryDelayMs, isTransientGraphQLError, shellQuote,
 } from "../core/entities/utility/index.ts";
 import type { ShellOptions } from "../core/entities/utility/index.ts";
+// NOTE: temporary cross-check against src/; drop this import at the Step 13 cutover.
 import * as srcPaths from "../src/core/paths.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -32,36 +33,32 @@ test("TemplateRenderer renders strings single-pass and loads prompts / templates
 
 test("TemplateRenderer override uses repo templates and rejects path traversal", () => {
   const base = mkdtempSync(join(tmpdir(), "core-utility-"));
-  const [builtin, repo] = [join(base, "builtin"), join(base, "repo")];
-  mkdirSync(builtin), mkdirSync(join(repo, "docs"), { recursive: true });
-  writeFileSync(join(builtin, "body.md"), "builtin {{N}}");
-  writeFileSync(join(repo, "docs", "body.md"), "custom {{N}}");
-  writeFileSync(join(base, "outside.md"), "outside {{N}}");
-  symlinkSync(join(base, "outside.md"), join(repo, "link.md"));
-  const r = new TemplateRenderer({ templatesDir: builtin });
-  const render = (p: string | null) => r.renderMarkdownTemplateWithOverride("body.md", p, { N: 1 }, { repoRoot: repo });
-  assert.equal(render("docs/body.md"), "custom 1");
-  assert.equal(render(null), "builtin 1");
-  for (const bad of ["../outside.md", join(base, "outside.md"), "link.md", "docs", "missing.md"]) assert.equal(render(bad), "builtin 1", bad);
+  try {
+    const [builtin, repo] = [join(base, "builtin"), join(base, "repo")];
+    mkdirSync(builtin), mkdirSync(join(repo, "docs"), { recursive: true });
+    writeFileSync(join(builtin, "body.md"), "builtin {{N}}");
+    writeFileSync(join(repo, "docs", "body.md"), "custom {{N}}");
+    writeFileSync(join(base, "outside.md"), "outside {{N}}");
+    symlinkSync(join(base, "outside.md"), join(repo, "link.md"));
+    const r = new TemplateRenderer({ templatesDir: builtin });
+    const render = (p: string | null) => r.renderMarkdownTemplateWithOverride("body.md", p, { N: 1 }, { repoRoot: repo });
+    assert.equal(render("docs/body.md"), "custom 1");
+    assert.equal(render(null), "builtin 1");
+    for (const bad of ["../outside.md", join(base, "outside.md"), "link.md", "docs", "missing.md"]) assert.equal(render(bad), "builtin 1", bad);
+  } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-function mockResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
-  return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
-}
+const mockResponse = (status: number, body: unknown, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status, headers });
 
 test("GitHubHttpClient retries 429 / 503 honoring Retry-After and sends auth headers", async () => {
   const queue = [mockResponse(429, {}, { "retry-after": "2" }), mockResponse(503, {}), mockResponse(200, { ok: 1 })];
-  const calls: Array<{ url: string; init: RequestInit }> = [];
-  const sleeps: number[] = [];
+  const [calls, sleeps]: [Array<{ url: string; init: RequestInit }>, number[]] = [[], []];
   const client = new GitHubHttpClient("tkn", {
-    fetchFn: async (url, init) => { calls.push({ url: String(url), init: init ?? {} }); return queue.shift()!; },
-    sleepFn: async (ms) => { sleeps.push(ms); },
-    randomFn: () => 0, baseDelayMs: 100, maxDelayMs: 10_000,
+    fetchFn: async (url, init) => (calls.push({ url: String(url), init: init ?? {} }), queue.shift()!), sleepFn: async (ms) => { sleeps.push(ms); }, randomFn: () => 0, baseDelayMs: 100, maxDelayMs: 10_000,
   });
   assert.deepEqual(await client.rest("/repos/o/r"), { ok: 1 });
   assert.deepEqual([calls.length, calls[0].url], [3, "https://api.github.com/repos/o/r"]);
-  assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer tkn");
-  assert.deepEqual(sleeps, [2000, 200]);
+  assert.deepEqual([(calls[0].init.headers as Record<string, string>).Authorization, sleeps], ["Bearer tkn", [2000, 200]]);
 });
 
 test("GitHubHttpClient gives up after maxRetries and does not retry 404", async () => {
@@ -84,6 +81,16 @@ test("GitHubHttpClient graphql returns data, retries 502, and throws on errors",
   await assert.rejects(client.graphql("q"), /bad/);
 });
 
+test("GitHubHttpClient retries transient GraphQL errors and refuses non-GitHub URLs", async () => {
+  const queue = [mockResponse(200, { errors: [{ type: "RATE_LIMITED", message: "x" }] }), mockResponse(200, { data: { ok: 1 } })];
+  let count = 0;
+  const client = new GitHubHttpClient("t", { fetchFn: async () => (count++, queue.shift()!), sleepFn: async () => {} });
+  assert.deepEqual([await client.graphql("q"), count], [{ ok: 1 }, 2]);
+  assert.deepEqual([isTransientGraphQLError([{ message: "secondary rate limit" }]), isTransientGraphQLError([{ type: "NOT_FOUND" }])], [true, false]);
+  for (const bad of ["https://evil.example/x", "https://api.github.com.evil.example/x", "@evil.example/x"]) await assert.rejects(client.rest(bad), bad);
+  assert.deepEqual([await (queue.push(mockResponse(200, { ok: 2 })), client.rest("https://api.github.com/user")), count], [{ ok: 2 }, 3]);
+});
+
 test("ShellExecutor builds setup commands and runs quality gates via injected runner", () => {
   assert.deepEqual(buildSetupCommands({ packageManager: "npm", commands: { install: "npm ci" } }), ["npm ci"]);
   assert.equal(buildSetupCommands({ packageManager: "pnpm@10.11.0", commands: { install: "" } }).length, 3);
@@ -100,6 +107,11 @@ test("ShellExecutor restores files newly changed by quality gates (formatter sna
   const ran: string[] = [];
   const shell = new ShellExecutor({ runFn: (cmd) => ran.push(cmd), captureFn: () => snapshots.shift() ?? "" });
   shell.runQualityGates({ lint: "fmt" }, { restoreFormatterChanges: true });
-  assert.deepEqual(ran, ["fmt", 'git checkout -- "b.ts" "c d.ts"']);
+  assert.deepEqual(ran, ["fmt", "git checkout -- 'b.ts' 'c d.ts'"]);
+  assert.equal(shellQuote("$id's `x`.tsx"), "'$id'\\''s `x`.tsx'");
+  const opts: Array<ShellOptions | undefined> = [];
+  const cwdShell = new ShellExecutor({ runFn: (_c, o) => opts.push(o), captureFn: (_c, o) => (opts.push(o), "") });
+  cwdShell.setupPackageManager({ commands: { install: "npm ci" } }, { cwd: "/repo" }), cwdShell.runQualityGates({ test: "t" }, { restoreFormatterChanges: true, cwd: "/repo" });
+  assert.deepEqual(opts.map((o) => o?.cwd), ["/repo", "/repo", "/repo", "/repo"]);
   assert.equal(new ShellExecutor().capture("echo hi"), "hi");
 });
