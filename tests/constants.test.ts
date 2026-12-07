@@ -77,6 +77,23 @@ describe("constants module integrity & backward-compatible re-exports", () => {
     assert.ok(CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER > 0);
     assert.ok(CLAUDE_MAX_TURNS.IMPLEMENTER >= CLAUDE_MAX_TURNS.REVIEW_JUDGE);
   });
+
+  it("raises IMPLEMENTER / PR_REVISER max turns to 50 while keeping other limits unchanged", () => {
+    assert.equal(CLAUDE_MAX_TURNS.IMPLEMENTER, 50);
+    assert.equal(CLAUDE_MAX_TURNS.PR_REVISER, 50);
+    assert.deepEqual(CLAUDE_MAX_TURNS, {
+      DEFAULT_JSON: 12,
+      SPEC_WRITER: 15,
+      PROJECT_DECOMPOSER: 20,
+      IMPLEMENTER: 50,
+      PR_REVISER: 50,
+      CONFLICT_RESOLVER: 15,
+      ACCEPTANCE_CHECKER: 6,
+      REVISION_SUMMARIZER: 6,
+      REVIEW_JUDGE: 8,
+      ISSUE_DISCOVERER: 12,
+    });
+  });
 });
 
 describe("standard label definitions stay in sync across constants, setup-labels.sh, and README", () => {
