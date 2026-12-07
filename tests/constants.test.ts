@@ -126,7 +126,7 @@ describe("standard label definitions stay in sync across constants, setup-labels
     assert.ok(stepStart >= 0 && stepEnd > stepStart);
     const step3 = readme.slice(stepStart, stepEnd);
     assert.ok(!step3.includes("<details>"), "label table must not be collapsed");
-    assert.match(step3, /付与者（👤\/🤖）/);
+    assert.match(step3, /^\| ラベル \| 色 \| 付与者 \| 主な付与タイミング・ワークフロー \| 用途 \|$/m);
     assert.match(step3, /主な付与タイミング・ワークフロー/);
 
     const rows = step3.split("\n").filter((line) => line.startsWith("|"));
@@ -139,6 +139,20 @@ describe("standard label definitions stay in sync across constants, setup-labels
       assert.ok(cells[2].length > 0, `assignee missing for ${name}`);
       assert.ok(cells[3].length > 0, `timing missing for ${name}`);
     }
+  });
+
+  it("uses the plain 付与者 table header and keeps the 👤/🤖 legend in README Step 3", () => {
+    const readme = readRepoFile("README.md");
+    const stepStart = readme.indexOf("### Step 3. ラベルとカンバンの作成");
+    const stepEnd = readme.indexOf("### Step 4.", stepStart);
+    assert.ok(stepStart >= 0 && stepEnd > stepStart);
+    const step3 = readme.slice(stepStart, stepEnd);
+    assert.ok(!step3.includes("付与者（👤/🤖）"), "legacy 付与者（👤/🤖） header must be removed");
+    assert.ok(step3.includes("👤 人間 / 🤖 AI"), "assignee legend must remain");
+    const headerCount = step3
+      .split("\n")
+      .filter((line) => line.trim() === "| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |").length;
+    assert.equal(headerCount, 5);
   });
 
   it("splits the README label list into one table per label category", () => {
@@ -189,7 +203,7 @@ describe("standard label definitions stay in sync across constants, setup-labels
     assert.deepEqual(headings, groups.map((g) => g.heading));
     assert.ok(!/^\| 種類 \|/m.test(step3), "legacy 種類 column must be removed");
 
-    const header = "| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |";
+    const header = "| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |";
     const allLabels = groups.flatMap((g) => g.labels);
     assert.equal(allLabels.length, 19);
     assert.deepEqual([...allLabels].sort(), Object.keys(LABEL_COLORS).sort());
