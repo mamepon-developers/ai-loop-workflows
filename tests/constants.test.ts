@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { DEFAULT_CONFIG, normalizeConfig } from "../src/core/config-loader.ts";
@@ -209,5 +209,28 @@ describe("standard label definitions stay in sync across constants, setup-labels
         .filter((name): name is string => name !== undefined);
       assert.deepEqual(rowLabels, labels, `unexpected labels under ${heading}`);
     });
+  });
+});
+
+describe("unused Composite Actions (actions/) are removed in favor of reusable workflows", () => {
+  const repoRoot = join(import.meta.dirname, "..");
+  const readRepoFile = (rel: string): string =>
+    readFileSync(join(repoRoot, rel), "utf8");
+
+  it("does not have an actions/ directory at the repository root", () => {
+    assert.equal(existsSync(join(repoRoot, "actions")), false);
+  });
+
+  it("limits tsconfig.json include to src and tests", () => {
+    const tsconfig = JSON.parse(readRepoFile("tsconfig.json")) as {
+      include: string[];
+    };
+    assert.deepEqual(tsconfig.include, ["src/**/*.ts", "tests/**/*.ts"]);
+  });
+
+  it("does not list actions/ in the README directory tree", () => {
+    const readme = readRepoFile("README.md");
+    assert.doesNotMatch(readme, /^[├└]── actions\//m);
+    assert.doesNotMatch(readme, /guardrail-check\/|project-sync\//);
   });
 });
