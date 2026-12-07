@@ -21,13 +21,13 @@
     }
   },
   "nodeVersion": "24",
-  "packageManager": "npm",
+  "packageManager": "pnpm@10.11.0",
   "commands": {
-    "install": "npm ci",
+    "install": "pnpm install --frozen-lockfile",
     "lint": "",
-    "typecheck": "npm run typecheck",
+    "typecheck": "pnpm typecheck",
     "build": "",
-    "test": "npm test",
+    "test": "pnpm test",
     "smokeTest": "bash .github/scripts/smoke-test.sh"
   },
   "guardrails": {

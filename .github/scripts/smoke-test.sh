@@ -10,8 +10,8 @@ set -euo pipefail
 
 echo "[smoke-test] Running ai-loop-workflows smoke verification..."
 
-npm ci
-npm run typecheck
-npm test
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
 
 echo "[smoke-test] Typecheck and unit tests passed!"

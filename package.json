@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "description": "Modular TypeScript Reusable GitHub Actions & Engine for Claude Code Autonomous Loop Engineering",
+  "packageManager": "pnpm@10.11.0",
   "engines": {
     "node": ">=22.6.0"
   },
