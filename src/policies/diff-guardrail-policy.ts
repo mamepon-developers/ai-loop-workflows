@@ -47,6 +47,27 @@ export function matchesAnyGlob(filePath: string, globs: string[]): string[] {
   return globs.filter((g) => globToRegExp(g).test(normalized));
 }
 
+/**
+ * `git diff --numstat` のリネーム表記をリネーム後の完全なパスへ展開する。
+ * - `prefix/{old => new}/suffix` → `prefix/new/suffix`（`//` は正規化）
+ * - `old => new`（波括弧なし）→ `new`
+ * - それ以外はそのまま返す。
+ */
+function resolveRenamedPath(path: string): string {
+  const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(path);
+  if (braced) {
+    const [, prefix, , newPart, suffix] = braced;
+    return `${prefix}${newPart}${suffix}`
+      .replace(/\/{2,}/g, "/")
+      .replace(/^\//, "");
+  }
+  const arrowIndex = path.indexOf(" => ");
+  if (arrowIndex !== -1) {
+    return path.slice(arrowIndex + " => ".length);
+  }
+  return path;
+}
+
 export function parseNumstat(numstatOutput: string): DiffFileStat[] {
   return String(numstatOutput ?? "")
     .split("\n")
@@ -54,7 +75,7 @@ export function parseNumstat(numstatOutput: string): DiffFileStat[] {
     .filter(Boolean)
     .map((line) => {
       const [addedRaw, deletedRaw, ...pathParts] = line.split("\t");
-      const filePath = pathParts.join("\t").replace(/.*\{(.*) => (.*)\}/, "$2");
+      const filePath = resolveRenamedPath(pathParts.join("\t"));
       const added = addedRaw === "-" ? 0 : Number(addedRaw) || 0;
       const deleted = deletedRaw === "-" ? 0 : Number(deletedRaw) || 0;
       return { filePath, added, deleted };
@@ -136,13 +157,14 @@ export function evaluateDiffGuardrails({
     );
   }
 
+  const gate2MaxChangedLines = rules.gate2.maxChangedLines;
   if (
-    rules.maxChangedLines !== null &&
-    rules.maxChangedLines > 0 &&
-    totalLinesChanged > rules.maxChangedLines
+    gate2MaxChangedLines !== null &&
+    gate2MaxChangedLines > 0 &&
+    totalLinesChanged > gate2MaxChangedLines
   ) {
     violations.push(
-      `Total changed lines (${totalLinesChanged}) exceeds maxChangedLines (${rules.maxChangedLines}).`,
+      `Total changed lines (${totalLinesChanged}) exceeds gate2.maxChangedLines (${gate2MaxChangedLines}).`,
     );
   }
 

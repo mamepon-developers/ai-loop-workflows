@@ -1349,6 +1349,44 @@ export function sanitizeRevisionReplies(
   return result;
 }
 
+const REVIEW_STATE_APPROVED = "APPROVED";
+
+/**
+ * Returns the latest human `CHANGES_REQUESTED` review that has not yet been answered
+ * by a revision summary comment (`REVISION_SUMMARY_COMMENT_MARKER`) posted after it.
+ * Returns `null` when there is no such review, it was already addressed, or a human
+ * `APPROVED` review was submitted after it.
+ */
+export function selectPendingRevisionReview({
+  reviews = [],
+  prComments = [],
+}: {
+  reviews?: GitHubPullRequestReview[];
+  prComments?: GitHubComment[];
+}): GitHubPullRequestReview | null {
+  const toTime = (value?: string) => Date.parse(String(value ?? "")) || 0;
+  let latest: GitHubPullRequestReview | null = null;
+  for (const r of reviews) {
+    if (String(r.state ?? "").toUpperCase() !== REVIEW_STATE_CHANGES_REQUESTED) continue;
+    if (isBotLogin(r.user?.login, r.user?.type)) continue;
+    if (!latest || toTime(r.submitted_at) >= toTime(latest.submitted_at)) latest = r;
+  }
+  if (!latest) return null;
+  const reviewTime = toTime(latest.submitted_at);
+  // `>=`: GitHub timestamps are second-granular, so a same-second summary still counts.
+  const answered = prComments.some(
+    (c) => String(c.body ?? "").includes(REVISION_SUMMARY_COMMENT_MARKER) && toTime(c.created_at) >= reviewTime,
+  );
+  // A later human APPROVED supersedes the old CHANGES_REQUESTED (which keeps its state in the API).
+  const approvedLater = reviews.some(
+    (r) =>
+      String(r.state ?? "").toUpperCase() === REVIEW_STATE_APPROVED &&
+      !isBotLogin(r.user?.login, r.user?.type) &&
+      toTime(r.submitted_at) > reviewTime,
+  );
+  return answered || approvedLater ? null : latest;
+}
+
 /**
  * Builds the PR conversation comment summarizing an AI review-revision round.
  * The result is capped at `MAX_REVISION_SUMMARY_CHARS`.
@@ -1361,6 +1399,7 @@ export function buildRevisionSummaryComment({
   commitSha,
   summary,
   changedFiles = [],
+  resumedFromWait = false,
 }: {
   reviewerLogin?: string | null;
   reviewUrl?: string | null;
@@ -1369,6 +1408,8 @@ export function buildRevisionSummaryComment({
   commitSha: string;
   summary?: string | null;
   changedFiles?: string[];
+  /** When true, notes that this round was resumed from `Wait` by a human `status:ready`. */
+  resumedFromWait?: boolean;
 }): string {
   const mention = reviewerLogin ? `@${reviewerLogin} ` : "";
   const reviewRef = reviewUrl ? `[レビュー](${reviewUrl})` : "レビュー";
@@ -1381,6 +1422,9 @@ export function buildRevisionSummaryComment({
   const body = [
     REVISION_SUMMARY_COMMENT_MARKER,
     `🔧 ${mention}${reviewRef}の指摘（Round ${iteration}/${maxIterations}）を反映しました。`,
+    ...(resumedFromWait
+      ? ["⏯️ `Wait` から人間の再開指示（`status:ready`）を受けて対応しました。"]
+      : []),
     "",
     `**コミット**: ${commitSha}`,
     "",

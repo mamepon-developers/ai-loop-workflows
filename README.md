@@ -113,7 +113,7 @@ flowchart LR
 | 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定し、親 Issue 本文の「統合 PR: 未作成」行を PR 番号・URL に置き換え | `Project` |
 | 11 | 👤 | 統合 PRをレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
 
-**途中で問題が起きたら**、AI は `Wait` に移して Issueに理由をコメントします。人が Issueコメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
+**途中で問題が起きたら**、AI は `Wait` に移して Issueに理由をコメントします。人が Issueコメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。レビュー手直し中に `Wait` へ移った場合は、既存 PRのブランチを引き継いで未対応のレビュー指摘を反映し、修正サマリーとインライン指摘への返信を PRに投稿してレビューを再依頼します。
 
 ### ステータスごとの詳細
 
@@ -166,6 +166,10 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 - IssueのImpact × Severityが上の表で「人間」なら、実装せずに `Wait` へ移します。
 - Impact / Severity のラベルが付いていない場合も `Wait` へ移します。
 - 無効にしたいとき: チェック自体を止めるなら `gate1.enabled: false`、ラベルなしでも進めたいなら `gate1.requireRiskLabels: false`。
+- 仕様書作成・Project 分割時の見積もり基準として `gate1.maxChangedLines`（デフォルト 400 行）を使います。見込みの変更行数がこれを超える場合は Impact / Severity を上げ、Project の子 Issue はこの行数以内に分割します。
+
+> [!NOTE]
+> 変更行数の上限は関門ごとに別々に設定でき、常に **`gate1.maxChangedLines` <= `gate2.maxChangedLines`** となるよう正規化されます。`gate1` が `gate2` より大きい場合や、`gate2` に上限があるのに `gate1` が無制限（`null` / `0`）の場合は、`gate1` を `gate2` の値に切り詰めます。`gate1` を省略すると `gate2` の値を使います。たとえば `gate1: 400` / `gate2: 500` とすれば「見積もりは 400 行以内、実際の差分は 500 行まで許容」という運用ができます。
 
 ### チェック②: PRを作った後（`guardrails.gate2`）
 
@@ -175,7 +179,7 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 | :--- | :--- | :--- |
 | **触ってはいけないファイルを変更した**（DB マイグレーション、認証まわり、Dockerfile、`.github/**`、`package.json`、ロックファイルなど） | `protectedGlobs` に列挙 | `[]`（空配列） |
 | **変更ファイル数が多すぎる** | 12 ファイルまで（`maxChangedFiles`） | `null` または `0` |
-| **変更行数が多すぎる** | 400 行まで（`maxChangedLines`） | `null` または `0` |
+| **変更行数が多すぎる** | 400 行まで（`gate2.maxChangedLines`。未指定なら旧キー `maxChangedLines`） | `null` または `0` |
 | **既存のテストを消した**（テストファイルの削除、`it()` / `test()` の数が減った） | 禁止（`forbidTestDeletion: true`） | `false` |
 | **差分を見直すとリスクが高かった**（AI が差分からImpact × Severityを付け直し、リスク表で判定） | 有効（`checkRiskMatrix`） | `false` |
 | **Issueの仕様からずれている** | 有効（`checkSpecAlignment`） | `false` |
@@ -203,7 +207,7 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
   複数の PRを並行で進めていて、Approve 時にベースブランチが進んでいた場合は、1つずつ順番に最新のベースブランチへリベースします。競合があれば AI が解消し（触ってはいけないファイルは除く）、テストとチェック② をやり直してからマージします。解消できなければ、理由と競合ファイルを書いて `Wait` へ移します。
 
 - **Issueコメントの指示を AI が読む**
-  `Wait` への回答や追加の指示を Issueコメントに書けば、AI は次の作業（仕様作成・実装・チェック・修正）でそれを参考にします。Issue本文を書き直す必要はありません。Bot の自動コメントは読み飛ばします。
+  `Wait` への回答や追加の指示を Issueコメントに書けば、AI は次の作業（仕様作成・実装・チェック・修正）でそれを参考にします。Issue本文を書き直す必要はありません。レビュー対応の途中で `Wait` から再開した場合も、どの指摘にどう対応したかを PRに返信します。Bot の自動コメントは読み飛ばします。
 
 - **`pnpm` / `yarn` だけでなく `npm` リポジトリにもそのまま対応**
   `packageManager` に `"pnpm@10.11.0"` や `"yarn@4.5.0"` を指定した場合は Corepack でバージョンを揃えて実行し、`"npm"`（または `"npm@..."`）を指定した場合は Corepack を自動でスキップして Node.js 同梱の `npm` で `commands.install` を実行します。また、ビルドや Linter が不要なプロジェクトでは `commands.lint: ""` / `commands.build: ""` のように空文字にすると自動でスキップされます。
@@ -384,13 +388,13 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### AI 実行対象
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `AI` | `#7057ff` | 👤🤖 | 👤 仕様確認後に付与。🤖 子 Issue 起票時（`project-decomposer.yml`）・PR 作成時（`implementer.yml`）・改善 Issue 起票時（`deploy-and-loop.yml`） | AI に任せる Issueに付ける（`.github/ai-loop.config.json` の `aiLabel` で変更可） |
 
 ##### ステータス（1つだけ）
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `status:project` | `#fb8500` | 👤 | 親 Issue 作成時に人が付与（`AI` と併用で `project-decomposer.yml` が起動） | カンバン `Project`（Orange）。`AI` と一緒に付けると複数の子 Issueに自動分割 |
 | `status:backlog` | `#cfd3d7` | 👤🤖 | Issue 作成時。🤖 子 Issue・改善 Issue の起票時、仕様追記時（`spec-writer.yml`）、カンバン同期（`kanban-sync.yml` / `kanban-reconcile.yml`） | カンバン `Backlog`（Gray） |
@@ -403,7 +407,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### 影響度 / Impact（1つだけ）
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `impact:low` | `#c2e0c6` | 🤖👤 | 仕様追記時に AI が初期評価（`spec-writer.yml` / `project-decomposer.yml`）。人が見直して変更可 | システムへの影響度：低 |
 | `impact:medium` | `#fef2c0` | 🤖👤 | 同上 | システムへの影響度：中 |
@@ -411,7 +415,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### 深刻度 / Severity（1つだけ）
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `severity:low` | `#bfdadc` | 🤖👤 | 仕様追記時に AI が初期評価（`spec-writer.yml` / `project-decomposer.yml`）。人が見直して変更可 | 機能・ビジネス上の深刻度：低 |
 | `severity:medium` | `#f9c513` | 🤖👤 | 同上 | 機能・ビジネス上の深刻度：中 |
@@ -419,7 +423,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### PR ゲート・自律ループ制御
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `auto-release:eligible` | `#0e8a16` | 🤖 | 差分チェック合格時に PR へ付与（`review-gate.yml`） | 差分チェック合格。人間が Approve すると自動マージされる |
 | `auto-release:blocked` | `#d93f0b` | 🤖 | 差分チェック不合格時に PR へ付与（`review-gate.yml`） | 差分チェック不合格・エスカレーション。自動マージしない |
@@ -621,15 +625,16 @@ gh secret list   --repo "$TARGET_REPO"
     },
     "gate1": {
       "enabled": true,
-      "requireRiskLabels": true
+      "requireRiskLabels": true,
+      "maxChangedLines": 400
     },
     "gate2": {
       "enabled": true,
       "checkRiskMatrix": true,
-      "checkSpecAlignment": true
+      "checkSpecAlignment": true,
+      "maxChangedLines": 500
     },
     "maxChangedFiles": 12,
-    "maxChangedLines": 400,
     "maxReviewIterations": 3,
     "autoRebaseOnConflict": true,
     "protectedGlobs": [
@@ -682,11 +687,13 @@ gh secret list   --repo "$TARGET_REPO"
 | `guardrails.riskMatrix` | `object` | リスク表。Impact（行）× Severity（列）ごとに `true`: AI に任せる / `false`: `Wait` へ。一部だけ書いても OK |
 | `guardrails.gate1.enabled` | `boolean`（`true`） | チェック①（実装前のリスク表チェック）を使うか |
 | `guardrails.gate1.requireRiskLabels` | `boolean`（`true`） | Impact / Severity ラベルがない Issueを `Wait` に移すか |
+| `guardrails.gate1.maxChangedLines` | `number \| null`（`gate2` の値） | 関門①（仕様書作成・Project 分割時の見積もり）の変更行数上限。`null` か `0` で無制限。常に `gate2.maxChangedLines` 以下に切り詰められます（`gate2` に上限がある場合は無制限にできません） |
 | `guardrails.gate2.enabled` | `boolean`（`true`） | チェック②（PR作成後の差分チェック）を使うか |
 | `guardrails.gate2.checkRiskMatrix` | `boolean`（`true`） | 差分を見て AI が付け直した Impact × Severity でもリスク表を判定するか |
 | `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issueの仕様からずれていないかを確認するか |
+| `guardrails.gate2.maxChangedLines` | `number \| null`（`400`） | 関門②（PR作成後の実差分）の変更行数（追加 + 削除）上限。`null` か `0` で無制限。未指定なら旧キー `guardrails.maxChangedLines` を使います |
 | `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PRで変更できるファイル数の上限。`null` か `0` で無制限 |
-| `guardrails.maxChangedLines` | `number \| null`（`400`） | 1 PRで変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
+| `guardrails.maxChangedLines` | `number \| null`（`400`） | 互換用の旧キー。`gate2.maxChangedLines`（および `gate1.maxChangedLines`）が未指定のときのフォールバックとして使われます。`null` か `0` で無制限。0 以上の整数（数値文字列も可）以外の不正値（負数・小数・非数値）は未指定扱い（`gate1` / `gate2` の `maxChangedLines` も同様） |
 | `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ。1 以上の整数（数値文字列も可）。不正値（0・負数・小数・非数値）はデフォルト `3` にフォールバック |
 | `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
 | `guardrails.protectedGlobs` | `string[]`（`[".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"]`） | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
