@@ -23,7 +23,9 @@ import {
 import {
   buildProjectIntegrationPrVariables,
   ensureLinkedIssueReference,
+  formatProjectIntegrationPrLine,
   renderPullRequestTitle,
+  upsertProjectIntegrationPrLine,
 } from "../policies/pull-request-policy.ts";
 import { renderMarkdownTemplateWithOverride } from "./template-engine.ts";
 import {
@@ -1220,6 +1222,23 @@ export function createGitHubClient(
               reviewerErr,
             );
           }
+        }
+        try {
+          // Re-fetch to avoid overwriting concurrent edits to the parent body.
+          const latestParent = await getIssue(repo, parentNumber);
+          const currentBody = latestParent.body ?? "";
+          const nextBody = upsertProjectIntegrationPrLine(
+            currentBody,
+            formatProjectIntegrationPrLine(pr),
+          );
+          if (nextBody !== currentBody) {
+            await updateIssue(repo, parentNumber, { body: nextBody });
+          }
+        } catch (bodyErr) {
+          console.warn(
+            `[github-client] Failed to record integration PR #${pr.number} in parent Project #${parentNumber} body:`,
+            bodyErr,
+          );
         }
         await commentIssue(
           repo,

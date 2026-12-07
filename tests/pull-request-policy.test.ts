@@ -4,11 +4,14 @@ import {
   buildProjectIntegrationPrVariables,
   ensureLinkedIssueReference,
   extractProjectOverview,
+  formatProjectIntegrationPrLine,
   formatSubIssueList,
   PROJECT_OVERVIEW_MAX_CHARS,
   renderPullRequestTitle,
+  upsertProjectIntegrationPrLine,
 } from "../src/policies/pull-request-policy.ts";
 import { extractLinkedIssueNumber } from "../src/policies/risk-policy.ts";
+import { PROJECT_INTEGRATION_PR_LINE_MARKER } from "../src/core/constants.ts";
 
 const DEFAULT_TITLE = "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})";
 
@@ -219,5 +222,47 @@ describe("pull-request-policy", () => {
       assert.equal(custom.PROJECT_OVERVIEW, "xxxx…");
       assert.equal(custom.ISSUE_TITLE, "");
     });
+  });
+});
+
+describe("project integration PR line", () => {
+  const PR = { number: 900, html_url: "https://github.com/org/repo/pull/900" };
+
+  it("formats a marker-tagged 未作成 placeholder without a PR", () => {
+    const line = formatProjectIntegrationPrLine();
+    assert.match(line, /^統合 PR: 未作成/);
+    assert.ok(line.endsWith(PROJECT_INTEGRATION_PR_LINE_MARKER));
+  });
+
+  it("formats the PR number and URL, falling back to the number only", () => {
+    assert.equal(
+      formatProjectIntegrationPrLine(PR),
+      `統合 PR: #900 (https://github.com/org/repo/pull/900) ${PROJECT_INTEGRATION_PR_LINE_MARKER}`,
+    );
+    assert.equal(
+      formatProjectIntegrationPrLine({ number: 7 }),
+      `統合 PR: #7 ${PROJECT_INTEGRATION_PR_LINE_MARKER}`,
+    );
+  });
+
+  it("replaces the placeholder line in place and is idempotent", () => {
+    const body = [
+      "## 分割された子 Issue（Sub-issues）",
+      "統合ブランチ: `ai/project-1`",
+      "",
+      formatProjectIntegrationPrLine(),
+      "",
+      "1. #2 child",
+    ].join("\n");
+    const once = upsertProjectIntegrationPrLine(body, formatProjectIntegrationPrLine(PR));
+    assert.equal(once, body.replace(formatProjectIntegrationPrLine(), formatProjectIntegrationPrLine(PR)));
+    assert.ok(!once.includes("未作成"));
+    assert.equal(upsertProjectIntegrationPrLine(once, formatProjectIntegrationPrLine(PR)), once);
+  });
+
+  it("appends the line when the marker is absent or the body is empty", () => {
+    const line = formatProjectIntegrationPrLine(PR);
+    assert.equal(upsertProjectIntegrationPrLine("legacy body\n\n", line), `legacy body\n\n${line}\n`);
+    assert.equal(upsertProjectIntegrationPrLine(null, line), `${line}\n`);
   });
 });

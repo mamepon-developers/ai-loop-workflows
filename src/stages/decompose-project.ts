@@ -27,6 +27,7 @@ import {
   formatProjectBranchNote,
   normalizeDecomposedChildTask,
 } from "../policies/risk-policy.ts";
+import { formatProjectIntegrationPrLine } from "../policies/pull-request-policy.ts";
 import type { GitHubIssue, ProjectDecomposerOutput } from "../types/domain.ts";
 
 const repo = process.env.GITHUB_REPOSITORY ?? "";
@@ -261,6 +262,8 @@ try {
     PROJECT_DECOMPOSED_MARKER,
     "## 分割された子 Issue（Sub-issues）",
     `${projectBranchNote}\n`,
+    // Placeholder replaced with the PR number/URL once the integration PR is opened.
+    `${formatProjectIntegrationPrLine()}\n`,
     decomposition.decomposition_summary
       ? `${decomposition.decomposition_summary.trim()}\n`
       : "",

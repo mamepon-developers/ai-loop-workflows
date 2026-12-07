@@ -1,3 +1,4 @@
+import { PROJECT_INTEGRATION_PR_LINE_MARKER } from "../core/constants.ts";
 import { renderTemplateString } from "../core/template-engine.ts";
 import type { TemplateVariables } from "../core/template-engine.ts";
 import type { RelatedIssueSummary } from "../types/domain.ts";
@@ -66,6 +67,44 @@ export function ensureLinkedIssueReference(
   const reference = `${keyword} #${issueNumber}`;
   const rest = current.replace(/^\s*\n/, "");
   return rest ? `${reference}\n\n${rest}` : reference;
+}
+
+/**
+ * Formats the marker-tagged "統合 PR" line embedded in the parent Project Issue body.
+ * Without a PR it renders a "未作成" placeholder; with a PR it renders the number and URL.
+ * The marker is placed at the end of the line so the visible text still renders as Markdown.
+ */
+export function formatProjectIntegrationPrLine(
+  pr?: { number: number; html_url?: string | null } | null,
+): string {
+  if (!pr) {
+    return `統合 PR: 未作成（全子 Issue が \`Release\` に到達した時点で自動作成されます） ${PROJECT_INTEGRATION_PR_LINE_MARKER}`;
+  }
+  const url = String(pr.html_url ?? "").trim();
+  const link = url ? `#${pr.number} (${url})` : `#${pr.number}`;
+  return `統合 PR: ${link} ${PROJECT_INTEGRATION_PR_LINE_MARKER}`;
+}
+
+/**
+ * Idempotently replaces every line containing the integration PR marker in `body` with `line`.
+ * When the marker is absent (e.g. a parent decomposed before this feature), `line` is appended
+ * after a blank line. Returns the body unchanged when it already contains exactly `line`.
+ */
+export function upsertProjectIntegrationPrLine(
+  body: string | null | undefined,
+  line: string,
+): string {
+  const current = String(body ?? "");
+  const lines = current.split("\n");
+  let found = false;
+  const replaced = lines.map((l) => {
+    if (!l.includes(PROJECT_INTEGRATION_PR_LINE_MARKER)) return l;
+    found = true;
+    return line;
+  });
+  if (found) return replaced.join("\n");
+  const trimmed = current.replace(/\s+$/, "");
+  return trimmed ? `${trimmed}\n\n${line}\n` : `${line}\n`;
 }
 
 /** Default maximum length (in characters) of the parent Project overview embedded in an integration PR body. */

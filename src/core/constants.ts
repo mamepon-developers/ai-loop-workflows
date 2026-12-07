@@ -123,6 +123,9 @@ export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";
 export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
 export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
 export const REVISION_SUMMARY_COMMENT_MARKER = "<!-- ai-loop:revision-summary -->";
+/** Trailing marker of the "統合 PR: ..." line in a parent Project Issue body (replaced idempotently). */
+export const PROJECT_INTEGRATION_PR_LINE_MARKER =
+  "<!-- ai-loop:project-integration-pr -->";
 
 /**
  * GitHub event actions & PR / Review states

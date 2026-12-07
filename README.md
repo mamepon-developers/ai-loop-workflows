@@ -101,7 +101,7 @@ flowchart LR
 
 | # | 誰が | やること | ステータス |
 | :---: | :---: | :--- | :--- |
-| 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が規約内で `InReview` まで進める複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` をベースブランチから作成 | `Project` → 子は `Backlog` |
+| 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が規約内で `InReview` まで進める複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` をベースブランチから作成（親 Issue 本文の分割セクションに「統合 PR: 未作成」行を追記） | `Project` → 子は `Backlog` |
 | 1 | 👤 | （単体タスクの場合）Issueを作る（タイトルだけでも OK） | `Backlog` |
 | 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
 | 3 | 👤 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
@@ -111,7 +111,7 @@ flowchart LR
 | 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、修正サマリーを PR に返信（インライン指摘にはスレッド返信）したうえで再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
 | 8 | 🤖 | PRを Squash Merge する（子 Issueの PRは統合ブランチへマージ） | `Release` |
 | 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issueを完了クローズ（次の改善案も起票）。統合ブランチへのマージではデフォルトブランチ向けの自動クローズが働かないため、子 Issueは明示的にクローズする | `Release` |
-| 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定 | `Project` |
+| 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定し、親 Issue 本文の「統合 PR: 未作成」行を PR 番号・URL に置き換え | `Project` |
 | 11 | 👤 | 統合 PRをレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
 
 **途中で問題が起きたら**、AI は `Wait` に移して Issueに理由をコメントします。人が Issueコメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
