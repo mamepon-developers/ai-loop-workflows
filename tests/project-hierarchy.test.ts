@@ -334,7 +334,11 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     );
     assert.equal(
       calls.some(
-        (c) => c.method === "PATCH" && c.url.endsWith("/repos/org/repo/issues/300"),
+        (c) =>
+          c.method === "PATCH" &&
+          c.url.endsWith("/repos/org/repo/issues/300") &&
+          // Body-only PATCHes (recording the integration PR line) are allowed; closing is not.
+          (c.body as { state?: string } | undefined)?.state !== undefined,
       ),
       false,
     );

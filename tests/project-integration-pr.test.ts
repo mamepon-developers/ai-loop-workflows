@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createGitHubClient } from "../src/core/github-client.ts";
 import type { GitHubClientOptions } from "../src/core/github-client.ts";
+import { formatProjectIntegrationPrLine } from "../src/policies/pull-request-policy.ts";
 import type { BoardConfig } from "../src/types/domain.ts";
 
 const API = "https://api.github.com";
@@ -81,6 +82,8 @@ function createMockClient(
     projectIntegration?: GitHubClientOptions["projectIntegration"];
     parentIssueStatus?: number;
     branchExists?: boolean;
+    parentBody?: string;
+    openPrNumber?: number;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -109,16 +112,21 @@ function createMockClient(
     if (url === `${API}/repos/${REPO}` && method === "GET") {
       return json(200, { default_branch: "develop" });
     }
-    if (url.startsWith(`${API}/repos/${REPO}/pulls?`)) return json(200, []);
+    if (url.startsWith(`${API}/repos/${REPO}/pulls?`)) {
+      return json(200, options.openPrNumber ? [{ number: options.openPrNumber }] : []);
+    }
     if (url === `${API}/repos/${REPO}/issues/${PARENT}` && method === "GET") {
       const status = options.parentIssueStatus ?? 200;
       if (status !== 200) return json(status, { message: "boom" });
       return json(200, {
         number: PARENT,
         title: "設定駆動の PR",
-        body: PARENT_BODY,
+        body: options.parentBody ?? PARENT_BODY,
         labels: [],
       });
+    }
+    if (url === `${API}/repos/${REPO}/issues/${PARENT}` && method === "PATCH") {
+      return json(200, { number: PARENT, body: (call.body as { body?: string })?.body });
     }
     if (url === `${API}/repos/${REPO}/pulls` && method === "POST") {
       return json(201, { number: 900, html_url: "https://github.com/org/repo/pull/900" });
@@ -266,6 +274,70 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
           JSON.stringify(c.body ?? "").includes("updateProjectV2ItemFieldValue"),
       ),
       "no Done status mutation",
+    );
+  });
+
+  it("replaces the 統合 PR placeholder line in the parent body with the PR number and URL", async () => {
+    const parentBody = `${PARENT_BODY}\n\n${formatProjectIntegrationPrLine()}\n\n1. #125 統合 PR 作成`;
+    const { gh, calls } = createMockClient({ parentBody });
+    await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
+    const patch = calls.find(
+      (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+    );
+    const body = (patch?.body as { body: string; state?: string }) ?? { body: "" };
+    assert.ok(patch, "parent body is updated");
+    assert.equal(body.state, undefined, "parent Issue is not closed");
+    assert.ok(!body.body.includes("未作成"));
+    assert.ok(
+      body.body.includes(formatProjectIntegrationPrLine({
+        number: 900,
+        html_url: "https://github.com/org/repo/pull/900",
+      })),
+    );
+    assert.match(body.body, /1\. #125 統合 PR 作成/);
+  });
+
+  it("skips the parent body PATCH when the PR line is already recorded", async () => {
+    const parentBody = `${PARENT_BODY}\n\n${formatProjectIntegrationPrLine({
+      number: 900,
+      html_url: "https://github.com/org/repo/pull/900",
+    })}`;
+    const { gh, calls } = createMockClient({ parentBody });
+    await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
+    assert.ok(findCreatePrCall(calls), "integration PR is created");
+    assert.ok(
+      !calls.some(
+        (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+      ),
+    );
+  });
+
+  it("self-heals a 未作成 placeholder when the integration PR is already open", async () => {
+    const parentBody = `${PARENT_BODY}\n\n${formatProjectIntegrationPrLine()}`;
+    const { gh, calls } = createMockClient({ parentBody, openPrNumber: 900 });
+    await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
+    assert.equal(findCreatePrCall(calls), undefined, "no duplicate integration PR");
+    const patch = calls.find(
+      (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+    );
+    const body = (patch?.body as { body: string; state?: string }) ?? { body: "" };
+    assert.ok(patch, "parent body is healed");
+    assert.equal(body.state, undefined, "parent Issue is not closed");
+    assert.ok(body.body.includes(formatProjectIntegrationPrLine({ number: 900 })));
+    assert.ok(!body.body.includes("未作成"));
+  });
+
+  it("does not rewrite an already recorded PR line when the integration PR is already open", async () => {
+    const parentBody = `${PARENT_BODY}\n\n${formatProjectIntegrationPrLine({
+      number: 900,
+      html_url: "https://github.com/org/repo/pull/900",
+    })}`;
+    const { gh, calls } = createMockClient({ parentBody, openPrNumber: 900 });
+    await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
+    assert.ok(
+      !calls.some(
+        (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+      ),
     );
   });
 });
