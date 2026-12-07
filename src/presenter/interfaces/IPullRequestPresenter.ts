@@ -1,6 +1,6 @@
 import type { PullRequestTemplateDto } from "../../../core/entities/dto/index.ts";
 import type { BranchName, IssueNumber, PullRequestNumber, RepositorySlug } from "../../../core/entities/vo/index.ts";
-export type CreatedPullRequestDto = { readonly pullRequestNumber: PullRequestNumber; readonly htmlUrl: string };
+export type CreatedPullRequestDto = { readonly pullRequestNumber: PullRequestNumber; readonly htmlUrl: string; readonly created?: boolean };
 export type ProjectIntegrationPrRenderInputDto = { readonly parentIssueNumber: IssueNumber; readonly parentTitle: string; readonly parentBody?: string | null; readonly subIssues: ReadonlyArray<{ readonly number: number; readonly title?: string | null }>; readonly headBranch: BranchName; readonly baseBranch: BranchName; readonly template?: Partial<PullRequestTemplateDto>; readonly repoRoot?: string };
 export interface IPullRequestPresenter {
   renderTitle(template: string | null | undefined, variables: { readonly ISSUE_NUMBER: number; readonly ISSUE_TITLE: string; readonly HEAD_BRANCH?: string; readonly BASE_BRANCH?: string }, fallbackTemplate: string): string;
@@ -9,7 +9,7 @@ export interface IPullRequestPresenter {
   renderProjectIntegrationPr(input: ProjectIntegrationPrRenderInputDto): { readonly title: string; readonly body: string };
   createRemoteBranchFromBase(repository: RepositorySlug, branch: BranchName, baseBranch: BranchName): Promise<{ readonly created: boolean }>;
   pushBranch(branch: BranchName, options?: { readonly forceWithLease?: boolean; readonly cwd?: string }): void;
-  createOrUpdatePullRequest(repository: RepositorySlug, input: { readonly headBranch: BranchName; readonly baseBranch: BranchName; readonly title: string; readonly body: string }): Promise<CreatedPullRequestDto>;
+  createOrUpdatePullRequest(repository: RepositorySlug, input: { readonly headBranch: BranchName; readonly baseBranch: BranchName; readonly title: string; readonly body: string; readonly skipExistingLookup?: boolean }): Promise<CreatedPullRequestDto>;
   requestReviewers(repository: RepositorySlug, pullRequestNumber: PullRequestNumber, reviewers: readonly string[]): Promise<void>;
   setAutoReleaseGateLabel(repository: RepositorySlug, pullRequestNumber: PullRequestNumber, eligible: boolean): Promise<void>; clearAutoReleaseGateLabels(repository: RepositorySlug, pullRequestNumber: PullRequestNumber): Promise<void>;
   replyToReviewComment(repository: RepositorySlug, pullRequestNumber: PullRequestNumber, commentId: number, body: string): Promise<void>; squashMerge(repository: RepositorySlug, pullRequestNumber: PullRequestNumber, commitTitle?: string): Promise<void>;

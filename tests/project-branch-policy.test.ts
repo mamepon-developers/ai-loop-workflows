@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AI_PROJECT_BRANCH_PREFIX } from "../src/core/constants.ts";
+import { AI_PROJECT_BRANCH_PREFIX } from "../core/entities/constants/index.ts";
 import {
   buildIssueBranchName,
   buildProjectBaseBranchName,
   evaluateProjectIntegrationAction,
   formatProjectBranchNote,
   formatPullRequestBaseBranchNote,
+  renderMarkdownTemplate,
   resolveImplementationBaseBranch,
   shouldExplicitlyCloseLinkedIssueAfterMerge,
-} from "../src/policies/risk-policy.ts";
-import { renderMarkdownTemplate } from "../src/core/template-engine.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 describe("buildProjectBaseBranchName", () => {
   it("builds ai/project-<N> from the parent issue number", () => {

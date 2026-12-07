@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normalizeConfig } from "../src/core/config-loader.ts";
-import { COREPACK_NPM_PACKAGE } from "../src/core/constants.ts";
+import { COREPACK_NPM_PACKAGE } from "../core/entities/constants/index.ts";
 import {
   buildPackageManagerSetupCommands,
+  normalizeConfig,
   runQualityGates,
   setupPackageManagerAndDeps,
   usesCorepackPackageManager,
-} from "../src/core/shell-runner.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 describe("shell-runner package manager & quality gate helpers", () => {
   it("usesCorepackPackageManager enables Corepack for pnpm/yarn and skips npm or empty", () => {

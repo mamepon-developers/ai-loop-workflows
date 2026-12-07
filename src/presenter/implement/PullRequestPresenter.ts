@@ -53,11 +53,25 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     catch (err) { if (err instanceof GitHubHttpError && err.status === 422 && /already exists/i.test(err.message)) return { created: false }; throw err; }
   }
   pushBranch(branch: BranchName, options: { readonly forceWithLease?: boolean; readonly cwd?: string } = {}): void { this.shell.run(`git push ${options.forceWithLease ? "--force-with-lease " : ""}-u origin ${shellQuote(branch.getValue())}`, { cwd: options.cwd }); }
-  async createOrUpdatePullRequest(repository: RepositorySlug, { headBranch, baseBranch, title, body }: Parameters<IPullRequestPresenter["createOrUpdatePullRequest"]>[1]): Promise<CreatedPullRequestDto> {
+  async createOrUpdatePullRequest(repository: RepositorySlug, { headBranch, baseBranch, title, body, skipExistingLookup }: Parameters<IPullRequestPresenter["createOrUpdatePullRequest"]>[1]): Promise<CreatedPullRequestDto> {
     const slug = repository.getValue(), q = new URLSearchParams({ state: "open", head: `${slug.split("/")[0]!}:${headBranch.getValue()}`, base: baseBranch.getValue() });
-    const existing = await this.http.rest<Array<{ number: number; html_url: string }>>(`/repos/${slug}/pulls?${q.toString()}`);
-    const pr = Array.isArray(existing) && existing[0]?.number ? await this.http.rest<{ number: number; html_url: string }>(`/repos/${slug}/pulls/${existing[0].number}`, { method: "PATCH", body: JSON.stringify({ title, body }) }) : await this.http.rest<{ number: number; html_url: string }>(`/repos/${slug}/pulls`, { method: "POST", body: JSON.stringify({ head: headBranch.getValue(), base: baseBranch.getValue(), title, body }) });
-    return { pullRequestNumber: new PullRequestNumber(pr.number), htmlUrl: pr.html_url };
+    if (!skipExistingLookup) {
+      const existing = await this.http.rest<Array<{ number: number; html_url?: string }>>(`/repos/${slug}/pulls?${q.toString()}`);
+      if (Array.isArray(existing) && existing[0]?.number) {
+        const pr = await this.http.rest<{ number: number; html_url: string }>(`/repos/${slug}/pulls/${existing[0].number}`, { method: "PATCH", body: JSON.stringify({ title, body }) });
+        return { pullRequestNumber: new PullRequestNumber(pr.number), htmlUrl: pr.html_url, created: false };
+      }
+    }
+    try {
+      const pr = await this.http.rest<{ number: number; html_url: string }>(`/repos/${slug}/pulls`, { method: "POST", body: JSON.stringify({ head: headBranch.getValue(), base: baseBranch.getValue(), title, body }) });
+      return { pullRequestNumber: new PullRequestNumber(pr.number), htmlUrl: pr.html_url, created: true };
+    } catch (err) {
+      if (err instanceof GitHubHttpError && err.status === 422 && /already exists/i.test(err.message)) {
+        const raced = await this.http.rest<Array<{ number: number; html_url?: string }>>(`/repos/${slug}/pulls?${q.toString()}`);
+        if (Array.isArray(raced) && raced[0]?.number) return { pullRequestNumber: new PullRequestNumber(raced[0].number), htmlUrl: raced[0].html_url ?? "", created: false };
+      }
+      throw err;
+    }
   }
   async requestReviewers(repository: RepositorySlug, pullRequestNumber: PullRequestNumber, reviewers: readonly string[]): Promise<void> {
     const unique = [...new Set(reviewers.map((r) => r.trim()).filter((r) => Boolean(r) && !r.toLowerCase().endsWith("[bot]")))];

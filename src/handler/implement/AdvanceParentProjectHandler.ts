@@ -35,8 +35,9 @@ export class AdvanceParentProjectHandler implements IAdvanceParentProjectHandler
       return ok(ErrorCode.Success, { action: "skip_no_integration_branch", integrationPrNumber: null });
     }
     if (decision.action === "already_open") {
-      const prNum = ctx.existingIntegrationPrNumber ?? null;
-      if (prNum) {
+      const prNum = ctx.existingIntegrationPrNumber ?? null, placeholder = this.issuePresenter.formatProjectIntegrationPrLine();
+      const isPending = !parent.body.includes("<!-- ai-loop:project-integration-pr -->") || parent.body.includes(placeholder);
+      if (prNum && isPending) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(parent.body, { number: prNum.getValue() });
         if (nextBody !== parent.body) await this.issuePresenter.updateIssueBody(ctx.repository, parent.issueNumber, nextBody);
       }
@@ -50,8 +51,16 @@ export class AdvanceParentProjectHandler implements IAdvanceParentProjectHandler
       template: ctx.config.pullRequest.projectIntegration, repoRoot: ctx.repoRoot,
     });
     const pr = await this.prPresenter.createOrUpdatePullRequest(ctx.repository, {
-      headBranch: expectedBranch, baseBranch: ctx.defaultBranch, title: rendered.title, body: rendered.body,
+      headBranch: expectedBranch, baseBranch: ctx.defaultBranch, title: rendered.title, body: rendered.body, skipExistingLookup: true,
     });
+    if (pr.created === false) {
+      const placeholder = this.issuePresenter.formatProjectIntegrationPrLine();
+      if (!parent.body.includes("<!-- ai-loop:project-integration-pr -->") || parent.body.includes(placeholder)) {
+        const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(parent.body, { number: pr.pullRequestNumber.getValue(), htmlUrl: pr.htmlUrl || null });
+        if (nextBody !== parent.body) await this.issuePresenter.updateIssueBody(ctx.repository, parent.issueNumber, nextBody);
+      }
+      return ok(ErrorCode.Success, { action: "already_open", integrationPrNumber: pr.pullRequestNumber });
+    }
     if (ctx.config.reviewers.length > 0) await this.prPresenter.requestReviewers(ctx.repository, pr.pullRequestNumber, ctx.config.reviewers);
     const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(parent.body, { number: pr.pullRequestNumber.getValue(), htmlUrl: pr.htmlUrl });
     if (nextBody !== parent.body) await this.issuePresenter.updateIssueBody(ctx.repository, parent.issueNumber, nextBody);

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { extractJsonFromModelOutput } from "../src/core/claude-runner.ts";
-import { MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS } from "../src/core/constants.ts";
+import { extractJsonFromModelOutput, MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS } from "./helpers/di-policy-adapters.ts";
 
 describe("extractJsonFromModelOutput error handling", () => {
   it("throws when the envelope reports is_error with a string result", () => {

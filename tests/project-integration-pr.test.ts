@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createGitHubClient } from "../src/core/github-client.ts";
-import type { GitHubClientOptions } from "../src/core/github-client.ts";
-import { formatProjectIntegrationPrLine } from "../src/policies/pull-request-policy.ts";
-import type { BoardConfig } from "../src/types/domain.ts";
+import { createGitHubClient, type GitHubClientOptions } from "./helpers/di-github-client-adapter.ts";
+import { formatProjectIntegrationPrLine, type BoardConfig } from "./helpers/di-policy-adapters.ts";
 
 const API = "https://api.github.com";
 const REPO = "org/repo";

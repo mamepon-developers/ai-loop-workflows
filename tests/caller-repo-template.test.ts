@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { DEFAULT_CONFIG, normalizeConfig, parseConfigJson } from "../src/core/config-loader.ts";
-import type { PartialAiLoopConfig } from "../src/types/domain.ts";
+import { DEFAULT_CONFIG, normalizeConfig, parseConfigJson, type PartialAiLoopConfig } from "./helpers/di-policy-adapters.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const CALLER_GITHUB_DIR = join(REPO_ROOT, "templates", "caller-repo", ".github");

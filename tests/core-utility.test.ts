@@ -7,8 +7,6 @@ import {
   ENGINE_ROOT, GitHubHttpClient, GitHubHttpError, PROMPTS_DIR, ShellExecutor, TEMPLATES_DIR, TemplateRenderer, buildSetupCommands, computeRetryDelayMs, isTransientGraphQLError, shellQuote,
 } from "../core/entities/utility/index.ts";
 import type { ShellOptions } from "../core/entities/utility/index.ts";
-// NOTE: temporary cross-check against src/; drop this import at the Step 13 cutover.
-import * as srcPaths from "../src/core/paths.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -19,7 +17,7 @@ test("core/entities/utility does not depend on src/", () => {
 
 test("Paths resolve to the engine root, prompts and templates", () => {
   assert.deepEqual([ENGINE_ROOT, PROMPTS_DIR, TEMPLATES_DIR], [ROOT, join(ROOT, "prompts"), join(ROOT, "templates")]);
-  assert.equal(ENGINE_ROOT, srcPaths.ENGINE_ROOT);
+  assert.equal(ENGINE_ROOT, ROOT);
   assert.ok(existsSync(join(PROMPTS_DIR, "implementer.md")));
 });
 
