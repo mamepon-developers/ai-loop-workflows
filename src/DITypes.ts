@@ -15,4 +15,5 @@ export const DI_TYPES = {
   EvaluateGateHandler: Symbol.for("DI.EvaluateGateHandler"),
   ImplementHandler: Symbol.for("DI.ImplementHandler"), RevisePrHandler: Symbol.for("DI.RevisePrHandler"),
   PromoteReleaseHandler: Symbol.for("DI.PromoteReleaseHandler"), DeployAndDiscoverHandler: Symbol.for("DI.DeployAndDiscoverHandler"),
+  ProcessEnv: Symbol.for("DI.ProcessEnv"), GitHubContextLoader: Symbol.for("DI.GitHubContextLoader"), WorkflowRouter: Symbol.for("DI.WorkflowRouter"),
 } as const;

@@ -1,0 +1,55 @@
+import "reflect-metadata";
+import { Container } from "inversify";
+import { GitHubHttpClient, ShellExecutor, TemplateRenderer, type IGitHubHttpClient, type IShellExecutor, type ITemplateRenderer } from "../core/entities/utility/index.ts";
+import { DI_TYPES } from "./DITypes.ts";
+import { AdvanceParentProjectHandler } from "./handler/implement/AdvanceParentProjectHandler.ts";
+import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
+import { DeployAndDiscoverHandler } from "./handler/implement/DeployAndDiscoverHandler.ts";
+import { EvaluateGateHandler } from "./handler/implement/EvaluateGateHandler.ts";
+import { ImplementHandler } from "./handler/implement/ImplementHandler.ts";
+import { PromoteReleaseHandler } from "./handler/implement/PromoteReleaseHandler.ts";
+import { ReconcileKanbanHandler } from "./handler/implement/ReconcileKanbanHandler.ts";
+import { ResolveCacheHandler } from "./handler/implement/ResolveCacheHandler.ts";
+import { RevisePrHandler } from "./handler/implement/RevisePrHandler.ts";
+import { SyncKanbanHandler } from "./handler/implement/SyncKanbanHandler.ts";
+import { WriteSpecHandler } from "./handler/implement/WriteSpecHandler.ts";
+import { BranchLogic } from "./logic/implement/BranchLogic.ts";
+import { CacheLogic } from "./logic/implement/CacheLogic.ts";
+import { ConfigLogic } from "./logic/implement/ConfigLogic.ts";
+import { DiffGuardrailLogic } from "./logic/implement/DiffGuardrailLogic.ts";
+import { KanbanLogic } from "./logic/implement/KanbanLogic.ts";
+import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
+import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
+import { RiskLogic } from "./logic/implement/RiskLogic.ts";
+import { ActionOutputPresenter } from "./presenter/implement/ActionOutputPresenter.ts";
+import { IssuePresenter } from "./presenter/implement/IssuePresenter.ts";
+import { KanbanPresenter } from "./presenter/implement/KanbanPresenter.ts";
+import { PullRequestPresenter } from "./presenter/implement/PullRequestPresenter.ts";
+import { ClaudeRepositoryImpl } from "./repository/implement/ClaudeRepositoryImpl.ts";
+import { OidcAuthProviderImpl } from "./repository/implement/OidcAuthProviderImpl.ts";
+import { GitHubContextLoader } from "./router/implement/GitHubContextLoader.ts";
+import { WorkflowRouter } from "./router/implement/WorkflowRouter.ts";
+
+/** Composition Root: sole file binding interfaces (`DI_TYPES`) to `@injectable()` concrete implementations. */
+export function createContainer(env: NodeJS.ProcessEnv = process.env): Container {
+  const container = new Container();
+  let http: GitHubHttpClient | null = null;
+  const getHttp = (): GitHubHttpClient => (http ??= new GitHubHttpClient(env.GH_TOKEN || env.PROJECT_PAT || ""));
+  container.bind<NodeJS.ProcessEnv>(DI_TYPES.ProcessEnv).toConstantValue(env);
+  container.bind<string>(DI_TYPES.ActionOutputPath).toConstantValue(env.GITHUB_OUTPUT ?? "");
+  container.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toDynamicValue(() => new TemplateRenderer()).inSingletonScope();
+  container.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toDynamicValue(() => new ShellExecutor()).inSingletonScope();
+  container.bind<IGitHubHttpClient>(DI_TYPES.GitHubHttpClient).toConstantValue({ rest: (p, i) => getHttp().rest(p, i), graphql: (q, v, h) => getHttp().graphql(q, v, h) });
+  for (const [token, impl] of [
+    [DI_TYPES.BranchLogic, BranchLogic], [DI_TYPES.CacheLogic, CacheLogic], [DI_TYPES.ConfigLogic, ConfigLogic], [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
+    [DI_TYPES.KanbanLogic, KanbanLogic], [DI_TYPES.RiskLogic, RiskLogic], [DI_TYPES.ProjectLogic, ProjectLogic], [DI_TYPES.PrMergeLogic, PrMergeLogic],
+    [DI_TYPES.OidcAuthProvider, OidcAuthProviderImpl], [DI_TYPES.ClaudeRepository, ClaudeRepositoryImpl],
+    [DI_TYPES.KanbanPresenter, KanbanPresenter], [DI_TYPES.IssuePresenter, IssuePresenter], [DI_TYPES.PullRequestPresenter, PullRequestPresenter], [DI_TYPES.ActionOutputPresenter, ActionOutputPresenter],
+    [DI_TYPES.AdvanceParentProjectHandler, AdvanceParentProjectHandler], [DI_TYPES.SyncKanbanHandler, SyncKanbanHandler], [DI_TYPES.ReconcileKanbanHandler, ReconcileKanbanHandler],
+    [DI_TYPES.ResolveCacheHandler, ResolveCacheHandler], [DI_TYPES.DecomposeProjectHandler, DecomposeProjectHandler], [DI_TYPES.WriteSpecHandler, WriteSpecHandler],
+    [DI_TYPES.EvaluateGateHandler, EvaluateGateHandler], [DI_TYPES.ImplementHandler, ImplementHandler], [DI_TYPES.RevisePrHandler, RevisePrHandler],
+    [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler], [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
+    [DI_TYPES.GitHubContextLoader, GitHubContextLoader], [DI_TYPES.WorkflowRouter, WorkflowRouter],
+  ] as const) container.bind(token).to(impl as never).inSingletonScope();
+  return container;
+}
