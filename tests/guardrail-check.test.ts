@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  detectTestDeletions,
   evaluateDiffGuardrails,
+  globToRegExp,
+  matchesAnyGlob,
   normalizeConfig,
   type PartialAiLoopConfig,
   parseNumstat,
@@ -286,5 +289,135 @@ describe("parseNumstat rename handling", () => {
       ),
     );
     assert.deepEqual(res.changedFiles, [".github/wf/ci.yml"]);
+  });
+});
+
+describe("globToRegExp", () => {
+  const cases: Array<[string, string, boolean]> = [
+    ["**/Dockerfile", "Dockerfile", true],
+    ["**/Dockerfile", "a/b/Dockerfile", true],
+    ["**/Dockerfile", "a/Dockerfile.dev", false],
+    [".github/**", ".github/workflows/ci.yml", true],
+    [".github/**", ".github", false],
+    [".github/**", "x.github/a", false],
+    ["src/*.ts", "src/a.ts", true],
+    ["src/*.ts", "src/a/b.ts", false],
+    ["a?.ts", "ab.ts", true],
+    ["a?.ts", "abc.ts", false],
+    ["a?.ts", "a/.ts", false],
+    ["packages/contracts/**/*.proto", "packages/contracts/a.proto", true],
+    ["packages/contracts/**/*.proto", "packages/contracts/x/y/a.proto", true],
+    ["package.json", "packagexjson", false],
+    ["package.json", "apps/package.json", false],
+    ["a+b.ts", "a+b.ts", true],
+    ["a+b.ts", "aab.ts", false],
+    ["file(1).ts", "file(1).ts", true],
+    ["[ab].ts", "a.ts", false],
+    ["[ab].ts", "[ab].ts", true],
+    ["{a,b}.ts", "{a,b}.ts", true],
+    ["**", "a/b/c.ts", true],
+  ];
+  for (const [pattern, path, expected] of cases) {
+    it(`${pattern} ${expected ? "matches" : "does not match"} ${path}`, () => {
+      assert.equal(globToRegExp(pattern).test(path), expected);
+    });
+  }
+});
+
+describe("matchesAnyGlob", () => {
+  it("strips a leading slash before matching", () => {
+    assert.deepEqual(matchesAnyGlob("/package.json", ["package.json"]), [
+      "package.json",
+    ]);
+  });
+
+  it("strips multiple leading slashes and returns all matches in input order", () => {
+    assert.deepEqual(matchesAnyGlob("//.github/x", [".github/**", "**/x"]), [
+      ".github/**",
+      "**/x",
+    ]);
+  });
+
+  it("returns an empty array for an empty glob list", () => {
+    assert.deepEqual(matchesAnyGlob("src/a.ts", []), []);
+  });
+
+  it("excludes globs that do not match", () => {
+    assert.deepEqual(
+      matchesAnyGlob("src/Dockerfile", ["x", "**/Dockerfile", "src/**"]),
+      ["**/Dockerfile", "src/**"],
+    );
+  });
+});
+
+describe("detectTestDeletions", () => {
+  const header = (path: string) =>
+    `diff --git a/${path} b/${path}\nindex 1111111..2222222 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,3 +1,3 @@\n`;
+
+  it("returns an empty array for empty or undefined input", () => {
+    assert.deepEqual(detectTestDeletions(""), []);
+    assert.deepEqual(detectTestDeletions(undefined as unknown as string), []);
+  });
+
+  it("reports a deleted test file exactly once", () => {
+    const diff = [
+      "diff --git a/t/a.test.ts b/t/a.test.ts",
+      "deleted file mode 100644",
+      "index 1111111..0000000",
+      "--- a/t/a.test.ts",
+      "+++ /dev/null",
+      "@@ -1,2 +0,0 @@",
+      '-it("x", () => {});',
+      '-test("y", () => {});',
+      "",
+    ].join("\n");
+    assert.deepEqual(detectTestDeletions(diff), [
+      "Deleted test file: t/a.test.ts",
+    ]);
+  });
+
+  it("ignores non-test files", () => {
+    const diff = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "deleted file mode 100644",
+      "--- a/src/a.ts",
+      "+++ /dev/null",
+      '-it("x", () => {});',
+      "",
+    ].join("\n");
+    assert.deepEqual(detectTestDeletions(diff), []);
+    assert.deepEqual(
+      detectTestDeletions(`${header("src/a.ts")}-it("x", () => {});\n`),
+      [],
+    );
+  });
+
+  it("does not report when removed and added counts are equal", () => {
+    const diff = `${header("t/a.spec.mjs")}-test("x", () => {});\n+test("y", () => {});\n`;
+    assert.deepEqual(detectTestDeletions(diff), []);
+  });
+
+  it("reports when removed exceeds added, counting whitespace before (", () => {
+    const diff = `${header("t/a.test.tsx")}-  it ("x", () => {});\n-test("z", () => {});\n+it("y", () => {});\n`;
+    assert.deepEqual(detectTestDeletions(diff), [
+      "Existing test cases removed in t/a.test.tsx (removed: 2, added: 1)",
+    ]);
+  });
+
+  it("does not count describe, it.skip or commented-out it", () => {
+    const diff = `${header("t/a.test.ts")}-describe("d", () => {});\n-  it.skip("s", () => {});\n-  // it("c", () => {});\n`;
+    assert.deepEqual(detectTestDeletions(diff), []);
+  });
+
+  it("handles multiple blocks in input order and skips non-JS/TS extensions", () => {
+    const diff = [
+      `${header("t/a.test.cjs")}-it("a", () => {});\n`,
+      `${header("t/b.spec.jsx")}-it("b", () => {});\n`,
+      `${header("t/c.test.py")}-it("c", () => {});\n`,
+    ].join("");
+    assert.deepEqual(detectTestDeletions(diff), [
+      "Existing test cases removed in t/a.test.cjs (removed: 1, added: 0)",
+      "Existing test cases removed in t/b.spec.jsx (removed: 1, added: 0)",
+    ]);
   });
 });
