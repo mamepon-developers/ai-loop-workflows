@@ -1,0 +1,78 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { Container } from "inversify";
+import type { IssueContextDto, PullRequestContextDto } from "../core/entities/dto/index.ts";
+import { ShellExecutor, type IShellExecutor } from "../core/entities/utility/index.ts";
+import { BranchName, IssueNumber, KanbanStatus, LabelName, PullRequestNumber, RepositorySlug, RiskImpact, RiskSeverity } from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
+import { DeployAndDiscoverHandler } from "../src/handler/implement/DeployAndDiscoverHandler.ts";
+import { ImplementHandler } from "../src/handler/implement/ImplementHandler.ts";
+import { PromoteReleaseHandler } from "../src/handler/implement/PromoteReleaseHandler.ts";
+import { RevisePrHandler } from "../src/handler/implement/RevisePrHandler.ts";
+import type { IDeployAndDiscoverHandler } from "../src/handler/interfaces/IDeployAndDiscoverHandler.ts";
+import type { IImplementHandler } from "../src/handler/interfaces/IImplementHandler.ts";
+import type { IPromoteReleaseHandler } from "../src/handler/interfaces/IPromoteReleaseHandler.ts";
+import type { IRevisePrHandler } from "../src/handler/interfaces/IRevisePrHandler.ts";
+import { BranchLogic } from "../src/logic/implement/BranchLogic.ts";
+import { ConfigLogic } from "../src/logic/implement/ConfigLogic.ts";
+import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
+import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
+import { PrMergeLogic } from "../src/logic/implement/PrMergeLogic.ts";
+import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
+import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
+import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
+import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
+
+describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAndDiscover)", () => {
+  it("keeps src/handler/ free of concrete implement/* imports across layers", () => {
+    const root = join(import.meta.dirname, "..", "src", "handler");
+    for (const sub of ["interfaces", "implement"]) for (const f of readdirSync(join(root, sub))) {
+      const src = readFileSync(join(root, sub, f), "utf8");
+      assert.doesNotMatch(src, /from\s+["'][^"']*\/implement\//, f);
+      assert.doesNotMatch(src, /from\s+["'][^"']*\/(stages|policies|types)\//, f);
+    }
+  });
+  it("executes Implement, RevisePr, PromoteRelease, and DeployAndDiscover consistently applying AdvanceParentProjectHandler", async () => {
+    let nextJson: unknown = {}, failRebase = false;
+    const integrationPrTitles: string[] = [], closedIssues: number[] = [], agentPrompts: string[] = [], replies: string[] = [];
+    const mockClaude: IClaudeRepository = { extractJson: <T>(s: string) => JSON.parse(s) as T, runJson: async <T>() => nextJson as T, runAgent: async (req) => { agentPrompts.push(req.promptFileName ?? ""); } };
+    const mockIssue = { extractUncheckedChecklist: () => [{ index: 0, text: "tests pass", details: "" }], applyVerifiedChecklist: (md: string) => md.replace("[ ]", "[x]"), upsertPullRequestSection: (md: string, url: string) => `${url}\n${md}`, upsertProjectIntegrationPrLine: (b: string) => `${b}\n統合 PR: #300`, postComment: async () => {}, postWaitComment: async () => {}, updateIssueBody: async () => {}, closeIssue: async (_r: RepositorySlug, n: IssueNumber) => { closedIssues.push(n.getValue()); }, addLabels: async () => {}, createIssue: async (_r: RepositorySlug, inp: { title: string }) => ({ id: 301, nodeId: "N_301", issueNumber: new IssueNumber(301), htmlUrl: `https://github.com/o/r/issues/301?${inp.title}` }) } as unknown as IIssuePresenter;
+    const mockPr = { pushBranch: () => {}, requestReviewers: async () => {}, setAutoReleaseGateLabel: async () => {}, clearAutoReleaseGateLabels: async () => {}, renderIssuePr: () => ({ title: "feat: #163", body: "Refs #163" }), renderProjectIntegrationPr: (inp: { template?: { titleTemplate?: string }; parentIssueNumber: IssueNumber }) => ({ title: `${inp.template?.titleTemplate ?? "default"}:#${inp.parentIssueNumber.getValue()}`, body: "Closes #152" }), createOrUpdatePullRequest: async (_r: RepositorySlug, inp: { title: string }) => { if (inp.title.includes("#152")) integrationPrTitles.push(inp.title); return { pullRequestNumber: new PullRequestNumber(300), htmlUrl: "https://github.com/o/r/pull/300" }; }, replyToReviewComment: async (_r: RepositorySlug, _p: PullRequestNumber, _id: number, body: string) => { replies.push(body); }, squashMerge: async () => {} } as unknown as IPullRequestPresenter;
+    const mockShell = new ShellExecutor({ runFn: (cmd) => { if (failRebase && cmd.startsWith("git rebase ")) throw new Error("conflict"); }, captureFn: (cmd) => (cmd.includes("status --porcelain") ? "M src/a.ts" : cmd.includes("--diff-filter=U") ? "src/a.ts" : cmd.includes("--numstat") ? "5\t1\tsrc/a.ts" : "abc1234") });
+    const c = new Container();
+    for (const [t, impl] of [[DI_TYPES.BranchLogic, BranchLogic], [DI_TYPES.ConfigLogic, ConfigLogic], [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic], [DI_TYPES.KanbanLogic, KanbanLogic], [DI_TYPES.RiskLogic, RiskLogic], [DI_TYPES.ProjectLogic, ProjectLogic], [DI_TYPES.PrMergeLogic, PrMergeLogic], [DI_TYPES.AdvanceParentProjectHandler, AdvanceParentProjectHandler], [DI_TYPES.ImplementHandler, ImplementHandler], [DI_TYPES.RevisePrHandler, RevisePrHandler], [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler], [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler]] as const) c.bind(t).to(impl as never).inSingletonScope();
+    c.bind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue(mockClaude);
+    c.bind<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider).toConstantValue({ hasConfiguredAuth: () => true } as unknown as IOidcAuthProvider);
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({ async ensureLabel() {}, async applyExclusiveStatusLabel() { return true; }, async syncIssueKanban() { return { projectItemId: "PVTI_1" }; } } as unknown as IKanbanPresenter);
+    c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue(mockIssue);
+    c.bind<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter).toConstantValue(mockPr);
+    c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+    const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({ branches: { projectBase: "feature/base-issue-{{ISSUE_NUMBER}}", issue: "feature/issue-{{ISSUE_NUMBER}}" }, pullRequest: { projectIntegration: { titleTemplate: "CustomIntegrate {{ISSUE_NUMBER}}" } } });
+    const parent: IssueContextDto = { repository: repo, issueNumber: new IssueNumber(152), state: "open", title: "Project", body: "Overview", labels: [new LabelName("status:project")], status: KanbanStatus.Project, impact: null, severity: null };
+    const child: IssueContextDto = { repository: repo, issueNumber: new IssueNumber(163), state: "open", title: "Part 3", body: "- [ ] tests pass", labels: [new LabelName("AI"), new LabelName("impact:medium"), new LabelName("severity:low"), new LabelName("status:release")], status: KanbanStatus.Ready, impact: RiskImpact.Medium, severity: RiskSeverity.Low };
+    const advCtx = { repository: repo, config, defaultBranch: new BranchName("develop"), hierarchy: { parent, subIssues: [child], integrationBranch: new BranchName("feature/base-issue-152") } };
+    nextJson = { verified_indices: [0], unmet_required_indices: [] };
+    const implRes = await c.get<IImplementHandler>(DI_TYPES.ImplementHandler).handle({ issue: child, config, defaultBranch: new BranchName("develop"), parentIssueNumber: new IssueNumber(152), parentLabels: ["status:project"], projectBranchExists: true });
+    assert.equal(implRes.success && implRes.data?.outcome === "implemented" && implRes.data.baseBranch?.getValue() === "feature/base-issue-152", true);
+    const prCtx: PullRequestContextDto = { repository: repo, pullRequestNumber: new PullRequestNumber(187), linkedIssueNumber: new IssueNumber(163), headBranch: new BranchName("feature/issue-163"), baseBranch: new BranchName("feature/base-issue-152"), title: "feat", body: "Closes #163", labels: [new LabelName("AI"), new LabelName("auto-release:eligible")] };
+    nextJson = { summary: "Fixed types", replies: [{ comment_id: 10, reply: "Done" }] };
+    const revRes = await c.get<IRevisePrHandler>(DI_TYPES.RevisePrHandler).handle({ pullRequest: prCtx, prState: "open", linkedIssue: child, config, reviews: [{ id: 1, state: "CHANGES_REQUESTED", body: "Fix type", user: { login: "alice" } }], inlineComments: [{ id: 10, path: "src/a.ts", body: "Nit", user: { login: "alice" } }] });
+    assert.equal(revRes.success && revRes.data?.outcome === "revised" && replies[0] === "Done", true);
+    failRebase = true;
+    const promoRes = await c.get<IPromoteReleaseHandler>(DI_TYPES.PromoteReleaseHandler).handle({ pullRequest: prCtx, prState: "open", linkedIssue: child, config, defaultBranch: new BranchName("develop"), mergeable: false, mergeableState: "dirty", readWorkspaceFile: () => "clean content", parentAdvanceContext: advCtx });
+    assert.equal(promoRes.success && promoRes.data?.outcome === "merged" && promoRes.data.rebased && promoRes.data.explicitlyClosedIssue && promoRes.data.advancedParent && agentPrompts.includes("conflict-resolver.md") && closedIssues.includes(163), true);
+    nextJson = { title: "refactor: next loop task" };
+    const depRes = await c.get<IDeployAndDiscoverHandler>(DI_TYPES.DeployAndDiscoverHandler).handle({ repository: repo, config, releaseTargets: [{ issueNumber: new IssueNumber(163), parentAdvanceContext: advCtx }], openAiBacklogCount: 0, recentIssueTitles: ["Part 3"] });
+    assert.equal(depRes.success && depRes.data?.advancedParentCount === 1 && depRes.data.discoveredIssueNumber?.getValue() === 301, true);
+    assert.deepEqual(integrationPrTitles, ["CustomIntegrate {{ISSUE_NUMBER}}:#152", "CustomIntegrate {{ISSUE_NUMBER}}:#152"]);
+  });
+});
