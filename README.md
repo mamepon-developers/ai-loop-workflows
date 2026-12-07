@@ -247,18 +247,6 @@ flowchart TB
     ROUTER -->|"現在状態の取得"| GH[("GitHub API")]
     PRESENTER -->|"Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT"| GH
     REPOSITORY --> CLAUDE[("Claude Code CLI / Anthropic OIDC")]
-
-    subgraph CORE["core/ (src/ への依存禁止)"]
-        direction LR
-        VO["vo"] ~~~ DTO["dto"] ~~~ CONST["constants"] ~~~ ERR["errors"] ~~~ UTIL["utility"]
-    end
-
-    STAGES --> CORE
-    ROUTER --> CORE
-    HANDLER --> CORE
-    LOGIC --> CORE
-    PRESENTER --> CORE
-    REPOSITORY --> CORE
 ```
 
 ### 5.2 実行シーケンス（例: `write-spec`）
