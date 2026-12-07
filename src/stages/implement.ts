@@ -156,9 +156,10 @@ async function resolveBaseBranchForIssue(defaultBranch: string): Promise<{
  * `CHANGES_REQUESTED` review not yet answered by a revision summary (e.g. a revision
  * escalated to `Wait` and a human re-applied `status:ready`). Failures fall back to null.
  */
-async function detectReviewResume(head: string, base: string) {
+async function detectReviewResume(head: string) {
   try {
-    const prNumber = await gh.findOpenPullRequest(repo, { head, base });
+    // Head-only lookup (like the existing-PR lookup below) so a PR with a changed base is still found.
+    const prNumber = Number(shCapture(`GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${head}" --json number --jq '.[0].number // empty'`));
     if (!prNumber) return null;
     const [reviews, inlineComments, prComments] = await Promise.all([
       gh.listPullRequestReviews(repo, prNumber),
@@ -169,8 +170,7 @@ async function detectReviewResume(head: string, base: string) {
     if (!targetReview) return null;
     const iteration = reviews.filter((r) =>
       r.state?.toUpperCase() === REVIEW_STATE_CHANGES_REQUESTED && !isBotLogin(r.user?.login, r.user?.type)).length;
-    const reviewFeedbackMarkdown =
-      formatPullRequestReviewFeedback({ reviews, inlineComments, targetReviewId: targetReview.id });
+    const reviewFeedbackMarkdown = formatPullRequestReviewFeedback({ reviews, inlineComments, targetReviewId: targetReview.id });
     return { prNumber, targetReview, inlineComments, reviewFeedbackMarkdown, iteration };
   } catch (err) {
     console.warn("[implement] Pending review detection failed; using normal flow:", err);
@@ -203,12 +203,16 @@ try {
     branches: config.branches,
   });
   console.log(`[implement] Working branch: "${branchName}"`);
-  const reviewResume = await detectReviewResume(branchName, baseBranch);
+  const reviewResume = await detectReviewResume(branchName);
+  let reviewResumeDiff = "";
   if (reviewResume) {
     // Review-resume mode: continue from the existing PR head instead of rebuilding from base.
     console.log(`[implement] Resuming review feedback on PR #${reviewResume.prNumber}.`);
+    // Clear stale gate labels (e.g. auto-release:blocked from a revise-pr escalation).
+    await gh.clearGateLabelsOnPr(repo, reviewResume.prNumber).catch((err) => console.warn("[implement] Failed to clear gate labels:", err));
     sh(`git fetch origin "${baseBranch}" "${branchName}"`);
     sh(`git checkout -B "${branchName}" "origin/${branchName}"`);
+    reviewResumeDiff = shCapture(`git diff "origin/${baseBranch}...HEAD"`).slice(0, MAX_PROMPT_DIFF_CHARS);
   } else {
     sh(`git fetch origin "${baseBranch}"`);
     sh(`git checkout -B "${branchName}" "origin/${baseBranch}"`);
@@ -251,7 +255,7 @@ try {
     CMD_BUILD: config.commands.build,
     CMD_TEST: config.commands.test,
     REVIEW_FEEDBACK_SECTION: reviewResume
-      ? `## 既存 PR #${reviewResume.prNumber} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${reviewResume.reviewFeedbackMarkdown || "(指摘本文なし)"}`
+      ? `## 既存 PR #${reviewResume.prNumber} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${reviewResume.reviewFeedbackMarkdown || "(指摘本文なし)"}\n\n### 現在の PR 差分（\`git diff "origin/${baseBranch}...HEAD"\` で全体を確認できます）\n\`\`\`diff\n${reviewResumeDiff || "(差分なし)"}\n\`\`\``
       : "",
   });
 
@@ -295,23 +299,19 @@ try {
     // maxReviewIterations is not enforced here: a human explicitly resumed the task.
     const { prNumber: resumedPr, targetReview } = reviewResume;
     await postRevisionSummary({
-      ...reviewResume,
-      gh,
-      repo,
-      config,
-      maxIterations: config.guardrails.maxReviewIterations,
-      resumedFromWait: true,
-      logPrefix: "[implement]",
+      ...reviewResume, gh, repo, config, maxIterations: config.guardrails.maxReviewIterations,
+      resumedFromWait: true, logPrefix: "[implement]",
     });
     const reviewers = [targetReview.user?.login ?? "", ...config.reviewers].filter(Boolean);
-    await gh
-      .requestPullRequestReviewers(repo, resumedPr, reviewers)
+    await gh.requestPullRequestReviewers(repo, resumedPr, reviewers)
       .catch((err) => console.warn("[implement] Failed to re-request reviewers (ignored):", err));
   }
 
-  const existingPrNum = shCapture(
-    `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
-  );
+  const existingPrNum = reviewResume
+    ? String(reviewResume.prNumber)
+    : shCapture(
+        `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,
+      );
 
   let prNum = existingPrNum;
   if (prNum) {

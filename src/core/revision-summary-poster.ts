@@ -3,17 +3,8 @@ import { CLAUDE_MAX_TURNS, CLAUDE_TOOLS_JUDGE, MAX_PROMPT_DIFF_CHARS } from "./c
 import type { GitHubClient } from "./github-client.ts";
 import { shCapture } from "./shell-runner.ts";
 import { renderPrompt } from "./template-engine.ts";
-import {
-  buildRevisionSummaryComment,
-  sanitizeRevisionReplies,
-  selectRevisionReplyTargetComments,
-} from "../policies/risk-policy.ts";
-import type {
-  AiLoopConfig,
-  GitHubPullRequestReview,
-  GitHubPullRequestReviewComment,
-  RevisionSummaryOutput,
-} from "../types/domain.ts";
+import { buildRevisionSummaryComment, sanitizeRevisionReplies, selectRevisionReplyTargetComments } from "../policies/risk-policy.ts";
+import type { AiLoopConfig, GitHubPullRequestReview, GitHubPullRequestReviewComment, RevisionSummaryOutput } from "../types/domain.ts";
 
 export interface PostRevisionSummaryParams {
   gh: Pick<GitHubClient, "commentIssue" | "replyToPullRequestReviewComment">;
@@ -30,10 +21,7 @@ export interface PostRevisionSummaryParams {
   resumedFromWait?: boolean;
   logPrefix?: string;
   /** Test injection points (default: real shell / Claude runners). */
-  deps?: {
-    shCapture?: (command: string) => string;
-    runClaudeJson?: (prompt: string) => Promise<RevisionSummaryOutput>;
-  };
+  deps?: { shCapture?: (command: string) => string; runClaudeJson?: (prompt: string) => Promise<RevisionSummaryOutput> };
 }
 
 /**
@@ -55,14 +43,8 @@ export async function postRevisionSummary(p: PostRevisionSummaryParams): Promise
       }));
   try {
     const commitSha = capture("git rev-parse HEAD").trim();
-    const changedFiles = capture("git diff --name-only HEAD~1 HEAD")
-      .split("\n")
-      .map((f) => f.trim())
-      .filter(Boolean);
-    const replyTargets = selectRevisionReplyTargetComments(
-      p.inlineComments,
-      targetReview?.id ?? p.targetReviewId,
-    );
+    const changedFiles = capture("git diff --name-only HEAD~1 HEAD").split("\n").map((f) => f.trim()).filter(Boolean);
+    const replyTargets = selectRevisionReplyTargetComments(p.inlineComments, targetReview?.id ?? p.targetReviewId);
 
     let output: RevisionSummaryOutput = {};
     try {
@@ -84,20 +66,11 @@ export async function postRevisionSummary(p: PostRevisionSummaryParams): Promise
       console.warn(`${log} Revision summary generation failed; posting fallback:`, err);
     }
 
-    await gh.commentIssue(
-      repo,
-      prNumber,
-      buildRevisionSummaryComment({
-        reviewerLogin: targetReview?.user?.login,
-        reviewUrl: targetReview?.html_url,
-        iteration,
-        maxIterations,
-        commitSha,
-        summary: typeof output.summary === "string" ? output.summary : "",
-        changedFiles,
-        resumedFromWait: p.resumedFromWait,
-      }),
-    );
+    await gh.commentIssue(repo, prNumber, buildRevisionSummaryComment({
+      reviewerLogin: targetReview?.user?.login, reviewUrl: targetReview?.html_url, iteration, maxIterations,
+      commitSha, summary: typeof output.summary === "string" ? output.summary : "", changedFiles,
+      resumedFromWait: p.resumedFromWait,
+    }));
 
     const ids = replyTargets.map((c) => c.id);
     for (const { comment_id: id, reply } of sanitizeRevisionReplies(output.replies, ids)) {

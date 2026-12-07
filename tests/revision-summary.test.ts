@@ -170,6 +170,17 @@ describe("selectPendingRevisionReview", () => {
     assert.equal(selectPendingRevisionReview({ reviews, prComments: [] }), null);
   });
 
+  it("returns null when a human APPROVED review was submitted after the CHANGES_REQUESTED", () => {
+    const reviews = [cr, review(11, "APPROVED", "2026-01-02T00:00:00Z", { login: "bob", type: "User" })];
+    assert.equal(selectPendingRevisionReview({ reviews, prComments: [] }), null);
+    const botApproval = review(12, "APPROVED", "2026-01-02T00:00:00Z", { login: "x[bot]", type: "Bot" });
+    assert.equal(selectPendingRevisionReview({ reviews: [cr, botApproval], prComments: [] })?.id, 10);
+  });
+
+  it("treats a marker comment posted in the same second as the review as answered", () => {
+    assert.equal(selectPendingRevisionReview({ reviews: [cr], prComments: marker("2026-01-01T00:00:00Z") }), null);
+  });
+
   it("evaluates the most recently submitted human CHANGES_REQUESTED review", () => {
     const reviews = [review(30, "CHANGES_REQUESTED", "2026-01-03T00:00:00Z"), review(20, "CHANGES_REQUESTED", "2026-01-01T00:00:00Z")];
     assert.equal(selectPendingRevisionReview({ reviews, prComments: marker("2026-01-02T00:00:00Z") })?.id, 30);

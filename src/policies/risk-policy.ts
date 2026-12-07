@@ -1349,10 +1349,13 @@ export function sanitizeRevisionReplies(
   return result;
 }
 
+const REVIEW_STATE_APPROVED = "APPROVED";
+
 /**
  * Returns the latest human `CHANGES_REQUESTED` review that has not yet been answered
  * by a revision summary comment (`REVISION_SUMMARY_COMMENT_MARKER`) posted after it.
- * Returns `null` when there is no such review or it was already addressed.
+ * Returns `null` when there is no such review, it was already addressed, or a human
+ * `APPROVED` review was submitted after it.
  */
 export function selectPendingRevisionReview({
   reviews = [],
@@ -1370,10 +1373,18 @@ export function selectPendingRevisionReview({
   }
   if (!latest) return null;
   const reviewTime = toTime(latest.submitted_at);
+  // `>=`: GitHub timestamps are second-granular, so a same-second summary still counts.
   const answered = prComments.some(
-    (c) => String(c.body ?? "").includes(REVISION_SUMMARY_COMMENT_MARKER) && toTime(c.created_at) > reviewTime,
+    (c) => String(c.body ?? "").includes(REVISION_SUMMARY_COMMENT_MARKER) && toTime(c.created_at) >= reviewTime,
   );
-  return answered ? null : latest;
+  // A later human APPROVED supersedes the old CHANGES_REQUESTED (which keeps its state in the API).
+  const approvedLater = reviews.some(
+    (r) =>
+      String(r.state ?? "").toUpperCase() === REVIEW_STATE_APPROVED &&
+      !isBotLogin(r.user?.login, r.user?.type) &&
+      toTime(r.submitted_at) > reviewTime,
+  );
+  return answered || approvedLater ? null : latest;
 }
 
 /**
