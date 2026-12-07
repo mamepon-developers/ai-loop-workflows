@@ -445,6 +445,53 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(nonAiDecision.escalateToWait, false);
   });
 
+  it("Review Revision Loop honors product-configured maxReviewIterations and normalizes invalid values", () => {
+    const makeReviews = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: 900 + i,
+        state: "CHANGES_REQUESTED",
+        body: `修正依頼 ${i + 1}`,
+        user: { login: "human-reviewer", type: "User" },
+      }));
+    const decide = (count: number, maxReviewIterations: any) =>
+      evaluateReviewRevisionEligibility({
+        prState: "open",
+        prLabels: ["AI"],
+        reviews: makeReviews(count),
+        inlineComments: [],
+        targetReviewId: 900 + count - 1,
+        maxReviewIterations,
+      });
+
+    // maxReviewIterations: 5 -> round 5 allowed
+    const round5 = decide(5, 5);
+    assert.equal(round5.shouldRevise, true);
+    assert.equal(round5.iteration, 5);
+    assert.equal(round5.maxIterations, 5);
+
+    // maxReviewIterations: 5 -> round 6 escalates to Wait
+    const round6 = decide(6, 5);
+    assert.equal(round6.shouldRevise, false);
+    assert.equal(round6.escalateToWait, true);
+    assert.ok(round6.reason.includes("上限（5回）"));
+
+    // maxReviewIterations: 1 -> round 1 allowed, round 2 escalates
+    assert.equal(decide(1, 1).shouldRevise, true);
+    const limitOneRound2 = decide(2, 1);
+    assert.equal(limitOneRound2.shouldRevise, false);
+    assert.equal(limitOneRound2.escalateToWait, true);
+
+    // Invalid value -> falls back to 3 (not NaN, limit still enforced)
+    const invalidRound3 = decide(3, "abc");
+    assert.equal(invalidRound3.maxIterations, 3);
+    assert.equal(invalidRound3.shouldRevise, true);
+    const invalidRound4 = decide(4, "abc");
+    assert.ok(!Number.isNaN(invalidRound4.maxIterations));
+    assert.equal(invalidRound4.maxIterations, 3);
+    assert.equal(invalidRound4.shouldRevise, false);
+    assert.equal(invalidRound4.escalateToWait, true);
+  });
+
   it("Product-configurable 3x3 riskMatrix & Gate 1 / Gate 2 toggles customize AI boundaries cleanly", () => {
     // Default formatting
     assert.equal(
