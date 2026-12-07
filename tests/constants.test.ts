@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import * as constantsModule from "../src/core/constants.ts";
+import * as githubClientModule from "../src/core/github-client.ts";
 import { DEFAULT_CONFIG, normalizeConfig } from "../src/core/config-loader.ts";
 import {
   CLAUDE_MAX_TURNS,
@@ -28,6 +30,10 @@ import {
   PROJECT_DECOMPOSED_MARKER as POLICY_PROJECT_DECOMPOSED_MARKER,
   SPEC_GENERATED_MARKER as POLICY_SPEC_MARKER,
 } from "../src/policies/risk-policy.ts";
+
+const repoRoot = join(import.meta.dirname, "..");
+const readRepoFile = (rel: string): string =>
+  readFileSync(join(repoRoot, rel), "utf8");
 
 describe("constants module integrity & backward-compatible re-exports", () => {
   it("defines all 19 standard workflow labels in LABEL_COLORS (including status:project)", () => {
@@ -74,10 +80,6 @@ describe("constants module integrity & backward-compatible re-exports", () => {
 });
 
 describe("standard label definitions stay in sync across constants, setup-labels.sh, and README", () => {
-  const repoRoot = join(import.meta.dirname, "..");
-  const readRepoFile = (rel: string): string =>
-    readFileSync(join(repoRoot, rel), "utf8");
-
   it("defines LABEL_DESCRIPTIONS with exactly the same 19 keys as LABEL_COLORS", () => {
     const descKeys = Object.keys(LABEL_DESCRIPTIONS).sort();
     const colorKeys = Object.keys(LABEL_COLORS).sort();
@@ -213,10 +215,6 @@ describe("standard label definitions stay in sync across constants, setup-labels
 });
 
 describe("unused Composite Actions (actions/) are removed in favor of reusable workflows", () => {
-  const repoRoot = join(import.meta.dirname, "..");
-  const readRepoFile = (rel: string): string =>
-    readFileSync(join(repoRoot, rel), "utf8");
-
   it("does not have an actions/ directory at the repository root", () => {
     assert.equal(existsSync(join(repoRoot, "actions")), false);
   });
@@ -230,7 +228,18 @@ describe("unused Composite Actions (actions/) are removed in favor of reusable w
 
   it("does not list actions/ in the README directory tree", () => {
     const readme = readRepoFile("README.md");
-    assert.doesNotMatch(readme, /^[├└]── actions\//m);
+    assert.doesNotMatch(readme, /[├└]──\s+actions\//);
     assert.doesNotMatch(readme, /guardrail-check\/|project-sync\//);
+  });
+
+  it("no longer exports the actions/-only helpers and constants from src/core", () => {
+    for (const name of [
+      "DEFAULT_GUARDRAIL_BASE_REF",
+      "DEFAULT_GUARDRAIL_HEAD_REF",
+      "DEFAULT_GUARDRAIL_REPORT_PATH",
+    ]) {
+      assert.equal(name in constantsModule, false, `unexpected export: ${name}`);
+    }
+    assert.equal("setActionOutput" in githubClientModule, false);
   });
 });
