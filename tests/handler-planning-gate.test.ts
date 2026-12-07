@@ -1,0 +1,102 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { Container } from "inversify";
+import type { IssueContextDto, PullRequestContextDto } from "../core/entities/dto/index.ts";
+import { ShellExecutor } from "../core/entities/utility/index.ts";
+import type { IShellExecutor } from "../core/entities/utility/index.ts";
+import { BranchName, IssueNumber, KanbanStatus, LabelName, PullRequestNumber, RepositorySlug, RiskImpact, RiskSeverity } from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { DecomposeProjectHandler } from "../src/handler/implement/DecomposeProjectHandler.ts";
+import { EvaluateGateHandler } from "../src/handler/implement/EvaluateGateHandler.ts";
+import { WriteSpecHandler } from "../src/handler/implement/WriteSpecHandler.ts";
+import type { IDecomposeProjectHandler } from "../src/handler/interfaces/IDecomposeProjectHandler.ts";
+import type { IEvaluateGateHandler } from "../src/handler/interfaces/IEvaluateGateHandler.ts";
+import type { IWriteSpecHandler } from "../src/handler/interfaces/IWriteSpecHandler.ts";
+import { BranchLogic } from "../src/logic/implement/BranchLogic.ts";
+import { ConfigLogic } from "../src/logic/implement/ConfigLogic.ts";
+import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
+import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
+import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
+import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
+import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
+import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter, KanbanSyncRequestDto } from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+
+describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", () => {
+  it("keeps src/handler/ free of concrete implement/* imports across layers", () => {
+    const root = join(import.meta.dirname, "..", "src", "handler");
+    for (const sub of ["interfaces", "implement"]) for (const f of readdirSync(join(root, sub))) {
+      const src = readFileSync(join(root, sub, f), "utf8");
+      assert.doesNotMatch(src, /from\s+["'][^"']*\/implement\//, f);
+      assert.doesNotMatch(src, /from\s+["'][^"']*\/(stages|policies|types)\//, f);
+    }
+  });
+
+  it("handles normal flows and Wait/Backlog escalations across DecomposeProject, WriteSpec, and EvaluateGate via DI", async () => {
+    let nextJson: unknown = {}, failQualityGate = false, nextIssueNum = 200;
+    const synced: KanbanSyncRequestDto[] = [], waitComments: string[] = [], gateLabels: boolean[] = [], createdBranches: string[] = [];
+
+    const mockClaude: IClaudeRepository = { extractJson: <T>(s: string) => JSON.parse(s) as T, runJson: async <T>() => nextJson as T, runAgent: async () => {} };
+    const mockKanban = { async ensureLabel() {}, async applyExclusiveStatusLabel() { return true; }, async syncIssueKanban(req: KanbanSyncRequestDto) { synced.push(req); return { projectItemId: "PVTI_1" }; } } as unknown as IKanbanPresenter;
+    const mockIssue = {
+      renderSpecBody: (v: Record<string, unknown>) => `<!-- ai-spec-generated -->\n${String(v.OVERVIEW_SECTION ?? "")}`,
+      renderReviewGateComment: ({ verdict }: { verdict: { verdictHeader: string } }) => verdict.verdictHeader,
+      formatProjectIntegrationPrLine: () => "統合 PR: 未作成", postComment: async () => {},
+      postWaitComment: async (_r: RepositorySlug, _n: IssueNumber, reason: string) => { waitComments.push(reason); },
+      createIssue: async (_r: RepositorySlug, inp: { title: string }) => { const n = ++nextIssueNum; return { id: n, nodeId: `N_${n}`, issueNumber: new IssueNumber(n), htmlUrl: `https://github.com/o/r/issues/${n}`, title: inp.title }; },
+      updateIssueBody: async () => {}, addLabels: async () => {}, linkSubIssue: async () => {},
+    } as unknown as IIssuePresenter;
+    const mockPr = {
+      createRemoteBranchFromBase: async (_r: RepositorySlug, b: BranchName) => { createdBranches.push(b.getValue()); return { created: true }; },
+      setAutoReleaseGateLabel: async (_r: RepositorySlug, _p: PullRequestNumber, eligible: boolean) => { gateLabels.push(eligible); },
+    } as unknown as IPullRequestPresenter;
+    const mockShell = new ShellExecutor({ runFn: (cmd) => { if (failQualityGate && cmd.includes("test")) throw new Error("test failed"); }, captureFn: () => "" });
+
+    const c = new Container();
+    for (const [t, impl] of [[DI_TYPES.BranchLogic, BranchLogic], [DI_TYPES.ConfigLogic, ConfigLogic], [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic], [DI_TYPES.KanbanLogic, KanbanLogic], [DI_TYPES.RiskLogic, RiskLogic], [DI_TYPES.ProjectLogic, ProjectLogic], [DI_TYPES.DecomposeProjectHandler, DecomposeProjectHandler], [DI_TYPES.WriteSpecHandler, WriteSpecHandler], [DI_TYPES.EvaluateGateHandler, EvaluateGateHandler]] as const) c.bind(t).to(impl as never).inSingletonScope();
+    c.bind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue(mockClaude);
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue(mockKanban);
+    c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue(mockIssue);
+    c.bind<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter).toConstantValue(mockPr);
+    c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+
+    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows"), config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({ branches: { projectBase: "feature/base-issue-{{ISSUE_NUMBER}}" } });
+    const projIssue: IssueContextDto = { repository: repo, issueNumber: new IssueNumber(152), state: "open", title: "Project", body: "Spec", labels: [new LabelName("AI"), new LabelName("status:project")], status: KanbanStatus.Project, impact: null, severity: null };
+
+    const decomposer = c.get<IDecomposeProjectHandler>(DI_TYPES.DecomposeProjectHandler);
+    nextJson = { needs_human_decision: true, decision_reason: "Ambiguous scope" };
+    const decWait = await decomposer.handle({ issue: projIssue, config, defaultBranch: new BranchName("develop") });
+    assert.equal(decWait.success && decWait.data?.outcome === "escalated_wait" && synced.at(-1)?.status?.equals(KanbanStatus.Wait) && /Ambiguous scope/.test(waitComments[0]!), true);
+
+    nextJson = { needs_human_decision: false, decomposition_summary: "2 steps", tasks: [{ title: "Step 1", impact: "Low", severity: "Low", ai_eligible: true }, { title: "Step 2", impact: "High", severity: "High", ai_eligible: true }] };
+    const decOk = await decomposer.handle({ issue: projIssue, config, defaultBranch: new BranchName("develop") });
+    assert.equal(decOk.success && decOk.data?.outcome === "decomposed" && decOk.data.createdChildNumbers.length === 2, true);
+    assert.deepEqual(createdBranches, ["feature/base-issue-152"]);
+
+    const writer = c.get<IWriteSpecHandler>(DI_TYPES.WriteSpecHandler);
+    const blankIssue: IssueContextDto = { repository: repo, issueNumber: new IssueNumber(162), state: "open", title: "Blank task", body: "", labels: [new LabelName("AI"), new LabelName("status:backlog")], status: KanbanStatus.Backlog, impact: null, severity: null };
+    nextJson = { impact: "Low", severity: "Medium", needs_human_decision: true, decision_reason: "Need details" };
+    const specDeferred = await writer.handle({ issue: blankIssue, config, eventAction: "opened" });
+    assert.equal(specDeferred.success && specDeferred.data?.outcome === "deferred_blank_human_decision" && specDeferred.data.status?.equals(KanbanStatus.Backlog), true);
+    nextJson = { impact: "Low", severity: "Low", needs_human_decision: false, overview: "Clean spec" };
+    const specWritten = await writer.handle({ issue: { ...blankIssue, body: "Initial memo" }, config, eventAction: "opened" });
+    assert.equal(specWritten.success && specWritten.data?.outcome, "written");
+
+    const gate = c.get<IEvaluateGateHandler>(DI_TYPES.EvaluateGateHandler);
+    const prCtx: PullRequestContextDto = { repository: repo, pullRequestNumber: new PullRequestNumber(182), linkedIssueNumber: new IssueNumber(162), headBranch: new BranchName("feature/issue-162"), baseBranch: new BranchName("feature/base-issue-152"), title: "feat", body: "Closes #162", labels: [new LabelName("AI")] };
+    const linked: IssueContextDto = { ...blankIssue, status: KanbanStatus.InReview, impact: RiskImpact.Low, severity: RiskSeverity.Low };
+    failQualityGate = true;
+    assert.equal(!(await gate.handle({ pullRequest: prCtx, linkedIssue: linked, config, numstatOutput: "5\t1\tsrc/a.ts", rawDiffOutput: "" })).success && gateLabels.at(-1) === false && synced.at(-1)?.status?.equals(KanbanStatus.Wait), true);
+    failQualityGate = false; nextJson = { impact: "Low", severity: "Low", spec_aligned: true, reason: "LGTM" };
+    const gatePass = await gate.handle({ pullRequest: prCtx, linkedIssue: linked, config, numstatOutput: "5\t1\tsrc/a.ts", rawDiffOutput: "" });
+    assert.equal(gatePass.success && gatePass.data?.verdict?.eligible === true && gateLabels.at(-1) === true && synced.at(-1)?.status?.equals(KanbanStatus.InReview), true);
+    nextJson = { impact: "High", severity: "High", spec_aligned: false, reason: "Risky" };
+    const gateBlock = await gate.handle({ pullRequest: prCtx, linkedIssue: linked, config, numstatOutput: "5\t1\tsrc/a.ts", rawDiffOutput: "" });
+    assert.equal(gateBlock.success && gateBlock.data?.verdict?.eligible === false && gateLabels.at(-1) === false && synced.at(-1)?.status?.equals(KanbanStatus.Wait), true);
+  });
+});
