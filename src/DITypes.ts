@@ -11,4 +11,6 @@ export const DI_TYPES = {
   KanbanPresenter: Symbol.for("DI.KanbanPresenter"), ActionOutputPresenter: Symbol.for("DI.ActionOutputPresenter"),
   AdvanceParentProjectHandler: Symbol.for("DI.AdvanceParentProjectHandler"), SyncKanbanHandler: Symbol.for("DI.SyncKanbanHandler"),
   ReconcileKanbanHandler: Symbol.for("DI.ReconcileKanbanHandler"), ResolveCacheHandler: Symbol.for("DI.ResolveCacheHandler"),
+  DecomposeProjectHandler: Symbol.for("DI.DecomposeProjectHandler"), WriteSpecHandler: Symbol.for("DI.WriteSpecHandler"),
+  EvaluateGateHandler: Symbol.for("DI.EvaluateGateHandler"),
 } as const;
