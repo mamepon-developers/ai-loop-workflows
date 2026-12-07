@@ -71,7 +71,9 @@ export function ensureLinkedIssueReference(
 
 /**
  * Formats the marker-tagged "統合 PR" line embedded in the parent Project Issue body.
- * Without a PR it renders a "未作成" placeholder; with a PR it renders the number and URL.
+ * Without a PR it renders a "未作成" placeholder; with a PR it renders a Markdown link
+ * `[#<number>](<html_url>)` (or a bare `#<number>` autolink when the URL is unknown) so that
+ * GitHub does not render the number twice (a bare PR URL is itself shortened to `#<number>`).
  * The marker is placed at the end of the line so the visible text still renders as Markdown.
  */
 export function formatProjectIntegrationPrLine(
@@ -81,12 +83,36 @@ export function formatProjectIntegrationPrLine(
     return `統合 PR: 未作成（全子 Issue が \`Release\` に到達した時点で自動作成されます） ${PROJECT_INTEGRATION_PR_LINE_MARKER}`;
   }
   const url = String(pr.html_url ?? "").trim();
-  const link = url ? `#${pr.number} (${url})` : `#${pr.number}`;
+  const link = url ? `[#${pr.number}](${url})` : `#${pr.number}`;
   return `統合 PR: ${link} ${PROJECT_INTEGRATION_PR_LINE_MARKER}`;
 }
 
+const FENCE_RE = /^\s*(```|~~~)/;
+const BLOCKQUOTE_RE = /^\s*>/;
+
 /**
- * Idempotently replaces every line containing the integration PR marker in `body` with `line`.
+ * Returns the indexes of the lines (split by "\n", trailing "\r" kept) that are integration PR
+ * marker lines: the line must end with the marker and must not sit inside a fenced code block
+ * or a blockquote, so quoted/example occurrences of the marker are never rewritten.
+ */
+function findProjectIntegrationPrLineIndexes(lines: string[]): number[] {
+  const indexes: number[] = [];
+  let inFence = false;
+  lines.forEach((raw, index) => {
+    const l = raw.replace(/\r$/, "");
+    if (FENCE_RE.test(l)) {
+      inFence = !inFence;
+      return;
+    }
+    if (inFence || BLOCKQUOTE_RE.test(l)) return;
+    if (l.trimEnd().endsWith(PROJECT_INTEGRATION_PR_LINE_MARKER)) indexes.push(index);
+  });
+  return indexes;
+}
+
+/**
+ * Idempotently replaces every integration PR marker line in `body` with `line`, preserving each
+ * line's original line ending (`\r\n` bodies edited via the GitHub Web UI stay consistent).
  * When the marker is absent (e.g. a parent decomposed before this feature), `line` is appended
  * after a blank line. Returns the body unchanged when it already contains exactly `line`.
  */
@@ -96,15 +122,31 @@ export function upsertProjectIntegrationPrLine(
 ): string {
   const current = String(body ?? "");
   const lines = current.split("\n");
-  let found = false;
-  const replaced = lines.map((l) => {
-    if (!l.includes(PROJECT_INTEGRATION_PR_LINE_MARKER)) return l;
-    found = true;
-    return line;
-  });
-  if (found) return replaced.join("\n");
+  const indexes = findProjectIntegrationPrLineIndexes(lines);
+  if (indexes.length > 0) {
+    for (const index of indexes) {
+      lines[index] = lines[index].endsWith("\r") ? `${line}\r` : line;
+    }
+    return lines.join("\n");
+  }
+  const eol = current.includes("\r\n") ? "\r\n" : "\n";
   const trimmed = current.replace(/\s+$/, "");
-  return trimmed ? `${trimmed}\n\n${line}\n` : `${line}\n`;
+  return trimmed ? `${trimmed}${eol}${eol}${line}${eol}` : `${line}${eol}`;
+}
+
+/**
+ * Returns true when the parent Project body still needs the integration PR recorded: either no
+ * marker line exists yet, or a marker line still holds the "未作成" placeholder. Used to
+ * self-heal bodies left as "未作成" when the PR was opened but the body update failed or raced.
+ */
+export function isProjectIntegrationPrLinePending(
+  body: string | null | undefined,
+): boolean {
+  const lines = String(body ?? "").split("\n");
+  const indexes = findProjectIntegrationPrLineIndexes(lines);
+  if (indexes.length === 0) return true;
+  const placeholder = formatProjectIntegrationPrLine();
+  return indexes.some((i) => lines[i].replace(/\r$/, "").trimEnd() === placeholder);
 }
 
 /** Default maximum length (in characters) of the parent Project overview embedded in an integration PR body. */

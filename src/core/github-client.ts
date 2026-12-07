@@ -24,6 +24,7 @@ import {
   buildProjectIntegrationPrVariables,
   ensureLinkedIssueReference,
   formatProjectIntegrationPrLine,
+  isProjectIntegrationPrLinePending,
   renderPullRequestTitle,
   upsertProjectIntegrationPrLine,
 } from "../policies/pull-request-policy.ts";
@@ -1145,6 +1146,16 @@ export function createGitHubClient(
       );
 
       if (integration.action === "already_open") {
+        // Self-heal: a previous run may have opened the PR but failed (or raced) before
+        // replacing the "未作成" placeholder. Only the PR number is known here.
+        if (existingIntegrationPrNumber !== null) {
+          await recordIntegrationPrInParentBody(
+            repo,
+            parentNumber,
+            { number: existingIntegrationPrNumber },
+            { onlyIfPending: true },
+          );
+        }
         return false;
       }
       if (integration.action === "open_integration_pr") {
@@ -1208,6 +1219,12 @@ export function createGitHubClient(
             console.log(
               `[github-client] Parent #${parentNumber}: integration PR #${racedPrNumber} was opened concurrently; skipping.`,
             );
+            await recordIntegrationPrInParentBody(
+              repo,
+              parentNumber,
+              { number: racedPrNumber },
+              { onlyIfPending: true },
+            );
             return false;
           }
           throw createErr;
@@ -1223,23 +1240,7 @@ export function createGitHubClient(
             );
           }
         }
-        try {
-          // Re-fetch to avoid overwriting concurrent edits to the parent body.
-          const latestParent = await getIssue(repo, parentNumber);
-          const currentBody = latestParent.body ?? "";
-          const nextBody = upsertProjectIntegrationPrLine(
-            currentBody,
-            formatProjectIntegrationPrLine(pr),
-          );
-          if (nextBody !== currentBody) {
-            await updateIssue(repo, parentNumber, { body: nextBody });
-          }
-        } catch (bodyErr) {
-          console.warn(
-            `[github-client] Failed to record integration PR #${pr.number} in parent Project #${parentNumber} body:`,
-            bodyErr,
-          );
-        }
+        await recordIntegrationPrInParentBody(repo, parentNumber, pr);
         await commentIssue(
           repo,
           parentNumber,
@@ -1257,6 +1258,39 @@ export function createGitHubClient(
         err,
       );
       return false;
+    }
+  }
+
+  /**
+   * Records the integration PR in the parent Project body by replacing the marker-tagged
+   * "統合 PR" line (appending it when absent). Re-fetches the latest body to avoid overwriting
+   * concurrent edits, skips the PATCH when nothing changes, and never throws.
+   * With `onlyIfPending`, the body is touched only while the line is missing or still "未作成".
+   */
+  async function recordIntegrationPrInParentBody(
+    repo: string,
+    parentNumber: number,
+    pr: { number: number; html_url?: string | null },
+    options: { onlyIfPending?: boolean } = {},
+  ): Promise<void> {
+    try {
+      const latestParent = await getIssue(repo, parentNumber);
+      const currentBody = latestParent.body ?? "";
+      if (options.onlyIfPending && !isProjectIntegrationPrLinePending(currentBody)) {
+        return;
+      }
+      const nextBody = upsertProjectIntegrationPrLine(
+        currentBody,
+        formatProjectIntegrationPrLine(pr),
+      );
+      if (nextBody !== currentBody) {
+        await updateIssue(repo, parentNumber, { body: nextBody });
+      }
+    } catch (bodyErr) {
+      console.warn(
+        `[github-client] Failed to record integration PR #${pr.number} in parent Project #${parentNumber} body:`,
+        bodyErr,
+      );
     }
   }
 

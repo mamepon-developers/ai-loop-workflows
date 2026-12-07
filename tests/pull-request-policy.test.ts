@@ -6,6 +6,7 @@ import {
   extractProjectOverview,
   formatProjectIntegrationPrLine,
   formatSubIssueList,
+  isProjectIntegrationPrLinePending,
   PROJECT_OVERVIEW_MAX_CHARS,
   renderPullRequestTitle,
   upsertProjectIntegrationPrLine,
@@ -237,7 +238,7 @@ describe("project integration PR line", () => {
   it("formats the PR number and URL, falling back to the number only", () => {
     assert.equal(
       formatProjectIntegrationPrLine(PR),
-      `統合 PR: #900 (https://github.com/org/repo/pull/900) ${PROJECT_INTEGRATION_PR_LINE_MARKER}`,
+      `統合 PR: [#900](https://github.com/org/repo/pull/900) ${PROJECT_INTEGRATION_PR_LINE_MARKER}`,
     );
     assert.equal(
       formatProjectIntegrationPrLine({ number: 7 }),
@@ -264,5 +265,46 @@ describe("project integration PR line", () => {
     const line = formatProjectIntegrationPrLine(PR);
     assert.equal(upsertProjectIntegrationPrLine("legacy body\n\n", line), `legacy body\n\n${line}\n`);
     assert.equal(upsertProjectIntegrationPrLine(null, line), `${line}\n`);
+  });
+
+  it("preserves CRLF line endings when replacing or appending the line", () => {
+    const line = formatProjectIntegrationPrLine(PR);
+    const crlfBody = ["## 分割", formatProjectIntegrationPrLine(), "1. #2 child"].join("\r\n");
+    assert.equal(
+      upsertProjectIntegrationPrLine(crlfBody, line),
+      ["## 分割", line, "1. #2 child"].join("\r\n"),
+    );
+    assert.equal(
+      upsertProjectIntegrationPrLine("legacy\r\nbody\r\n", line),
+      `legacy\r\nbody\r\n\r\n${line}\r\n`,
+    );
+  });
+
+  it("ignores marker occurrences inside fenced code blocks and blockquotes", () => {
+    const quoted = [
+      "```",
+      formatProjectIntegrationPrLine(),
+      "```",
+      `> ${formatProjectIntegrationPrLine()}`,
+      formatProjectIntegrationPrLine(),
+    ].join("\n");
+    const line = formatProjectIntegrationPrLine(PR);
+    const result = upsertProjectIntegrationPrLine(quoted, line).split("\n");
+    assert.equal(result[1], formatProjectIntegrationPrLine());
+    assert.equal(result[3], `> ${formatProjectIntegrationPrLine()}`);
+    assert.equal(result[4], line);
+  });
+
+  it("reports whether the integration PR line is still pending", () => {
+    assert.equal(isProjectIntegrationPrLinePending("no marker"), true);
+    assert.equal(isProjectIntegrationPrLinePending(null), true);
+    assert.equal(
+      isProjectIntegrationPrLinePending(`a\r\n${formatProjectIntegrationPrLine()}\r\nb`),
+      true,
+    );
+    assert.equal(
+      isProjectIntegrationPrLinePending(`a\n${formatProjectIntegrationPrLine(PR)}\nb`),
+      false,
+    );
   });
 });
