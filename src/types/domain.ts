@@ -31,12 +31,16 @@ export interface PartialRiskMatrixConfig {
 export interface Gate1GuardrailConfig {
   enabled: boolean;
   requireRiskLabels: boolean;
+  /** 関門①（実装前の見積もり）の変更行数上限。`null` は上限なし。常に関門② 以下に正規化される。 */
+  maxChangedLines: number | null;
 }
 
 export interface Gate2GuardrailConfig {
   enabled: boolean;
   checkRiskMatrix: boolean;
   checkSpecAlignment: boolean;
+  /** 関門②（PR 作成後の実差分）の変更行数上限。`null` は上限なし。 */
+  maxChangedLines: number | null;
 }
 
 export interface BoardFieldsConfig {

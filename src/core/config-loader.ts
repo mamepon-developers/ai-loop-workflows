@@ -89,11 +89,13 @@ export const DEFAULT_CONFIG: AiLoopConfig = {
     gate1: {
       enabled: true,
       requireRiskLabels: true,
+      maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
     },
     gate2: {
       enabled: true,
       checkRiskMatrix: true,
       checkSpecAlignment: true,
+      maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
     },
     maxChangedFiles: DEFAULT_MAX_CHANGED_FILES,
     maxChangedLines: DEFAULT_MAX_CHANGED_LINES,
@@ -144,27 +146,92 @@ export function normalizeRiskMatrix(
   };
 }
 
+/** 配列や文字列などを除いたプレーンオブジェクトかどうかを判定する。 */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
- * Normalizes `guardrails.maxReviewIterations`. Only positive integers (or numeric
- * strings representing them) are accepted; anything else falls back to the default.
+ * 設定ローダー共通の数値オプションのパース。数値、または整数を表す数値文字列
+ * （前後の空白は無視）を受け付け、整数でなければ `undefined`（未指定扱い）を返す。
  */
-export function normalizeMaxReviewIterations(raw: unknown): number {
+function parseIntegerOption(raw: unknown): number | undefined {
   let value: number;
   if (typeof raw === "number") {
     value = raw;
   } else if (typeof raw === "string" && raw.trim() !== "") {
     value = Number(raw.trim());
   } else {
-    return DEFAULT_MAX_REVIEW_ITERATIONS;
+    return undefined;
   }
-  return Number.isInteger(value) && value >= 1
+  return Number.isInteger(value) ? value : undefined;
+}
+
+/**
+ * Normalizes `guardrails.maxReviewIterations`. Only positive integers (or numeric
+ * strings representing them) are accepted; anything else falls back to the default.
+ */
+export function normalizeMaxReviewIterations(raw: unknown): number {
+  const value = parseIntegerOption(raw);
+  return value !== undefined && value >= 1
     ? value
     : DEFAULT_MAX_REVIEW_ITERATIONS;
+}
+
+type MaxChangedLinesValue = { valid: true; value: number | null } | { valid: false };
+
+/**
+ * 変更行数上限の 1 値を検証する。0 以上の整数（数値文字列も可）または `null` のみ有効で、
+ * `0` / `null` は「上限なし」として `null` に揃える。それ以外は未指定扱い。
+ */
+function parseMaxChangedLines(raw: unknown): MaxChangedLinesValue {
+  if (raw === null) return { valid: true, value: null };
+  const value = parseIntegerOption(raw);
+  if (value !== undefined && value >= 0) {
+    return { valid: true, value: value === 0 ? null : value };
+  }
+  return { valid: false };
+}
+
+/**
+ * 関門①／関門② の変更行数上限を正規化する。
+ * - 関門②: `gate2.maxChangedLines` → 互換 `maxChangedLines` → デフォルト(400)
+ * - 関門①: `gate1.maxChangedLines` → 関門② の値
+ * - 関門② に上限がある場合、関門① は常に `関門① <= 関門②` に切り詰める。
+ */
+export function normalizeGateMaxChangedLines(raw?: PartialGuardrailsConfig): {
+  gate1: number | null;
+  gate2: number | null;
+} {
+  const gate1Config: Record<string, unknown> = isPlainObject(raw?.gate1) ? raw.gate1 : {};
+  const gate2Config: Record<string, unknown> = isPlainObject(raw?.gate2) ? raw.gate2 : {};
+  const gate2Raw = parseMaxChangedLines(gate2Config.maxChangedLines);
+  const legacyRaw = parseMaxChangedLines(raw?.maxChangedLines);
+  const gate2 = gate2Raw.valid
+    ? gate2Raw.value
+    : legacyRaw.valid
+      ? legacyRaw.value
+      : DEFAULT_MAX_CHANGED_LINES;
+
+  const gate1Raw = parseMaxChangedLines(gate1Config.maxChangedLines);
+  let gate1 = gate1Raw.valid ? gate1Raw.value : gate2;
+  if (gate2 !== null && (gate1 === null || gate1 > gate2)) {
+    gate1 = gate2;
+  }
+  return { gate1, gate2 };
+}
+
+/**
+ * 上限値（`null` / `0` は上限なし）をプロンプト埋め込み用の文字列に整形する。
+ */
+export function formatLimitForPrompt(limit: number | null): string {
+  return limit !== null && limit > 0 ? String(limit) : "上限なし";
 }
 
 export function normalizeGuardrailsConfig(
   raw?: PartialGuardrailsConfig,
 ): GuardrailsConfig {
+  const maxChangedLines = normalizeGateMaxChangedLines(raw);
   return {
     ...DEFAULT_CONFIG.guardrails,
     ...(raw ?? {}),
@@ -172,12 +239,15 @@ export function normalizeGuardrailsConfig(
     riskMatrix: normalizeRiskMatrix(raw?.riskMatrix),
     gate1: {
       ...DEFAULT_CONFIG.guardrails.gate1,
-      ...(raw?.gate1 ?? {}),
+      ...(isPlainObject(raw?.gate1) ? raw.gate1 : {}),
+      maxChangedLines: maxChangedLines.gate1,
     },
     gate2: {
       ...DEFAULT_CONFIG.guardrails.gate2,
-      ...(raw?.gate2 ?? {}),
+      ...(isPlainObject(raw?.gate2) ? raw.gate2 : {}),
+      maxChangedLines: maxChangedLines.gate2,
     },
+    maxChangedLines: maxChangedLines.gate2,
     protectedGlobs: Array.isArray(raw?.protectedGlobs)
       ? raw.protectedGlobs
       : DEFAULT_CONFIG.guardrails.protectedGlobs,
