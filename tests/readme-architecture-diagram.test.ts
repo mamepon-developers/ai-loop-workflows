@@ -29,13 +29,12 @@ describe("README architecture diagrams", () => {
     }
   });
 
-  it("omits the core subgraph, edges to CORE and the run(stage) label from the section 5 layer flowchart", () => {
+  it("omits the core subgraph and edges to CORE while keeping the run(stage) edge in the section 5 layer flowchart", () => {
     const flow = mermaidBlocks(directorySection(README)).find((b) => /^\s*(flowchart|graph)\b/.test(b));
     assert.ok(flow, "section 5 should contain a mermaid flowchart");
     assert.ok(!flow.includes("subgraph CORE"), "layer flowchart should not contain the core subgraph");
     assert.doesNotMatch(flow, /-->\s*CORE\b/, "layer flowchart should not contain edges to CORE");
-    assert.ok(!flow.includes("run(stage)"), "layer flowchart should not contain the run(stage) label");
-    assert.match(flow, /STAGES --> ROUTER\[/, "layer flowchart should keep the unlabeled STAGES --> ROUTER edge");
+    assert.match(flow, /STAGES -->\|"run\(stage\)"\| ROUTER\[/, "layer flowchart should keep the STAGES --> ROUTER edge labeled run(stage)");
   });
 
   it("contains a sequenceDiagram describing the write-spec execution flow", () => {

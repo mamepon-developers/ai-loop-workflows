@@ -239,7 +239,7 @@ flowchart TB
     WF["reusable-*.yml"] --> STAGES["src/stages/*.ts<br/>(薄い起動シム)"]
     STAGES -->|"createContainer()"| DI["src/di.config.ts<br/>(Composition Root)"]
     DI -. "interfaces/I*.ts と implement/*.ts を結合" .-> ROUTER
-    STAGES --> ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"]
+    STAGES -->|"run(stage)"| ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"]
     ROUTER --> HANDLER["handler<br/>*Handler (11)"]
     HANDLER --> LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
     HANDLER --> PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
