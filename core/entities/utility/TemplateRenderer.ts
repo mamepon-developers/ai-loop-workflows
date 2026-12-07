@@ -2,30 +2,57 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { PROMPTS_DIR, TEMPLATES_DIR } from "./Paths.ts";
 
-export type TemplateVariables = Record<string, string | number | boolean | null | undefined>;
+export type TemplateVariables = Record<
+  string,
+  string | number | boolean | null | undefined
+>;
 
 export interface ITemplateRenderer {
   renderTemplateString(template: string, variables?: TemplateVariables): string;
   renderPrompt(promptFileName: string, variables?: TemplateVariables): string;
-  renderMarkdownTemplate(templateFileName: string, variables?: TemplateVariables): string;
-  renderMarkdownTemplateWithOverride(builtinTemplateFileName: string, overridePath: string | null | undefined, variables?: TemplateVariables, options?: { repoRoot?: string }): string;
+  renderMarkdownTemplate(
+    templateFileName: string,
+    variables?: TemplateVariables,
+  ): string;
+  renderMarkdownTemplateWithOverride(
+    builtinTemplateFileName: string,
+    overridePath: string | null | undefined,
+    variables?: TemplateVariables,
+    options?: { repoRoot?: string },
+  ): string;
 }
 
-export type TemplateRendererOptions = { promptsDir?: string; templatesDir?: string };
+export type TemplateRendererOptions = {
+  promptsDir?: string;
+  templatesDir?: string;
+};
 
-const isInsideDirectory = (root: string, target: string, rel = relative(root, target)): boolean => rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+const isInsideDirectory = (
+  root: string,
+  target: string,
+  rel = relative(root, target),
+): boolean => rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 
 /** Resolves `relPath` under `root`; returns the real file path or `null` (absolute, `..`/symlink escape, missing, non-file). */
-export function resolveSafeFilePath(root: string, relPath: string | null | undefined): string | null {
+export function resolveSafeFilePath(
+  root: string,
+  relPath: string | null | undefined,
+): string | null {
   const trimmed = String(relPath ?? "").trim();
   if (!trimmed || isAbsolute(trimmed)) return null;
   const base = resolve(root);
   const candidate = resolve(base, trimmed);
-  if (!isInsideDirectory(base, candidate) || !existsSync(candidate)) return null;
+  if (!isInsideDirectory(base, candidate) || !existsSync(candidate))
+    return null;
   try {
     const realCandidate = realpathSync(candidate);
-    return isInsideDirectory(realpathSync(base), realCandidate) && statSync(realCandidate).isFile() ? realCandidate : null;
-  } catch { return null; }
+    return isInsideDirectory(realpathSync(base), realCandidate) &&
+      statSync(realCandidate).isFile()
+      ? realCandidate
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Stateless `{{VARIABLE}}` renderer for prompts (`prompts/*.md`) and Markdown templates (`templates/**`). */
@@ -39,30 +66,69 @@ export class TemplateRenderer implements ITemplateRenderer {
   }
 
   /** Single-pass replacement: immune to recursive expansion and `$` replacement patterns. */
-  renderTemplateString(template: string, variables: TemplateVariables = {}): string {
-    return template.replace(/\{\{([A-Z0-9_]+)\}\}/g, (match: string, key: string) => (Object.hasOwn(variables, key) ? String(variables[key] ?? "") : match));
+  renderTemplateString(
+    template: string,
+    variables: TemplateVariables = {},
+  ): string {
+    return template.replace(
+      /\{\{([A-Z0-9_]+)\}\}/g,
+      (match: string, key: string) =>
+        Object.hasOwn(variables, key) ? String(variables[key] ?? "") : match,
+    );
   }
 
-  renderPrompt(promptFileName: string, variables: TemplateVariables = {}): string { return this.renderBuiltin(this.promptsDir, promptFileName, variables); }
-  renderMarkdownTemplate(templateFileName: string, variables: TemplateVariables = {}): string { return this.renderBuiltin(this.templatesDir, templateFileName, variables); }
+  renderPrompt(
+    promptFileName: string,
+    variables: TemplateVariables = {},
+  ): string {
+    return this.renderBuiltin(this.promptsDir, promptFileName, variables);
+  }
+  renderMarkdownTemplate(
+    templateFileName: string,
+    variables: TemplateVariables = {},
+  ): string {
+    return this.renderBuiltin(this.templatesDir, templateFileName, variables);
+  }
 
   /** Renders a caller-repository template when it safely resolves inside `repoRoot`; otherwise falls back to the built-in one. */
-  renderMarkdownTemplateWithOverride(builtinTemplateFileName: string, overridePath: string | null | undefined, variables: TemplateVariables = {}, options: { repoRoot?: string } = {}): string {
+  renderMarkdownTemplateWithOverride(
+    builtinTemplateFileName: string,
+    overridePath: string | null | undefined,
+    variables: TemplateVariables = {},
+    options: { repoRoot?: string } = {},
+  ): string {
     const requested = String(overridePath ?? "").trim();
-    const resolved = requested ? resolveSafeFilePath(options.repoRoot ?? process.cwd(), requested) : null;
+    const resolved = requested
+      ? resolveSafeFilePath(options.repoRoot ?? process.cwd(), requested)
+      : null;
     if (resolved) {
-      try { return this.renderTemplateString(readFileSync(resolved, "utf8"), variables); } catch (err) {
-        console.warn(`[template-renderer] Failed to read custom template "${requested}"; using built-in "${builtinTemplateFileName}":`, err);
+      try {
+        return this.renderTemplateString(
+          readFileSync(resolved, "utf8"),
+          variables,
+        );
+      } catch (err) {
+        console.warn(
+          `[template-renderer] Failed to read custom template "${requested}"; using built-in "${builtinTemplateFileName}":`,
+          err,
+        );
       }
     } else if (requested) {
-      console.warn(`[template-renderer] Custom template "${requested}" is missing or outside the repository; using built-in "${builtinTemplateFileName}".`);
+      console.warn(
+        `[template-renderer] Custom template "${requested}" is missing or outside the repository; using built-in "${builtinTemplateFileName}".`,
+      );
     }
     return this.renderMarkdownTemplate(builtinTemplateFileName, variables);
   }
 
-  private renderBuiltin(dir: string, fileName: string, variables: TemplateVariables): string {
+  private renderBuiltin(
+    dir: string,
+    fileName: string,
+    variables: TemplateVariables,
+  ): string {
     const filePath = resolveSafeFilePath(dir, fileName);
-    if (!filePath) throw new Error(`Template "${fileName}" not found or outside ${dir}`);
+    if (!filePath)
+      throw new Error(`Template "${fileName}" not found or outside ${dir}`);
     return this.renderTemplateString(readFileSync(filePath, "utf8"), variables);
   }
 }

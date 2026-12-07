@@ -15,15 +15,19 @@ export const BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER = "{{ISSUE_NUMBER}}";
 export const DEFAULT_PROJECT_BASE_BRANCH_PATTERN = `${AI_PROJECT_BRANCH_PREFIX}${BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER}`;
 export const DEFAULT_ISSUE_BRANCH_PATTERN = `${AI_ISSUE_BRANCH_PREFIX}${BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER}`;
 
-export const DEFAULT_ISSUE_PR_TITLE_TEMPLATE = "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})";
-export const DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE = "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ";
+export const DEFAULT_ISSUE_PR_TITLE_TEMPLATE =
+  "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})";
+export const DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE =
+  "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ";
 
 export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
 export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";
 export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
 export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
-export const REVISION_SUMMARY_COMMENT_MARKER = "<!-- ai-loop:revision-summary -->";
-export const PROJECT_INTEGRATION_PR_LINE_MARKER = "<!-- ai-loop:project-integration-pr -->";
+export const REVISION_SUMMARY_COMMENT_MARKER =
+  "<!-- ai-loop:revision-summary -->";
+export const PROJECT_INTEGRATION_PR_LINE_MARKER =
+  "<!-- ai-loop:project-integration-pr -->";
 
 export const DEFAULT_MAX_CHANGED_FILES = 12;
 export const DEFAULT_MAX_CHANGED_LINES = 400;
@@ -31,19 +35,34 @@ export const DEFAULT_MAX_REVIEW_ITERATIONS = 3;
 export const DEFAULT_AUTO_REBASE_ON_CONFLICT = true;
 export const DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES = 2;
 export const DEFAULT_PROTECTED_GLOBS: readonly string[] = [
-  ".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json",
+  ".github/**",
+  "**/Dockerfile",
+  "package.json",
+  "pnpm-lock.yaml",
+  "package-lock.json",
 ];
 
 export const CLAUDE_TOOLS_READONLY = "Read,Glob,Grep";
 export const CLAUDE_TOOLS_JUDGE = "Read,Grep";
-export const CLAUDE_TOOLS_AGENT_WRITE = "Read,Write,Edit,MultiEdit,Glob,Grep,Bash";
+export const CLAUDE_TOOLS_AGENT_WRITE =
+  "Read,Write,Edit,MultiEdit,Glob,Grep,Bash";
 
 export const CLAUDE_MAX_TURNS = {
-  DEFAULT_JSON: 12, SPEC_WRITER: 15, PROJECT_DECOMPOSER: 20, IMPLEMENTER: 50, PR_REVISER: 50,
-  CONFLICT_RESOLVER: 15, ACCEPTANCE_CHECKER: 6, REVISION_SUMMARIZER: 6, REVIEW_JUDGE: 8, ISSUE_DISCOVERER: 12,
+  DEFAULT_JSON: 12,
+  SPEC_WRITER: 15,
+  PROJECT_DECOMPOSER: 20,
+  IMPLEMENTER: 50,
+  PR_REVISER: 50,
+  CONFLICT_RESOLVER: 15,
+  ACCEPTANCE_CHECKER: 6,
+  REVISION_SUMMARIZER: 6,
+  REVIEW_JUDGE: 8,
+  ISSUE_DISCOVERER: 12,
 } as const;
 
-export const RETRYABLE_HTTP_STATUS_CODES = [408, 429, 500, 502, 503, 504] as const;
+export const RETRYABLE_HTTP_STATUS_CODES = [
+  408, 429, 500, 502, 503, 504,
+] as const;
 export const DEFAULT_GITHUB_MAX_RETRIES = 3;
 export const DEFAULT_GITHUB_RETRY_BASE_DELAY_MS = 1_000;
 export const DEFAULT_GITHUB_RETRY_MAX_DELAY_MS = 15_000;

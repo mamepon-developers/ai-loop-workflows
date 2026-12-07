@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createGitHubClient, type GitHubClientOptions } from "./helpers/di-github-client-adapter.ts";
-import { formatProjectIntegrationPrLine, type BoardConfig } from "./helpers/di-policy-adapters.ts";
+import {
+  createGitHubClient,
+  type GitHubClientOptions,
+} from "./helpers/di-github-client-adapter.ts";
+import {
+  type BoardConfig,
+  formatProjectIntegrationPrLine,
+} from "./helpers/di-policy-adapters.ts";
 
 const API = "https://api.github.com";
 const REPO = "org/repo";
@@ -111,7 +117,10 @@ function createMockClient(
       return json(200, { default_branch: "develop" });
     }
     if (url.startsWith(`${API}/repos/${REPO}/pulls?`)) {
-      return json(200, options.openPrNumber ? [{ number: options.openPrNumber }] : []);
+      return json(
+        200,
+        options.openPrNumber ? [{ number: options.openPrNumber }] : [],
+      );
     }
     if (url === `${API}/repos/${REPO}/issues/${PARENT}` && method === "GET") {
       const status = options.parentIssueStatus ?? 200;
@@ -124,10 +133,16 @@ function createMockClient(
       });
     }
     if (url === `${API}/repos/${REPO}/issues/${PARENT}` && method === "PATCH") {
-      return json(200, { number: PARENT, body: (call.body as { body?: string })?.body });
+      return json(200, {
+        number: PARENT,
+        body: (call.body as { body?: string })?.body,
+      });
     }
     if (url === `${API}/repos/${REPO}/pulls` && method === "POST") {
-      return json(201, { number: 900, html_url: "https://github.com/org/repo/pull/900" });
+      return json(201, {
+        number: 900,
+        html_url: "https://github.com/org/repo/pull/900",
+      });
     }
     if (url === `${API}/repos/${REPO}/pulls/900/requested_reviewers`) {
       return json(201, {});
@@ -168,7 +183,8 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     assert.ok(
       calls.some(
         (c) =>
-          c.url === `${API}/repos/${REPO}/git/ref/heads/feature/base-issue-${PARENT}`,
+          c.url ===
+          `${API}/repos/${REPO}/git/ref/heads/feature/base-issue-${PARENT}`,
       ),
     );
     const create = findCreatePrCall(calls);
@@ -269,7 +285,9 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
       !calls.some(
         (c) =>
           c.url === `${API}/graphql` &&
-          JSON.stringify(c.body ?? "").includes("updateProjectV2ItemFieldValue"),
+          JSON.stringify(c.body ?? "").includes(
+            "updateProjectV2ItemFieldValue",
+          ),
       ),
       "no Done status mutation",
     );
@@ -280,17 +298,23 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     const { gh, calls } = createMockClient({ parentBody });
     await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
     const patch = calls.find(
-      (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+      (c) =>
+        c.method === "PATCH" &&
+        c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
     );
-    const body = (patch?.body as { body: string; state?: string }) ?? { body: "" };
+    const body = (patch?.body as { body: string; state?: string }) ?? {
+      body: "",
+    };
     assert.ok(patch, "parent body is updated");
     assert.equal(body.state, undefined, "parent Issue is not closed");
     assert.ok(!body.body.includes("未作成"));
     assert.ok(
-      body.body.includes(formatProjectIntegrationPrLine({
-        number: 900,
-        html_url: "https://github.com/org/repo/pull/900",
-      })),
+      body.body.includes(
+        formatProjectIntegrationPrLine({
+          number: 900,
+          html_url: "https://github.com/org/repo/pull/900",
+        }),
+      ),
     );
     assert.match(body.body, /1\. #125 統合 PR 作成/);
   });
@@ -305,7 +329,9 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     assert.ok(findCreatePrCall(calls), "integration PR is created");
     assert.ok(
       !calls.some(
-        (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+        (c) =>
+          c.method === "PATCH" &&
+          c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
       ),
     );
   });
@@ -314,14 +340,24 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     const parentBody = `${PARENT_BODY}\n\n${formatProjectIntegrationPrLine()}`;
     const { gh, calls } = createMockClient({ parentBody, openPrNumber: 900 });
     await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
-    assert.equal(findCreatePrCall(calls), undefined, "no duplicate integration PR");
-    const patch = calls.find(
-      (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+    assert.equal(
+      findCreatePrCall(calls),
+      undefined,
+      "no duplicate integration PR",
     );
-    const body = (patch?.body as { body: string; state?: string }) ?? { body: "" };
+    const patch = calls.find(
+      (c) =>
+        c.method === "PATCH" &&
+        c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+    );
+    const body = (patch?.body as { body: string; state?: string }) ?? {
+      body: "",
+    };
     assert.ok(patch, "parent body is healed");
     assert.equal(body.state, undefined, "parent Issue is not closed");
-    assert.ok(body.body.includes(formatProjectIntegrationPrLine({ number: 900 })));
+    assert.ok(
+      body.body.includes(formatProjectIntegrationPrLine({ number: 900 })),
+    );
     assert.ok(!body.body.includes("未作成"));
   });
 
@@ -334,7 +370,9 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
     assert.ok(
       !calls.some(
-        (c) => c.method === "PATCH" && c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+        (c) =>
+          c.method === "PATCH" &&
+          c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
       ),
     );
   });

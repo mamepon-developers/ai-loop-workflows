@@ -17,7 +17,9 @@ const SCRIPT_PATH = join(
 const script = readFileSync(SCRIPT_PATH, "utf8");
 
 function extractNodeHeredoc(source: string): string {
-  const match = source.match(/node --input-type=module <<'EOF'\n([\s\S]*?)\nEOF\n/);
+  const match = source.match(
+    /node --input-type=module <<'EOF'\n([\s\S]*?)\nEOF\n/,
+  );
   assert.ok(match, "node heredoc block should exist");
   return match[1];
 }
@@ -36,7 +38,10 @@ describe("templates/caller-repo setup-board.sh board view creation", () => {
   });
 
   it("fetches existing views and skips creation when a BOARD_LAYOUT view exists", () => {
-    assert.match(script, /views\(first: \d+\)\s*\{\s*nodes \{ id name layout \}/);
+    assert.match(
+      script,
+      /views\(first: \d+\)\s*\{\s*nodes \{ id name layout \}/,
+    );
     assert.match(script, /layout === "BOARD_LAYOUT"/);
     assert.match(script, /Board view already exists/);
   });
@@ -56,7 +61,10 @@ describe("templates/caller-repo setup-board.sh board view creation", () => {
   });
 
   it("documents automatic board view creation in the header comment", () => {
-    assert.match(script, /# Board layout view \("Kanban"\) is created automatically/);
+    assert.match(
+      script,
+      /# Board layout view \("Kanban"\) is created automatically/,
+    );
   });
 
   it("has valid bash syntax and valid embedded JavaScript", () => {

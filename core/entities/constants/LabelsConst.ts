@@ -57,12 +57,14 @@ export const LABEL_COLORS: Readonly<Record<string, string>> = {
 
 export const LABEL_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [DEFAULT_AI_LABEL]: "Eligible for autonomous AI implementation",
-  [LABEL_STATUS_PROJECT]: "Kanban Status: Project (Orange - parent project umbrella)",
+  [LABEL_STATUS_PROJECT]:
+    "Kanban Status: Project (Orange - parent project umbrella)",
   [LABEL_STATUS_BACKLOG]: "Kanban Status: Backlog (Gray)",
   [LABEL_STATUS_READY]: "Kanban Status: Ready (Blue - triggers AI Implementer)",
   [LABEL_STATUS_INPROGRESS]: "Kanban Status: InProgress (Green)",
   [LABEL_STATUS_INREVIEW]: "Kanban Status: InReview (Yellow)",
-  [LABEL_STATUS_RELEASE]: "Kanban Status: Release (Purple - task completion status)",
+  [LABEL_STATUS_RELEASE]:
+    "Kanban Status: Release (Purple - task completion status)",
   [LABEL_STATUS_WAIT]: "Kanban Status: Wait (Red - requires human decision)",
   [LABEL_STATUS_DONE]: "Kanban Status: Done (Pink - Project completion status)",
   [LABEL_IMPACT_LOW]: "System Impact: Low",
@@ -71,14 +73,25 @@ export const LABEL_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [LABEL_SEVERITY_LOW]: "Business/Functional Severity: Low",
   [LABEL_SEVERITY_MEDIUM]: "Business/Functional Severity: Medium",
   [LABEL_SEVERITY_HIGH]: "Business/Functional Severity: High",
-  [LABEL_AUTO_RELEASE_ELIGIBLE]: "Eligible for auto-merge & Release upon human approval",
-  [LABEL_AUTO_RELEASE_BLOCKED]: "Escalated to Wait; requires human release decision",
+  [LABEL_AUTO_RELEASE_ELIGIBLE]:
+    "Eligible for auto-merge & Release upon human approval",
+  [LABEL_AUTO_RELEASE_BLOCKED]:
+    "Escalated to Wait; requires human release decision",
   [LABEL_AI_DISCOVERED]: "Autonomously discovered improvement issue by AI loop",
-  [LABEL_HUMAN_DECISION_REQUIRED]: "Requires human review or decision (paired with status:wait)",
+  [LABEL_HUMAN_DECISION_REQUIRED]:
+    "Requires human review or decision (paired with status:wait)",
 };
 
 /** Comment prefixes posted by the workflow itself (excluded from human instruction context). */
 export const AUTOMATED_SYSTEM_COMMENT_PREFIXES: readonly string[] = [
-  "⏸️ **", "⚠️ **", "❌ **", "✅ **AI Review Gate", "🛑 **AI Review Gate",
-  "🔄 **PR #", "🚀 **Release", "🗂️ **Project", "🎉 **Project", "🔀 **",
+  "⏸️ **",
+  "⚠️ **",
+  "❌ **",
+  "✅ **AI Review Gate",
+  "🛑 **AI Review Gate",
+  "🔄 **PR #",
+  "🚀 **Release",
+  "🗂️ **Project",
+  "🎉 **Project",
+  "🔀 **",
 ];

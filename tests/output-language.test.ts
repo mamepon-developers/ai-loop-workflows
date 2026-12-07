@@ -27,7 +27,9 @@ function readRepoFile(relativePath: string): string {
 describe("output language ({{OUTPUT_LANGUAGE}}) wiring", () => {
   for (const file of LANGUAGE_PROMPTS) {
     it(`prompts/${file} contains {{OUTPUT_LANGUAGE}} and renders it`, () => {
-      assert.ok(readRepoFile(`prompts/${file}`).includes("{{OUTPUT_LANGUAGE}}"));
+      assert.ok(
+        readRepoFile(`prompts/${file}`).includes("{{OUTPUT_LANGUAGE}}"),
+      );
 
       const rendered = renderPrompt(file, { OUTPUT_LANGUAGE: "English" });
       assert.ok(rendered.includes("English"));
@@ -37,9 +39,13 @@ describe("output language ({{OUTPUT_LANGUAGE}}) wiring", () => {
 
   it("removes hard-coded Japanese output instructions", () => {
     assert.ok(
-      !readRepoFile("prompts/issue-discoverer.md").includes("日本語・60文字以内"),
+      !readRepoFile("prompts/issue-discoverer.md").includes(
+        "日本語・60文字以内",
+      ),
     );
-    assert.ok(!readRepoFile("prompts/review-judge.md").includes("日本語・2〜3文"));
+    assert.ok(
+      !readRepoFile("prompts/review-judge.md").includes("日本語・2〜3文"),
+    );
   });
 
   it("keeps JSON keys / risk values / paths / code verbatim in spec-writer and project-decomposer", () => {
@@ -54,7 +60,9 @@ describe("output language ({{OUTPUT_LANGUAGE}}) wiring", () => {
 
   for (const stage of LANGUAGE_STAGES) {
     it(`${stage} passes OUTPUT_LANGUAGE: config.language to renderPrompt`, () => {
-      assert.ok(readRepoFile(stage).includes("OUTPUT_LANGUAGE: config.language"));
+      assert.ok(
+        readRepoFile(stage).includes("OUTPUT_LANGUAGE: config.language"),
+      );
     });
   }
 });

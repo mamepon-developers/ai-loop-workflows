@@ -6,5 +6,7 @@ export interface ResolveCacheContextDto extends CachePlanInputDto {
 }
 
 export interface IResolveCacheHandler {
-  handle(context: ResolveCacheContextDto): Promise<LogicResult<Readonly<Record<string, string>>>>;
+  handle(
+    context: ResolveCacheContextDto,
+  ): Promise<LogicResult<Readonly<Record<string, string>>>>;
 }

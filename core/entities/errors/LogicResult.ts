@@ -3,14 +3,28 @@ import { ErrorCode } from "./AppError.ts";
 /** Result of a domain/logic operation without throwing. */
 export type LogicResult<T> =
   | { readonly success: true; readonly code: ErrorCode; readonly data?: T }
-  | { readonly success: false; readonly code: ErrorCode; readonly message?: string };
+  | {
+      readonly success: false;
+      readonly code: ErrorCode;
+      readonly message?: string;
+    };
 
 /** Builds a successful result. */
-export function ok<T>(code: ErrorCode = ErrorCode.Success, data?: T): LogicResult<T> {
-  return data === undefined ? { success: true, code } : { success: true, code, data };
+export function ok<T>(
+  code: ErrorCode = ErrorCode.Success,
+  data?: T,
+): LogicResult<T> {
+  return data === undefined
+    ? { success: true, code }
+    : { success: true, code, data };
 }
 
 /** Builds a failed result. */
-export function fail<T = never>(code: ErrorCode, message?: string): LogicResult<T> {
-  return message === undefined ? { success: false, code } : { success: false, code, message };
+export function fail<T = never>(
+  code: ErrorCode,
+  message?: string,
+): LogicResult<T> {
+  return message === undefined
+    ? { success: false, code }
+    : { success: false, code, message };
 }

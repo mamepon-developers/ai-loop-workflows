@@ -15,8 +15,13 @@ export type KanbanStatusValue = (typeof KANBAN_STATUS_VALUES)[number];
 export const RISK_LEVEL_VALUES = ["Low", "Medium", "High"] as const;
 export type RiskLevelValue = (typeof RISK_LEVEL_VALUES)[number];
 
-function includes<V extends string>(values: readonly V[], value: unknown): value is V {
-  return typeof value === "string" && (values as readonly string[]).includes(value);
+function includes<V extends string>(
+  values: readonly V[],
+  value: unknown,
+): value is V {
+  return (
+    typeof value === "string" && (values as readonly string[]).includes(value)
+  );
 }
 
 /** One of the 8 kanban statuses. */

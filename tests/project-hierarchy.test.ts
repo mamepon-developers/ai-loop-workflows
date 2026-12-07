@@ -58,7 +58,9 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
         // 1. resolveCallerBoard -> return empty repo projects so board GraphQL mutations are skipped cleanly
         if (query.includes("projectsV2(")) {
           return new Response(
-            JSON.stringify({ data: { repository: { projectsV2: { nodes: [] } } } }),
+            JSON.stringify({
+              data: { repository: { projectsV2: { nodes: [] } } },
+            }),
             { status: 200 },
           );
         }
@@ -81,7 +83,9 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
                       number: 100,
                       title: "Parent Project",
                       state: "OPEN",
-                      labels: { nodes: [{ name: "AI" }, { name: "status:project" }] },
+                      labels: {
+                        nodes: [{ name: "AI" }, { name: "status:project" }],
+                      },
                       subIssues: {
                         nodes: [
                           {
@@ -90,7 +94,12 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
                             number: 101,
                             title: "Child task 1",
                             state: "CLOSED",
-                            labels: { nodes: [{ name: "AI" }, { name: "status:release" }] },
+                            labels: {
+                              nodes: [
+                                { name: "AI" },
+                                { name: "status:release" },
+                              ],
+                            },
                           },
                           {
                             id: "I_child_102",
@@ -98,7 +107,12 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
                             number: 102,
                             title: "Child task 2",
                             state: "CLOSED",
-                            labels: { nodes: [{ name: "AI" }, { name: "status:release" }] },
+                            labels: {
+                              nodes: [
+                                { name: "AI" },
+                                { name: "status:release" },
+                              ],
+                            },
                           },
                         ],
                       },
@@ -161,7 +175,9 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       }
 
       // Label checks / mutations / comments / PATCH close
-      return new Response(JSON.stringify({ id: 1, number: 100 }), { status: 200 });
+      return new Response(JSON.stringify({ id: 1, number: 100 }), {
+        status: 200,
+      });
     };
 
     const gh = createGitHubClient("test-token", {
@@ -229,7 +245,9 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
         const query = String(parsedBody?.query ?? "");
         if (query.includes("projectsV2(")) {
           return new Response(
-            JSON.stringify({ data: { repository: { projectsV2: { nodes: [] } } } }),
+            JSON.stringify({
+              data: { repository: { projectsV2: { nodes: [] } } },
+            }),
             { status: 200 },
           );
         }
@@ -254,8 +272,12 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
                       number: 300,
                       title: "Parent Project",
                       state: "OPEN",
-                      labels: { nodes: [{ name: "AI" }, { name: "status:project" }] },
-                      subIssues: { nodes: [releasedChild(301), releasedChild(302)] },
+                      labels: {
+                        nodes: [{ name: "AI" }, { name: "status:project" }],
+                      },
+                      subIssues: {
+                        nodes: [releasedChild(301), releasedChild(302)],
+                      },
                     },
                     subIssues: { nodes: [] },
                   },
@@ -267,17 +289,27 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
         }
       }
 
-      if (method === "GET" && url.endsWith("/repos/org/repo/git/ref/heads/ai/project-300")) {
+      if (
+        method === "GET" &&
+        url.endsWith("/repos/org/repo/git/ref/heads/ai/project-300")
+      ) {
         return new Response(
-          JSON.stringify({ ref: "refs/heads/ai/project-300", object: { sha: "abc" } }),
+          JSON.stringify({
+            ref: "refs/heads/ai/project-300",
+            object: { sha: "abc" },
+          }),
           { status: 200 },
         );
       }
       if (method === "GET" && url.endsWith("/repos/org/repo")) {
         if (options.defaultBranchFails) {
-          return new Response(JSON.stringify({ message: "Server Error" }), { status: 500 });
+          return new Response(JSON.stringify({ message: "Server Error" }), {
+            status: 500,
+          });
         }
-        return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
+        return new Response(JSON.stringify({ default_branch: "main" }), {
+          status: 200,
+        });
       }
       if (method === "GET" && url.includes("/repos/org/repo/pulls?")) {
         const open =
@@ -293,12 +325,17 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
         prCreateAttempted = true;
         if (options.racedPrNumber !== undefined) {
           return new Response(
-            JSON.stringify({ message: "Validation Failed: A pull request already exists" }),
+            JSON.stringify({
+              message: "Validation Failed: A pull request already exists",
+            }),
             { status: 422 },
           );
         }
         return new Response(
-          JSON.stringify({ number: 400, html_url: "https://github.com/org/repo/pull/400" }),
+          JSON.stringify({
+            number: 400,
+            html_url: "https://github.com/org/repo/pull/400",
+          }),
           { status: 201 },
         );
       }
@@ -316,9 +353,14 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
           { status: 200 },
         );
       }
-      return new Response(JSON.stringify({ id: 1, number: 302 }), { status: 200 });
+      return new Response(JSON.stringify({ id: 1, number: 302 }), {
+        status: 200,
+      });
     };
-    const gh = createGitHubClient("test-token", { fetchImpl: mockFetch, maxRetries: 0 });
+    const gh = createGitHubClient("test-token", {
+      fetchImpl: mockFetch,
+      maxRetries: 0,
+    });
     return { gh, calls };
   }
 
@@ -327,7 +369,9 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
   ) {
     assert.equal(
       calls.some(
-        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/labels"),
+        (c) =>
+          c.method === "POST" &&
+          c.url.endsWith("/repos/org/repo/issues/300/labels"),
       ),
       false,
     );
@@ -357,7 +401,12 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls"),
     );
     assert.equal(prPosts.length, 1);
-    const prBody = prPosts[0].body as { head: string; base: string; body: string; labels?: unknown };
+    const prBody = prPosts[0].body as {
+      head: string;
+      base: string;
+      body: string;
+      labels?: unknown;
+    };
     assert.equal(prBody.head, "ai/project-300");
     assert.equal(prBody.base, "main");
     assert.ok(prBody.body.includes("Closes #300"));
@@ -368,10 +417,14 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     );
 
     const parentComments = calls.filter(
-      (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/comments"),
+      (c) =>
+        c.method === "POST" &&
+        c.url.endsWith("/repos/org/repo/issues/300/comments"),
     );
     assert.equal(parentComments.length, 1);
-    const commentBody = String((parentComments[0].body as { body: string }).body);
+    const commentBody = String(
+      (parentComments[0].body as { body: string }).body,
+    );
     assert.ok(commentBody.includes("https://github.com/org/repo/pull/400"));
     assert.ok(commentBody.includes("Done"));
 
@@ -395,12 +448,16 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     assert.ok(pullsQuery.url.includes("head=org%3Aai%2Fproject-300"));
     assert.ok(pullsQuery.url.includes("base=main"));
     assert.equal(
-      calls.some((c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls")),
+      calls.some(
+        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls"),
+      ),
       false,
     );
     assert.equal(
       calls.some(
-        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/comments"),
+        (c) =>
+          c.method === "POST" &&
+          c.url.endsWith("/repos/org/repo/issues/300/comments"),
       ),
       false,
     );
@@ -418,16 +475,22 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     });
 
     assert.equal(
-      calls.filter((c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls")).length,
+      calls.filter(
+        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls"),
+      ).length,
       1,
     );
     assert.equal(
-      calls.filter((c) => c.method === "GET" && c.url.includes("/repos/org/repo/pulls?")).length,
+      calls.filter(
+        (c) => c.method === "GET" && c.url.includes("/repos/org/repo/pulls?"),
+      ).length,
       2,
     );
     assert.equal(
       calls.some(
-        (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/issues/300/comments"),
+        (c) =>
+          c.method === "POST" &&
+          c.url.endsWith("/repos/org/repo/issues/300/comments"),
       ),
       false,
     );
@@ -435,7 +498,9 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
   });
 
   it("falls back to DEFAULT_BASE_BRANCH as the integration PR base when the default branch lookup fails", async () => {
-    const { gh, calls } = createIntegrationMock([], { defaultBranchFails: true });
+    const { gh, calls } = createIntegrationMock([], {
+      defaultBranchFails: true,
+    });
 
     await gh.syncIssueKanban({
       repo: "org/repo",
@@ -448,7 +513,10 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       (c) => c.method === "POST" && c.url.endsWith("/repos/org/repo/pulls"),
     );
     assert.equal(prPosts.length, 1);
-    assert.equal((prPosts[0].body as { base: string }).base, DEFAULT_BASE_BRANCH);
+    assert.equal(
+      (prPosts[0].body as { base: string }).base,
+      DEFAULT_BASE_BRANCH,
+    );
     assertParentKeptAsProject(calls);
   });
 
@@ -463,12 +531,18 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     );
     assert.equal(
       isProjectItemAlreadyExistsError([
-        { type: "FORBIDDEN", message: "Resource not accessible by integration" },
+        {
+          type: "FORBIDDEN",
+          message: "Resource not accessible by integration",
+        },
       ]),
       false,
     );
 
-    const graphqlCalls: Array<{ query: string; variables: Record<string, unknown> }> = [];
+    const graphqlCalls: Array<{
+      query: string;
+      variables: Record<string, unknown>;
+    }> = [];
     let projectItemsReadCount = 0;
 
     const mockFetch: typeof fetch = async (input, init) => {
@@ -478,7 +552,10 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
 
       if (url.endsWith("/graphql")) {
         const query = String(parsedBody?.query ?? "");
-        const variables = (parsedBody?.variables ?? {}) as Record<string, unknown>;
+        const variables = (parsedBody?.variables ?? {}) as Record<
+          string,
+          unknown
+        >;
         graphqlCalls.push({ query, variables });
 
         if (query.includes("projectsV2(")) {
@@ -630,7 +707,9 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
         );
       }
 
-      return new Response(JSON.stringify({ id: 1, number: 201 }), { status: 200 });
+      return new Response(JSON.stringify({ id: 1, number: 201 }), {
+        status: 200,
+      });
     };
 
     const gh = createGitHubClient("test-token", {
