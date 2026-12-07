@@ -1,5 +1,6 @@
 import {
   DEFAULT_RISK_MATRIX,
+  normalizeMaxReviewIterations,
   normalizeRiskMatrix,
 } from "../core/config-loader.ts";
 import {
@@ -1379,10 +1380,7 @@ export function evaluateReviewRevisionEligibility({
   maxReviewIterations?: number;
   aiLabel?: string;
 }): ReviewRevisionDecision {
-  const maxIterations = Math.max(
-    1,
-    Number(maxReviewIterations || DEFAULT_MAX_REVIEW_ITERATIONS),
-  );
+  const maxIterations = normalizeMaxReviewIterations(maxReviewIterations);
 
   if (String(prState ?? "").toLowerCase() !== PR_STATE_OPEN) {
     return {

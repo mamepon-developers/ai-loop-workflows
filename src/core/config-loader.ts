@@ -144,12 +144,31 @@ export function normalizeRiskMatrix(
   };
 }
 
+/**
+ * Normalizes `guardrails.maxReviewIterations`. Only positive integers (or numeric
+ * strings representing them) are accepted; anything else falls back to the default.
+ */
+export function normalizeMaxReviewIterations(raw: unknown): number {
+  let value: number;
+  if (typeof raw === "number") {
+    value = raw;
+  } else if (typeof raw === "string" && raw.trim() !== "") {
+    value = Number(raw.trim());
+  } else {
+    return DEFAULT_MAX_REVIEW_ITERATIONS;
+  }
+  return Number.isInteger(value) && value >= 1
+    ? value
+    : DEFAULT_MAX_REVIEW_ITERATIONS;
+}
+
 export function normalizeGuardrailsConfig(
   raw?: PartialGuardrailsConfig,
 ): GuardrailsConfig {
   return {
     ...DEFAULT_CONFIG.guardrails,
     ...(raw ?? {}),
+    maxReviewIterations: normalizeMaxReviewIterations(raw?.maxReviewIterations),
     riskMatrix: normalizeRiskMatrix(raw?.riskMatrix),
     gate1: {
       ...DEFAULT_CONFIG.guardrails.gate1,

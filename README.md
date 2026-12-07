@@ -108,7 +108,7 @@ flowchart LR
 | 4 | 🤖 | ブランチ `ai/issue-<番号>`（既定値。`branches.issue` / `branches.childIssue` で変更可）で実装し、lint / typecheck / build / test を実行 | `InProgress` |
 | 5 | 🤖 | PRを作って `AI` ラベルを付け、レビュアーを指定（親 `Project` の統合ブランチがある子 Issueは、PRの base が `ai/project-<N>` になる）。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
 | 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PRに `auto-release:eligible` ラベルを付ける | `InReview` |
-| 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、修正サマリーを PR に返信（インライン指摘にはスレッド返信）したうえで再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
+| 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、修正サマリーを PR に返信（インライン指摘にはスレッド返信）したうえで再レビューを依頼（最大 `guardrails.maxReviewIterations` 回。デフォルト3回）<br/>・**Approve** → 次へ | `InReview` |
 | 8 | 🤖 | PRを Squash Merge する（子 Issueの PRは統合ブランチへマージ） | `Release` |
 | 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issueを完了クローズ（次の改善案も起票）。統合ブランチへのマージではデフォルトブランチ向けの自動クローズが働かないため、子 Issueは明示的にクローズする | `Release` |
 | 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定 | `Project` |
@@ -695,7 +695,7 @@ gh secret list   --repo "$TARGET_REPO"
 | `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issueの仕様からずれていないかを確認するか |
 | `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PRで変更できるファイル数の上限。`null` か `0` で無制限 |
 | `guardrails.maxChangedLines` | `number \| null`（`400`） | 1 PRで変更できる行数（追加 + 削除）の上限。`null` か `0` で無制限 |
-| `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ |
+| `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ。1 以上の整数（数値文字列も可）。不正値（0・負数・小数・非数値）はデフォルト `3` にフォールバック |
 | `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
 | `guardrails.protectedGlobs` | `string[]`（`[".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"]`） | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
 | `guardrails.forbidTestDeletion` | `boolean`（`true`） | 既存テストの削除（ファイル削除・`it()` / `test()` の減少）を禁止するか |

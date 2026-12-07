@@ -7,12 +7,16 @@ import {
   DEFAULT_CONFIG,
   loadRepoConfig,
   normalizeConfig,
+  normalizeMaxReviewIterations,
   normalizeOutputLanguage,
   normalizeTemplatePath,
   parseConfigJson,
 } from "../src/core/config-loader.ts";
 import type { PartialAiLoopConfig } from "../src/types/domain.ts";
-import { DEFAULT_OUTPUT_LANGUAGE } from "../src/core/constants.ts";
+import {
+  DEFAULT_MAX_REVIEW_ITERATIONS,
+  DEFAULT_OUTPUT_LANGUAGE,
+} from "../src/core/constants.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "ai-loop-config-"));
@@ -342,5 +346,43 @@ describe("normalizeConfig existing sections", () => {
     assert.deepEqual(config.board, DEFAULT_CONFIG.board);
     assert.deepEqual(config.guardrails, DEFAULT_CONFIG.guardrails);
     assert.deepEqual(config.loop, DEFAULT_CONFIG.loop);
+  });
+});
+
+describe("normalizeMaxReviewIterations", () => {
+  it("accepts positive integers", () => {
+    assert.equal(normalizeMaxReviewIterations(5), 5);
+    assert.equal(normalizeMaxReviewIterations(1), 1);
+  });
+
+  it("accepts numeric strings (trimmed)", () => {
+    assert.equal(normalizeMaxReviewIterations("5"), 5);
+    assert.equal(normalizeMaxReviewIterations(" 7 "), 7);
+  });
+
+  it("falls back to the default for invalid values", () => {
+    for (const raw of [0, -1, 2.5, Number.NaN, "abc", "", null, undefined, true, {}]) {
+      assert.equal(
+        normalizeMaxReviewIterations(raw),
+        DEFAULT_MAX_REVIEW_ITERATIONS,
+        `raw=${String(raw)}`,
+      );
+    }
+    assert.equal(DEFAULT_MAX_REVIEW_ITERATIONS, 3);
+  });
+
+  it("is applied by normalizeConfig to guardrails.maxReviewIterations", () => {
+    assert.equal(
+      normalizeConfig({ guardrails: { maxReviewIterations: 5 } }).guardrails
+        .maxReviewIterations,
+      5,
+    );
+    assert.equal(
+      normalizeConfig({
+        guardrails: { maxReviewIterations: "abc" as any },
+      }).guardrails.maxReviewIterations,
+      3,
+    );
+    assert.equal(normalizeConfig({}).guardrails.maxReviewIterations, 3);
   });
 });
