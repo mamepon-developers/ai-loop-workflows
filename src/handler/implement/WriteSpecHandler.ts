@@ -35,7 +35,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         variables: {
           ISSUE_TITLE: issue.title, ISSUE_NOTES: authorNotes || "(なし)", HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(ctx.issueComments ?? []),
           REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }), OUTPUT_LANGUAGE: config.language, ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(g.riskMatrix),
-          MAX_CHANGED_FILES: g.maxChangedFiles && g.maxChangedFiles > 0 ? String(g.maxChangedFiles) : "上限なし", MAX_CHANGED_LINES: g.maxChangedLines && g.maxChangedLines > 0 ? String(g.maxChangedLines) : "上限なし",
+          MAX_CHANGED_FILES: g.maxChangedFiles && g.maxChangedFiles > 0 ? String(g.maxChangedFiles) : "上限なし", MAX_CHANGED_LINES: g.gate1.maxChangedLines && g.gate1.maxChangedLines > 0 ? String(g.gate1.maxChangedLines) : "上限なし",
         },
       });
       const impact = this.riskLogic.normalizeImpact(spec.impact, "Medium"), severity = this.riskLogic.normalizeSeverity(spec.severity, "Medium"), targetStatus = this.riskLogic.evaluateSpecInitialStatus(), needsDecision = spec.needs_human_decision === true;

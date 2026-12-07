@@ -5,6 +5,7 @@ import { shellQuote, type IShellExecutor } from "../../../core/entities/utility/
 import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
+import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -13,10 +14,11 @@ import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequ
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type { IImplementHandler, ImplementContextDto, ImplementResultDto } from "../interfaces/IImplementHandler.ts";
 type AcceptanceJson = { verified_indices?: number[]; unmet_required_indices?: number[]; summary?: string };
+type SummaryJson = { summary?: string; replies?: unknown };
 
 @injectable()
 export class ImplementHandler implements IImplementHandler {
-  constructor(@inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic, @inject(DI_TYPES.ProjectLogic) private readonly projectLogic: IProjectLogic, @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic, @inject(DI_TYPES.ClaudeRepository) private readonly claudeRepo: IClaudeRepository, @inject(DI_TYPES.IssuePresenter) private readonly issuePresenter: IIssuePresenter, @inject(DI_TYPES.PullRequestPresenter) private readonly prPresenter: IPullRequestPresenter, @inject(DI_TYPES.KanbanPresenter) private readonly kanbanPresenter: IKanbanPresenter, @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor) {}
+  constructor(@inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic, @inject(DI_TYPES.ProjectLogic) private readonly projectLogic: IProjectLogic, @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic, @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic, @inject(DI_TYPES.ClaudeRepository) private readonly claudeRepo: IClaudeRepository, @inject(DI_TYPES.IssuePresenter) private readonly issuePresenter: IIssuePresenter, @inject(DI_TYPES.PullRequestPresenter) private readonly prPresenter: IPullRequestPresenter, @inject(DI_TYPES.KanbanPresenter) private readonly kanbanPresenter: IKanbanPresenter, @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor) {}
   async handle(ctx: ImplementContextDto): Promise<LogicResult<ImplementResultDto>> {
     const { issue, config } = ctx, repo = issue.repository, num = issue.issueNumber, aiLabel = config.aiLabel.getValue();
     const gate1 = this.riskLogic.evaluateGate1({ labels: issue.labels, aiLabel: config.aiLabel, guardrails: config.guardrails });
@@ -31,35 +33,47 @@ export class ImplementHandler implements IImplementHandler {
     await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: num, board: config.board, status: KanbanStatus.InProgress });
     try {
       this.shell.setupPackageManager({ packageManager: config.packageManager, commands: config.commands }, { cwd: ctx.cwd });
-      this.shell.run(`git fetch origin ${shellQuote(baseBranch.getValue())} && git checkout -B ${shellQuote(workingBranch.getValue())} ${shellQuote(`origin/${baseBranch.getValue()}`)}`, { cwd: ctx.cwd });
+      const baseVal = baseBranch.getValue(), workVal = workingBranch.getValue();
+      const resume = ctx.detectReviewResume ? await ctx.detectReviewResume(workingBranch).catch(() => null) : null;
+      let resumeDiff = "";
+      if (resume) {
+        await this.prPresenter.clearAutoReleaseGateLabels(repo, resume.pullRequestNumber).catch(() => {});
+        this.shell.run(`git fetch origin ${shellQuote(baseVal)} ${shellQuote(workVal)} && git checkout -B ${shellQuote(workVal)} ${shellQuote(`origin/${workVal}`)}`, { cwd: ctx.cwd });
+        resumeDiff = this.shell.capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, { cwd: ctx.cwd }).slice(0, 35_000);
+      } else this.shell.run(`git fetch origin ${shellQuote(baseVal)} && git checkout -B ${shellQuote(workVal)} ${shellQuote(`origin/${baseVal}`)}`, { cwd: ctx.cwd });
       const humanComments = this.kanbanLogic.formatHumanIssueComments(ctx.issueComments ?? []);
-      await this.claudeRepo.runAgent({ promptFileName: "implementer.md", allowedTools: CLAUDE_TOOLS_AGENT_WRITE, maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { ISSUE_NUMBER: num.getValue(), ISSUE_TITLE: issue.title, ISSUE_BODY: issue.body, HUMAN_COMMENTS: humanComments, REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }), CMD_LINT: config.commands.lint, CMD_TYPECHECK: config.commands.typecheck, CMD_BUILD: config.commands.build, CMD_TEST: config.commands.test } });
+      const reviewSection = resume ? `## 既存 PR #${resume.pullRequestNumber.getValue()} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${resume.reviewFeedbackMarkdown || "(指摘本文なし)"}\n\n### 現在の PR 差分\n\`\`\`diff\n${resumeDiff || "(差分なし)"}\n\`\`\`` : "";
+      await this.claudeRepo.runAgent({ promptFileName: "implementer.md", allowedTools: CLAUDE_TOOLS_AGENT_WRITE, maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { ISSUE_NUMBER: num.getValue(), ISSUE_TITLE: issue.title, ISSUE_BODY: issue.body, HUMAN_COMMENTS: humanComments, REVIEW_FEEDBACK_SECTION: reviewSection, REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }), CMD_LINT: config.commands.lint, CMD_TYPECHECK: config.commands.typecheck, CMD_BUILD: config.commands.build, CMD_TEST: config.commands.test } });
       this.shell.runQualityGates(config.commands, { restoreFormatterChanges: true, cwd: ctx.cwd });
       if (!this.shell.capture("git status --porcelain", { cwd: ctx.cwd }).trim()) throw new Error("No code changes were produced by Claude Code.");
-      const author = ctx.commitAuthor ?? { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" };
-      this.shell.run(`git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(`feat: implement #${num.getValue()} (${issue.title})`)}`, { cwd: ctx.cwd });
+      const author = ctx.commitAuthor ?? { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" }, msg = resume ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)` : `feat: implement #${num.getValue()} (${issue.title})`;
+      this.shell.run(`git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(msg)}`, { cwd: ctx.cwd });
       this.prPresenter.pushBranch(workingBranch, { forceWithLease: true, cwd: ctx.cwd });
+      if (resume) {
+        const prVal = resume.pullRequestNumber.getValue(), sha = this.shell.capture("git rev-parse HEAD", { cwd: ctx.cwd }).trim() || "HEAD", changedFiles = this.shell.capture("git diff --name-only HEAD~1 HEAD", { cwd: ctx.cwd }).split("\n").map((f) => f.trim()).filter(Boolean);
+        const replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(resume.inlineComments, resume.targetReview.id);
+        const sumOut = await this.claudeRepo.runJson<SummaryJson>({ promptFileName: "revision-summarizer.md", allowedTools: CLAUDE_TOOLS_JUDGE, maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { PR_NUMBER: prVal, ITERATION: resume.iteration, MAX_ITERATIONS: config.guardrails.maxReviewIterations, REVIEW_FEEDBACK_MARKDOWN: resume.reviewFeedbackMarkdown || "(指摘本文なし)", REPLY_TARGET_COMMENTS_JSON: JSON.stringify(replyTargets.map((c) => ({ id: c.id, path: c.path, line: c.line ?? c.original_line, body: c.body }))), REVISION_DIFF: this.shell.capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd }).slice(0, 35_000), OUTPUT_LANGUAGE: config.language } }).catch((): SummaryJson => ({}));
+        await this.issuePresenter.postComment(repo, new IssueNumber(prVal), this.prMergeLogic.buildRevisionSummaryComment({ reviewerLogin: resume.targetReview.user?.login, reviewUrl: resume.targetReview.html_url, iteration: resume.iteration, maxIterations: config.guardrails.maxReviewIterations, commitSha: sha, summary: typeof sumOut.summary === "string" ? sumOut.summary : "", changedFiles, resumedFromWait: true })).catch(() => {});
+        for (const { comment_id: id, reply } of this.prMergeLogic.sanitizeRevisionReplies(sumOut.replies, replyTargets.map((c) => c.id))) await this.prPresenter.replyToReviewComment(repo, resume.pullRequestNumber, replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id, reply).catch(() => {});
+      }
       const rendered = this.prPresenter.renderIssuePr({ issueNumber: num, issueTitle: issue.title, headBranch: workingBranch, baseBranch, parentProjectIssueNumber: baseDec.isProjectBranch ? ctx.parentIssueNumber : null, template: config.pullRequest.issue, repoRoot: ctx.repoRoot });
       const pr = await this.prPresenter.createOrUpdatePullRequest(repo, { headBranch: workingBranch, baseBranch, title: rendered.title, body: rendered.body });
       await this.issuePresenter.addLabels(repo, new IssueNumber(pr.pullRequestNumber.getValue()), [config.aiLabel]);
-      if (config.reviewers.length > 0) await this.prPresenter.requestReviewers(repo, pr.pullRequestNumber, config.reviewers);
+      const reviewers = [...(resume?.targetReview.user?.login ? [resume.targetReview.user.login] : []), ...config.reviewers].filter(Boolean);
+      if (reviewers.length > 0) await this.prPresenter.requestReviewers(repo, pr.pullRequestNumber, reviewers);
       const currentBody = ctx.reloadIssueBody ? await ctx.reloadIssueBody() : issue.body;
       let workingBody = currentBody;
       const unchecked = this.issuePresenter.extractUncheckedChecklist(workingBody);
       if (unchecked.length > 0) {
-        const check = await this.claudeRepo.runJson<AcceptanceJson>({ promptFileName: "acceptance-checker.md", allowedTools: CLAUDE_TOOLS_JUDGE, maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { ISSUE_NUMBER: num.getValue(), ISSUE_TITLE: issue.title, ISSUE_BODY: workingBody, HUMAN_COMMENTS: humanComments, CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked), QUALITY_GATES_STATUS: "全品質ゲート通過済み", IMPLEMENTED_DIFF: this.shell.capture(`git diff ${shellQuote(`origin/${baseBranch.getValue()}...HEAD`)}`, { cwd: ctx.cwd }).slice(0, 35_000) } });
+        const check = await this.claudeRepo.runJson<AcceptanceJson>({ promptFileName: "acceptance-checker.md", allowedTools: CLAUDE_TOOLS_JUDGE, maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { ISSUE_NUMBER: num.getValue(), ISSUE_TITLE: issue.title, ISSUE_BODY: workingBody, HUMAN_COMMENTS: humanComments, CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked), QUALITY_GATES_STATUS: "全品質ゲート通過済み", IMPLEMENTED_DIFF: this.shell.capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, { cwd: ctx.cwd }).slice(0, 35_000) } });
         workingBody = this.issuePresenter.applyVerifiedChecklist(workingBody, Array.isArray(check.verified_indices) ? check.verified_indices.filter(Number.isInteger) : []);
         const unmet = Array.isArray(check.unmet_required_indices) ? check.unmet_required_indices.filter(Number.isInteger) : [];
-        if (unmet.length > 0) {
-          const partial = this.issuePresenter.upsertPullRequestSection(workingBody, pr.htmlUrl);
-          if (partial !== currentBody) await this.issuePresenter.updateIssueBody(repo, num, partial);
-          throw new Error(`Unmet required acceptance criteria indices: [${unmet.join(", ")}]`);
-        }
+        if (unmet.length > 0) { const partial = this.issuePresenter.upsertPullRequestSection(workingBody, pr.htmlUrl); if (partial !== currentBody) await this.issuePresenter.updateIssueBody(repo, num, partial); throw new Error(`Unmet required acceptance criteria indices: [${unmet.join(", ")}]`); }
       }
       const nextBody = this.issuePresenter.upsertPullRequestSection(workingBody, pr.htmlUrl);
       if (nextBody !== currentBody) await this.issuePresenter.updateIssueBody(repo, num, nextBody);
       await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: num, board: config.board, status: KanbanStatus.InReview });
-      return ok(ErrorCode.Success, { outcome: "implemented", pullRequestNumber: pr.pullRequestNumber, workingBranch, baseBranch });
+      return ok(ErrorCode.Success, { outcome: "implemented", pullRequestNumber: pr.pullRequestNumber, workingBranch, baseBranch, resumedFromWait: Boolean(resume) });
     } catch (err) {
       await this.kanbanPresenter.syncIssueKanban({ repository: repo, issueNumber: num, board: config.board, status: KanbanStatus.Wait }).catch(() => {});
       await this.issuePresenter.postWaitComment(repo, num, `自動実装または品質ゲートで問題が発生しました${ctx.runUrl ? `（実行ログ: ${ctx.runUrl}）` : ""}。`).catch(() => {});

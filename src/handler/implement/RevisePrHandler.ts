@@ -1,5 +1,5 @@
 import { inject, injectable } from "inversify";
-import { CLAUDE_MAX_TURNS, CLAUDE_TOOLS_AGENT_WRITE, CLAUDE_TOOLS_JUDGE, REVISION_SUMMARY_COMMENT_MARKER } from "../../../core/entities/constants/index.ts";
+import { CLAUDE_MAX_TURNS, CLAUDE_TOOLS_AGENT_WRITE, CLAUDE_TOOLS_JUDGE } from "../../../core/entities/constants/index.ts";
 import { ErrorCode, fail, ok, type LogicResult } from "../../../core/entities/errors/index.ts";
 import { shellQuote, type IShellExecutor } from "../../../core/entities/utility/index.ts";
 import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
@@ -11,7 +11,7 @@ import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresent
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type { IRevisePrHandler, RevisePrContextDto, RevisePrResultDto } from "../interfaces/IRevisePrHandler.ts";
-type SummaryJson = { summary?: string; replies?: Array<{ comment_id?: number; reply?: string }> };
+type SummaryJson = { summary?: string; replies?: unknown };
 
 @injectable()
 export class RevisePrHandler implements IRevisePrHandler {
@@ -40,13 +40,11 @@ export class RevisePrHandler implements IRevisePrHandler {
       this.shell.run(`git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(`fix: address review feedback on #${prNum.getValue()} (round ${dec.iteration}/${dec.maxIterations})`)}`, { cwd: ctx.cwd });
       this.prPresenter.pushBranch(pr.headBranch, { forceWithLease: true, cwd: ctx.cwd });
       const targetRev = (ctx.targetReviewId ? ctx.reviews.find((r) => r.id === ctx.targetReviewId) : undefined) ?? ctx.reviews.filter((r) => String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" && !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type)).at(-1);
-      const sha = this.shell.capture("git rev-parse HEAD", { cwd: ctx.cwd }).trim() || "HEAD";
-      const sumOut = await this.claudeRepo.runJson<SummaryJson>({ promptFileName: "revision-summarizer.md", allowedTools: CLAUDE_TOOLS_JUDGE, maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { PR_NUMBER: prNum.getValue(), ITERATION: dec.iteration, MAX_ITERATIONS: dec.maxIterations, REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown, REPLY_TARGET_COMMENTS_JSON: JSON.stringify(ctx.inlineComments), REVISION_DIFF: this.shell.capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd }).slice(0, 35_000), OUTPUT_LANGUAGE: config.language } }).catch((): SummaryJson => ({}));
-      await this.issuePresenter.postComment(repo, new IssueNumber(prNum.getValue()), `${REVISION_SUMMARY_COMMENT_MARKER}\n🔧 ${targetRev?.user?.login ? `@${targetRev.user.login} ` : ""}レビュー指摘（Round ${dec.iteration}/${dec.maxIterations}）を反映しました（commit: ${sha}）。\n\n${String(sumOut.summary ?? "").trim() || "（要約生成省略）"}`).catch(() => {});
-      for (const r of Array.isArray(sumOut.replies) ? sumOut.replies : []) {
-        const hit = Number.isInteger(r.comment_id) ? ctx.inlineComments.find((c) => c.id === r.comment_id) : undefined;
-        if (hit && r.reply?.trim()) await this.prPresenter.replyToReviewComment(repo, prNum, hit.in_reply_to_id ?? hit.id, r.reply.trim()).catch(() => {});
-      }
+      const sha = this.shell.capture("git rev-parse HEAD", { cwd: ctx.cwd }).trim() || "HEAD", changedFiles = this.shell.capture("git diff --name-only HEAD~1 HEAD", { cwd: ctx.cwd }).split("\n").map((f) => f.trim()).filter(Boolean);
+      const replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(ctx.inlineComments, targetRev?.id ?? ctx.targetReviewId);
+      const sumOut = await this.claudeRepo.runJson<SummaryJson>({ promptFileName: "revision-summarizer.md", allowedTools: CLAUDE_TOOLS_JUDGE, maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER, oidcConfig: config.anthropic.oidc, cwd: ctx.cwd, variables: { PR_NUMBER: prNum.getValue(), ITERATION: dec.iteration, MAX_ITERATIONS: dec.maxIterations, REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown || "(指摘本文なし)", REPLY_TARGET_COMMENTS_JSON: JSON.stringify(replyTargets.map((c) => ({ id: c.id, path: c.path, line: c.line ?? c.original_line, body: c.body }))), REVISION_DIFF: this.shell.capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd }).slice(0, 35_000), OUTPUT_LANGUAGE: config.language } }).catch((): SummaryJson => ({}));
+      await this.issuePresenter.postComment(repo, new IssueNumber(prNum.getValue()), this.prMergeLogic.buildRevisionSummaryComment({ reviewerLogin: targetRev?.user?.login, reviewUrl: targetRev?.html_url, iteration: dec.iteration, maxIterations: dec.maxIterations, commitSha: sha, summary: typeof sumOut.summary === "string" ? sumOut.summary : "", changedFiles })).catch(() => {});
+      for (const { comment_id: id, reply } of this.prMergeLogic.sanitizeRevisionReplies(sumOut.replies, replyTargets.map((c) => c.id))) await this.prPresenter.replyToReviewComment(repo, prNum, replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id, reply).catch(() => {});
       const reviewers = [...(targetRev?.user?.login ? [targetRev.user.login] : []), ...config.reviewers];
       if (reviewers.length > 0) await this.prPresenter.requestReviewers(repo, prNum, reviewers);
       if (linkedIssue) {

@@ -16,8 +16,8 @@ export type RepoCommandsDto = Readonly<Record<"install" | "lint" | "typecheck" |
 
 export interface GuardrailsConfigDto {
   readonly riskMatrix: RiskMatrixDto;
-  readonly gate1: { readonly enabled: boolean; readonly requireRiskLabels: boolean };
-  readonly gate2: { readonly enabled: boolean; readonly checkRiskMatrix: boolean; readonly checkSpecAlignment: boolean };
+  readonly gate1: { readonly enabled: boolean; readonly requireRiskLabels: boolean; readonly maxChangedLines: number | null };
+  readonly gate2: { readonly enabled: boolean; readonly checkRiskMatrix: boolean; readonly checkSpecAlignment: boolean; readonly maxChangedLines: number | null };
   readonly maxChangedFiles: number | null;
   readonly maxChangedLines: number | null;
   readonly maxReviewIterations: number;

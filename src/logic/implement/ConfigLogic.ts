@@ -21,6 +21,8 @@ const trimmed = (v: unknown, fb: string): string => (typeof v === "string" ? v.t
 const bool = (v: unknown, fb: boolean): boolean => (typeof v === "boolean" ? v : fb);
 const numOrNull = (v: unknown, fb: number | null): number | null => (v === null ? null : typeof v === "number" && Number.isFinite(v) ? v : fb);
 const strArr = (v: unknown, fb: readonly string[]): readonly string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : fb);
+const parseIntOpt = (v: unknown): number | undefined => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.trim()) : Number.NaN; return Number.isInteger(n) ? n : undefined; };
+const parseMaxLines = (v: unknown): { valid: true; value: number | null } | { valid: false } => { if (v === null) return { valid: true, value: null }; const n = parseIntOpt(v); return n !== undefined && n >= 0 ? { valid: true, value: n === 0 ? null : n } : { valid: false }; };
 
 @injectable()
 export class ConfigLogic implements IConfigLogic {
@@ -44,12 +46,14 @@ export class ConfigLogic implements IConfigLogic {
   }
 
   normalizeGuardrails(raw?: Readonly<Record<string, unknown>>): GuardrailsConfigDto {
-    const s = rec(raw), g1 = rec(s.gate1), g2 = rec(s.gate2);
+    const s = rec(raw), g1 = rec(s.gate1), g2 = rec(s.gate2), g2Raw = parseMaxLines(g2.maxChangedLines), legRaw = parseMaxLines(s.maxChangedLines);
+    const g2Max = g2Raw.valid ? g2Raw.value : legRaw.valid ? legRaw.value : DEFAULT_MAX_CHANGED_LINES, g1Raw = parseMaxLines(g1.maxChangedLines);
+    const rawG1 = g1Raw.valid ? g1Raw.value : g2Max, g1Max = g2Max !== null && (rawG1 === null || rawG1 > g2Max) ? g2Max : rawG1;
     return {
       riskMatrix: this.normalizeRiskMatrix(rec(s.riskMatrix)),
-      gate1: { enabled: bool(g1.enabled, true), requireRiskLabels: bool(g1.requireRiskLabels, true) },
-      gate2: { enabled: bool(g2.enabled, true), checkRiskMatrix: bool(g2.checkRiskMatrix, true), checkSpecAlignment: bool(g2.checkSpecAlignment, true) },
-      maxChangedFiles: numOrNull(s.maxChangedFiles, DEFAULT_MAX_CHANGED_FILES), maxChangedLines: numOrNull(s.maxChangedLines, DEFAULT_MAX_CHANGED_LINES),
+      gate1: { enabled: bool(g1.enabled, true), requireRiskLabels: bool(g1.requireRiskLabels, true), maxChangedLines: g1Max },
+      gate2: { enabled: bool(g2.enabled, true), checkRiskMatrix: bool(g2.checkRiskMatrix, true), checkSpecAlignment: bool(g2.checkSpecAlignment, true), maxChangedLines: g2Max },
+      maxChangedFiles: numOrNull(s.maxChangedFiles, DEFAULT_MAX_CHANGED_FILES), maxChangedLines: g2Max,
       maxReviewIterations: this.normalizeMaxReviewIterations(s.maxReviewIterations), autoRebaseOnConflict: bool(s.autoRebaseOnConflict, DEFAULT_AUTO_REBASE_ON_CONFLICT),
       protectedGlobs: strArr(s.protectedGlobs, [...DEFAULT_PROTECTED_GLOBS]), forbidTestDeletion: bool(s.forbidTestDeletion, true),
     };
