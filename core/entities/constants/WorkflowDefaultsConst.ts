@@ -58,3 +58,15 @@ export const PROJECT_V2_ITEM_FIELD_VALUES_LIMIT = 20;
 export const PROJECT_V2_ISSUE_LABELS_LIMIT = 50;
 export const MAX_BOARD_ITEMS_PAGES = 10;
 export const REPO_PROJECTS_V2_QUERY_LIMIT = 20;
+
+export const GITHUB_API_BASE_URL = "https://api.github.com";
+export const GITHUB_GRAPHQL_URL = `${GITHUB_API_BASE_URL}/graphql`;
+export const GITHUB_API_VERSION = "2022-11-28";
+export const GITHUB_ACCEPT_HEADER = "application/vnd.github+json";
+export const GITHUB_USER_AGENT = "ai-loop-workflows-engine";
+export const HTTP_STATUS_NO_CONTENT = 204;
+export const HTTP_STATUS_FORBIDDEN = 403;
+export const MS_PER_SECOND = 1_000;
+export const MAX_GRAPHQL_ERROR_PREVIEW_CHARS = 500;
+export const COREPACK_NPM_PACKAGE = "corepack@latest";
+export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;
