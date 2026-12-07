@@ -74,7 +74,7 @@ flowchart LR
 カンバンは 8 つのステータスで管理します。
 
 - **子 Issue / 親のない単体 Issue** は **`Release`** が終了（完了）です。
-- **複数タスクを束ねる親 Issue（`Project`）** は、統合ブランチ `ai/project-<親Issue番号>`（既定値。`branches.projectBase` で変更可）上に子 Issue の PR を積み上げ、すべての子 Issue が `Release` になると統合 PR（統合ブランチ → ベースブランチ）が作られます。**人がこの統合 PR をレビューしてマージした時点**（または親 Issue の手動クローズ時）で **`Done`** になり完了します。統合ブランチがない Project は、従来どおりすべての子 Issue が `Release` になった時点で即 `Done` になります。
+- **複数タスクを束ねる親 Issue（`Project`）** は、統合ブランチ `ai/project-<親Issue番号>`（既定値。`branches.projectBase` で変更可）上に子 Issue の PR を積み上げ、すべての子 Issue が `Release` になると統合 PR（統合ブランチ → ベースブランチ）が作られます。**人がこの統合 PR をレビューしてマージした時点**（または親 Issue の手動クローズ時）で **`Done`** になり完了します。
 
 ```mermaid
 flowchart LR
@@ -86,7 +86,6 @@ flowchart LR
     IR -->|"👤 Approve"| REL["Release (タスク完了)"]
     PRJ -->|"🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
     IPR -->|"👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
-    PRJ -->|"🤖 統合ブランチなし: 全子IssueがRelease到達 / 👤 Close"| DN
     REL -.->|"↺ 次Issue起票"| B
 
     PRJ -.->|"⚠️ 要判断"| W["Wait"]
@@ -112,7 +111,7 @@ flowchart LR
 | 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
 | 8 | 🤖 | PRを Squash Merge する（子 Issueの PRは統合ブランチへマージ） | `Release` |
 | 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issueを完了クローズ（次の改善案も起票）。統合ブランチへのマージではデフォルトブランチ向けの自動クローズが働かないため、子 Issueは明示的にクローズする | `Release` |
-| 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定。統合ブランチがない場合は、親 `Project` を即 `Done` へ移動し完了クローズ | `Project` |
+| 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定 | `Project` |
 | 11 | 👤 | 統合 PRをレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
 
 **途中で問題が起きたら**、AI は `Wait` に移して Issueに理由をコメントします。人が Issueコメントで回答し、`status:ready` を付け直すと、そのコメントを読んだうえで AI が再開します。
@@ -128,7 +127,7 @@ flowchart LR
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
 | **`Release`** | 🤖👤 | 人が PRを Approve / 子・単体 Issueの Close | **子 Issueおよび親のない Issueの完了状態**。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズ（`deploy-and-loop.yml`）。 |
 | **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issueにコメントします（下記参照）。 |
-| **`Done`** | 🤖👤 | 統合 PRのマージ / 全子 Issueが `Release`（統合ブランチなし） / Project を Close | **Project（親 Issue）の完了状態**。人が統合 PRをレビューしてマージするか、親 Issueを Close すると `Done` に移ります。統合ブランチがない Project は、紐づく子 Issueがすべて `Release` になった時点で `Done` に移ります。 |
+| **`Done`** | 🤖👤 | 統合 PRのマージ / Project を Close | **Project（親 Issue）の完了状態**。人が統合 PRをレビューしてマージするか、親 Issueを Close すると `Done` に移ります。 |
 
 `Wait` になる主なケース:
 

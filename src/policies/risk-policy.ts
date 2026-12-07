@@ -784,7 +784,8 @@ export function shouldExplicitlyCloseLinkedIssueAfterMerge({
 
 /**
  * Decides what to do once every child of a Project has been released:
- * - no integration branch -> complete the parent directly
+ * - no integration branch -> skip; the parent Project stays open until it is closed
+ *   manually or an integration PR is merged (never auto-completed here)
  * - integration branch without an integration PR -> open one
  * - integration PR already open -> nothing new to do
  */
@@ -797,8 +798,9 @@ export function evaluateProjectIntegrationAction({
 }): ProjectIntegrationActionDecision {
   if (!projectBranchExists) {
     return {
-      action: "complete_parent",
-      reason: "No Project integration branch exists; completing parent directly.",
+      action: "skip_no_integration_branch",
+      reason:
+        "No Project integration branch exists; parent Project stays open until it is closed manually or an integration PR is merged.",
     };
   }
   if (

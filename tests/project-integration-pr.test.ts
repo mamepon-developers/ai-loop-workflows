@@ -80,6 +80,7 @@ function createMockClient(
   options: {
     projectIntegration?: GitHubClientOptions["projectIntegration"];
     parentIssueStatus?: number;
+    branchExists?: boolean;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -97,6 +98,9 @@ function createMockClient(
 
     if (url === `${API}/graphql`) return json(200, hierarchyResponse());
     if (url.startsWith(`${API}/repos/${REPO}/git/ref/heads/`)) {
+      if (options.branchExists === false) {
+        return json(404, { message: "Not Found" });
+      }
       const branch = decodeURIComponent(
         url.slice(`${API}/repos/${REPO}/git/ref/heads/`.length),
       );
@@ -228,5 +232,40 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     assert.ok(create, "integration PR is still created");
     assert.match(body.body, new RegExp(`Closes #${PARENT}`));
     assert.match(body.body, /\(概要なし\)/);
+  });
+
+  it("does not move to Done, close or comment when no integration branch exists", async () => {
+    const { gh, calls } = createMockClient({ branchExists: false });
+    const result = await gh.completeParentProjectIfAllSubIssuesReleased(
+      REPO,
+      CHILD,
+      board,
+    );
+    assert.equal(result, false);
+    assert.ok(
+      calls.some((c) => c.url.includes(`/git/ref/heads/ai/project-${PARENT}`)),
+      "integration branch lookup was attempted",
+    );
+    assert.ok(
+      !calls.some(
+        (c) =>
+          c.method === "PATCH" &&
+          c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+      ),
+      "parent Issue is not closed",
+    );
+    assert.ok(
+      !calls.some((c) => c.method === "POST" && c.url.endsWith("/comments")),
+      "no comment is posted",
+    );
+    assert.equal(findCreatePrCall(calls), undefined, "no PR is created");
+    assert.ok(
+      !calls.some(
+        (c) =>
+          c.url === `${API}/graphql` &&
+          JSON.stringify(c.body ?? "").includes("updateProjectV2ItemFieldValue"),
+      ),
+      "no Done status mutation",
+    );
   });
 });

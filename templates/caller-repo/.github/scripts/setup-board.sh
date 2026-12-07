@@ -195,7 +195,7 @@ const desiredFields = [
       { name: "InReview", color: "YELLOW", description: "PR created; AI diff review gate and human approval" },
       { name: "Release", color: "PURPLE", description: "Auto-merged upon human approval; completion state for child/standalone tasks" },
       { name: "Wait", color: "RED", description: "Escalated for human judgment or error resolution" },
-      { name: "Done", color: "PINK", description: "Completion state for Project parent issues (auto-moved when all child issues reach Release)" },
+      { name: "Done", color: "PINK", description: "Completion state for Project parent issues (moved when the integration PR is merged, or on manual Close)" },
     ],
   },
   {
