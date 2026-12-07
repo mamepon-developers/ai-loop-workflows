@@ -3,6 +3,13 @@ import { DEFAULT_MAX_CHANGED_FILES, DEFAULT_MAX_CHANGED_LINES, DEFAULT_PROTECTED
 import type { GuardrailEvaluationDto } from "../../../core/entities/dto/index.ts";
 import type { DiffFileStatDto, EvaluateDiffGuardrailsInputDto, IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
 
+function resolveRenamedPath(path: string): string {
+  const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(path);
+  if (braced) return `${braced[1]}${braced[3]}${braced[4]}`.replace(/\/{2,}/g, "/").replace(/^\//, "");
+  const idx = path.indexOf(" => ");
+  return idx !== -1 ? path.slice(idx + 4) : path;
+}
+
 @injectable()
 export class DiffGuardrailLogic implements IDiffGuardrailLogic {
   globToRegExp(glob: string): RegExp {
@@ -29,7 +36,7 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
   parseNumstat(numstatOutput: string): readonly DiffFileStatDto[] {
     return String(numstatOutput ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
       const [a, d, ...rest] = line.split("\t");
-      return { filePath: rest.join("\t").replace(/.*\{(.*) => (.*)\}/, "$2"), added: a === "-" ? 0 : Number(a) || 0, deleted: d === "-" ? 0 : Number(d) || 0 };
+      return { filePath: resolveRenamedPath(rest.join("\t")), added: a === "-" ? 0 : Number(a) || 0, deleted: d === "-" ? 0 : Number(d) || 0 };
     });
   }
 
@@ -52,14 +59,14 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
 
   evaluate({ numstatOutput, rawDiffOutput = "", guardrails = {} }: EvaluateDiffGuardrailsInputDto): GuardrailEvaluationDto {
     const maxFiles = guardrails.maxChangedFiles !== undefined ? guardrails.maxChangedFiles : DEFAULT_MAX_CHANGED_FILES;
-    const maxLines = guardrails.maxChangedLines !== undefined ? guardrails.maxChangedLines : DEFAULT_MAX_CHANGED_LINES;
+    const maxLines = guardrails.gate2?.maxChangedLines !== undefined ? guardrails.gate2.maxChangedLines : guardrails.maxChangedLines !== undefined ? guardrails.maxChangedLines : DEFAULT_MAX_CHANGED_LINES;
     const globs = Array.isArray(guardrails.protectedGlobs) ? guardrails.protectedGlobs : DEFAULT_PROTECTED_GLOBS;
     const files = this.parseNumstat(numstatOutput);
     const totalLinesChanged = files.reduce((s, f) => s + f.added + f.deleted, 0);
     const violations: string[] = [];
 
     if (maxFiles !== null && maxFiles > 0 && files.length > maxFiles) violations.push(`Changed files (${files.length}) exceeds maxChangedFiles (${maxFiles}).`);
-    if (maxLines !== null && maxLines > 0 && totalLinesChanged > maxLines) violations.push(`Total changed lines (${totalLinesChanged}) exceeds maxChangedLines (${maxLines}).`);
+    if (maxLines !== null && maxLines > 0 && totalLinesChanged > maxLines) violations.push(`Total changed lines (${totalLinesChanged}) exceeds gate2.maxChangedLines (${maxLines}).`);
     for (const f of files) {
       const m = this.matchesAnyGlob(f.filePath, globs);
       if (m.length > 0) violations.push(`Protected path modified: \`${f.filePath}\` (matched: ${m.join(", ")})`);

@@ -34,7 +34,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         variables: {
           ISSUE_TITLE: issue.title, ISSUE_BODY: issue.body.trim() || "(本文なし)", HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(ctx.issueComments ?? []),
           REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }), OUTPUT_LANGUAGE: config.language, ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(g.riskMatrix),
-          MAX_CHANGED_FILES: g.maxChangedFiles && g.maxChangedFiles > 0 ? String(g.maxChangedFiles) : "上限なし", MAX_CHANGED_LINES: g.maxChangedLines && g.maxChangedLines > 0 ? String(g.maxChangedLines) : "上限なし",
+          MAX_CHANGED_FILES: g.maxChangedFiles && g.maxChangedFiles > 0 ? String(g.maxChangedFiles) : "上限なし", MAX_CHANGED_LINES: g.gate1.maxChangedLines && g.gate1.maxChangedLines > 0 ? String(g.gate1.maxChangedLines) : "上限なし",
           PROTECTED_GLOBS: g.protectedGlobs.length > 0 ? g.protectedGlobs.join(", ") : "(なし)",
         },
       });

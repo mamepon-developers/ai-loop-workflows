@@ -127,11 +127,19 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     return { ...state, config, eventAction, issueComments, reloadLatestState: load };
   }
   async loadImplementContext(): Promise<ImplementContextDto> {
-    this.ensureClaudeCli(); const repo = this.repo(), config = this.loadConfig(), num = new IssueNumber(Number(this.env.STAGE_ISSUE_NUMBER));
+    this.ensureClaudeCli(); const repo = this.repo(), config = this.loadConfig(), num = new IssueNumber(Number(this.env.STAGE_ISSUE_NUMBER)), slug = repo.getValue();
     const [events, comments, h, defaultBranch] = await Promise.all([this.fetchIssueEvents(repo, num), this.fetchIssueComments(repo, num), this.fetchHierarchy(repo, num), this.fetchDefaultBranch(repo)]);
     const { dto } = await this.fetchIssue(repo, num, events), parentEvents = h.parent ? await this.fetchIssueEvents(repo, h.parent.issueNumber).catch(() => []) : undefined;
     const projectBranchExists = h.parent ? await this.fetchBranchExists(repo, this.branchLogic.expandPattern(config.branches.projectBase, h.parent.issueNumber)) : false;
-    return { issue: dto, config, defaultBranch, parentIssueNumber: h.parent?.issueNumber ?? null, parentLabels: h.parent?.labels, parentEvents, projectBranchExists, issueComments: comments, commitAuthor: this.commitAuthor(), runUrl: this.runUrl(repo), reloadIssueBody: async () => (await this.fetchIssue(repo, num)).dto.body };
+    const detectReviewResume: NonNullable<ImplementContextDto["detectReviewResume"]> = async (workingBranch) => {
+      const prs = await this.http.rest<Array<{ number: number }>>(`/repos/${slug}/pulls?${new URLSearchParams({ state: "open", head: `${slug.split("/")[0]!}:${workingBranch.getValue()}` }).toString()}`);
+      const prVal = prs[0]?.number; if (!prVal) return null;
+      const [reviews, inlineComments, prComments] = await Promise.all([this.http.rest<PullRequestReviewInputDto[]>(`/repos/${slug}/pulls/${prVal}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`), this.http.rest<PullRequestInlineCommentInputDto[]>(`/repos/${slug}/pulls/${prVal}/comments?per_page=${GITHUB_MAX_PER_PAGE}`), this.fetchIssueComments(repo, new IssueNumber(prVal))]);
+      const targetReview = this.prMergeLogic.selectPendingRevisionReview({ reviews, prComments }); if (!targetReview) return null;
+      const iteration = reviews.filter((r) => String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" && !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type)).length;
+      return { pullRequestNumber: new PullRequestNumber(prVal), targetReview, inlineComments, reviewFeedbackMarkdown: this.prMergeLogic.formatReviewFeedback({ reviews, inlineComments, targetReviewId: targetReview.id }), iteration };
+    };
+    return { issue: dto, config, defaultBranch, parentIssueNumber: h.parent?.issueNumber ?? null, parentLabels: h.parent?.labels, parentEvents, projectBranchExists, issueComments: comments, commitAuthor: this.commitAuthor(), runUrl: this.runUrl(repo), reloadIssueBody: async () => (await this.fetchIssue(repo, num)).dto.body, detectReviewResume };
   }
   private async fetchPrBundle(repo: RepositorySlug): Promise<{ pr: PullRequestContextDto; prState: GitHubItemStateDto; mergeable: boolean | null; mergeableState: string | null; linkedIssue: IssueContextDto | null; linkedIssueComments: IssueCommentInputDto[] }> {
     const prNum = new PullRequestNumber(Number(this.env.STAGE_PR_NUMBER)), raw = await this.http.rest<{ number: number; state?: string; title?: string; body?: string | null; mergeable?: boolean | null; mergeable_state?: string | null; head: { ref: string }; base: { ref: string }; labels?: RawIssue["labels"] }>(`/repos/${repo.getValue()}/pulls/${prNum.getValue()}`);
