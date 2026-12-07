@@ -122,6 +122,7 @@ export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
 export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";
 export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
 export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
+export const REVISION_SUMMARY_COMMENT_MARKER = "<!-- ai-loop:revision-summary -->";
 
 /**
  * GitHub event actions & PR / Review states
@@ -215,6 +216,7 @@ export const CLAUDE_MAX_TURNS = {
   PR_REVISER: 25,
   CONFLICT_RESOLVER: 15,
   ACCEPTANCE_CHECKER: 6,
+  REVISION_SUMMARIZER: 6,
   REVIEW_JUDGE: 8,
   ISSUE_DISCOVERER: 12,
 } as const;
@@ -228,6 +230,7 @@ export const MAX_PROMPT_DIFF_CHARS = 35_000;
 export const MAX_INLINE_DIFF_HUNK_CHARS = 800;
 export const MAX_ISSUE_COMMENTS_CONTEXT_CHARS = 12_000;
 export const MAX_SINGLE_ISSUE_COMMENT_CHARS = 4_000;
+export const MAX_REVISION_SUMMARY_CHARS = 12_000;
 export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;
 
 export const AUTOMATED_SYSTEM_COMMENT_PREFIXES: readonly string[] = [

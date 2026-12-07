@@ -149,6 +149,12 @@ export interface GitHubClient {
     repo: string,
     prNumber: number,
   ) => Promise<GitHubPullRequestReviewComment[]>;
+  replyToPullRequestReviewComment: (
+    repo: string,
+    prNumber: number,
+    commentId: number,
+    body: string,
+  ) => Promise<GitHubPullRequestReviewComment>;
   requestPullRequestReviewers: (
     repo: string,
     prNumber: number,
@@ -1578,6 +1584,21 @@ export function createGitHubClient(
     );
   }
 
+  async function replyToPullRequestReviewComment(
+    repo: string,
+    prNumber: number,
+    commentId: number,
+    body: string,
+  ): Promise<GitHubPullRequestReviewComment> {
+    return rest<GitHubPullRequestReviewComment>(
+      `/repos/${repo}/pulls/${prNumber}/comments/${commentId}/replies`,
+      {
+        method: "POST",
+        body: JSON.stringify({ body }),
+      },
+    );
+  }
+
   async function requestPullRequestReviewers(
     repo: string,
     prNumber: number,
@@ -1859,6 +1880,7 @@ export function createGitHubClient(
       clearGateLabelsOnPr,
       listPullRequestReviews,
       listPullRequestReviewComments,
+      replyToPullRequestReviewComment,
       requestPullRequestReviewers,
       resolveCommitIdentity,
       listBoardIssueSnapshots,

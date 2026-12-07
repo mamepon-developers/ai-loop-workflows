@@ -222,6 +222,16 @@ export interface AcceptanceCheckOutput {
   summary?: string;
 }
 
+export interface RevisionReplyItem {
+  comment_id: number;
+  reply: string;
+}
+
+export interface RevisionSummaryOutput {
+  summary?: string;
+  replies?: RevisionReplyItem[];
+}
+
 export interface AiJudgeOutput {
   impact?: string;
   severity?: string;
@@ -418,6 +428,7 @@ export interface GitHubPullRequestReview {
 export interface GitHubPullRequestReviewComment {
   id: number;
   pull_request_review_id?: number | null;
+  in_reply_to_id?: number | null;
   path: string;
   line?: number | null;
   original_line?: number | null;

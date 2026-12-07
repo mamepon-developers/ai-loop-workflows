@@ -108,7 +108,7 @@ flowchart LR
 | 4 | 🤖 | ブランチ `ai/issue-<番号>`（既定値。`branches.issue` / `branches.childIssue` で変更可）で実装し、lint / typecheck / build / test を実行 | `InProgress` |
 | 5 | 🤖 | PRを作って `AI` ラベルを付け、レビュアーを指定（親 `Project` の統合ブランチがある子 Issueは、PRの base が `ai/project-<N>` になる）。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
 | 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PRに `auto-release:eligible` ラベルを付ける | `InReview` |
-| 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
+| 7 | 👤 | PRをレビューする。<br/>・**Request changes** → AI が指摘を読んで修正し、修正サマリーを PR に返信（インライン指摘にはスレッド返信）したうえで再レビューを依頼（最大3回）<br/>・**Approve** → 次へ | `InReview` |
 | 8 | 🤖 | PRを Squash Merge する（子 Issueの PRは統合ブランチへマージ） | `Release` |
 | 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issueを完了クローズ（次の改善案も起票）。統合ブランチへのマージではデフォルトブランチ向けの自動クローズが働かないため、子 Issueは明示的にクローズする | `Release` |
 | 10 | 🤖 | 親 `Project` に紐づく子 Issueがすべて `Release` になったら、統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定 | `Project` |
