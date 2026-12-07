@@ -372,7 +372,7 @@ export interface ImplementationBaseBranchDecision {
 }
 
 export type ProjectIntegrationAction =
-  | "complete_parent"
+  | "skip_no_integration_branch"
   | "open_integration_pr"
   | "already_open";
 

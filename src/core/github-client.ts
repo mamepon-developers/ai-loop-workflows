@@ -1056,7 +1056,7 @@ export function createGitHubClient(
   /**
    * Strict existence check for the Project integration branch: the response must echo
    * the exact ref. Any failure (exception, 404, unexpected payload) is treated as
-   * "no integration branch" so the legacy direct-completion path is kept.
+   * "no integration branch"; the caller then skips without completing the parent.
    */
   async function projectIntegrationBranchExists(
     repo: string,
@@ -1223,30 +1223,9 @@ export function createGitHubClient(
         return false;
       }
 
-      await syncIssueKanban({
-        repo,
-        issueNumber: hierarchy.parent.number,
-        board,
-        projectNumberOverride,
-        statusKey: "done",
-      });
-
-      if (String(hierarchy.parent.state).toLowerCase() === "open") {
-        const childRefs = hierarchy.parentSubIssues
-          .map((s) => `#${s.number}`)
-          .join(", ");
-        await commentIssue(
-          repo,
-          hierarchy.parent.number,
-          `🎉 **Project 完了（全子 Issue \`Release\` 到達）**: 紐づくすべての子 Issue（${childRefs}）が \`Release\` に到達したため、本 Project Issue を **\`Done\`** へ移動し完了クローズしました。`,
-        ).catch(() => {});
-        await updateIssue(repo, hierarchy.parent.number, {
-          state: "closed",
-          state_reason: "completed",
-        }).catch(() => {});
-      }
-
-      return true;
+      // skip_no_integration_branch: Done is reached only via integration PR merge
+      // or a manual close of the parent Issue, never directly from here.
+      return false;
     } catch (err) {
       console.warn(
         `[github-client] Failed to check parent Project completion for child #${childIssueNumber}:`,

@@ -43,7 +43,7 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
     assert.ok(!rendered.includes("{{ISSUE_TITLE}}"));
   });
 
-  it("auto-transitions parent Project issue to Done and closes it when the last child sub-issue syncs to Release", async () => {
+  it("keeps parent Project open (no Done, no close) when the last child syncs to Release without an integration branch", async () => {
     const calls: Array<{ method: string; url: string; body?: unknown }> = [];
 
     const mockFetch: typeof fetch = async (input, init) => {
@@ -185,31 +185,33 @@ describe("project hierarchy client & project-decomposer prompt integration", () 
       statusKey: "release",
     });
 
-    // Verify parent #100 received status:done, had status:project removed, and was closed as completed
-    const parentLabelPosts = calls.filter(
+    // Without an integration branch, the parent must not be moved to Done nor closed.
+    const parentDoneLabelPost = calls.some(
       (c) =>
         c.method === "POST" &&
         c.url.endsWith("/repos/org/repo/issues/100/labels"),
     );
-    assert.equal(parentLabelPosts.length, 1);
-    assert.deepEqual(parentLabelPosts[0].body, { labels: ["status:done"] });
+    assert.equal(parentDoneLabelPost, false);
 
     const parentStaleDelete = calls.some(
       (c) =>
         c.method === "DELETE" &&
         c.url.endsWith("/repos/org/repo/issues/100/labels/status%3Aproject"),
     );
-    assert.equal(parentStaleDelete, true);
+    assert.equal(parentStaleDelete, false);
 
     const parentClosePatch = calls.find(
       (c) =>
         c.method === "PATCH" && c.url.endsWith("/repos/org/repo/issues/100"),
     );
-    assert.ok(parentClosePatch);
-    assert.deepEqual(parentClosePatch.body, {
-      state: "closed",
-      state_reason: "completed",
-    });
+    assert.equal(parentClosePatch, undefined);
+
+    const parentComment = calls.some(
+      (c) =>
+        c.method === "POST" &&
+        c.url.endsWith("/repos/org/repo/issues/100/comments"),
+    );
+    assert.equal(parentComment, false);
   });
 
   function createIntegrationMock(

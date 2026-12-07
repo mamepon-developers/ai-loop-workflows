@@ -156,12 +156,21 @@ describe("shouldExplicitlyCloseLinkedIssueAfterMerge", () => {
 });
 
 describe("evaluateProjectIntegrationAction", () => {
-  it("returns complete_parent when no integration branch exists", () => {
+  it("returns skip_no_integration_branch when no integration branch exists", () => {
     const result = evaluateProjectIntegrationAction({
       projectBranchExists: false,
       existingIntegrationPrNumber: null,
     });
-    assert.equal(result.action, "complete_parent");
+    assert.equal(result.action, "skip_no_integration_branch");
+  });
+
+  it("does not describe completion or Done when no integration branch exists", () => {
+    const result = evaluateProjectIntegrationAction({
+      projectBranchExists: false,
+      existingIntegrationPrNumber: null,
+    });
+    assert.doesNotMatch(result.reason, /\bDone\b|completing/i);
+    assert.match(result.reason, /stays open/);
   });
 
   it("returns open_integration_pr when the branch exists without an integration PR", () => {
