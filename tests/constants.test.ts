@@ -219,11 +219,12 @@ describe("unused Composite Actions (actions/) are removed in favor of reusable w
     assert.equal(existsSync(join(repoRoot, "actions")), false);
   });
 
-  it("limits tsconfig.json include to src and tests", () => {
+  it("limits tsconfig.json include to core, src, and tests (excluding actions/)", () => {
     const tsconfig = JSON.parse(readRepoFile("tsconfig.json")) as {
       include: string[];
     };
-    assert.deepEqual(tsconfig.include, ["src/**/*.ts", "tests/**/*.ts"]);
+    assert.equal(tsconfig.include.includes("actions/**/*.ts"), false);
+    assert.deepEqual(tsconfig.include, ["core/**/*.ts", "src/**/*.ts", "tests/**/*.ts"]);
   });
 
   it("does not list actions/ in the README directory tree", () => {

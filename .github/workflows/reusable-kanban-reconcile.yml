@@ -87,6 +87,12 @@ jobs:
             fi
           fi
 
+      - name: Install AI Loop Engine Dependencies
+        run: |
+          if [ -f "${RUNNER_TEMP}/ai-loop-engine/package-lock.json" ]; then
+            npm --prefix "${RUNNER_TEMP}/ai-loop-engine" ci --omit=dev --no-audit --no-fund
+          fi
+
       - name: Run Kanban Drift Reconciler
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
@@ -94,4 +100,9 @@ jobs:
           STAGE_RECONCILE_MODE: ${{ inputs.reconcile-mode }}
           STAGE_DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
-        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/reconcile-kanban.ts"
+        run: |
+          if [ -x "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" ]; then
+            "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" "${RUNNER_TEMP}/ai-loop-engine/src/stages/reconcile-kanban.ts"
+          else
+            node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/reconcile-kanban.ts"
+          fi

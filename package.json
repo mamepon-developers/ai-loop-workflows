@@ -9,8 +9,13 @@
     "node": ">=22.6.0"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "inversify": "^6.2.2",
+    "reflect-metadata": "^0.2.2",
+    "tsx": "^4.19.4"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

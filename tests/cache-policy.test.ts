@@ -146,8 +146,9 @@ describe("resolve-cache workflow helpers & stage", () => {
     const script = resolve("src/stages/resolve-cache.ts");
     const tmp = mkdtempSync(join(tmpdir(), "ai-loop-cache-test-"));
     try {
+      const tsxBin = resolve("node_modules/.bin/tsx");
       const outNoLock = join(tmp, "out1.txt");
-      execFileSync(process.execPath, ["--experimental-strip-types", script], {
+      execFileSync(tsxBin, [script], {
         cwd: tmp,
         env: { ...process.env, GITHUB_OUTPUT: outNoLock },
       });
@@ -157,7 +158,7 @@ describe("resolve-cache workflow helpers & stage", () => {
 
       writeFileSync(join(tmp, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
       const outWithLock = join(tmp, "out2.txt");
-      execFileSync(process.execPath, ["--experimental-strip-types", script], {
+      execFileSync(tsxBin, [script], {
         cwd: tmp,
         env: { ...process.env, GITHUB_OUTPUT: outWithLock },
       });
