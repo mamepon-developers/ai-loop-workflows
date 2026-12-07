@@ -384,13 +384,13 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### AI 実行対象
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `AI` | `#7057ff` | 👤🤖 | 👤 仕様確認後に付与。🤖 子 Issue 起票時（`project-decomposer.yml`）・PR 作成時（`implementer.yml`）・改善 Issue 起票時（`deploy-and-loop.yml`） | AI に任せる Issueに付ける（`.github/ai-loop.config.json` の `aiLabel` で変更可） |
 
 ##### ステータス（1つだけ）
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `status:project` | `#fb8500` | 👤 | 親 Issue 作成時に人が付与（`AI` と併用で `project-decomposer.yml` が起動） | カンバン `Project`（Orange）。`AI` と一緒に付けると複数の子 Issueに自動分割 |
 | `status:backlog` | `#cfd3d7` | 👤🤖 | Issue 作成時。🤖 子 Issue・改善 Issue の起票時、仕様追記時（`spec-writer.yml`）、カンバン同期（`kanban-sync.yml` / `kanban-reconcile.yml`） | カンバン `Backlog`（Gray） |
@@ -403,7 +403,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### 影響度 / Impact（1つだけ）
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `impact:low` | `#c2e0c6` | 🤖👤 | 仕様追記時に AI が初期評価（`spec-writer.yml` / `project-decomposer.yml`）。人が見直して変更可 | システムへの影響度：低 |
 | `impact:medium` | `#fef2c0` | 🤖👤 | 同上 | システムへの影響度：中 |
@@ -411,7 +411,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### 深刻度 / Severity（1つだけ）
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `severity:low` | `#bfdadc` | 🤖👤 | 仕様追記時に AI が初期評価（`spec-writer.yml` / `project-decomposer.yml`）。人が見直して変更可 | 機能・ビジネス上の深刻度：低 |
 | `severity:medium` | `#f9c513` | 🤖👤 | 同上 | 機能・ビジネス上の深刻度：中 |
@@ -419,7 +419,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 ##### PR ゲート・自律ループ制御
 
-| ラベル | 色 | 付与者（👤/🤖） | 主な付与タイミング・ワークフロー | 用途 |
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `auto-release:eligible` | `#0e8a16` | 🤖 | 差分チェック合格時に PR へ付与（`review-gate.yml`） | 差分チェック合格。人間が Approve すると自動マージされる |
 | `auto-release:blocked` | `#d93f0b` | 🤖 | 差分チェック不合格時に PR へ付与（`review-gate.yml`） | 差分チェック不合格・エスカレーション。自動マージしない |
