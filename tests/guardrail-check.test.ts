@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { normalizeConfig } from "../src/core/config-loader.ts";
-import { evaluateDiffGuardrails } from "../src/policies/diff-guardrail-policy.ts";
+import {
+  evaluateDiffGuardrails,
+  parseNumstat,
+} from "../src/policies/diff-guardrail-policy.ts";
 import type { PartialAiLoopConfig } from "../src/types/domain.ts";
 
 const sampleMonorepoConfig: PartialAiLoopConfig = {
@@ -216,5 +219,61 @@ describe("evaluateDiffGuardrails gate2.maxChangedLines", () => {
     });
     assert.equal(res.passed, false);
     assert.ok(res.violations.some((v) => v.includes("gate2.maxChangedLines (400)")));
+  });
+});
+
+describe("parseNumstat rename handling", () => {
+  it("keeps the directory prefix and suffix for braced renames", () => {
+    assert.deepEqual(parseNumstat("3\t1\tsrc/{old => new}/file.ts"), [
+      { filePath: "src/new/file.ts", added: 3, deleted: 1 },
+    ]);
+  });
+
+  it("resolves braced renames at the end of the path", () => {
+    assert.equal(parseNumstat("0\t0\tsrc/{a.ts => b.ts}")[0].filePath, "src/b.ts");
+  });
+
+  it("resolves braced renames without a prefix", () => {
+    assert.equal(parseNumstat("1\t1\t{old => new}/x.ts")[0].filePath, "new/x.ts");
+  });
+
+  it("normalizes duplicate slashes when the old side is empty", () => {
+    const [stat] = parseNumstat("1\t0\tsrc/{ => sub}/a.ts");
+    assert.equal(stat.filePath, "src/sub/a.ts");
+    assert.ok(!stat.filePath.includes("//"));
+  });
+
+  it("normalizes duplicate slashes when the new side is empty", () => {
+    assert.equal(parseNumstat("1\t0\tsrc/{sub => }/a.ts")[0].filePath, "src/a.ts");
+  });
+
+  it("resolves renames without braces", () => {
+    assert.equal(parseNumstat("2\t2\told.ts => new.ts")[0].filePath, "new.ts");
+  });
+
+  it("leaves regular paths unchanged", () => {
+    assert.deepEqual(parseNumstat("4\t2\tsrc/index.ts"), [
+      { filePath: "src/index.ts", added: 4, deleted: 2 },
+    ]);
+  });
+
+  it("treats binary renames as zero lines and resolves the new path", () => {
+    assert.deepEqual(parseNumstat("-\t-\tassets/{a.png => b.png}"), [
+      { filePath: "assets/b.png", added: 0, deleted: 0 },
+    ]);
+  });
+
+  it("detects renames into protected paths via evaluateDiffGuardrails", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput: "1\t1\t.github/{workflows => wf}/ci.yml\n",
+      config: { guardrails: { protectedGlobs: [".github/**"] } },
+    });
+    assert.equal(res.passed, false);
+    assert.ok(
+      res.violations.some((v) =>
+        v.includes("Protected path modified: `.github/wf/ci.yml`"),
+      ),
+    );
+    assert.deepEqual(res.changedFiles, [".github/wf/ci.yml"]);
   });
 });
