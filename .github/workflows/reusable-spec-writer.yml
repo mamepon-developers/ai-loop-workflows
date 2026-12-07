@@ -116,8 +116,16 @@ jobs:
           fi
 
       - name: Install AI Loop Engine Dependencies
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
         run: |
-          if [ -f "${RUNNER_TEMP}/ai-loop-engine/package-lock.json" ]; then
+          if [ -f "${RUNNER_TEMP}/ai-loop-engine/pnpm-lock.yaml" ]; then
+            npm install -g corepack@latest
+            corepack enable
+            corepack prepare "pnpm@10.11.0" --activate
+            cd "${RUNNER_TEMP}/ai-loop-engine"
+            pnpm --dir "${RUNNER_TEMP}/ai-loop-engine" install --frozen-lockfile --prod
+          elif [ -f "${RUNNER_TEMP}/ai-loop-engine/package-lock.json" ]; then
             npm --prefix "${RUNNER_TEMP}/ai-loop-engine" ci --omit=dev --no-audit --no-fund
           fi
 
