@@ -143,7 +143,7 @@ try {
 
     const parentContextBlock = `> **親 Project**: #${issueNumber}（推奨着手順: Step ${idx + 1}/${rawTasks.length}）\n\n`;
     const decisionBanner = !normalized.aiEligible
-      ? `> ⚠️ **人間対応タスク（Status: \`Wait\`）**: 保護パス変更またはリスク基準超過を伴うため \`${config.aiLabel}\` ラベルは付与していません。人間が対応または確認してください。\n\n`
+      ? `> ⚠️ **人間対応タスク（Status: \`Backlog\`）**: 保護パス変更またはリスク基準超過を伴うため \`${config.aiLabel}\` ラベルは付与していません。人間が対応または確認してください。\n\n`
       : "";
 
     const childBody = renderMarkdownTemplate("github/issue/spec-body.md", {
@@ -250,7 +250,7 @@ try {
 
     const ownerBadge = normalized.aiEligible
       ? `🤖 \`${config.aiLabel}\` (\`${normalized.impact} × ${normalized.severity}\`, Status: \`Backlog\`)`
-      : `👤 人間対応 (\`${normalized.impact} × ${normalized.severity}\`, Status: \`Wait\`)`;
+      : `👤 人間対応 (\`${normalized.impact} × ${normalized.severity}\`, Status: \`Backlog\`)`;
     createdSummaryLines.push(
       `${idx + 1}. #${createdChild.number} ${normalized.title} — ${ownerBadge}`,
     );

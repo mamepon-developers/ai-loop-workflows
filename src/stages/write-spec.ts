@@ -7,6 +7,7 @@ import {
   DEFAULT_CONFIG_PATH,
   ISSUE_EVENT_LABELED,
   ISSUE_EVENT_OPENED,
+  LABEL_HUMAN_DECISION_REQUIRED,
   LABEL_PREFIX_STATUS,
 } from "../core/constants.ts";
 import {
@@ -26,7 +27,7 @@ import {
   formatAllowedRiskCells,
   formatHumanIssueComments,
   normalizeRiskLevel,
-  shouldDeferBlankIssueSpecOnWait,
+  shouldDeferBlankIssueSpec,
   stripHtmlComments,
 } from "../policies/risk-policy.ts";
 import type {
@@ -178,11 +179,11 @@ try {
   const impact = normalizeRiskLevel(specResult.impact, "Medium");
   const severity = normalizeRiskLevel(specResult.severity, "Medium");
   const targetStatusKey = evaluateSpecInitialStatus(specResult);
+  const needsHumanDecision = specResult.needs_human_decision === true;
 
-  const decisionBanner =
-    targetStatusKey === "wait"
-      ? `> ⚠️ **人間の判断が必要です（Status: \`Wait\`）**: ${specResult.decision_reason || `仕様確定にあたり設計判断が必要です。内容を編集後、AIに実装させる場合は \`${config.aiLabel}\` と \`status:ready\` ラベルを付与してください。`}\n\n`
-      : "";
+  const decisionBanner = needsHumanDecision
+    ? `> ⚠️ **人間の判断が必要です（Status: \`Backlog\` / \`${LABEL_HUMAN_DECISION_REQUIRED}\`）**: ${specResult.decision_reason || "仕様確定にあたり設計判断が必要です。"} 判断後に \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを外し、AIに実装させる場合は \`${config.aiLabel}\` と \`status:ready\` ラベルを付与してください（ラベルが残ったまま Ready にすると \`Wait\` へ移動します）。\n\n`
+    : "";
 
   const updatedBody = renderMarkdownTemplate("github/issue/spec-body.md", {
     AUTHOR_NOTES_BLOCK: authorNotes
@@ -231,13 +232,18 @@ try {
     process.exit(0);
   }
 
+  if (needsHumanDecision) {
+    // Label first so labeled events fired by the Kanban sync below never re-trigger write-spec
+    await gh.addLabels(repo, issueNumber, [LABEL_HUMAN_DECISION_REQUIRED]);
+  }
+
   if (
-    shouldDeferBlankIssueSpecOnWait({
-      targetStatusKey,
+    shouldDeferBlankIssueSpec({
+      needsHumanDecision,
       issueBody: latestIssue.body,
     })
   ) {
-    // Title-only blank Issue escalated to Wait: keep the body untouched and leave a caution comment instead
+    // Title-only blank Issue needing human decision: keep the body untouched, stay in Backlog and leave a caution comment
     await gh.commentIssue(
       repo,
       issueNumber,
@@ -252,12 +258,12 @@ try {
       repo,
       issueNumber,
       board: config.board,
-      statusKey: "wait",
+      statusKey: targetStatusKey,
       impact,
       severity,
     });
     console.log(
-      `[write-spec] Issue #${issueNumber} is blank and needs human decision; kept body and commented (Status=wait, Impact=${impact}, Severity=${severity}).`,
+      `[write-spec] Issue #${issueNumber} is blank and needs human decision; kept body and commented (Status=${targetStatusKey}, Impact=${impact}, Severity=${severity}).`,
     );
   } else {
     await gh.updateIssue(repo, issueNumber, { body: updatedBody });
@@ -280,13 +286,13 @@ try {
   await gh.commentIssue(
     repo,
     issueNumber,
-    "⚠️ **事前調査中にエラーが発生しました**: 人間の確認・判断が必要なため Status を **`Wait`** に移動しました。",
+    "⚠️ **事前調査中にエラーが発生しました**: 人間の確認・判断が必要です。Status は **`Backlog`** のままです（Issue 本文を確認・編集してから `Ready` へ移してください）。",
   );
   await gh.syncIssueKanban({
     repo,
     issueNumber,
     board: config.board,
-    statusKey: "wait",
+    statusKey: "backlog",
   });
   process.exit(1);
 }

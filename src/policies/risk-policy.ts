@@ -18,6 +18,7 @@ import {
   ISSUE_EVENT_LABELED,
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
+  LABEL_HUMAN_DECISION_REQUIRED,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
@@ -172,16 +173,15 @@ export function extractLinkedIssueNumber(
 }
 
 /**
- * Determines whether a newly investigated Issue stays in Backlog (for standard human Ready transition)
- * or escalates to Wait (when requirements are ambiguous/conflicting and require human decision).
+ * Determines the initial Kanban status of a newly investigated Issue.
+ * Backlog Issues are never escalated to Wait (Backlog is already the human review lane); when
+ * `needs_human_decision` is set, the caller flags it via banner / comment / `human-decision-required`
+ * label instead, and Gate 1 escalates to Wait only once the Issue is moved to Ready.
  * Note: AI NEVER moves Backlog -> Ready automatically.
  */
 export function evaluateSpecInitialStatus(
-  specResult: SpecWriterOutput,
+  _specResult: SpecWriterOutput,
 ): "backlog" | "wait" {
-  if (specResult.needs_human_decision === true) {
-    return "wait";
-  }
   return "backlog";
 }
 
@@ -220,7 +220,24 @@ export function shouldDeferBlankIssueSpecOnWait({
 }
 
 /**
- * Builds the automated caution comment (starting with `⚠️ **`) posted when a blank Issue is moved to `Wait`.
+ * Determines whether `write-spec` should keep a blank (title-only) Issue body untouched and
+ * post a caution comment instead, when the spec writer reports that a human decision is needed.
+ */
+export function shouldDeferBlankIssueSpec({
+  needsHumanDecision,
+  issueBody,
+}: {
+  needsHumanDecision: boolean | null | undefined;
+  issueBody: string | null | undefined;
+}): boolean {
+  return (
+    needsHumanDecision === true && isIssueBodyEmptyOrCommentsOnly(issueBody)
+  );
+}
+
+/**
+ * Builds the automated caution comment (starting with `⚠️ **`) posted when a blank Issue needs a
+ * human decision. The Issue stays in `Backlog` (it is NOT moved to `Wait`).
  */
 export function buildBlankIssueWaitComment({
   decisionReason,
@@ -237,18 +254,19 @@ export function buildBlankIssueWaitComment({
     String(decisionReason ?? "").trim() ||
     "Issue 本文が未記載のため、仕様確定にあたり設計判断・要件の確認が必要です。";
   return [
-    "⚠️ **人間の判断が必要です（Status: `Wait`）**: タイトルのみの Issue のため本文は変更せず、Status を **`Wait`** に移動しました。",
+    `⚠️ **人間の判断が必要です（Status: \`Backlog\`）**: タイトルのみの Issue のため本文は変更せず、Status は **\`Backlog\`** のまま \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを付与しました。`,
     "",
     `**確認事項**: ${reason}`,
     "",
     `- 初期 Impact: **${impact}** / 初期 Severity: **${severity}**`,
-    `- 次のアクション: Issue 本文に要件を追記するか、このコメントへの回答を Issue コメントで記載してください。AI に実装させる場合は \`${aiLabel}\` と \`status:ready\` ラベルを付与してください。`,
+    `- 次のアクション: Issue 本文に要件を追記するか、このコメントへの回答を Issue コメントで記載してください。判断が済んだら \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを外し、AI に実装させる場合は \`${aiLabel}\` と \`status:ready\` ラベルを付与してください（ラベルが残ったまま Ready にすると \`Wait\` へ移動します）。`,
   ].join("\n");
 }
 
 /**
  * Gate 1 (Ready -> InProgress | Wait | Skip):
  * - First checks that the Issue carries the `AI` tag (`aiLabel`). Without `AI`, AI does NOT touch or escalate the Issue (human-owned task).
+ * - If the `human-decision-required` label still remains, escalates to Wait (even when Gate 1 is disabled).
  * - When `gate1.enabled === false`, skips risk-matrix gating and proceeds directly to InProgress.
  * - Otherwise checks the configured 3x3 Impact x Severity `riskMatrix` (respecting `gate1.requireRiskLabels`).
  */
@@ -266,6 +284,15 @@ export function evaluateImplementationEligibility(
       skipWithoutEscalation: true,
       nextStatusOnReject: null,
       reason: `Issue does not carry required "${aiLabel}" label; skipping AI implementation.`,
+    };
+  }
+
+  if (labelNames.includes(LABEL_HUMAN_DECISION_REQUIRED)) {
+    return {
+      eligible: false,
+      skipWithoutEscalation: false,
+      nextStatusOnReject: "wait",
+      reason: `Issue still carries "${LABEL_HUMAN_DECISION_REQUIRED}" label (unresolved human decision). Escalating to Wait.`,
     };
   }
 
@@ -1030,6 +1057,9 @@ export function evaluateSpecWriteEligibility({
     if (hasSpecMarker(issueBody)) {
       return result(false, "Spec marker already present; skipping AI spec generation.");
     }
+    if (currentLabels.includes(LABEL_HUMAN_DECISION_REQUIRED)) {
+      return result(false, `Issue carries "${LABEL_HUMAN_DECISION_REQUIRED}" label (awaiting human decision); skipping AI spec generation.`);
+    }
     if (effectiveStatusKey !== "backlog") {
       return result(false, "Issue is not in Backlog; skipping AI spec generation.");
     }
@@ -1072,7 +1102,8 @@ export function normalizeDecomposedChildTask(
     impact,
     severity,
     aiEligible,
-    initialStatusKey: aiEligible ? "backlog" : "wait",
+    // Backlog Issues are never escalated to Wait; human-owned tasks stay in Backlog without the AI label
+    initialStatusKey: "backlog",
   };
 }
 

@@ -121,17 +121,17 @@ flowchart LR
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
 | **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票し、統合ブランチ `ai/project-<N>` を作成（`project-decomposer.yml`）。子 Issueの PRはこの統合ブランチ向けに作られ、全子 Issueが `Release` になると統合 PRが作られます。 |
-| **`Backlog`** | 👤🤖 | Issue作成 / `Backlog`（本文未記載）への `AI` ラベル付与 | AI がコードや Issueコメントを読み、仕様・受け入れ条件・Impact / Severity を Issue本文に追記（`spec-writer.yml`）。カンバン上で Draft から Issue化した場合など、`Backlog` で本文が空（または HTML コメントのみ）の Issueに `AI` ラベルを付けたとき（または `AI` 付き Issueが `status:backlog` になったとき）も同様に追記します（すでに人が本文を書いている場合は上書きしません）。判断が必要なら `Wait` へ（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記して `Wait` へ）。 |
-| **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前にリスク表をチェック。`AI` ラベルがなければカンバンの同期だけ行います。 |
+| **`Backlog`** | 👤🤖 | Issue作成 / `Backlog`（本文未記載）への `AI` ラベル付与 | AI がコードや Issueコメントを読み、仕様・受け入れ条件・Impact / Severity を Issue本文に追記（`spec-writer.yml`）。カンバン上で Draft から Issue化した場合など、`Backlog` で本文が空（または HTML コメントのみ）の Issueに `AI` ラベルを付けたとき（または `AI` 付き Issueが `status:backlog` になったとき）も同様に追記します（すでに人が本文を書いている場合は上書きしません）。判断が必要でも `Wait` へは移さず `Backlog` のまま、本文のバナーと `human-decision-required` ラベルで知らせます（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記します）。 |
+| **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前に `human-decision-required` ラベルの有無とリスク表をチェックし、ラベルが残っているかリスク表で不可なら `Wait` へ。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
 | **`Release`** | 🤖👤 | 人が PRを Approve / 子・単体 Issueの Close | **子 Issueおよび親のない Issueの完了状態**。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズ（`deploy-and-loop.yml`）。 |
 | **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人の判断待ち。理由を Issueにコメントします（下記参照）。 |
 | **`Done`** | 🤖👤 | 統合 PRのマージ / Project を Close | **Project（親 Issue）の完了状態**。人が統合 PRをレビューしてマージするか、親 Issueを Close すると `Done` に移ります。 |
 
-`Wait` になる主なケース:
+`Wait` になる主なケース（`Backlog` の Issue は `Wait` へ移さず、`Ready` 以降でのみ移します）:
 
-- 仕様があいまい
+- `human-decision-required` ラベル（仕様があいまいで人の判断が必要）が残ったまま `AI` + `status:ready` を付けた
 - リスク表で「人が対応すべき」と判定された
 - lint / test などが失敗した
 - 触ってはいけないファイルを変更した、または変更量が上限を超えた
