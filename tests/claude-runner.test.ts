@@ -58,7 +58,7 @@ describe("extractJsonFromModelOutput error handling", () => {
         const prefix = "Claude Code reported an error (subtype: error_during_execution): ";
         assert.ok(err.message.startsWith(prefix));
         const resultPart = err.message.slice(prefix.length);
-        assert.ok(resultPart.length <= MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS);
+        assert.equal(resultPart.length, MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS);
         return true;
       },
     );
@@ -79,6 +79,28 @@ describe("extractJsonFromModelOutput error handling", () => {
     assert.throws(
       () => extractJsonFromModelOutput(input),
       /Failed to parse JSON object in model output/,
+    );
+  });
+
+  it("previews from the JSON start when the parse fails after a long preamble", () => {
+    const preamble = "p".repeat(MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS + 100);
+    assert.throws(
+      () => extractJsonFromModelOutput(`${preamble} {"broken": tru}`),
+      (err: unknown) =>
+        err instanceof Error &&
+        err.message.includes("Failed to parse JSON object in model output") &&
+        err.message.includes('{"broken": tru}'),
+    );
+  });
+
+  it("throws when an event-array output ends with an is_error result event", () => {
+    const input = JSON.stringify([
+      { type: "system", subtype: "init" },
+      { type: "result", subtype: "error_max_turns", is_error: true, result: 'oops {"a":1}' },
+    ]);
+    assert.throws(
+      () => extractJsonFromModelOutput(input),
+      /Claude Code reported an error \(subtype: error_max_turns\)/,
     );
   });
 
@@ -115,6 +137,22 @@ describe("extractJsonFromModelOutput regressions", () => {
 
   it("returns a plain JSON object as-is", () => {
     assert.deepEqual(extractJsonFromModelOutput('{"impact":"Low"}'), { impact: "Low" });
+  });
+
+  it("extracts JSON from the result event of an event-array output", () => {
+    const input = JSON.stringify([
+      { type: "system", subtype: "init" },
+      { type: "assistant", message: { content: [] } },
+      { type: "result", subtype: "success", is_error: false, result: '{"impact":"Low"}' },
+    ]);
+    assert.deepEqual(extractJsonFromModelOutput(input), { impact: "Low" });
+  });
+
+  it("returns a plain model object with a string result property as-is", () => {
+    assert.deepEqual(extractJsonFromModelOutput('{"result":"ok","impact":"Low"}'), {
+      result: "ok",
+      impact: "Low",
+    });
   });
 
   it("extracts JSON from a non-error envelope result string", () => {

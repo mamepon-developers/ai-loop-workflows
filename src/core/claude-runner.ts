@@ -16,6 +16,25 @@ export interface ClaudeInvokeOptions {
   oidcConfig?: Partial<AnthropicOidcConfig>;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Returns the Claude Code CLI result envelope (`{"type":"result",...}`).
+ * Some CLI versions emit an event array, in which case the last `result` event is used.
+ */
+function findResultEnvelope(outer: unknown): Record<string, unknown> | undefined {
+  if (Array.isArray(outer)) {
+    for (let i = outer.length - 1; i >= 0; i--) {
+      const event: unknown = outer[i];
+      if (isPlainObject(event) && event.type === "result") return event;
+    }
+    return undefined;
+  }
+  return isPlainObject(outer) && outer.type === "result" ? outer : undefined;
+}
+
 /**
  * Extracts a structured JSON object from Claude Code `--output-format json` envelope
  * or plain/fenced text output.
@@ -37,8 +56,8 @@ export function extractJsonFromModelOutput<T = Record<string, unknown>>(
     outer = undefined;
   }
 
-  if (outer && typeof outer === "object" && !Array.isArray(outer)) {
-    const envelope = outer as Record<string, unknown>;
+  const envelope = findResultEnvelope(outer);
+  if (envelope) {
     const subtype = typeof envelope.subtype === "string" ? envelope.subtype : "unknown";
     if (envelope.is_error === true) {
       const resultPreview =
@@ -47,13 +66,13 @@ export function extractJsonFromModelOutput<T = Record<string, unknown>>(
           : "";
       throw new Error(`Claude Code reported an error (subtype: ${subtype}): ${resultPreview}`);
     }
-    if (typeof envelope.result === "string") {
-      candidate = envelope.result.trim();
-    } else if (envelope.type === "result") {
+    if (typeof envelope.result !== "string") {
       throw new Error(`Claude Code envelope did not contain a string result (subtype: ${subtype})`);
-    } else {
-      return envelope as T;
     }
+    candidate = envelope.result.trim();
+  } else if (isPlainObject(outer)) {
+    // The model emitted a plain JSON object directly (not a CLI envelope).
+    return outer as T;
   }
 
   const stripped = candidate
@@ -74,7 +93,7 @@ export function extractJsonFromModelOutput<T = Record<string, unknown>>(
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Failed to parse JSON object in model output: ${reason}: ${stripped.slice(0, MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS)}`,
+      `Failed to parse JSON object in model output: ${reason}: ${stripped.slice(start, start + MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS)}`,
       { cause: err },
     );
   }
