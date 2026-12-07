@@ -267,6 +267,15 @@ export function runQualityGates(
 export const parseNumstat = (numstatOutput: string): DiffFileStatDto[] => [
   ...diffGuardrailLogic.parseNumstat(numstatOutput),
 ];
+export const globToRegExp = (glob: string): RegExp =>
+  diffGuardrailLogic.globToRegExp(glob);
+export const matchesAnyGlob = (
+  filePath: string,
+  globs: readonly string[],
+): string[] => [...diffGuardrailLogic.matchesAnyGlob(filePath, globs)];
+export const detectTestDeletions = (rawDiffOutput: string): string[] => [
+  ...diffGuardrailLogic.detectTestDeletions(rawDiffOutput),
+];
 export function evaluateDiffGuardrails({
   numstatOutput,
   rawDiffOutput = "",
