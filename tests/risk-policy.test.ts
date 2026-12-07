@@ -17,6 +17,7 @@ import {
   evaluateSpecWriterEligibility,
   extractLinkedIssueNumber,
   formatAllowedRiskCells,
+  hasHumanDecisionRequiredLabel,
   formatHumanIssueComments,
   formatPullRequestReviewFeedback,
   hasAiLabel,
@@ -32,6 +33,7 @@ import {
   resolveKanbanSyncIntent,
   resolveStatusKeyFromBoardOption,
   resolveTerminalStatusKey,
+  shouldDeferBlankIssueSpec,
   shouldDeferBlankIssueSpecOnWait,
   stripHtmlComments,
 } from "../src/policies/risk-policy.ts";
@@ -54,7 +56,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     );
     assert.equal(
       evaluateSpecInitialStatus({ needs_human_decision: true }),
-      "wait",
+      "backlog",
     );
   });
 
@@ -1001,7 +1003,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       severity: "Low",
     });
     assert.equal(riskyChild.aiEligible, false);
-    assert.equal(riskyChild.initialStatusKey, "wait");
+    assert.equal(riskyChild.initialStatusKey, "backlog");
 
     const explicitHumanChild = normalizeDecomposedChildTask({
       title: "chore: update workflow permissions",
@@ -1010,7 +1012,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       severity: "Low",
     });
     assert.equal(explicitHumanChild.aiEligible, false);
-    assert.equal(explicitHumanChild.initialStatusKey, "wait");
+    assert.equal(explicitHumanChild.initialStatusKey, "backlog");
 
     // 5. Spec Writer duplicate-execution suppression for title-only child sub-issues
     const projectParentSpec = evaluateSpecWriterEligibility({
@@ -1122,6 +1124,110 @@ describe("write-spec blank Issue Wait handling (keep body, comment instead)", ()
         { id: 2, body: fallback, user: { login: "pat-user", type: "User" } },
       ]),
       "(補足コメントなし)",
+    );
+  });
+});
+
+describe("Backlog Issues are never escalated to Wait (Ready onward only)", () => {
+  it("evaluateSpecInitialStatus returns backlog regardless of needs_human_decision", () => {
+    assert.equal(evaluateSpecInitialStatus({ needs_human_decision: true }), "backlog");
+    assert.equal(evaluateSpecInitialStatus({ needs_human_decision: false }), "backlog");
+    assert.equal(evaluateSpecInitialStatus({}), "backlog");
+  });
+
+  it("shouldDeferBlankIssueSpec defers only blank Issues that need a human decision", () => {
+    for (const issueBody of [null, "", "   \n", "<!-- only comment -->"]) {
+      assert.equal(shouldDeferBlankIssueSpec({ needsHumanDecision: true, issueBody }), true);
+      assert.equal(shouldDeferBlankIssueSpec({ needsHumanDecision: false, issueBody }), false);
+    }
+    assert.equal(
+      shouldDeferBlankIssueSpec({ needsHumanDecision: true, issueBody: "作成者の初期メモ: 設定画面を追加したい" }),
+      false,
+    );
+    assert.equal(shouldDeferBlankIssueSpec({ needsHumanDecision: undefined, issueBody: "" }), false);
+  });
+
+  it("buildBlankIssueWaitComment keeps the Issue in Backlog instead of moving to Wait", () => {
+    const comment = buildBlankIssueWaitComment({
+      decisionReason: "認証方式の選択が必要です。",
+      aiLabel: "AI",
+      impact: "Low",
+      severity: "Low",
+    });
+    assert.ok(comment.startsWith("⚠️ **"));
+    assert.match(comment, /Backlog/);
+    assert.match(comment, /human-decision-required/);
+    assert.doesNotMatch(comment, /`Wait`\*\* に移動しました|`Wait` に移動しました/);
+    assert.equal(isAutomatedSystemComment(comment), true);
+  });
+
+  it("normalizeDecomposedChildTask keeps human-owned child tasks in Backlog", () => {
+    const risky = normalizeDecomposedChildTask({ title: "x", ai_eligible: true, impact: "High", severity: "Low" });
+    assert.equal(risky.aiEligible, false);
+    assert.equal(risky.initialStatusKey, "backlog");
+    const human = normalizeDecomposedChildTask({ title: "y", ai_eligible: false, impact: "Low", severity: "Low" });
+    assert.equal(human.aiEligible, false);
+    assert.equal(human.initialStatusKey, "backlog");
+  });
+
+  it("Gate 1 escalates to Wait when human-decision-required remains at Ready", () => {
+    const labels = ["AI", "status:ready", "impact:low", "severity:low", "human-decision-required"];
+    const decision = evaluateImplementationEligibility(labels, "AI");
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.skipWithoutEscalation, false);
+    assert.equal(decision.nextStatusOnReject, "wait");
+    assert.match(decision.reason, /human-decision-required/);
+
+    const disabled = evaluateImplementationEligibility(labels, "AI", { gate1: { enabled: false } });
+    assert.equal(disabled.eligible, false);
+    assert.equal(disabled.skipWithoutEscalation, false);
+    assert.equal(disabled.nextStatusOnReject, "wait");
+
+    const noAi = evaluateImplementationEligibility(
+      ["status:ready", "impact:low", "severity:low", "human-decision-required"],
+      "AI",
+    );
+    assert.equal(noAi.eligible, false);
+    assert.equal(noAi.skipWithoutEscalation, true);
+    assert.equal(noAi.nextStatusOnReject, null);
+
+    const resolved = evaluateImplementationEligibility(["AI", "status:ready", "impact:low", "severity:low"], "AI");
+    assert.equal(resolved.eligible, true);
+  });
+
+  it("hasHumanDecisionRequiredLabel matches case-insensitively and ignores surrounding whitespace", () => {
+    assert.equal(hasHumanDecisionRequiredLabel(["AI", "human-decision-required"]), true);
+    assert.equal(hasHumanDecisionRequiredLabel([" Human-Decision-Required "]), true);
+    assert.equal(hasHumanDecisionRequiredLabel(["AI", "status:ready"]), false);
+    assert.equal(hasHumanDecisionRequiredLabel([]), false);
+
+    const decision = evaluateImplementationEligibility(
+      ["AI", "status:ready", "impact:low", "severity:low", "Human-Decision-Required"],
+      "AI",
+    );
+    assert.equal(decision.eligible, false);
+    assert.equal(decision.nextStatusOnReject, "wait");
+
+    const spec = evaluateSpecWriteEligibility({
+      eventAction: "labeled",
+      issueState: "open",
+      issueBody: "",
+      currentLabels: ["AI", "status:backlog", "HUMAN-DECISION-REQUIRED"],
+    });
+    assert.equal(spec.eligible, false);
+  });
+
+  it("labeled spec write is skipped for blank Backlog Issues carrying human-decision-required (no re-run loop)", () => {
+    const base = { eventAction: "labeled", issueState: "open", issueBody: "" };
+    const flagged = evaluateSpecWriteEligibility({
+      ...base,
+      currentLabels: ["AI", "status:backlog", "human-decision-required"],
+    });
+    assert.equal(flagged.eligible, false);
+    assert.match(flagged.reason, /human-decision-required/);
+    assert.equal(
+      evaluateSpecWriteEligibility({ ...base, currentLabels: ["AI", "status:backlog"] }).eligible,
+      true,
     );
   });
 });

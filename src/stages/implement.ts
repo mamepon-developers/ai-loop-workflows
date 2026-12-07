@@ -11,6 +11,7 @@ import {
   DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   DEFAULT_TEMP_DIR,
   GITHUB_WEB_BASE_URL,
+  LABEL_HUMAN_DECISION_REQUIRED,
   MAX_PROMPT_DIFF_CHARS,
 } from "../core/constants.ts";
 import {
@@ -42,6 +43,7 @@ import {
   formatAllowedRiskCells,
   formatHumanIssueComments,
   formatPullRequestBaseBranchNote,
+  hasHumanDecisionRequiredLabel,
   resolveImplementationBaseBranch,
 } from "../policies/risk-policy.ts";
 import type {
@@ -74,7 +76,7 @@ if (!eligibility.eligible && eligibility.skipWithoutEscalation) {
   process.exit(0);
 }
 
-// Gate 1: AI-tagged tasks outside configured risk matrix require human judgment -> escalate to Wait
+// Gate 1: AI-tagged tasks with unresolved human decisions or outside the configured risk matrix -> escalate to Wait
 if (!eligibility.eligible) {
   console.log(`[implement] Escalating to Wait: ${eligibility.reason}`);
   await gh.syncIssueKanban({
@@ -83,11 +85,13 @@ if (!eligibility.eligible) {
     board: config.board,
     statusKey: eligibility.nextStatusOnReject ?? "wait",
   });
-  const allowedCells = formatAllowedRiskCells(config.guardrails.riskMatrix);
+  const guidance = hasHumanDecisionRequiredLabel(labelNames)
+    ? `未解決の人間判断（\`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベル）が残っています（現在のラベル: \`${labelNames.join(", ")}\`）。Issue 本文・コメントで判断内容を確定し、\`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを外した上で再度 \`status:ready\` を付与してください。`
+    : `\`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行う設定は ${formatAllowedRiskCells(config.guardrails.riskMatrix)} です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスク分割または \`.github/ai-loop.config.json\` の \`guardrails.riskMatrix\` 設定を見直した上で再度 \`status:ready\` を付与してください。`;
   await gh.commentIssue(
     repo,
     issueNumber,
-    `⏸️ **人間の対応・判断が必要です（Status: \`Wait\` へ移動）**: \`${config.aiLabel}\` タグ付きタスクで AI が自動実装を行う設定は ${allowedCells} です（現在のラベル: \`${labelNames.join(", ")}\`）。人間が直接実装するか、タスク分割または \`.github/ai-loop.config.json\` の \`guardrails.riskMatrix\` 設定を見直した上で再度 \`status:ready\` を付与してください。`,
+    `⏸️ **人間の対応・判断が必要です（Status: \`Wait\` へ移動）**: ${guidance}\n\n- 判定理由: ${eligibility.reason}`,
   );
   process.exit(0);
 }
