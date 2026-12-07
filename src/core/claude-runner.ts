@@ -29,15 +29,31 @@ export function extractJsonFromModelOutput<T = Record<string, unknown>>(
   }
 
   let candidate = trimmed;
+  let outer: unknown;
   try {
-    const outer = JSON.parse(trimmed) as Record<string, unknown>;
-    if (outer && typeof outer === "object" && typeof outer.result === "string") {
-      candidate = outer.result.trim();
-    } else if (outer && typeof outer === "object" && !Array.isArray(outer)) {
-      return outer as T;
-    }
+    outer = JSON.parse(trimmed);
   } catch {
     // Raw output is text containing JSON
+    outer = undefined;
+  }
+
+  if (outer && typeof outer === "object" && !Array.isArray(outer)) {
+    const envelope = outer as Record<string, unknown>;
+    const subtype = typeof envelope.subtype === "string" ? envelope.subtype : "unknown";
+    if (envelope.is_error === true) {
+      const resultPreview =
+        typeof envelope.result === "string"
+          ? envelope.result.slice(0, MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS)
+          : "";
+      throw new Error(`Claude Code reported an error (subtype: ${subtype}): ${resultPreview}`);
+    }
+    if (typeof envelope.result === "string") {
+      candidate = envelope.result.trim();
+    } else if (envelope.type === "result") {
+      throw new Error(`Claude Code envelope did not contain a string result (subtype: ${subtype})`);
+    } else {
+      return envelope as T;
+    }
   }
 
   const stripped = candidate
@@ -53,7 +69,15 @@ export function extractJsonFromModelOutput<T = Record<string, unknown>>(
     );
   }
 
-  return JSON.parse(stripped.slice(start, end + 1)) as T;
+  try {
+    return JSON.parse(stripped.slice(start, end + 1)) as T;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Failed to parse JSON object in model output: ${reason}: ${stripped.slice(0, MAX_MODEL_OUTPUT_ERROR_PREVIEW_CHARS)}`,
+      { cause: err },
+    );
+  }
 }
 
 function spawnAsync(
