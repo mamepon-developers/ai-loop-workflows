@@ -239,7 +239,7 @@ flowchart TB
     WF["reusable-*.yml"] --> STAGES["src/stages/*.ts<br/>(薄い起動シム)"]
     STAGES -->|"createContainer()"| DI["src/di.config.ts<br/>(Composition Root)"]
     DI -. "interfaces/I*.ts と implement/*.ts を結合" .-> ROUTER
-    STAGES -->|"run(stage)"| ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"]
+    STAGES --> ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"]
     ROUTER --> HANDLER["handler<br/>*Handler (11)"]
     HANDLER --> LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
     HANDLER --> PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
@@ -247,18 +247,6 @@ flowchart TB
     ROUTER -->|"現在状態の取得"| GH[("GitHub API")]
     PRESENTER -->|"Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT"| GH
     REPOSITORY --> CLAUDE[("Claude Code CLI / Anthropic OIDC")]
-
-    subgraph CORE["core/ (src/ への依存禁止)"]
-        direction LR
-        VO["vo"] ~~~ DTO["dto"] ~~~ CONST["constants"] ~~~ ERR["errors"] ~~~ UTIL["utility"]
-    end
-
-    STAGES --> CORE
-    ROUTER --> CORE
-    HANDLER --> CORE
-    LOGIC --> CORE
-    PRESENTER --> CORE
-    REPOSITORY --> CORE
 ```
 
 ### 5.2 実行シーケンス（例: `write-spec`）

@@ -24,9 +24,18 @@ describe("README architecture diagrams", () => {
   it("contains a layer flowchart with WorkflowRouter / di.config.ts / logic / presenter / repository in section 5", () => {
     const flow = mermaidBlocks(directorySection(README)).find((b) => /^\s*(flowchart|graph)\b/.test(b));
     assert.ok(flow, "section 5 should contain a mermaid flowchart");
-    for (const keyword of ["WorkflowRouter", "di.config.ts", "stages", "router", "handler", "logic", "presenter", "repository", "core"]) {
+    for (const keyword of ["WorkflowRouter", "di.config.ts", "stages", "router", "handler", "logic", "presenter", "repository"]) {
       assert.ok(flow.includes(keyword), `layer flowchart should mention ${keyword}`);
     }
+  });
+
+  it("omits the core subgraph, edges to CORE and the run(stage) label from the section 5 layer flowchart", () => {
+    const flow = mermaidBlocks(directorySection(README)).find((b) => /^\s*(flowchart|graph)\b/.test(b));
+    assert.ok(flow, "section 5 should contain a mermaid flowchart");
+    assert.ok(!flow.includes("subgraph CORE"), "layer flowchart should not contain the core subgraph");
+    assert.doesNotMatch(flow, /-->\s*CORE\b/, "layer flowchart should not contain edges to CORE");
+    assert.ok(!flow.includes("run(stage)"), "layer flowchart should not contain the run(stage) label");
+    assert.match(flow, /STAGES --> ROUTER\[/, "layer flowchart should keep the unlabeled STAGES --> ROUTER edge");
   });
 
   it("contains a sequenceDiagram describing the write-spec execution flow", () => {
