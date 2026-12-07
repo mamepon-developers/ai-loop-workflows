@@ -34,7 +34,7 @@ export class ProjectLogic implements IProjectLogic {
   resolveImplementationBaseBranch({ defaultBranch, parentIssueNumber, parentLabels = [], parentEvents = [], projectBranchExists = false, projectBranchPattern = DEFAULT_PROJECT_BASE_BRANCH_PATTERN }: Parameters<IProjectLogic["resolveImplementationBaseBranch"]>[0]): ImplementationBaseBranchDecisionDto {
     if (!parentIssueNumber?.isValid() || !this.kanbanLogic.resolveLatestStatus(parentLabels, parentEvents)?.equals(KanbanStatus.Project)) return { baseBranch: defaultBranch, isProjectBranch: false, reason: "No active parent Project." };
     const projBranch = this.buildProjectBaseBranch(parentIssueNumber, projectBranchPattern);
-    return projectBranchExists ? { baseBranch: projBranch, isProjectBranch: true, reason: `Targeting "${projBranch.getValue()}".` } : { baseBranch: defaultBranch, isProjectBranch: false, reason: `Branch "${projBranch.getValue()}" missing.` };
+    return projectBranchExists ? { baseBranch: projBranch, isProjectBranch: true, reason: `Parent #${parentIssueNumber.getValue()} is a Project with integration branch "${projBranch.getValue()}".` } : { baseBranch: defaultBranch, isProjectBranch: false, reason: `Parent #${parentIssueNumber.getValue()} is a Project, but integration branch "${projBranch.getValue()}" is missing.` };
   }
   evaluateParentProjectCompletion({ parentState, parentLabels, parentEvents = [], parentBoardStatusOptionName = "", statuses, subIssues }: Parameters<IProjectLogic["evaluateParentProjectCompletion"]>[0]): ParentProjectCompletionDecisionDto {
     if (subIssues.length === 0) return { shouldComplete: false, reason: "No sub-issues." };
@@ -44,6 +44,6 @@ export class ProjectLogic implements IProjectLogic {
     return pending.length > 0 ? { shouldComplete: false, reason: `Pending: ${pending.map((c) => `#${c.issueNumber.getValue()}`).join(", ")}.` } : { shouldComplete: true, reason: `All ${subIssues.length} sub-issue(s) released (state="${parentState}").` };
   }
   evaluateProjectIntegrationAction({ projectBranchExists, existingIntegrationPrNumber }: Parameters<IProjectLogic["evaluateProjectIntegrationAction"]>[0]): ProjectIntegrationActionDto {
-    return !projectBranchExists ? { action: "skip_no_integration_branch", reason: "No integration branch." } : existingIntegrationPrNumber?.isValid() ? { action: "already_open", reason: `PR #${existingIntegrationPrNumber.getValue()} already open.` } : { action: "open_integration_pr", reason: "Ready to open integration PR." };
+    return !projectBranchExists ? { action: "skip_no_integration_branch", reason: "No Project integration branch exists; parent Project stays open until it is closed manually or an integration PR is merged." } : existingIntegrationPrNumber?.isValid() ? { action: "already_open", reason: `PR #${existingIntegrationPrNumber.getValue()} already open.` } : { action: "open_integration_pr", reason: "Ready to open integration PR." };
   }
 }

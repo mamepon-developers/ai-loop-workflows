@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import * as constantsModule from "../src/core/constants.ts";
-import * as githubClientModule from "../src/core/github-client.ts";
-import { DEFAULT_CONFIG, normalizeConfig } from "../src/core/config-loader.ts";
+import * as constantsModule from "../core/entities/constants/index.ts";
+import * as githubClientModule from "../core/entities/utility/GitHubHttpClient.ts";
 import {
   CLAUDE_MAX_TURNS,
   DEFAULT_AI_LABEL,
@@ -15,21 +14,21 @@ import {
   LABEL_COLORS,
   LABEL_DESCRIPTIONS,
   LABEL_STATUS_PROJECT,
-  MAX_INLINE_DIFF_HUNK_CHARS,
-  MAX_PROMPT_DIFF_CHARS,
   PR_SECTION_END_MARKER,
   PR_SECTION_START_MARKER,
   PROJECT_DECOMPOSED_MARKER,
   SPEC_GENERATED_MARKER,
-} from "../src/core/constants.ts";
+} from "../core/entities/constants/index.ts";
 import {
+  DEFAULT_CONFIG,
+  MAX_INLINE_DIFF_HUNK_CHARS,
+  MAX_PROMPT_DIFF_CHARS,
+  normalizeConfig,
   PR_SECTION_END,
   PR_SECTION_START,
-} from "../src/core/template-engine.ts";
-import {
   PROJECT_DECOMPOSED_MARKER as POLICY_PROJECT_DECOMPOSED_MARKER,
   SPEC_GENERATED_MARKER as POLICY_SPEC_MARKER,
-} from "../src/policies/risk-policy.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
 const readRepoFile = (rel: string): string =>

@@ -55,13 +55,15 @@ export class KanbanPresenter implements IKanbanPresenter {
       return (await this.http.graphql<{ addProjectV2ItemById: { item: { id: string } } }>(`mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`, { p: projectId, c: contentId })).addProjectV2ItemById.item.id;
     } catch (err) {
       if (!/already exists/i.test(String(err))) throw err;
-      let cursor: string | null = null;
-      for (let page = 0; page < MAX_BOARD_ITEMS_PAGES; page++) {
-        const q: { node?: { projectItems?: { pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }; nodes?: Array<{ id?: string; isArchived?: boolean; project?: { id?: string } | null } | null> } } | null } = await this.http.graphql(`query($c: ID!, $cur: String) { node(id: $c) { ... on Issue { projectItems(first: ${GITHUB_MAX_PER_PAGE}, after: $cur, includeArchived: true) { pageInfo { hasNextPage endCursor } nodes { id isArchived project { id } } } } } }`, { c: contentId, cur: cursor });
-        const hit = (q?.node?.projectItems?.nodes ?? []).find((n) => Boolean(n?.id) && n?.project?.id === projectId);
-        if (hit?.id) { if (hit.isArchived) await this.http.graphql(`mutation($p: ID!, $i: ID!) { unarchiveProjectV2Item(input: { projectId: $p, itemId: $i }) { item { id } } }`, { p: projectId, i: hit.id }).catch(() => {}); return hit.id; }
-        if (!q?.node?.projectItems?.pageInfo?.hasNextPage || !q.node.projectItems.pageInfo.endCursor) break;
-        cursor = q.node.projectItems.pageInfo.endCursor;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let cursor: string | null = null;
+        for (let page = 0; page < MAX_BOARD_ITEMS_PAGES; page++) {
+          const q: { node?: { projectItems?: { pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }; nodes?: Array<{ id?: string; isArchived?: boolean; project?: { id?: string } | null } | null> } } | null } = await this.http.graphql(`query($c: ID!, $cur: String) { node(id: $c) { ... on Issue { projectItems(first: ${GITHUB_MAX_PER_PAGE}, after: $cur, includeArchived: true) { pageInfo { hasNextPage endCursor } nodes { id isArchived project { id } } } } } }`, { c: contentId, cur: cursor });
+          const hit = (q?.node?.projectItems?.nodes ?? []).find((n) => Boolean(n?.id) && n?.project?.id === projectId);
+          if (hit?.id) { if (hit.isArchived) await this.http.graphql(`mutation($projectId: ID!, $itemId: ID!) { unarchiveProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) { item { id } } }`, { projectId, itemId: hit.id }).catch(() => {}); return hit.id; }
+          if (!q?.node?.projectItems?.pageInfo?.hasNextPage || !q.node.projectItems.pageInfo.endCursor) break;
+          cursor = q.node.projectItems.pageInfo.endCursor;
+        }
       }
       throw err;
     }
@@ -77,7 +79,7 @@ export class KanbanPresenter implements IKanbanPresenter {
     const itemId = await this.ensureItemId(project.id, issue.node_id);
     for (const [fieldName, optVal] of [[board.fields.status, status ? board.statuses[status.getValue()] : ""], [board.fields.impact, impact ? impact.getValue() : ""], [board.fields.severity, severity ? severity.getValue() : ""]] as const) {
       const field = optVal ? project.fields.nodes.find((f) => f?.name && normKey(f.name) === normKey(fieldName)) : undefined, option = field?.options?.find((o) => normKey(o.name) === normKey(optVal));
-      if (field?.id && option?.id) await this.http.graphql(`mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: { projectId: $p, itemId: $i, fieldId: $f, value: { singleSelectOptionId: $o } }) { projectV2Item { id } } }`, { p: project.id, i: itemId, f: field.id, o: option.id });
+      if (field?.id && option?.id) await this.http.graphql(`mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) { updateProjectV2ItemFieldValue(input: { projectId: $projectId, itemId: $itemId, fieldId: $fieldId, value: { singleSelectOptionId: $optionId } }) { projectV2Item { id } } }`, { projectId: project.id, itemId, fieldId: field.id, optionId: option.id });
     }
     return { projectItemId: itemId };
   }

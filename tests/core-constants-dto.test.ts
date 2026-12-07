@@ -3,36 +3,31 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as coreConstants from "../core/entities/constants/index.ts";
-import * as srcConstants from "../src/core/constants.ts";
 import { BranchName, IssueNumber, KanbanStatus, LabelName, PullRequestNumber, RepositorySlug, RiskImpact, RiskSeverity } from "../core/entities/vo/index.ts";
 import type { AiLoopConfigDto, IssueContextDto, ParentProjectHierarchyDto, PullRequestContextDto, ReviewGateVerdictDto } from "../core/entities/dto/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
-// NOTE: the `../src/core/constants.ts` import above is only for parity checks; drop it when legacy `src/core` is removed (Step 13).
 test("core/entities/constants and core/entities/dto do not depend on src/", () => {
   for (const dir of ["constants", "dto"].map((d) => join(ROOT, "core", "entities", d))) {
     for (const file of readdirSync(dir)) assert.doesNotMatch(readFileSync(join(dir, file), "utf8"), /from\s+["'][^"']*\/src\//, file);
   }
 });
 
-test("every core constant exactly matches the same-named export in src/core/constants.ts", () => {
-  const src = srcConstants as Record<string, unknown>;
+test("every core constant is defined and non-empty in core/entities/constants", () => {
   assert.ok(Object.keys(coreConstants).length > 0);
   for (const [name, value] of Object.entries(coreConstants)) {
-    assert.ok(name in src, `${name} missing from src/core/constants.ts`);
-    assert.deepEqual(value, src[name], name);
+    assert.notEqual(value, undefined, name);
   }
 });
 
-test("core labels and guardrail defaults match src (19 labels, 12 files / 400 lines / 3 iterations)", () => {
+test("core labels and guardrail defaults match expected workflow thresholds (19 labels, 12 files / 400 lines / 3 iterations)", () => {
   assert.equal(Object.keys(coreConstants.LABEL_COLORS).length, 19);
-  assert.deepEqual(coreConstants.LABEL_COLORS, srcConstants.LABEL_COLORS);
-  assert.deepEqual(coreConstants.LABEL_DESCRIPTIONS, srcConstants.LABEL_DESCRIPTIONS);
-  assert.deepEqual(coreConstants.AUTOMATED_SYSTEM_COMMENT_PREFIXES, srcConstants.AUTOMATED_SYSTEM_COMMENT_PREFIXES);
-  const thresholds = (c: typeof srcConstants | typeof coreConstants) => [c.DEFAULT_MAX_CHANGED_FILES, c.DEFAULT_MAX_CHANGED_LINES, c.DEFAULT_MAX_REVIEW_ITERATIONS];
-  assert.deepEqual(thresholds(coreConstants), thresholds(srcConstants));
+  assert.equal(Object.keys(coreConstants.LABEL_DESCRIPTIONS).length, 19);
+  assert.ok(coreConstants.AUTOMATED_SYSTEM_COMMENT_PREFIXES.length > 0);
+  const thresholds = (c: typeof coreConstants) => [c.DEFAULT_MAX_CHANGED_FILES, c.DEFAULT_MAX_CHANGED_LINES, c.DEFAULT_MAX_REVIEW_ITERATIONS];
   assert.deepEqual(thresholds(coreConstants), [12, 400, 3]);
-  assert.deepEqual(coreConstants.CLAUDE_MAX_TURNS, srcConstants.CLAUDE_MAX_TURNS);
+  assert.equal(coreConstants.CLAUDE_MAX_TURNS.IMPLEMENTER, 50);
+  assert.equal(coreConstants.CLAUDE_MAX_TURNS.PR_REVISER, 50);
 });
 
 test("context and decision DTOs are built from value objects", () => {

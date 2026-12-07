@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import {
   createGitHubClient,
   GitHubRestError,
-} from "../src/core/github-client.ts";
+} from "./helpers/di-github-client-adapter.ts";
 
 const API = "https://api.github.com";
 

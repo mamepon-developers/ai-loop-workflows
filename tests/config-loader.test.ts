@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  DEFAULT_MAX_REVIEW_ITERATIONS,
+  DEFAULT_OUTPUT_LANGUAGE,
+} from "../core/entities/constants/index.ts";
+import {
   DEFAULT_CONFIG,
   formatLimitForPrompt,
   loadRepoConfig,
@@ -12,12 +16,8 @@ import {
   normalizeOutputLanguage,
   normalizeTemplatePath,
   parseConfigJson,
-} from "../src/core/config-loader.ts";
-import type { PartialAiLoopConfig } from "../src/types/domain.ts";
-import {
-  DEFAULT_MAX_REVIEW_ITERATIONS,
-  DEFAULT_OUTPUT_LANGUAGE,
-} from "../src/core/constants.ts";
+  type PartialAiLoopConfig,
+} from "./helpers/di-policy-adapters.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "ai-loop-config-"));

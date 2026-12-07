@@ -54,7 +54,8 @@ export class RiskLogic implements IRiskLogic {
     const labelStatus = this.kanbanLogic.resolveLatestStatus(currentLabels, issueEvents), effectiveStatus = labelStatus ?? (boardStatuses ? this.kanbanLogic.resolveStatusFromBoardOption(boardStatusOptionName, boardStatuses) : null);
     const isProject = !hasParent && (labelStatus?.equals(KanbanStatus.Project) || labelStatus?.equals(KanbanStatus.Done) || subIssueCount > 0), hasMarker = String(issueBody ?? "").includes(SPEC_GENERATED_MARKER);
     if (String(eventAction ?? "").trim().toLowerCase() === "labeled") {
-      const ok = String(issueState ?? "").trim().toLowerCase() === "open" && this.hasLabel(currentLabels, aiLabel) && !isProject && !hasParent && !hasMarker && !this.hasHumanDecisionRequiredLabel(currentLabels) && Boolean(effectiveStatus?.equals(KanbanStatus.Backlog)) && this.isIssueBodyEmptyOrCommentsOnly(issueBody);
+      if (this.hasHumanDecisionRequiredLabel(currentLabels)) return { eligible: false, effectiveStatus, syncProjectBoard: false, reason: `Carries "${LABEL_HUMAN_DECISION_REQUIRED}"; skipping labeled spec generation.` };
+      const ok = String(issueState ?? "").trim().toLowerCase() === "open" && this.hasLabel(currentLabels, aiLabel) && !isProject && !hasParent && !hasMarker && Boolean(effectiveStatus?.equals(KanbanStatus.Backlog)) && this.isIssueBodyEmptyOrCommentsOnly(issueBody);
       return { eligible: ok, effectiveStatus, syncProjectBoard: false, reason: ok ? "Eligible labeled Backlog Issue." : "Ineligible for labeled spec generation." };
     }
     return isProject ? { eligible: false, effectiveStatus, syncProjectBoard: true, reason: "Project parent issue." } : { eligible: !hasParent && !hasMarker, effectiveStatus, syncProjectBoard: false, reason: !hasParent && !hasMarker ? "Eligible." : "Child or already marked." };

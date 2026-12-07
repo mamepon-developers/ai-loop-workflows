@@ -6,13 +6,13 @@ import {
   BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER,
   DEFAULT_ISSUE_BRANCH_PATTERN,
   DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
-} from "../src/core/constants.ts";
+} from "../core/entities/constants/index.ts";
 import {
   expandBranchNamePattern,
   isValidBranchNamePattern,
   isValidGitBranchName,
   normalizeBranchNamePattern,
-} from "../src/policies/branch-naming-policy.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 describe("branch naming constants", () => {
   it("defines placeholder and default patterns while keeping legacy prefixes", () => {

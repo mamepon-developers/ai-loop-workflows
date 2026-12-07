@@ -213,7 +213,7 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
   `packageManager` に `"pnpm@10.11.0"` や `"yarn@4.5.0"` を指定した場合は Corepack でバージョンを揃えて実行し、`"npm"`（または `"npm@..."`）を指定した場合は Corepack を自動でスキップして Node.js 同梱の `npm` で `commands.install` を実行します。また、ビルドや Linter が不要なプロジェクトでは `commands.lint: ""` / `commands.build: ""` のように空文字にすると自動でスキップされます。
 
 - **依存関係と Claude Code CLI のキャッシュ**
-  各 Reusable Workflow（`reusable-*.yml`）では `src/stages/resolve-cache.ts` が `resolvePackageManagerCache`（`src/policies/cache-policy.ts`）を呼び出し、ロックファイル（`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`）が存在する場合はパッケージマネージャのストア・キャッシュを `actions/cache` で保存・復元します（ロックファイルが無いリポジトリでは自動でスキップしエラーになりません）。あわせて環境変数 `AI_LOOP_CLAUDE_CLI_PREFIX` のディレクトリを `actions/cache` で週次キャッシュし、キャッシュヒット時は Claude Code CLI の再インストールを省略します（未指定時は従来の `npm install -g`）。
+  各 Reusable Workflow（`reusable-*.yml`）では `src/stages/resolve-cache.ts` が `CacheLogic`（`src/logic/implement/CacheLogic.ts`）を呼び出し、ロックファイル（`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`）が存在する場合はパッケージマネージャのストア・キャッシュを `actions/cache` で保存・復元します（ロックファイルが無いリポジトリでは自動でスキップしエラーになりません）。あわせて環境変数 `AI_LOOP_CLAUDE_CLI_PREFIX` のディレクトリを `actions/cache` で週次キャッシュし、キャッシュヒット時は Claude Code CLI の再インストールを省略します（未指定時は従来の `npm install -g`）。
 
 - **フォーマッタによる関係ない差分を除外する**
   Biome / Prettier などのフォーマッタは、AI が触っていないファイルまで書き換えることがあります。これを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存の差分を記録しておき、AI が編集していないファイルの差分はコミット前に元に戻します。関係ない設定ファイルが変わってチェック② に引っかかる、ということを防げます。
@@ -225,7 +225,8 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 
 ## 5. ディレクトリ構成
 
-TypeScript は Node.js 24 で直接実行します（`--experimental-strip-types`）。ビルドは不要です。
+TypeScript は `tsx`（InversifyJS デコレータ対応）で直接実行します。ビルドは不要です。
+エンジン内部は独立した **`core/`（VO・DTO・定数・エラー/結果型・共通ユーティリティ）** と **`src/` 配下の 5 レイヤー（`router` / `handler` / `presenter` / `repository` / `logic`）＋ 起動シム `stages/`** で構成され、各レイヤーは `interfaces/I*.ts`（抽象）と `implement/*.ts`（`@injectable()` 具象）に分離して Composition Root（`src/di.config.ts`）で依存性逆転（DIP）結合しています。
 また、このリポジトリ自身にも呼び出し用ワークフロー（9本）と `.github/ai-loop.config.json`・`CLAUDE.md` を配置し、自身の開発に適用しています（`reusable-*.yml` と呼び出し用 `*.yml` は同一 `.github/workflows/` 内で共存します）。
 
 ```text
@@ -246,40 +247,44 @@ ai-loop-workflows/
 │       ├── reusable-deploy-and-loop.yml   # Release: スモークテスト・完了クローズ・次の Issue起票
 │       └── {kanban-sync,kanban-reconcile,project-decomposer,spec-writer,implementer,review-gate,revise-pr,approve-release,deploy-and-loop}.yml
 │
-├── src/
-│   ├── types/domain.ts                # 共通の型・8ステータスの定義
-│   ├── stages/                        # 各ワークフローの処理本体
-│   │   ├── sync-kanban.ts
-│   │   ├── reconcile-kanban.ts
-│   │   ├── decompose-project.ts
-│   │   ├── write-spec.ts
-│   │   ├── implement.ts
-│   │   ├── evaluate-gate.ts
-│   │   ├── revise-pr.ts
-│   │   ├── promote-release.ts
-│   │   ├── deploy-and-discover.ts
-│   │   └── resolve-cache.ts           # 依存関係・Claude Code CLI のキャッシュ設定を出力
-│   ├── policies/                      # 判定ロジック（副作用なし・単体テスト対象）
-│   │   ├── risk-policy.ts             # リスク表・Project分割/完了・手直し回数・競合などの判定
-│   │   ├── diff-guardrail-policy.ts   # 保護ファイル・変更量・テスト削除の判定
-│   │   └── cache-policy.ts            # ロックファイルからのキャッシュ設定判定
-│   └── core/                          # 外部とのやりとり
-│       ├── constants.ts               # ラベル名などの定数
-│       ├── config-loader.ts           # ai-loop.config.json の読み込み
-│       ├── template-engine.ts         # プロンプト・Markdown テンプレートの展開
-│       ├── oidc-auth.ts               # Anthropic の OIDC 認証
-│       ├── claude-runner.ts           # Claude Code CLI の実行
-│       ├── github-client.ts           # GitHub API（リトライ・Sub-issues付き）・ラベル・カンバン操作
-│       ├── shell-runner.ts            # パッケージマネージャ（Corepack / npm）・lint / test 実行
-│       └── paths.ts
+├── core/                              # 独立 Core 基盤（src/ への依存禁止）
+│   └── entities/
+│       ├── vo/                        # ValueObject 基底・IssueNumber / BranchName / KanbanStatus 等のドメイン VO
+│       ├── dto/                       # レイヤー間受け渡し用の VO ベース DTO
+│       ├── constants/                 # ラベル名・色・既定ガードレール・Claude CLI 設定等の定数
+│       ├── errors/                    # AppError / ErrorCode / LogicResult<T>
+│       └── utility/                   # GitHubHttpClient（リトライ付き）・TemplateRenderer・ShellExecutor・Paths
 │
-├── prompts/                           # Claude Code へのプロンプト（8本）
+├── src/                               # InversifyJS DI によるレイヤードエンジン実装
+│   ├── DITypes.ts                     # DI サービス識別子（Symbol.for）
+│   ├── di.config.ts                   # Composition Root（createContainer: 全 I* と具象 implement/* の結合）
+│   ├── router/                        # 起動受付層（GitHub 環境変数/API → VO 入り DTO 構築 → Handler ディスパッチ）
+│   │   ├── interfaces/                # IGitHubContextLoader, IWorkflowRouter
+│   │   └── implement/                 # GitHubContextLoader, WorkflowRouter
+│   ├── handler/                       # ワークフロー進行制御層（全体オーケストレーション）
+│   │   ├── interfaces/                # IAdvanceParentProjectHandler ほか全 11 Handler インターフェース
+│   │   └── implement/                 # SyncKanban / ReconcileKanban / DecomposeProject / WriteSpec / Implement / EvaluateGate / RevisePr / PromoteRelease / DeployAndDiscover / ResolveCache 等
+│   ├── presenter/                     # 外部変更・表示整形層（GitHub Issue / PR / Projects v2 / GITHUB_OUTPUT）
+│   │   ├── interfaces/                # IIssuePresenter, IPullRequestPresenter, IKanbanPresenter, IActionOutputPresenter
+│   │   └── implement/                 # IssuePresenter, PullRequestPresenter, KanbanPresenter, ActionOutputPresenter
+│   ├── repository/                    # AI エージェント実行・認証層（Anthropic OIDC / Claude Code CLI）
+│   │   ├── dto/                       # InternalClaudeInvocationDto
+│   │   ├── interfaces/                # IOidcAuthProvider, IClaudeRepository
+│   │   └── implement/                 # OidcAuthProviderImpl, ClaudeRepositoryImpl
+│   ├── logic/                         # 純粋ドメイン判定層（外部 I/O 非依存）
+│   │   ├── interfaces/                # IConfigLogic, IBranchLogic, ICacheLogic, IDiffGuardrailLogic, IRiskLogic, IKanbanLogic, IProjectLogic, IPrMergeLogic
+│   │   └── implement/                 # 設定正規化・ブランチ命名・キャッシュ計画・差分ガードレール・リスクGate・カンバン・Project・PRマージ判定
+│   └── stages/                        # Reusable Workflows から呼ばれる薄い DI Router 起動シム（全 10 本）
+│       └── {sync-kanban,reconcile-kanban,decompose-project,write-spec,implement,evaluate-gate,revise-pr,promote-release,deploy-and-discover,resolve-cache}.ts
+│
+├── prompts/                           # Claude Code へのプロンプト（9本）
 │   ├── project-decomposer.md          # Project をガードレール適合粒度の複数子 Issueに分割する
 │   ├── spec-writer.md                 # 仕様を書く
 │   ├── implementer.md                 # 実装する
 │   ├── acceptance-checker.md          # 受け入れ条件を確認する
 │   ├── review-judge.md                # 差分のリスク・仕様とのずれを確認する
 │   ├── pr-reviser.md                  # レビュー指摘を修正する
+│   ├── revision-summarizer.md         # レビュー修正サマリーとインライン返信を生成する
 │   ├── conflict-resolver.md           # マージの競合を解消する
 │   └── issue-discoverer.md            # 次の改善案を探す
 │
@@ -287,7 +292,8 @@ ai-loop-workflows/
 │   ├── github/                        # AI が作る Issue/ PRの本文テンプレート
 │   │   ├── issue/spec-body.md
 │   │   ├── issue/review-gate-comment.md
-│   │   └── pull-request/body.md
+│   │   ├── pull-request/body.md
+│   │   └── pull-request/project-body.md
 │   └── caller-repo/                   # プロダクト側にコピーするファイル一式
 │       ├── .github/ISSUE_TEMPLATE/    # Issueテンプレート
 │       ├── .github/ai-loop.config.json
@@ -297,7 +303,7 @@ ai-loop-workflows/
 │       ├── .github/scripts/smoke-test.sh    # スモークテストのひな形
 │       └── CLAUDE.md                  # Claude Code 向けの開発ルールのひな形
 ├── CLAUDE.md                          # このリポジトリ自身の Claude Code 開発ルール
-└── tests/                             # 単体テスト（node --test）
+└── tests/                             # 単体テスト・DI アーキテクチャ制約テスト（node --import tsx --test）
 ```
 
 ---
@@ -384,7 +390,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 
 #### 作成されるラベル19個
 
-`setup-labels.sh` が作成するラベルの一覧です。名前・色・説明（description）は `src/core/constants.ts` の `LABEL_COLORS` / `LABEL_DESCRIPTIONS` と一致しており、実行中にラベルが無い場合も同じ色・説明で自動作成されます（付与者: 👤 人間 / 🤖 AI）。
+`setup-labels.sh` が作成するラベルの一覧です。名前・色・説明（description）は `core/entities/constants/LabelsConst.ts` の `LABEL_COLORS` / `LABEL_DESCRIPTIONS` と一致しており、実行中にラベルが無い場合も同じ色・説明で自動作成されます（付与者: 👤 人間 / 🤖 AI）。
 
 ##### AI 実行対象
 

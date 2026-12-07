@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import {
   resolveAnthropicAuth,
   writeOidcFederationProfile,
-} from "../src/core/oidc-auth.ts";
+} from "./helpers/di-policy-adapters.ts";
 
 describe("oidc-auth workload identity resolution & profile writer", () => {
   it("resolves keyless OIDC federation from environment variables", () => {
