@@ -59,9 +59,14 @@
     "forbidTestDeletion": true
   },
   "reviewers": ["mamepone"],
+  "branches": {
+    "projectBase": "feature/base-issue-{{ISSUE_NUMBER}}",
+    "issue": "feature/issue-{{ISSUE_NUMBER}}",
+    "childIssue": "feature/issue-{{ISSUE_NUMBER}}"
+  },
   "loop": {
     "enabled": true,
     "maxOpenAiBacklogIssues": 2,
-    "focusAreas": ["src", "prompts", "templates", "tests"]
+    "focusAreas": ["core", "src", "prompts", "templates", "tests"]
   }
 }

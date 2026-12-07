@@ -91,6 +91,12 @@ jobs:
             fi
           fi
 
+      - name: Install AI Loop Engine Dependencies
+        run: |
+          if [ -f "${RUNNER_TEMP}/ai-loop-engine/package-lock.json" ]; then
+            npm --prefix "${RUNNER_TEMP}/ai-loop-engine" ci --omit=dev --no-audit --no-fund
+          fi
+
       - name: Run Real-time Kanban Sync
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT }}
@@ -99,4 +105,9 @@ jobs:
           STAGE_EVENT_ACTION: ${{ inputs.event-action }}
           STAGE_TRIGGER_LABEL: ${{ inputs.trigger-label }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
-        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/sync-kanban.ts"
+        run: |
+          if [ -x "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" ]; then
+            "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" "${RUNNER_TEMP}/ai-loop-engine/src/stages/sync-kanban.ts"
+          else
+            node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/sync-kanban.ts"
+          fi

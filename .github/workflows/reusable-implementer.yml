@@ -111,13 +111,24 @@ jobs:
             fi
           fi
 
+      - name: Install AI Loop Engine Dependencies
+        run: |
+          if [ -f "${RUNNER_TEMP}/ai-loop-engine/package-lock.json" ]; then
+            npm --prefix "${RUNNER_TEMP}/ai-loop-engine" ci --omit=dev --no-audit --no-fund
+          fi
+
       - name: Resolve Cache Configuration
         id: cache-config
         env:
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
         run: |
-          [ ! -f "${RUNNER_TEMP}/ai-loop-engine/src/stages/resolve-cache.ts" ] || \
-            node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/resolve-cache.ts"
+          if [ -f "${RUNNER_TEMP}/ai-loop-engine/src/stages/resolve-cache.ts" ]; then
+            if [ -x "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" ]; then
+              "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" "${RUNNER_TEMP}/ai-loop-engine/src/stages/resolve-cache.ts"
+            else
+              node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/resolve-cache.ts"
+            fi
+          fi
 
       - name: Cache Package Manager Store
         if: steps.cache-config.outputs.pm-enabled == 'true'
@@ -148,4 +159,9 @@ jobs:
           GH_APP_SLUG: ${{ steps.app-token.outputs.app-slug || '' }}
           STAGE_ISSUE_NUMBER: ${{ inputs.issue-number }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
-        run: node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/implement.ts"
+        run: |
+          if [ -x "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" ]; then
+            "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" "${RUNNER_TEMP}/ai-loop-engine/src/stages/implement.ts"
+          else
+            node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/implement.ts"
+          fi
