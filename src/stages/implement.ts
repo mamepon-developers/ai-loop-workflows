@@ -13,11 +13,13 @@ import {
   GITHUB_WEB_BASE_URL,
   LABEL_HUMAN_DECISION_REQUIRED,
   MAX_PROMPT_DIFF_CHARS,
+  REVIEW_STATE_CHANGES_REQUESTED,
 } from "../core/constants.ts";
 import {
   createGitHubClient,
   extractLabelNames,
 } from "../core/github-client.ts";
+import { postRevisionSummary } from "../core/revision-summary-poster.ts";
 import {
   ensureClaudeCliInstalled,
   runQualityGates,
@@ -43,8 +45,11 @@ import {
   formatAllowedRiskCells,
   formatHumanIssueComments,
   formatPullRequestBaseBranchNote,
+  formatPullRequestReviewFeedback,
   hasHumanDecisionRequiredLabel,
+  isBotLogin,
   resolveImplementationBaseBranch,
+  selectPendingRevisionReview,
 } from "../policies/risk-policy.ts";
 import type {
   AcceptanceCheckOutput,
@@ -146,6 +151,33 @@ async function resolveBaseBranchForIssue(defaultBranch: string): Promise<{
   };
 }
 
+/**
+ * Detects review-resume mode: the working branch has an open PR with a human
+ * `CHANGES_REQUESTED` review not yet answered by a revision summary (e.g. a revision
+ * escalated to `Wait` and a human re-applied `status:ready`). Failures fall back to null.
+ */
+async function detectReviewResume(head: string, base: string) {
+  try {
+    const prNumber = await gh.findOpenPullRequest(repo, { head, base });
+    if (!prNumber) return null;
+    const [reviews, inlineComments, prComments] = await Promise.all([
+      gh.listPullRequestReviews(repo, prNumber),
+      gh.listPullRequestReviewComments(repo, prNumber),
+      gh.listIssueComments(repo, prNumber),
+    ]);
+    const targetReview = selectPendingRevisionReview({ reviews, prComments });
+    if (!targetReview) return null;
+    const iteration = reviews.filter((r) =>
+      r.state?.toUpperCase() === REVIEW_STATE_CHANGES_REQUESTED && !isBotLogin(r.user?.login, r.user?.type)).length;
+    const reviewFeedbackMarkdown =
+      formatPullRequestReviewFeedback({ reviews, inlineComments, targetReviewId: targetReview.id });
+    return { prNumber, targetReview, inlineComments, reviewFeedbackMarkdown, iteration };
+  } catch (err) {
+    console.warn("[implement] Pending review detection failed; using normal flow:", err);
+    return null;
+  }
+}
+
 // Transition Ready -> InProgress automatically
 await gh.syncIssueKanban({
   repo,
@@ -171,8 +203,16 @@ try {
     branches: config.branches,
   });
   console.log(`[implement] Working branch: "${branchName}"`);
-  sh(`git fetch origin "${baseBranch}"`);
-  sh(`git checkout -B "${branchName}" "origin/${baseBranch}"`);
+  const reviewResume = await detectReviewResume(branchName, baseBranch);
+  if (reviewResume) {
+    // Review-resume mode: continue from the existing PR head instead of rebuilding from base.
+    console.log(`[implement] Resuming review feedback on PR #${reviewResume.prNumber}.`);
+    sh(`git fetch origin "${baseBranch}" "${branchName}"`);
+    sh(`git checkout -B "${branchName}" "origin/${branchName}"`);
+  } else {
+    sh(`git fetch origin "${baseBranch}"`);
+    sh(`git checkout -B "${branchName}" "origin/${baseBranch}"`);
+  }
 
   // Snapshot any pre-existing linter auto-format diffs on the base branch so
   // global `--write` linters do not pollute the PR with unrelated files.
@@ -210,6 +250,9 @@ try {
     CMD_TYPECHECK: config.commands.typecheck,
     CMD_BUILD: config.commands.build,
     CMD_TEST: config.commands.test,
+    REVIEW_FEEDBACK_SECTION: reviewResume
+      ? `## 既存 PR #${reviewResume.prNumber} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${reviewResume.reviewFeedbackMarkdown || "(指摘本文なし)"}`
+      : "",
   });
 
   await runClaudeAgent({
@@ -241,8 +284,30 @@ try {
   sh(`git config user.email "${commitIdentity.email}"`);
   sh("git add -A");
   const safeTitle = String(issue.title || "").replace(/"/g, "'");
-  sh(`git commit -m "feat: implement #${issueNumber} (${safeTitle})"`);
+  sh(
+    reviewResume
+      ? `git commit -m "fix: address review feedback on #${reviewResume.prNumber} (resumed from Wait)"`
+      : `git commit -m "feat: implement #${issueNumber} (${safeTitle})"`,
+  );
   sh(`git push --force-with-lease origin "${branchName}"`);
+
+  if (reviewResume) {
+    // maxReviewIterations is not enforced here: a human explicitly resumed the task.
+    const { prNumber: resumedPr, targetReview } = reviewResume;
+    await postRevisionSummary({
+      ...reviewResume,
+      gh,
+      repo,
+      config,
+      maxIterations: config.guardrails.maxReviewIterations,
+      resumedFromWait: true,
+      logPrefix: "[implement]",
+    });
+    const reviewers = [targetReview.user?.login ?? "", ...config.reviewers].filter(Boolean);
+    await gh
+      .requestPullRequestReviewers(repo, resumedPr, reviewers)
+      .catch((err) => console.warn("[implement] Failed to re-request reviewers (ignored):", err));
+  }
 
   const existingPrNum = shCapture(
     `GH_TOKEN="${token}" gh pr list --repo "${repo}" --head "${branchName}" --json number --jq '.[0].number // empty'`,

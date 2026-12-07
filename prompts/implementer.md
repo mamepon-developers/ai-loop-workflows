@@ -7,6 +7,8 @@
 ※ `Wait` 退避後の人間からの回答や追加指示がある場合は、上記本文に対する最新の決定事項として最優先で反映してください。
 {{HUMAN_COMMENTS}}
 
+{{REVIEW_FEEDBACK_SECTION}}
+
 ## 厳守すべきガードレール設定 (`ai-loop.config.json`)
 ```json
 {{REPO_CONFIG_JSON}}
