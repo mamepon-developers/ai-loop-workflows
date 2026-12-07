@@ -1,9 +1,13 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 import { Container, inject, injectable } from "inversify";
+import { ENGINE_TSCONFIG_PATH, ensureEngineTsconfig } from "../core/entities/utility/Paths.ts";
 import { loadRepoConfig } from "./helpers/di-policy-adapters.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
@@ -95,6 +99,126 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
         /node_modules\/\.bin\/tsx/,
         `${file} must execute stages via tsx`,
       );
+    }
+  });
+
+  it("all 10 src/stages/*.ts entrypoints bootstrap via ensureEngineTsconfig without leaking TSX_TSCONFIG_PATH", () => {
+    const stagesDir = join(REPO_ROOT, "src", "stages");
+    const stageFiles = readdirSync(stagesDir).filter((f) => f.endsWith(".ts")).sort();
+    assert.equal(stageFiles.length, 10);
+    for (const file of stageFiles) {
+      const content = readFileSync(join(stagesDir, file), "utf8");
+      assert.match(content, /ensureEngineTsconfig\(import\.meta\.filename\)/, file);
+      assert.doesNotMatch(content, /TSX_TSCONFIG_PATH/, file);
+    }
+  });
+
+  it("ensureEngineTsconfig respawns once with engine tsconfig and restores or deletes TSX_TSCONFIG_PATH", () => {
+    // Case 1: TSX_TSCONFIG_PATH initially unset -> respawns, then deletes in child
+    const parentEnvUnset: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
+    let spawnedChildEnv: NodeJS.ProcessEnv | undefined;
+    let exitCode: number | undefined;
+    ensureEngineTsconfig("/engine/src/stages/implement.ts", {
+      tsconfigPath: ENGINE_TSCONFIG_PATH,
+      env: parentEnvUnset,
+      argv: ["node", "implement.ts", "--flag"],
+      execPath: "/usr/local/bin/node",
+      execArgv: ["--import", "tsx"],
+      spawnFn: ((_cmd: string, _args: readonly string[], opts: { env?: NodeJS.ProcessEnv }) => {
+        spawnedChildEnv = { ...opts.env };
+        return { status: 0 };
+      }) as never,
+      exitFn: (code) => { exitCode = code; },
+    });
+    assert.equal(exitCode, 0);
+    assert.ok(spawnedChildEnv);
+    assert.equal(spawnedChildEnv.TSX_TSCONFIG_PATH, ENGINE_TSCONFIG_PATH);
+
+    ensureEngineTsconfig("/engine/src/stages/implement.ts", {
+      tsconfigPath: ENGINE_TSCONFIG_PATH,
+      env: spawnedChildEnv,
+    });
+    assert.equal("TSX_TSCONFIG_PATH" in spawnedChildEnv, false);
+    assert.equal("AI_LOOP_RESTORE_TSX_TSCONFIG" in spawnedChildEnv, false);
+    assert.equal("AI_LOOP_ORIG_TSX_TSCONFIG_PATH" in spawnedChildEnv, false);
+
+    // Case 2: TSX_TSCONFIG_PATH initially set by caller -> restored in child
+    const parentEnvCaller: NodeJS.ProcessEnv = { TSX_TSCONFIG_PATH: "/caller/tsconfig.custom.json" };
+    let callerChildEnv: NodeJS.ProcessEnv | undefined;
+    ensureEngineTsconfig("/engine/src/stages/implement.ts", {
+      tsconfigPath: ENGINE_TSCONFIG_PATH,
+      env: parentEnvCaller,
+      spawnFn: ((_cmd: string, _args: readonly string[], opts: { env?: NodeJS.ProcessEnv }) => {
+        callerChildEnv = { ...opts.env };
+        return { status: 0 };
+      }) as never,
+      exitFn: () => {},
+    });
+    assert.ok(callerChildEnv);
+    assert.equal(callerChildEnv.TSX_TSCONFIG_PATH, ENGINE_TSCONFIG_PATH);
+    ensureEngineTsconfig("/engine/src/stages/implement.ts", {
+      tsconfigPath: ENGINE_TSCONFIG_PATH,
+      env: callerChildEnv,
+    });
+    assert.equal(callerChildEnv.TSX_TSCONFIG_PATH, "/caller/tsconfig.custom.json");
+    assert.equal("AI_LOOP_RESTORE_TSX_TSCONFIG" in callerChildEnv, false);
+    assert.equal("AI_LOOP_ORIG_TSX_TSCONFIG_PATH" in callerChildEnv, false);
+
+    // Case 3: TSX_TSCONFIG_PATH already equal to engine tsconfig (e.g. tsx --tsconfig) -> deleted without respawn
+    const preconfiguredEnv: NodeJS.ProcessEnv = { TSX_TSCONFIG_PATH: ENGINE_TSCONFIG_PATH };
+    let respawned = false;
+    ensureEngineTsconfig("/engine/src/stages/implement.ts", {
+      tsconfigPath: ENGINE_TSCONFIG_PATH,
+      env: preconfiguredEnv,
+      spawnFn: (() => { respawned = true; return { status: 0 }; }) as never,
+      exitFn: () => {},
+    });
+    assert.equal(respawned, false);
+    assert.equal("TSX_TSCONFIG_PATH" in preconfiguredEnv, false);
+  });
+
+  it("isolates external engine TSX_TSCONFIG_PATH so caller-repo tsx child processes compile parameter decorators", () => {
+    const extEngine = mkdtempSync(join(tmpdir(), "ai-loop-ext-engine-"));
+    try {
+      mkdirSync(join(extEngine, "src", "stages"), { recursive: true });
+      writeFileSync(join(extEngine, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(extEngine, "tsconfig.json"), readFileSync(join(REPO_ROOT, "tsconfig.json"), "utf8"));
+      writeFileSync(
+        join(extEngine, "src", "decorated.ts"),
+        [
+          "function paramDec(_target: object, _key: string | symbol | undefined, _index: number): void {}",
+          "export class ExternalEngineProbe {",
+          "  readonly value: string;",
+          "  constructor(@paramDec value: string) { this.value = value; }",
+          "}",
+        ].join("\n"),
+      );
+
+      const pathsUrl = pathToFileURL(join(REPO_ROOT, "core", "entities", "utility", "Paths.ts")).href;
+      const shellUrl = pathToFileURL(join(REPO_ROOT, "core", "entities", "utility", "ShellExecutor.ts")).href;
+      const stageScript = join(extEngine, "src", "stages", "sim.ts");
+      const extTsconfig = join(extEngine, "tsconfig.json");
+      writeFileSync(
+        stageScript,
+        [
+          `import { ensureEngineTsconfig } from ${JSON.stringify(pathsUrl)};`,
+          `import { ShellExecutor } from ${JSON.stringify(shellUrl)};`,
+          `ensureEngineTsconfig(import.meta.filename, { tsconfigPath: ${JSON.stringify(extTsconfig)} });`,
+          `if (process.env.TSX_TSCONFIG_PATH !== undefined) throw new Error("Leaked TSX_TSCONFIG_PATH: " + process.env.TSX_TSCONFIG_PATH);`,
+          `const { ExternalEngineProbe } = await import("../decorated.ts");`,
+          `if (new ExternalEngineProbe("ok").value !== "ok") throw new Error("Probe failed");`,
+          `const shell = new ShellExecutor();`,
+          `const out = shell.capture("node --import tsx -e 'await import(\\"./src/handler/implement/AdvanceParentProjectHandler.ts\\"); console.log(\\"CALLER_DECORATORS_OK\\")'");`,
+          `if (!out.includes("CALLER_DECORATORS_OK")) throw new Error("Unexpected output: " + out);`,
+        ].join("\n"),
+      );
+
+      const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
+      delete cleanEnv.TSX_TSCONFIG_PATH;
+      const tsxBin = join(REPO_ROOT, "node_modules", ".bin", "tsx");
+      execFileSync(tsxBin, [stageScript], { cwd: REPO_ROOT, env: cleanEnv, stdio: "pipe" });
+    } finally {
+      rmSync(extEngine, { recursive: true, force: true });
     }
   });
 });
