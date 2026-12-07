@@ -293,13 +293,6 @@ ai-loop-workflows/
 │       ├── .github/scripts/smoke-test.sh    # スモークテストのひな形
 │       └── CLAUDE.md                  # Claude Code 向けの開発ルールのひな形
 ├── CLAUDE.md                          # このリポジトリ自身の Claude Code 開発ルール
-├── actions/                           # 単体でも使える Composite Actions
-│   ├── guardrail-check/               # 差分のガードレール判定（保護ファイル・変更量・テスト削除）
-│   │   ├── action.yml
-│   │   └── index.ts
-│   └── project-sync/                  # 排他ラベルの整理とカンバン（Projects v2）項目の更新
-│       ├── action.yml
-│       └── index.ts
 └── tests/                             # 単体テスト（node --test）
 ```
 

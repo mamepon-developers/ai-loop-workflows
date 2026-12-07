@@ -1,4 +1,3 @@
-import { appendFileSync } from "node:fs";
 import type {
   BoardConfig,
   BoardIssueSnapshot,
@@ -92,15 +91,6 @@ interface ProjectV2Node {
 
 export function extractLabelNames(labels: GitHubLabel[] = []): string[] {
   return labels.map((l) => (typeof l === "string" ? l : l.name));
-}
-
-export function setActionOutput(
-  key: string,
-  value: string | number | boolean,
-): void {
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
-  }
 }
 
 export interface GitHubClient {
