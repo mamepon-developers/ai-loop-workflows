@@ -1,18 +1,12 @@
-import type {
-  BranchName,
-  IssueNumber,
-  KanbanStatus,
-  LabelName,
-  PullRequestNumber,
-  RepositorySlug,
-  RiskImpact,
-  RiskSeverity,
-} from "../vo/index.ts";
+import type { BranchName, IssueNumber, KanbanStatus, LabelName, PullRequestNumber, RepositorySlug, RiskImpact, RiskSeverity } from "../vo/index.ts";
+
+export type GitHubItemStateDto = "open" | "closed";
 
 /** Issue being processed by a workflow stage. */
 export interface IssueContextDto {
   readonly repository: RepositorySlug;
   readonly issueNumber: IssueNumber;
+  readonly state: GitHubItemStateDto;
   readonly title: string;
   readonly body: string;
   readonly labels: readonly LabelName[];
@@ -30,14 +24,17 @@ export interface PullRequestContextDto {
   readonly baseBranch: BranchName;
   readonly title: string;
   readonly body: string;
+  readonly labels: readonly LabelName[];
 }
 
-/** Label ⇔ board status synchronisation request. */
+/** Label ⇔ board status/risk synchronisation request (`null` = leave unchanged / cleared). */
 export interface KanbanSyncDto {
   readonly repository: RepositorySlug;
   readonly issueNumber: IssueNumber;
   readonly fromStatus: KanbanStatus | null;
-  readonly toStatus: KanbanStatus;
+  readonly toStatus: KanbanStatus | null;
+  readonly impact: RiskImpact | null;
+  readonly severity: RiskSeverity | null;
 }
 
 /** Board item state captured during reconciliation. */
@@ -46,7 +43,7 @@ export interface BoardIssueSnapshotDto {
   readonly boardStatus: KanbanStatus | null;
   readonly labelStatus: KanbanStatus | null;
   readonly labels: readonly LabelName[];
-  readonly state: "open" | "closed";
+  readonly state: GitHubItemStateDto;
 }
 
 /** Parent Project Issue and its sub-issues. */

@@ -12,9 +12,7 @@ export interface BoardConfigDto {
   readonly statuses: Readonly<Record<KanbanStatusValue, string>>;
 }
 
-export type RepoCommandsDto = Readonly<
-  Record<"install" | "lint" | "typecheck" | "build" | "test" | "smokeTest", string>
->;
+export type RepoCommandsDto = Readonly<Record<"install" | "lint" | "typecheck" | "build" | "test" | "smokeTest", string>>;
 
 export interface GuardrailsConfigDto {
   readonly riskMatrix: RiskMatrixDto;
@@ -28,10 +26,9 @@ export interface GuardrailsConfigDto {
   readonly forbidTestDeletion: boolean;
 }
 
+type OidcConfigKey = "federationRuleId" | "organizationId" | "serviceAccountId" | "workspaceId" | "audience";
 export interface AnthropicConfigDto {
-  readonly oidc: Readonly<
-    Record<"federationRuleId" | "organizationId" | "serviceAccountId" | "workspaceId" | "audience", string>
-  >;
+  readonly oidc: Readonly<Record<OidcConfigKey, string>>;
 }
 
 export interface LoopConfigDto {

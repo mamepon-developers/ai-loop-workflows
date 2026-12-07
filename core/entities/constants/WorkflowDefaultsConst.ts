@@ -1,7 +1,14 @@
 /**
- * Workflow default values (branches, PR titles, guardrails, Claude CLI, GitHub API).
+ * Workflow default values (config, branches, PR titles, Markdown markers, guardrails, Claude CLI, GitHub API).
  * Values mirror `src/core/constants.ts` exactly; this module must not depend on `src/`.
  */
+export const DEFAULT_CONFIG_PATH = ".github/ai-loop.config.json";
+export const DEFAULT_BASE_BRANCH = "develop";
+export const DEFAULT_NODE_VERSION = "24";
+export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";
+export const DEFAULT_PACKAGE_MANAGER = "pnpm@10.11.0";
+export const DEFAULT_KANBAN_RECONCILE_MODE = "board-wins" as const;
+
 export const AI_ISSUE_BRANCH_PREFIX = "ai/issue-";
 export const AI_PROJECT_BRANCH_PREFIX = "ai/project-";
 export const BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER = "{{ISSUE_NUMBER}}";
@@ -9,8 +16,14 @@ export const DEFAULT_PROJECT_BASE_BRANCH_PATTERN = `${AI_PROJECT_BRANCH_PREFIX}$
 export const DEFAULT_ISSUE_BRANCH_PATTERN = `${AI_ISSUE_BRANCH_PREFIX}${BRANCH_PATTERN_ISSUE_NUMBER_PLACEHOLDER}`;
 
 export const DEFAULT_ISSUE_PR_TITLE_TEMPLATE = "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})";
-export const DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE =
-  "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ";
+export const DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE = "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ";
+
+export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
+export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";
+export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
+export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
+export const REVISION_SUMMARY_COMMENT_MARKER = "<!-- ai-loop:revision-summary -->";
+export const PROJECT_INTEGRATION_PR_LINE_MARKER = "<!-- ai-loop:project-integration-pr -->";
 
 export const DEFAULT_MAX_CHANGED_FILES = 12;
 export const DEFAULT_MAX_CHANGED_LINES = 400;
