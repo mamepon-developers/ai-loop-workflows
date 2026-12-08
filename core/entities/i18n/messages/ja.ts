@@ -47,4 +47,39 @@ export const jaMessages: MessageCatalog = {
   noSupplementalComments: "(補足コメントなし)",
   omittedOlderCommentsNotice: (count: number | string): string =>
     `*(古いコメント ${count} 件は文字数上限のため省略されました)*`,
+  revisionReviewWord: "レビュー",
+  revisionSummaryIntro: (
+    mention: string,
+    reviewRef: string,
+    iteration: number | string,
+    maxIterations: number | string,
+  ): string =>
+    `🔧 ${mention}${reviewRef}の指摘（Round ${iteration}/${maxIterations}）を反映しました。`,
+  revisionResumedFromWaitNote:
+    "⏯️ `Wait` から人間の再開指示（`status:ready`）を受けて対応しました。",
+  revisionCommitLabel: (commitSha: string): string =>
+    `**コミット**: ${commitSha}`,
+  revisionSummaryHeading: "### 修正サマリー",
+  revisionSummaryFailed: "（要約生成に失敗しました）",
+  revisionChangedFilesHeading: "### 変更ファイル",
+  revisionSummaryTruncatedNotice: "\n\n…(文字数上限のため省略)",
+  reviewOverallCommentHeading: (author: string): string =>
+    `### レビュー全体コメント (@${author})`,
+  reviewInlineCommentsHeading: "### ファイル・行単位のインライン指摘",
+  reviewInlineItemHeading: (
+    index: number | string,
+    location: string,
+    author: string,
+  ): string => `#### 指摘 ${index}: \`${location}\` (@${author})`,
+  revisionMaxIterationsExceededReason: (
+    maxIterations: number | string,
+    iteration: number | string,
+  ): string =>
+    `自動手直し回数が上限（${maxIterations}回）を超過しました（今回: ${iteration}回目）。`,
+  revisionNoActionableFeedbackReason:
+    "変更要求に具体的な指摘が含まれていません。",
+  autoRebaseDisabledWaitReason: "自動リベース無効のため Wait へ退避。",
+  protectedPathConflictReason: (filePath: string): string =>
+    `保護パス（\`${filePath}\`）にコンフリクト。`,
+  anthropicAuthMissingReason: "Anthropic 認証未設定。",
 };

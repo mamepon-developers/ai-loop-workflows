@@ -10,6 +10,10 @@ import {
   REVISION_SUMMARY_COMMENT_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type { ReleasePromotionDecisionDto } from "../../../core/entities/dto/index.ts";
+import {
+  DEFAULT_LOCALE,
+  getMessages,
+} from "../../../core/entities/i18n/index.ts";
 import { BranchName, IssueNumber } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
@@ -131,32 +135,32 @@ export class PrMergeLogic implements IPrMergeLogic {
     summary,
     changedFiles = [],
     resumedFromWait = false,
+    locale = DEFAULT_LOCALE,
   }: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0]): string {
-    const mention = reviewerLogin ? `@${reviewerLogin} ` : "",
-      revRef = reviewUrl ? `[レビュー](${reviewUrl})` : "レビュー";
+    const msg = getMessages(locale),
+      mention = reviewerLogin ? `@${reviewerLogin} ` : "",
+      revRef = reviewUrl
+        ? `[${msg.revisionReviewWord}](${reviewUrl})`
+        : msg.revisionReviewWord;
     const files = changedFiles.map((f) => f.trim()).filter(Boolean),
       fileList =
         files.length > 0
           ? files.map((f) => `- \`${f}\``).join("\n")
-          : "- (なし)";
+          : `- ${msg.none}`;
     const body = [
       REVISION_SUMMARY_COMMENT_MARKER,
-      `🔧 ${mention}${revRef}の指摘（Round ${iteration}/${maxIterations}）を反映しました。`,
-      ...(resumedFromWait
-        ? [
-            "⏯️ `Wait` から人間の再開指示（`status:ready`）を受けて対応しました。",
-          ]
-        : []),
+      msg.revisionSummaryIntro(mention, revRef, iteration, maxIterations),
+      ...(resumedFromWait ? [msg.revisionResumedFromWaitNote] : []),
       "",
-      `**コミット**: ${commitSha}`,
+      msg.revisionCommitLabel(commitSha),
       "",
-      "### 修正サマリー",
-      String(summary ?? "").trim() || "（要約生成に失敗しました）",
+      msg.revisionSummaryHeading,
+      String(summary ?? "").trim() || msg.revisionSummaryFailed,
       "",
-      "### 変更ファイル",
+      msg.revisionChangedFilesHeading,
       fileList,
     ].join("\n");
-    const notice = "\n\n…(文字数上限のため省略)";
+    const notice = msg.revisionSummaryTruncatedNotice;
     return body.length <= MAX_SUMMARY_CHARS
       ? body
       : body.slice(0, MAX_SUMMARY_CHARS - notice.length) + notice;
@@ -165,12 +169,14 @@ export class PrMergeLogic implements IPrMergeLogic {
     reviews = [],
     inlineComments = [],
     targetReviewId,
+    locale = DEFAULT_LOCALE,
   }: Parameters<IPrMergeLogic["formatReviewFeedback"]>[0]): string {
-    const humanRevs = reviews.filter(
-      (r) =>
-        String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
-        !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
-    );
+    const msg = getMessages(locale),
+      humanRevs = reviews.filter(
+        (r) =>
+          String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+          !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
+      );
     const target =
         (targetReviewId
           ? humanRevs.find((r) => r.id === targetReviewId)
@@ -178,7 +184,7 @@ export class PrMergeLogic implements IPrMergeLogic {
       sections: string[] = [];
     if (target && String(target.body ?? "").trim())
       sections.push(
-        `### レビュー全体コメント (@${target.user?.login || "reviewer"})\n${String(target.body).trim()}`,
+        `${msg.reviewOverallCommentHeading(target.user?.login || "reviewer")}\n${String(target.body).trim()}`,
       );
     const inline = this.selectRevisionReplyTargetComments(
       inlineComments,
@@ -186,7 +192,7 @@ export class PrMergeLogic implements IPrMergeLogic {
     );
     if (inline.length > 0)
       sections.push(
-        `### ファイル・行単位のインライン指摘\n\n${inline.map((c, i) => `#### 指摘 ${i + 1}: \`${(c.line ?? c.original_line) ? `${c.path}:${c.line ?? c.original_line}` : c.path}\` (@${c.user?.login || "reviewer"})${c.diff_hunk ? `\n\`\`\`diff\n${c.diff_hunk.slice(-800)}\n\`\`\`` : ""}\n${c.body.trim()}`).join("\n\n")}`,
+        `${msg.reviewInlineCommentsHeading}\n\n${inline.map((c, i) => `${msg.reviewInlineItemHeading(i + 1, (c.line ?? c.original_line) ? `${c.path}:${c.line ?? c.original_line}` : c.path, c.user?.login || "reviewer")}${c.diff_hunk ? `\n\`\`\`diff\n${c.diff_hunk.slice(-800)}\n\`\`\`` : ""}\n${c.body.trim()}`).join("\n\n")}`,
       );
     return sections.join("\n\n").trim();
   }
@@ -199,13 +205,15 @@ export class PrMergeLogic implements IPrMergeLogic {
     targetReviewId,
     maxReviewIterations = DEFAULT_MAX_REVIEW_ITERATIONS,
     aiLabel = DEFAULT_AI_LABEL,
+    locale = DEFAULT_LOCALE,
   }: Parameters<
     IPrMergeLogic["evaluateReviewRevision"]
   >[0]): ReviewRevisionDecisionDto {
-    const maxIterations =
-      Number.isInteger(maxReviewIterations) && maxReviewIterations >= 1
-        ? maxReviewIterations
-        : DEFAULT_MAX_REVIEW_ITERATIONS;
+    const msg = getMessages(locale),
+      maxIterations =
+        Number.isInteger(maxReviewIterations) && maxReviewIterations >= 1
+          ? maxReviewIterations
+          : DEFAULT_MAX_REVIEW_ITERATIONS;
     if (
       String(prState ?? "").toLowerCase() !== "open" ||
       (!this.riskLogic.hasLabel(prLabels, aiLabel) &&
@@ -247,12 +255,16 @@ export class PrMergeLogic implements IPrMergeLogic {
         iteration,
         maxIterations,
         feedbackMarkdown: "",
-        reason: `自動手直し回数が上限（${maxIterations}回）を超過しました（今回: ${iteration}回目）。`,
+        reason: msg.revisionMaxIterationsExceededReason(
+          maxIterations,
+          iteration,
+        ),
       };
     const feedbackMarkdown = this.formatReviewFeedback({
       reviews,
       inlineComments,
       targetReviewId,
+      locale,
     });
     return feedbackMarkdown
       ? {
@@ -269,7 +281,7 @@ export class PrMergeLogic implements IPrMergeLogic {
           iteration,
           maxIterations,
           feedbackMarkdown: "",
-          reason: "変更要求に具体的な指摘が含まれていません。",
+          reason: msg.revisionNoActionableFeedbackReason,
         };
   }
   evaluateReleasePromotion({
@@ -306,6 +318,7 @@ export class PrMergeLogic implements IPrMergeLogic {
     mergeable,
     mergeableState = "",
     autoRebaseOnConflict = DEFAULT_AUTO_REBASE_ON_CONFLICT,
+    locale = DEFAULT_LOCALE,
   }: Parameters<
     IPrMergeLogic["evaluateMergeConflictAction"]
   >[0]): MergeConflictActionDto {
@@ -317,7 +330,7 @@ export class PrMergeLogic implements IPrMergeLogic {
         ? { action: "rebase_and_merge", reason: "Rebase required." }
         : {
             action: "escalate_wait",
-            reason: "自動リベース無効のため Wait へ退避。",
+            reason: getMessages(locale).autoRebaseDisabledWaitReason,
           }
       : { action: "merge_direct", reason: "Mergeable." };
   }
@@ -325,21 +338,23 @@ export class PrMergeLogic implements IPrMergeLogic {
     conflictedFiles,
     protectedGlobs = [],
     hasAnthropicAuth,
+    locale = DEFAULT_LOCALE,
   }: Parameters<IPrMergeLogic["canAttemptAiConflictResolution"]>[0]): {
     readonly allowed: boolean;
     readonly reason: string;
   } {
+    const msg = getMessages(locale);
     if (conflictedFiles.length === 0)
       return { allowed: false, reason: "No conflicted files." };
     for (const f of conflictedFiles)
       if (this.diffGuardrailLogic.matchesAnyGlob(f, protectedGlobs).length > 0)
         return {
           allowed: false,
-          reason: `保護パス（\`${f}\`）にコンフリクト。`,
+          reason: msg.protectedPathConflictReason(f),
         };
     return hasAnthropicAuth
       ? { allowed: true, reason: "Safe." }
-      : { allowed: false, reason: "Anthropic 認証未設定。" };
+      : { allowed: false, reason: msg.anthropicAuthMissingReason };
   }
   hasUnresolvedConflictMarkers(content: string): boolean {
     return /^(?:<{7}|={7}|>{7})(?:\s|$)/m.test(String(content ?? ""));

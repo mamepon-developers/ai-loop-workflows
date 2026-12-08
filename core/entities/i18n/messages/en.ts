@@ -47,4 +47,40 @@ export const enMessages: MessageCatalog = {
   noSupplementalComments: "(no supplemental comments)",
   omittedOlderCommentsNotice: (count: number | string): string =>
     `*(${count} older comment(s) omitted due to character limit)*`,
+  revisionReviewWord: "review",
+  revisionSummaryIntro: (
+    mention: string,
+    reviewRef: string,
+    iteration: number | string,
+    maxIterations: number | string,
+  ): string =>
+    `🔧 ${mention}Addressed feedback from ${reviewRef} (Round ${iteration}/${maxIterations}).`,
+  revisionResumedFromWaitNote:
+    "⏯️ Addressed after resuming from `Wait` via human instruction (`status:ready`).",
+  revisionCommitLabel: (commitSha: string): string =>
+    `**Commit**: ${commitSha}`,
+  revisionSummaryHeading: "### Revision Summary",
+  revisionSummaryFailed: "(failed to generate summary)",
+  revisionChangedFilesHeading: "### Changed Files",
+  revisionSummaryTruncatedNotice: "\n\n…(truncated due to character limit)",
+  reviewOverallCommentHeading: (author: string): string =>
+    `### Overall Review Comment (@${author})`,
+  reviewInlineCommentsHeading: "### File & Line Inline Comments",
+  reviewInlineItemHeading: (
+    index: number | string,
+    location: string,
+    author: string,
+  ): string => `#### Comment ${index}: \`${location}\` (@${author})`,
+  revisionMaxIterationsExceededReason: (
+    maxIterations: number | string,
+    iteration: number | string,
+  ): string =>
+    `Automatic revision limit (${maxIterations}) exceeded (attempt ${iteration}).`,
+  revisionNoActionableFeedbackReason:
+    "The change request contains no actionable feedback.",
+  autoRebaseDisabledWaitReason:
+    "Escalating to Wait because automatic rebase is disabled.",
+  protectedPathConflictReason: (filePath: string): string =>
+    `Conflict in protected path (\`${filePath}\`).`,
+  anthropicAuthMissingReason: "Anthropic authentication is not configured.",
 };
