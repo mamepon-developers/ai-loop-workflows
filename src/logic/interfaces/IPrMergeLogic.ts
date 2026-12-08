@@ -117,5 +117,9 @@ export interface IPrMergeLogic {
   evaluateDiscoveryQuota(input: {
     readonly loopConfig?: Partial<LoopConfigDto>;
     readonly openAiBacklogCount?: number;
+    /** 探索専用実行か。`releasedCount` と併せて省略した場合は従来どおり（クォータのみで判定）。 */
+    readonly discoverOnly?: boolean;
+    /** 今回の実行でリリース完了した AI Issue 数。 */
+    readonly releasedCount?: number;
   }): DiscoveryQuotaDecisionDto;
 }
