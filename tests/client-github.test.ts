@@ -10,6 +10,7 @@ import {
   PullRequestNumber,
   RepositorySlug,
 } from "../core/entities/vo/index.ts";
+import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
 
 type RecordedRestCall = { path: string; method: string; body?: unknown };
@@ -133,6 +134,73 @@ describe("Client layer — GitHubLabelApi & interface purity", () => {
         path: "/repos/org/repo/issues/42",
         method: "GET",
         body: undefined,
+      },
+    ]);
+  });
+});
+
+describe("Client layer — GitHubIssueApi write operations", () => {
+  it("createComment, updateBody, close, and create issue expected REST paths, methods, and bodies", async () => {
+    const calls: RecordedRestCall[] = [];
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+        const method = init.method ?? "GET",
+          body = init.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ path, method, body });
+        if (method === "POST" && path === "/repos/org/repo/issues")
+          return {
+            id: 9001,
+            node_id: "I_kwDO_267",
+            number: 267,
+            html_url: "https://github.com/org/repo/issues/267",
+          } as T;
+        return {} as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubIssueApi(http),
+      repo = new RepositorySlug("org/repo"),
+      issueNum = new IssueNumber(25);
+
+    await api.createComment(repo, issueNum, "hello comment");
+    await api.updateBody(repo, issueNum, "## Updated Spec");
+    await api.close(repo, issueNum);
+    const created = await api.create(repo, {
+      title: "feat: client issue api",
+      body: "spec body",
+      labels: [new LabelName("AI"), " status:backlog ", ""],
+    });
+
+    assert.equal(created.id, 9001);
+    assert.equal(created.nodeId, "I_kwDO_267");
+    assert.equal(created.issueNumber.getValue(), 267);
+    assert.equal(created.htmlUrl, "https://github.com/org/repo/issues/267");
+    assert.deepEqual(calls, [
+      {
+        path: "/repos/org/repo/issues/25/comments",
+        method: "POST",
+        body: { body: "hello comment" },
+      },
+      {
+        path: "/repos/org/repo/issues/25",
+        method: "PATCH",
+        body: { body: "## Updated Spec" },
+      },
+      {
+        path: "/repos/org/repo/issues/25",
+        method: "PATCH",
+        body: { state: "closed" },
+      },
+      {
+        path: "/repos/org/repo/issues",
+        method: "POST",
+        body: {
+          title: "feat: client issue api",
+          body: "spec body",
+          labels: ["AI", "status:backlog"],
+        },
       },
     ]);
   });

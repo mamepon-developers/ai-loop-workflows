@@ -10,8 +10,13 @@ import type {
   ITemplateRenderer,
   TemplateVariables,
 } from "../../../core/entities/utility/index.ts";
-import type { RepositorySlug } from "../../../core/entities/vo/index.ts";
-import { IssueNumber, LabelName } from "../../../core/entities/vo/index.ts";
+import type {
+  IssueNumber,
+  RepositorySlug,
+} from "../../../core/entities/vo/index.ts";
+import { LabelName } from "../../../core/entities/vo/index.ts";
+import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
   ChecklistItemDto,
@@ -32,6 +37,10 @@ export class IssuePresenter implements IIssuePresenter {
     @inject(DI_TYPES.TemplateRenderer) private readonly tpl: ITemplateRenderer,
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
+    @inject(DI_TYPES.ClientIssueApi)
+    private readonly issueApi: IClientIssueApi,
+    @inject(DI_TYPES.ClientLabelApi)
+    private readonly labelApi: IClientLabelApi,
   ) {}
 
   renderSpecBody(variables: TemplateVariables): string {
@@ -179,10 +188,7 @@ export class IssuePresenter implements IIssuePresenter {
     issueNumber: IssueNumber,
     body: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}/comments`,
-      { method: "POST", body: JSON.stringify({ body }) },
-    );
+    await this.issueApi.createComment(repository, issueNumber, body);
   }
   async postWaitComment(
     repository: RepositorySlug,
@@ -203,19 +209,13 @@ export class IssuePresenter implements IIssuePresenter {
     issueNumber: IssueNumber,
     body: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}`,
-      { method: "PATCH", body: JSON.stringify({ body }) },
-    );
+    await this.issueApi.updateBody(repository, issueNumber, body);
   }
   async closeIssue(
     repository: RepositorySlug,
     issueNumber: IssueNumber,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}`,
-      { method: "PATCH", body: JSON.stringify({ state: "closed" }) },
-    );
+    await this.issueApi.close(repository, issueNumber);
   }
   async createIssue(
     repository: RepositorySlug,
@@ -232,21 +232,7 @@ export class IssuePresenter implements IIssuePresenter {
     const names = labels.map((l) => strOf(l).trim()).filter(Boolean);
     for (const l of names)
       await this.kanbanPresenter.ensureLabel(repository, l);
-    const c = await this.http.rest<{
-      id: number;
-      node_id: string;
-      number: number;
-      html_url: string;
-    }>(`/repos/${repository.getValue()}/issues`, {
-      method: "POST",
-      body: JSON.stringify({ title, body, labels: names }),
-    });
-    return {
-      id: c.id,
-      nodeId: c.node_id,
-      issueNumber: new IssueNumber(c.number),
-      htmlUrl: c.html_url,
-    };
+    return this.issueApi.create(repository, { title, body, labels: names });
   }
   async addLabels(
     repository: RepositorySlug,
@@ -257,10 +243,7 @@ export class IssuePresenter implements IIssuePresenter {
     if (names.length === 0) return;
     for (const l of names)
       await this.kanbanPresenter.ensureLabel(repository, l);
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}/labels`,
-      { method: "POST", body: JSON.stringify({ labels: names }) },
-    );
+    await this.labelApi.addLabels(repository, issueNumber, names);
   }
   async linkSubIssue(
     repository: RepositorySlug,
