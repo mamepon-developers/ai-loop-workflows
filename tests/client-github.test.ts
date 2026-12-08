@@ -846,4 +846,85 @@ describe("Client layer — GitHubIssueApi read operations", () => {
       "/repos/org/repo/issues?state=all&per_page=30",
     ]);
   });
+
+  it("getHierarchy issues sub_issues GraphQL and maps parent / subIssues / parentSubIssues to ClientIssueHierarchyDto", async () => {
+    const loaderSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src/router/implement/GitHubContextLoader.ts",
+      ),
+      "utf8",
+    );
+    assert.doesNotMatch(loaderSrc, /\b(?:graphql|GqlIssueNode)\b/);
+
+    const gqlCalls: Array<{
+      query: string;
+      variables?: Record<string, unknown>;
+      headers?: Record<string, string>;
+    }> = [];
+    let failGql = false;
+    const node = (num: number, state: string, label: string) => ({
+      id: `I_${num}`,
+      number: num,
+      title: `Issue #${num}`,
+      body: `Body #${num}`,
+      state,
+      labels: { nodes: [{ name: label }] },
+    });
+    const http: IGitHubHttpClient = {
+      async rest<T>(): Promise<T> {
+        throw new Error("unexpected rest");
+      },
+      async graphql<T>(
+        query: string,
+        variables?: Record<string, unknown>,
+        headers?: Record<string, string>,
+      ): Promise<T> {
+        gqlCalls.push({ query, variables, headers });
+        if (failGql) throw new Error("GraphQL unavailable");
+        return {
+          repository: {
+            issue: {
+              parent: {
+                ...node(261, "OPEN", "status:project"),
+                subIssues: {
+                  nodes: [
+                    node(275, "CLOSED", "status:release"),
+                    node(276, "OPEN", "status:inprogress"),
+                  ],
+                },
+              },
+              subIssues: { nodes: [] },
+            },
+          },
+        } as T;
+      },
+    };
+    const api = new GitHubIssueApi(http),
+      repo = new RepositorySlug("acme/repo");
+
+    const h = await api.getHierarchy(repo, new IssueNumber(276));
+    assert.equal(gqlCalls.length, 1);
+    assert.deepEqual(gqlCalls[0].variables, { o: "acme", n: "repo", num: 276 });
+    assert.deepEqual(gqlCalls[0].headers, { "GraphQL-Features": "sub_issues" });
+    assert.equal(h.parent?.issueNumber.getValue(), 261);
+    assert.deepEqual(h.parent?.labels, ["status:project"]);
+    assert.deepEqual(
+      h.parentSubIssues.map((s) => [s.issueNumber.getValue(), s.state]),
+      [
+        [275, "closed"],
+        [276, "open"],
+      ],
+    );
+    assert.deepEqual(h.subIssues, []);
+
+    failGql = true;
+    const fallback = await api.getHierarchy(repo, new IssueNumber(276));
+    assert.deepEqual(fallback, {
+      parent: null,
+      subIssues: [],
+      parentSubIssues: [],
+    });
+  });
 });

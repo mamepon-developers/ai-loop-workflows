@@ -301,6 +301,11 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         nodeId: "I_0",
         labels: [],
       }),
+      getHierarchy: async () => ({
+        parent: null,
+        subIssues: [],
+        parentSubIssues: [],
+      }),
       listEvents: async () => [],
       listComments: async () => [],
       listByLabels: async () => [],

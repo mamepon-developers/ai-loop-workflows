@@ -4,6 +4,7 @@ import type {
   ClientIssueCommentDto,
   ClientIssueDto,
   ClientIssueEventDto,
+  ClientIssueHierarchyDto,
   ClientLinkSubIssueInputDto,
   ClientListIssuesOptionsDto,
 } from "../../../core/entities/dto/index.ts";
@@ -17,6 +18,10 @@ export interface IClientIssueApi {
     repository: RepositorySlug,
     issueNumber: IssueNumber,
   ): Promise<ClientIssueDto>;
+  getHierarchy(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+  ): Promise<ClientIssueHierarchyDto>;
   listEvents(
     repository: RepositorySlug,
     issueNumber: IssueNumber,

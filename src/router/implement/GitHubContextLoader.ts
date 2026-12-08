@@ -11,10 +11,8 @@ import {
   LABEL_PREFIX_STATUS,
   LABEL_STATUS_BACKLOG,
   LABEL_STATUS_RELEASE,
-  PROJECT_V2_ISSUE_LABELS_LIMIT,
   RECENT_ISSUES_DISCOVERY_LIMIT,
   RELEASE_ISSUES_QUERY_LIMIT,
-  SUB_ISSUES_QUERY_LIMIT,
 } from "../../../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
@@ -77,14 +75,6 @@ type RawPullRequest = {
   head: { ref: string };
   base: { ref: string };
   labels?: ReadonlyArray<{ readonly name?: string } | string>;
-};
-type GqlIssueNode = {
-  id?: string;
-  number?: number;
-  title?: string;
-  body?: string | null;
-  state?: string;
-  labels?: { nodes?: Array<{ name?: string } | null> };
 };
 const LOCKFILES = [
   "pnpm-lock.yaml",
@@ -306,46 +296,19 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     subIssues: IssueContextDto[];
     parentSubIssues: IssueContextDto[];
   }> {
-    const [o, n] = repo.getValue().split("/"),
-      f = `number title body state labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) { nodes { name } }`;
-    const gql = await this.http
-      .graphql<{
-        repository?: {
-          issue?: GqlIssueNode & {
-            parent?:
-              | (GqlIssueNode & {
-                  subIssues?: { nodes?: Array<GqlIssueNode | null> };
-                })
-              | null;
-            subIssues?: { nodes?: Array<GqlIssueNode | null> };
-          };
-        };
-      }>(
-        `query($o: String!, $n: String!, $num: Int!) { repository(owner: $o, name: $n) { issue(number: $num) { parent { ${f} subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) { nodes { ${f} } } } subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) { nodes { ${f} } } } } }`,
-        { o, n, num: num.getValue() },
-        { "GraphQL-Features": "sub_issues" },
-      )
-      .catch(() => null);
-    const mapNode = (x?: GqlIssueNode | null): IssueContextDto | null =>
-      x?.number
-        ? this.toIssueDto(repo, {
-            number: x.number,
-            title: x.title,
-            body: x.body,
-            state: x.state,
-            labels: (x.labels?.nodes ?? [])
-              .map((l) => l?.name ?? "")
-              .filter(Boolean),
-          })
-        : null;
+    const h = await this.issueApi.getHierarchy(repo, num),
+      mapDto = (x: ClientIssueDto): IssueContextDto =>
+        this.toIssueDto(repo, {
+          number: x.issueNumber.getValue(),
+          title: x.title,
+          body: x.body,
+          state: x.state,
+          labels: x.labels,
+        });
     return {
-      parent: mapNode(gql?.repository?.issue?.parent),
-      subIssues: (gql?.repository?.issue?.subIssues?.nodes ?? [])
-        .map(mapNode)
-        .filter((x): x is IssueContextDto => Boolean(x)),
-      parentSubIssues: (gql?.repository?.issue?.parent?.subIssues?.nodes ?? [])
-        .map(mapNode)
-        .filter((x): x is IssueContextDto => Boolean(x)),
+      parent: h.parent ? mapDto(h.parent) : null,
+      subIssues: h.subIssues.map(mapDto),
+      parentSubIssues: h.parentSubIssues.map(mapDto),
     };
   }
   private async buildParentAdvanceContext(

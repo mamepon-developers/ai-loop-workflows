@@ -125,6 +125,12 @@ export interface ClientListIssuesOptionsDto {
   readonly limit?: number;
 }
 
+export interface ClientIssueHierarchyDto {
+  readonly parent: ClientIssueDto | null;
+  readonly subIssues: readonly ClientIssueDto[];
+  readonly parentSubIssues: readonly ClientIssueDto[];
+}
+
 export interface ClientEventIssueDto {
   readonly number: number;
   readonly node_id?: string;
