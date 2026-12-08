@@ -66,17 +66,57 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
     assert.equal(biome.assist?.actions?.source?.organizeImports, "on");
   });
 
-  it("runs frozen install, lint:check, typecheck and test in .github/workflows/ci.yml", () => {
-    const ciPath = join(REPO_ROOT, ".github", "workflows", "ci.yml");
-    assert.equal(existsSync(ciPath), true, "ci.yml must exist");
-    const ci = readFileSync(ciPath, "utf8");
-    for (const command of [
-      "pnpm install --frozen-lockfile",
-      "pnpm lint:check",
-      "pnpm typecheck",
-      "pnpm test",
-    ]) {
-      assert.ok(ci.includes(command), `ci.yml must contain "${command}"`);
+  it("splits CI into lint.yml, typecheck.yml and test.yml with frozen install", () => {
+    const workflowsDir = join(REPO_ROOT, ".github", "workflows");
+    assert.equal(
+      existsSync(join(workflowsDir, "ci.yml")),
+      false,
+      "legacy ci.yml must be removed",
+    );
+
+    const expectedWorkflows = [
+      {
+        file: "lint.yml",
+        workflowName: 'name: "Lint"',
+        jobHeader: "  lint:",
+        command: "pnpm lint:check",
+      },
+      {
+        file: "typecheck.yml",
+        workflowName: 'name: "Typecheck"',
+        jobHeader: "  typecheck:",
+        command: "pnpm typecheck",
+      },
+      {
+        file: "test.yml",
+        workflowName: 'name: "Unit Tests"',
+        jobHeader: "  test:",
+        command: "pnpm test",
+      },
+    ] as const;
+
+    for (const {
+      file,
+      workflowName,
+      jobHeader,
+      command,
+    } of expectedWorkflows) {
+      const wfPath = join(workflowsDir, file);
+      assert.equal(existsSync(wfPath), true, `${file} must exist`);
+      const content = readFileSync(wfPath, "utf8");
+      assert.ok(
+        content.includes(workflowName),
+        `${file} must declare ${workflowName}`,
+      );
+      assert.ok(
+        content.includes(jobHeader),
+        `${file} must define job${jobHeader.trimEnd()}`,
+      );
+      assert.ok(
+        content.includes("pnpm install --frozen-lockfile"),
+        `${file} must run frozen-lockfile install`,
+      );
+      assert.ok(content.includes(command), `${file} must contain "${command}"`);
     }
   });
 

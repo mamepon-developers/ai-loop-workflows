@@ -1,4 +1,4 @@
-name: "CI"
+name: "Unit Tests"
 
 on:
   pull_request:
@@ -13,8 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
-    name: "Lint, Typecheck & Unit Tests"
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -32,12 +31,6 @@ jobs:
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Run Biome Check
-        run: pnpm lint:check
-
-      - name: Run Typecheck
-        run: pnpm typecheck
 
       - name: Run Unit Tests
         run: pnpm test
