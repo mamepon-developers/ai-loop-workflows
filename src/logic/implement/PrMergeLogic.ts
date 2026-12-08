@@ -6,6 +6,7 @@ import {
   DEFAULT_MAX_REVIEW_ITERATIONS,
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
+  LINKED_ISSUE_REFERENCE_PATTERN,
   REVISION_SUMMARY_COMMENT_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type { ReleasePromotionDecisionDto } from "../../../core/entities/dto/index.ts";
@@ -37,11 +38,13 @@ export class PrMergeLogic implements IPrMergeLogic {
     private readonly diffGuardrailLogic: IDiffGuardrailLogic,
   ) {}
   extractLinkedIssueNumber(text?: string | null): IssueNumber | null {
-    const m = String(text ?? "").match(
-        /\b(?:Closes|Fixes|Resolves|Refs|Issue)\s+#(\d+)\b/i,
-      ),
-      vo = m ? new IssueNumber(Number(m[1])) : null;
-    return vo?.isValid() ? vo : null;
+    for (const m of String(text ?? "").matchAll(
+      LINKED_ISSUE_REFERENCE_PATTERN,
+    )) {
+      const vo = new IssueNumber(Number(m[1]));
+      if (vo.isValid()) return vo;
+    }
+    return null;
   }
   selectRevisionReplyTargetComments(
     inlineComments: readonly PullRequestInlineCommentInputDto[] = [],
