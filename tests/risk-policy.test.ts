@@ -800,7 +800,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       "none",
     );
 
-    // 3. Card dragged on Kanban (Backlog -> Ready): board-wins -> reverse-syncs board_to_label
+    // 3. Card dragged on Kanban (Backlog -> Ready): even board-wins (deprecated) restores the board from the label
     const draggedBoardWins = evaluateKanbanDriftItem({
       issueNumber: 12,
       issueState: "OPEN",
@@ -810,8 +810,8 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       reconcileMode: "board-wins",
       graceMs: 0,
     });
-    assert.equal(draggedBoardWins.direction, "board_to_label");
-    assert.equal(draggedBoardWins.targetStatusKey, "ready");
+    assert.equal(draggedBoardWins.direction, "label_to_board");
+    assert.equal(draggedBoardWins.targetStatusKey, "backlog");
 
     // 4. Same drift in label-wins mode -> restores board back to Backlog (label_to_board)
     const draggedLabelWins = evaluateKanbanDriftItem({
@@ -826,7 +826,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(draggedLabelWins.direction, "label_to_board");
     assert.equal(draggedLabelWins.targetStatusKey, "backlog");
 
-    // 5. latest-wins mode compares timestamps accurately in both directions
+    // 5. latest-wins (deprecated) never reverse-syncs, even when the board change is newer
     const boardNewer = evaluateKanbanDriftItem({
       issueNumber: 13,
       issueState: "OPEN",
@@ -846,8 +846,8 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
       nowMs: Date.parse("2026-12-04T04:15:00Z"),
       graceMs: 45_000,
     });
-    assert.equal(boardNewer.direction, "board_to_label");
-    assert.equal(boardNewer.targetStatusKey, "ready");
+    assert.equal(boardNewer.direction, "label_to_board");
+    assert.equal(boardNewer.targetStatusKey, "backlog");
 
     const labelNewer = evaluateKanbanDriftItem({
       issueNumber: 14,
@@ -893,7 +893,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     });
     assert.equal(inFlight.direction, "none");
 
-    // 7. Missing board status or missing issue label fills in the missing side
+    // 7. Missing board status is populated from the label; a board-only status never rewrites labels
     assert.equal(
       evaluateKanbanDriftItem({
         issueNumber: 16,
@@ -912,8 +912,91 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
         boardStatusOptionName: "Wait",
         statuses,
       }).direction,
-      "board_to_label",
+      "none",
     );
+  });
+
+  it("Kanban Drift Reconciler: never reverse-syncs board -> label in any (deprecated) reconcileMode", () => {
+    const statuses = {
+      project: "Project",
+      backlog: "Backlog",
+      ready: "Ready",
+      inprogress: "InProgress",
+      inreview: "InReview",
+      release: "Release",
+      done: "Done",
+      wait: "Wait",
+    };
+    const modes = [
+      "board-wins",
+      "label-wins",
+      "latest-wins",
+      undefined,
+    ] as const;
+    for (const reconcileMode of modes) {
+      // Drift: label wins regardless of mode, even when the board change is newer
+      const drift = evaluateKanbanDriftItem({
+        issueNumber: 20,
+        issueState: "OPEN",
+        currentLabels: ["AI", "status:inreview"],
+        issueEvents: [
+          {
+            id: 1,
+            event: "labeled",
+            created_at: "2026-12-04T04:00:00Z",
+            label: { name: "status:inreview" },
+          },
+        ],
+        boardStatusOptionName: "Release",
+        boardStatusUpdatedAt: "2026-12-04T04:10:00Z",
+        statuses,
+        reconcileMode,
+        nowMs: Date.parse("2026-12-04T04:15:00Z"),
+        graceMs: 45_000,
+      });
+      assert.equal(drift.direction, "label_to_board", String(reconcileMode));
+      assert.equal(drift.targetStatusKey, "inreview");
+
+      // Board-only status never populates a label
+      const boardOnly = evaluateKanbanDriftItem({
+        issueNumber: 21,
+        issueState: "OPEN",
+        currentLabels: ["AI"],
+        boardStatusOptionName: "Release",
+        statuses,
+        reconcileMode,
+        graceMs: 0,
+      });
+      assert.equal(boardOnly.direction, "none");
+      assert.equal(boardOnly.targetStatusKey, "");
+
+      // Duplicate status labels aligned with the board are pruned via label -> board
+      const duplicate = evaluateKanbanDriftItem({
+        issueNumber: 22,
+        issueState: "OPEN",
+        currentLabels: ["status:ready", "status:backlog"],
+        issueEvents: [
+          {
+            id: 2,
+            event: "labeled",
+            created_at: "2026-12-04T04:00:00Z",
+            label: { name: "status:backlog" },
+          },
+          {
+            id: 3,
+            event: "labeled",
+            created_at: "2026-12-04T04:05:00Z",
+            label: { name: "status:ready" },
+          },
+        ],
+        boardStatusOptionName: "Ready",
+        statuses,
+        reconcileMode,
+        graceMs: 0,
+      });
+      assert.equal(duplicate.direction, "label_to_board");
+      assert.equal(duplicate.targetStatusKey, "ready");
+    }
   });
 
   it("Project Kanban status, Parent auto-Done when all sub-issues reach Release, and AI Project decomposition guardrails", () => {

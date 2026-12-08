@@ -30,7 +30,8 @@ export type KanbanSyncDecisionDto = {
 };
 export type KanbanDriftDecisionDto = {
   readonly issueNumber: IssueNumber;
-  readonly direction: "none" | "board_to_label" | "label_to_board";
+  /** Label is the single source of truth: drift is only ever resolved label -> board. */
+  readonly direction: "none" | "label_to_board";
   readonly targetStatus: KanbanStatus | null;
   readonly issueStatus: KanbanStatus | null;
   readonly boardStatus: KanbanStatus | null;
@@ -73,8 +74,10 @@ export interface IKanbanLogic {
     readonly currentLabels: readonly (LabelName | string)[];
     readonly issueEvents?: readonly IssueEventInputDto[];
     readonly boardStatusOptionName?: string;
+    /** @deprecated Ignored: board-side timestamps no longer affect the sync direction. */
     readonly boardStatusUpdatedAt?: string;
     readonly statuses: Readonly<Record<KanbanStatusValue, string>>;
+    /** @deprecated Ignored: drift is always resolved label -> board. */
     readonly reconcileMode?: KanbanReconcileModeDto;
     readonly nowMs?: number;
     readonly graceMs?: number;

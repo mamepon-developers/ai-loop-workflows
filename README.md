@@ -193,9 +193,9 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 - **`AI` ラベルが付いた Issueだけが対象**
   `AI` ラベル（名前は `aiLabel` で変更可）がない Issueには、どのステータスにしても AI は手を出しません。カンバンの同期だけ行います。
 
-- **ラベルとカンバンは自動で同期する**
-  - ステータスは基本的に `status:*` ラベルで変更します。誰がいつ変えたかが Issueの履歴に残るためです。
-  - カンバンのカードを直接ドラッグしても、`kanban-reconcile.yml`（定期実行・手動実行）がラベルと揃えます。どちらに合わせるかは `board.reconcileMode` で選べます（`board-wins`: カンバンに合わせる / `label-wins`: ラベルに合わせる / `latest-wins`: 新しく変更された方に合わせる）。
+- **ラベル → カンバンの一方向で自動同期する**
+  - ステータスは `status:*` ラベルだけで変更します（ラベルが唯一の正です）。誰がいつ変えたかが Issueの履歴に残るためです。
+  - カンバンのカードを直接ドラッグしても、ラベルは書き換わりません。`kanban-reconcile.yml`（定期実行・手動実行）がカンバンをラベルの状態に戻します。`status:*` ラベルがなくカンバンにだけ Status がある Issue は変更しません。
   - `status:*` ラベルが2つ付いた場合は、後から付けた方だけを残します。`impact:*` / `severity:*` も同じです。
   - Issueを Close すると、子 Issue・親のない通常 Issueは `status:release`（`Release`）に、`Project`（親 Issue）は `status:done`（`Done`）に移ります。
   - `Project` にある親 Issueの子 Issueがすべて `Release` になると、統合ブランチ（既定: `ai/project-<N>`）があれば統合 PRが作られ、人がその統合 PRをマージした時点で親 Issueが `Done` に移ります。統合ブランチがなければ、親 Issueは即 `Done` に移ります。
@@ -470,7 +470,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 - カンバンを Web（`https://github.com/orgs/<product-org>/projects/<N>`）で開き、次の設定をしておくと見やすくなります。
   1. `Kanban`（Board）ビューを開く（自動作成できなかった場合は **Board**（Column: `Status`）のビューを追加する）
   2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
-- すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を `reconcile-mode: label-wins` で手動実行すると、既存 Issue もまとめてカンバンに反映されます。
+- すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を手動実行すると、既存 Issue もまとめてカンバンに反映されます。
 
 #### 作成されるラベル19個
 
@@ -680,7 +680,6 @@ gh secret list   --repo "$TARGET_REPO"
   "board": {
     "owner": "<product-org>",
     "projectNumber": 1,
-    "reconcileMode": "board-wins",
     "fields": {
       "status": "Status",
       "impact": "Impact",
@@ -769,7 +768,7 @@ gh secret list   --repo "$TARGET_REPO"
 | `anthropic.oidc.*` | `object`（任意） | `federationRuleId` / `organizationId` / `serviceAccountId` / `workspaceId` / `audience`。通常は Variables で渡すので不要。Variables がないときの代わりとして使えます |
 | `board.owner` | `string`（`""`） | カンバンを持つOrg名（またはユーザー名）。空ならリポジトリのオーナー |
 | `board.projectNumber` | `number \| null`（`null`） | カンバンの番号（URL の `.../projects/<N>`）。`null` ならリポジトリにリンクされたカンバンを自動で探す |
-| `board.reconcileMode` | `string`（`"board-wins"`） | ラベルとカンバンがずれたときにどちらに合わせるか。`"board-wins"`: カンバン / `"label-wins"`: ラベル / `"latest-wins"`: 新しく変更された方 |
+| `board.reconcileMode` | `string`（非推奨） | **非推奨・無視されます**。同期は常にラベル → カンバンの一方向です（既存設定に残っていてもエラーにはなりません。`reconcile-mode` ワークフロー入力も同様に無視されます） |
 | `board.fields` / `statuses` | `object` | カンバンの項目名とステータス名（`setup-board.sh` で作ったものと合わせる） |
 | `nodeVersion` | `string`（`"24"`） | lint / test などを実行する Node.js のバージョン |
 | `packageManager` | `string`（`"pnpm@10.11.0"`） | 使うパッケージマネージャ（例: `"pnpm@10.11.0"`, `"yarn@4.5.0"`, `"npm"`）。`"npm"` / `"npm@..."` のときは Corepack をスキップして Node.js 同梱の `npm` をそのまま使います（`package-lock.json` をコミットし `commands.install: "npm ci"` にするのを推奨） |

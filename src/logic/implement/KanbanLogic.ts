@@ -1,7 +1,6 @@
 import { injectable } from "inversify";
 import {
   AUTOMATED_SYSTEM_COMMENT_PREFIXES,
-  DEFAULT_KANBAN_RECONCILE_MODE,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
@@ -256,9 +255,7 @@ export class KanbanLogic implements IKanbanLogic {
     currentLabels,
     issueEvents = [],
     boardStatusOptionName = "",
-    boardStatusUpdatedAt,
     statuses,
-    reconcileMode = DEFAULT_KANBAN_RECONCILE_MODE,
     nowMs = Date.now(),
     graceMs = 45_000,
   }: Parameters<
@@ -294,11 +291,11 @@ export class KanbanLogic implements IKanbanLogic {
       return statusCount > 1
         ? {
             issueNumber,
-            direction: "board_to_label",
+            direction: "label_to_board",
             targetStatus: issueStatus,
             issueStatus,
             boardStatus,
-            reason: "Pruning duplicate status labels.",
+            reason: "Pruning duplicate status labels via label -> board sync.",
           }
         : {
             issueNumber,
@@ -317,14 +314,15 @@ export class KanbanLogic implements IKanbanLogic {
         boardStatus: null,
         reason: "Populating unset board Status.",
       };
-    if (!issueStatus && boardStatus)
+    if (!issueStatus || !boardStatus)
       return {
         issueNumber,
-        direction: "board_to_label",
-        targetStatus: boardStatus,
+        direction: "none",
+        targetStatus: null,
         issueStatus: null,
         boardStatus,
-        reason: "Populating missing status label.",
+        reason:
+          "No status label; board-only status is not synced back to labels.",
       };
     const targetLower = `${LABEL_PREFIX_STATUS}${issueStatus?.getValue() ?? ""}`,
       times = issueEvents
@@ -336,10 +334,7 @@ export class KanbanLogic implements IKanbanLogic {
         )
         .map((e) => Date.parse(e.created_at ?? ""))
         .filter(Number.isFinite);
-    const latestMs = times.length > 0 ? Math.max(...times) : Number.NaN,
-      boardMs = boardStatusUpdatedAt
-        ? Date.parse(boardStatusUpdatedAt)
-        : Number.NaN;
+    const latestMs = times.length > 0 ? Math.max(...times) : Number.NaN;
     if (
       graceMs > 0 &&
       Number.isFinite(latestMs) &&
@@ -353,28 +348,13 @@ export class KanbanLogic implements IKanbanLogic {
         boardStatus,
         reason: "Within in-flight grace window.",
       };
-    const labelWins =
-      reconcileMode === "label-wins" ||
-      (reconcileMode === "latest-wins" &&
-        Number.isFinite(latestMs) &&
-        Number.isFinite(boardMs) &&
-        latestMs > boardMs);
-    return labelWins
-      ? {
-          issueNumber,
-          direction: "label_to_board",
-          targetStatus: issueStatus,
-          issueStatus,
-          boardStatus,
-          reason: `Syncing label -> board (${reconcileMode}).`,
-        }
-      : {
-          issueNumber,
-          direction: "board_to_label",
-          targetStatus: boardStatus,
-          issueStatus,
-          boardStatus,
-          reason: `Reverse-syncing board -> label (${reconcileMode}).`,
-        };
+    return {
+      issueNumber,
+      direction: "label_to_board",
+      targetStatus: issueStatus,
+      issueStatus,
+      boardStatus,
+      reason: "Syncing label -> board.",
+    };
   }
 }

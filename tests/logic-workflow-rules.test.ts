@@ -192,7 +192,7 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
         statuses: STATUSES,
         reconcileMode: "board-wins",
       }).direction,
-      "board_to_label",
+      "label_to_board",
     );
     assert.equal(
       kanban.evaluateKanbanDriftItem({

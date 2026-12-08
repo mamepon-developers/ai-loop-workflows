@@ -290,11 +290,11 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ReconcileKan
       ],
     });
     assert.deepEqual(driftRes.success ? driftRes.data : null, {
-      updatedBoardToLabel: 1,
-      updatedLabelToBoard: 1,
+      updatedBoardToLabel: 0,
+      updatedLabelToBoard: 2,
       dryRun: false,
     });
-    assert.deepEqual(appliedStatuses, ["inprogress"]);
+    assert.deepEqual(appliedStatuses, []);
 
     const cacheRes = await c
       .get<IResolveCacheHandler>(DI_TYPES.ResolveCacheHandler)
@@ -313,5 +313,98 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ReconcileKan
       "ai-loop-pm-linux-npm-deadbeef",
     );
     assert.equal(writtenOutputs.length, 1);
+  });
+
+  it("ReconcileKanbanHandler only syncs label -> board and never rewrites labels or advances the parent Project", async () => {
+    const syncedStatuses: string[] = [];
+    let appliedLabels = 0,
+      parentAdvances = 0;
+    const mockKanbanPres = {
+      async applyExclusiveStatusLabel() {
+        appliedLabels += 1;
+        return true;
+      },
+      async syncIssueKanban(req: KanbanSyncRequestDto) {
+        syncedStatuses.push(req.status?.getValue() ?? "");
+        return { projectItemId: "PVTI_1" };
+      },
+    } as unknown as IKanbanPresenter;
+    const c = new Container();
+    for (const [t, impl] of [
+      [DI_TYPES.BranchLogic, BranchLogic],
+      [DI_TYPES.ConfigLogic, ConfigLogic],
+      [DI_TYPES.KanbanLogic, KanbanLogic],
+      [DI_TYPES.RiskLogic, RiskLogic],
+      [DI_TYPES.ReconcileKanbanHandler, ReconcileKanbanHandler],
+    ] as const)
+      c.bind(t)
+        .to(impl as never)
+        .inSingletonScope();
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue(
+      mockKanbanPres,
+    );
+    const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
+      board: { reconcileMode: "board-wins" },
+    });
+    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+    const candidates = [
+      {
+        issueNumber: new IssueNumber(171),
+        boardStatus: KanbanStatus.Release,
+        labelStatus: KanbanStatus.InReview,
+        labels: [new LabelName("status:inreview")],
+        state: "open",
+        boardStatusOptionName: "Release",
+      },
+      {
+        issueNumber: new IssueNumber(172),
+        boardStatus: KanbanStatus.Release,
+        labelStatus: null,
+        labels: [new LabelName("AI")],
+        state: "open",
+        boardStatusOptionName: "Release",
+      },
+    ] as const;
+    const reconcile = c.get<IReconcileKanbanHandler>(
+      DI_TYPES.ReconcileKanbanHandler,
+    );
+    for (const reconcileModeOverride of [
+      "board-wins",
+      "latest-wins",
+      null,
+    ] as const) {
+      const res = await reconcile.handle({
+        repository: repo,
+        config,
+        reconcileModeOverride,
+        nowMs: Date.parse("2026-12-07T12:05:00Z"),
+        candidates,
+        loadParentAdvanceContext: async () => {
+          parentAdvances += 1;
+          return null;
+        },
+      });
+      assert.deepEqual(res.success ? res.data : null, {
+        updatedBoardToLabel: 0,
+        updatedLabelToBoard: 1,
+        dryRun: false,
+      });
+    }
+    assert.deepEqual(syncedStatuses, ["inreview", "inreview", "inreview"]);
+    assert.equal(appliedLabels, 0);
+    assert.equal(parentAdvances, 0);
+
+    const dryRes = await reconcile.handle({
+      repository: repo,
+      config,
+      dryRun: true,
+      candidates,
+    });
+    assert.deepEqual(dryRes.success ? dryRes.data : null, {
+      updatedBoardToLabel: 0,
+      updatedLabelToBoard: 0,
+      dryRun: true,
+    });
+    assert.equal(syncedStatuses.length, 3);
   });
 });
