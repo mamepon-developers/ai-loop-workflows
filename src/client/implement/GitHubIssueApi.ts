@@ -1,11 +1,16 @@
 import { inject, injectable } from "inversify";
-import { GITHUB_MAX_PER_PAGE } from "../../../core/entities/constants/index.ts";
+import {
+  GITHUB_MAX_PER_PAGE,
+  PROJECT_V2_ISSUE_LABELS_LIMIT,
+  SUB_ISSUES_QUERY_LIMIT,
+} from "../../../core/entities/constants/index.ts";
 import type {
   ClientCreatedIssueDto,
   ClientCreateIssueInputDto,
   ClientIssueCommentDto,
   ClientIssueDto,
   ClientIssueEventDto,
+  ClientIssueHierarchyDto,
   ClientItemStateDto,
   ClientLinkSubIssueInputDto,
   ClientListIssuesOptionsDto,
@@ -32,6 +37,15 @@ type RawGitHubIssue = {
   parent_issue_url?: string | null;
   sub_issues_summary?: { total?: number };
   labels?: ReadonlyArray<{ readonly name?: string } | string>;
+};
+
+type GqlIssueNode = {
+  id?: string;
+  number?: number;
+  title?: string;
+  body?: string | null;
+  state?: string;
+  labels?: { nodes?: Array<{ name?: string } | null> };
 };
 
 const toState = (s?: string): ClientItemStateDto =>
@@ -73,6 +87,54 @@ export class GitHubIssueApi implements IClientIssueApi {
       `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}`,
     );
     return toClientIssueDto(issue, issueNumber.getValue());
+  }
+
+  async getHierarchy(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+  ): Promise<ClientIssueHierarchyDto> {
+    const [o, n] = repository.getValue().split("/"),
+      f = `number title body state labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) { nodes { name } }`;
+    const gql = await this.http
+      .graphql<{
+        repository?: {
+          issue?: GqlIssueNode & {
+            parent?:
+              | (GqlIssueNode & {
+                  subIssues?: { nodes?: Array<GqlIssueNode | null> };
+                })
+              | null;
+            subIssues?: { nodes?: Array<GqlIssueNode | null> };
+          };
+        };
+      }>(
+        `query($o: String!, $n: String!, $num: Int!) { repository(owner: $o, name: $n) { issue(number: $num) { parent { ${f} subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) { nodes { ${f} } } } subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) { nodes { ${f} } } } } }`,
+        { o, n, num: issueNumber.getValue() },
+        { "GraphQL-Features": "sub_issues" },
+      )
+      .catch(() => null);
+    const mapNode = (x?: GqlIssueNode | null): ClientIssueDto | null =>
+      x?.number
+        ? {
+            issueNumber: new IssueNumber(x.number),
+            nodeId: x.id ?? "",
+            state: toState(x.state),
+            title: x.title ?? "",
+            body: x.body ?? "",
+            labels: (x.labels?.nodes ?? [])
+              .map((l) => (l?.name ?? "").trim())
+              .filter(Boolean),
+          }
+        : null;
+    return {
+      parent: mapNode(gql?.repository?.issue?.parent),
+      subIssues: (gql?.repository?.issue?.subIssues?.nodes ?? [])
+        .map(mapNode)
+        .filter((x): x is ClientIssueDto => Boolean(x)),
+      parentSubIssues: (gql?.repository?.issue?.parent?.subIssues?.nodes ?? [])
+        .map(mapNode)
+        .filter((x): x is ClientIssueDto => Boolean(x)),
+    };
   }
 
   async listEvents(
