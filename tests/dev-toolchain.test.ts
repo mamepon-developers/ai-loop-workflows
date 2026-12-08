@@ -159,4 +159,19 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
     assert.ok(claudeMd.includes("pnpm typecheck"));
     assert.ok(claudeMd.includes("pnpm test"));
   });
+
+  it("documents pnpm lint and pnpm lint:check as required quality gates in CLAUDE.md (Issue #227)", () => {
+    const claudeMd = readText("CLAUDE.md");
+    const section = claudeMd.slice(
+      claudeMd.indexOf("## 1. 必須品質ゲートコマンド"),
+      claudeMd.indexOf("## 2."),
+    );
+    assert.ok(section.length > 0, "CLAUDE.md must have section 1");
+    assert.match(section, /^pnpm lint\s+#/m);
+    assert.match(section, /^pnpm lint:check\s+#/m);
+    assert.ok(
+      !claudeMd.includes("Lint は実行しません"),
+      "CLAUDE.md must not state that lint is skipped",
+    );
+  });
 });
