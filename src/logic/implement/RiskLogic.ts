@@ -153,7 +153,7 @@ export class RiskLogic implements IRiskLogic {
         eligible: false,
         skipWithoutEscalation: false,
         nextStatusOnReject: KanbanStatus.Wait,
-        reason: `Carries "${LABEL_HUMAN_DECISION_REQUIRED}".`,
+        reason: `\`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルが付与されているため、人間の対応が必要です。`,
       };
     if (guardrails?.gate1?.enabled === false)
       return {
@@ -181,7 +181,7 @@ export class RiskLogic implements IRiskLogic {
       nextStatusOnReject: eligible ? null : KanbanStatus.Wait,
       reason: eligible
         ? "AI-eligible risk."
-        : `Risk requires human handling (allowed: ${this.formatAllowedRiskCells(matrix)}).`,
+        : `リスク判定（Impact × Severity）が AI 自動実装の許可範囲外のため、人間の対応が必要です（許可: ${this.formatAllowedRiskCells(matrix)}）。`,
     };
   }
 

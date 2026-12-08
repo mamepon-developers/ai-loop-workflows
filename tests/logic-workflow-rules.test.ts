@@ -325,4 +325,32 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
       false,
     );
   });
+  it("renders Gate 1 Wait reasons in Japanese without the legacy English sentences", () => {
+    const risk = buildContainer().get<IRiskLogic>(DI_TYPES.RiskLogic);
+    const matrixReject = risk.evaluateGate1({
+      labels: ["AI", "impact:high", "severity:low"],
+    });
+    assert.equal(matrixReject.eligible, false);
+    assert.equal(matrixReject.skipWithoutEscalation, false);
+    assert.equal(
+      matrixReject.nextStatusOnReject?.equals(KanbanStatus.Wait),
+      true,
+    );
+    assert.doesNotMatch(matrixReject.reason, /Risk requires human handling/);
+    assert.match(matrixReject.reason, /人間の対応が必要です/);
+    assert.ok(matrixReject.reason.includes("`Low × Low`"));
+
+    const humanDecision = risk.evaluateGate1({
+      labels: ["AI", "human-decision-required", "impact:low", "severity:low"],
+    });
+    assert.equal(humanDecision.eligible, false);
+    assert.equal(humanDecision.skipWithoutEscalation, false);
+    assert.equal(
+      humanDecision.nextStatusOnReject?.equals(KanbanStatus.Wait),
+      true,
+    );
+    assert.match(humanDecision.reason, /human-decision-required/);
+    assert.doesNotMatch(humanDecision.reason, /Carries/);
+    assert.match(humanDecision.reason, /人間の対応が必要です/);
+  });
 });
