@@ -385,13 +385,16 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         log.push(`update:${num.getValue()}:${input.title}`);
         return ref(num.getValue());
       },
+      requestReviewers: async () => {},
+      replyToReviewComment: async () => {},
+      squashMerge: async () => {},
     };
     const pres = new PullRequestPresenter(
-        {} as IGitHubHttpClient,
         new TemplateRenderer(),
         new ShellExecutor({ runFn: () => {} }),
         {} as IKanbanPresenter,
         fakePrApi,
+        {} as IClientLabelApi,
       ),
       repo = new RepositorySlug("org/repo"),
       head = new BranchName("feature/issue-270"),
@@ -431,6 +434,113 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       "find:feature/issue-270->feature/base-issue-261",
       "create:raced",
       "find:feature/issue-270->feature/base-issue-261",
+    ]);
+  });
+
+  it("operates PullRequestPresenter without IGitHubHttpClient using fake IClientPullRequestApi and IClientLabelApi", async () => {
+    const prPresenterSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src/presenter/implement/PullRequestPresenter.ts",
+      ),
+      "utf8",
+    );
+    for (const forbidden of [
+      "/repos/",
+      "graphql",
+      "GITHUB_",
+      "IGitHubHttpClient",
+      "GitHubHttp",
+    ]) {
+      assert.equal(
+        prPresenterSrc.includes(forbidden),
+        false,
+        `PullRequestPresenter.ts must not contain ${forbidden}`,
+      );
+    }
+
+    const log: string[] = [];
+    let currentLabels = ["AI", "auto-release:blocked"];
+    const c = new Container();
+    c.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toConstantValue(
+      new TemplateRenderer(),
+    );
+    c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(
+      new ShellExecutor({ runFn: () => {} }),
+    );
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      ensureLabel: async (_repo, label) => {
+        log.push(`ensure:${String(label)}`);
+      },
+      syncIssueLabels: async () => {},
+      syncIssueKanban: async () => ({ projectItemId: null }),
+    });
+    c.bind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
+      ensureLabel: async () => {},
+      addLabels: async () => {},
+      setLabels: async (_repo, num, labels) => {
+        currentLabels = [...labels].map(String);
+        log.push(`setLabels:${num.getValue()}:${currentLabels.join(",")}`);
+      },
+      removeLabel: async (_repo, num, label) => {
+        log.push(`removeLabel:${num.getValue()}:${String(label)}`);
+      },
+      listLabels: async (_repo, num) => {
+        log.push(`listLabels:${num.getValue()}`);
+        return currentLabels;
+      },
+    });
+    c.bind<IClientPullRequestApi>(
+      DI_TYPES.ClientPullRequestApi,
+    ).toConstantValue({
+      branchExists: async () => false,
+      createBranchFromBase: async () => "exists",
+      findOpenByHead: async () => null,
+      create: async () => ({
+        kind: "created",
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(271),
+          htmlUrl: "https://example.test/pull/271",
+        },
+      }),
+      update: async (_r, num) => ({
+        pullRequestNumber: num,
+        htmlUrl: "https://example.test/pull/271",
+      }),
+      requestReviewers: async (_r, num, reviewers) => {
+        log.push(`reviewers:${num.getValue()}:${reviewers.join(",")}`);
+      },
+      replyToReviewComment: async (_r, num, cid, body) => {
+        log.push(`reply:${num.getValue()}:${cid}:${body}`);
+      },
+      squashMerge: async (_r, num, title) => {
+        log.push(`merge:${num.getValue()}:${title ?? ""}`);
+      },
+    });
+    c.bind<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter)
+      .to(PullRequestPresenter)
+      .inSingletonScope();
+
+    const pres = c.get<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter),
+      repo = new RepositorySlug("org/repo"),
+      prNum = new PullRequestNumber(271);
+    await pres.requestReviewers(repo, prNum, ["alice", "bot[bot]"]);
+    await pres.setAutoReleaseGateLabel(repo, prNum, true);
+    await pres.clearAutoReleaseGateLabels(repo, prNum);
+    await pres.replyToReviewComment(repo, prNum, 12, "fixed");
+    await pres.squashMerge(repo, prNum, "feat: merge (#271)");
+
+    assert.deepEqual(log, [
+      "reviewers:271:alice",
+      "ensure:auto-release:eligible",
+      "ensure:auto-release:blocked",
+      "listLabels:271",
+      "setLabels:271:AI,auto-release:eligible",
+      "listLabels:271",
+      "removeLabel:271:auto-release:eligible",
+      "reply:271:12:fixed",
+      "merge:271:feat: merge (#271)",
     ]);
   });
 });

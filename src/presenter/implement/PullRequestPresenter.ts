@@ -8,7 +8,6 @@ import {
   LINKED_ISSUE_REFERENCE_PATTERN,
 } from "../../../core/entities/constants/index.ts";
 import type {
-  IGitHubHttpClient,
   IShellExecutor,
   ITemplateRenderer,
 } from "../../../core/entities/utility/index.ts";
@@ -19,6 +18,7 @@ import type {
   PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
+import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanPresenter } from "../interfaces/IKanbanPresenter.ts";
@@ -73,13 +73,14 @@ function extractOverview(
 @injectable()
 export class PullRequestPresenter implements IPullRequestPresenter {
   constructor(
-    @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.TemplateRenderer) private readonly tpl: ITemplateRenderer,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ClientPullRequestApi)
     private readonly prApi: IClientPullRequestApi,
+    @inject(DI_TYPES.ClientLabelApi)
+    private readonly labelApi: IClientLabelApi,
   ) {}
 
   renderTitle(
@@ -299,20 +300,13 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       ),
     ];
     if (unique.length > 0)
-      await this.http
-        .rest(
-          `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/requested_reviewers`,
-          { method: "POST", body: JSON.stringify({ reviewers: unique }) },
-        )
-        .catch(() => {});
+      await this.prApi.requestReviewers(repository, pullRequestNumber, unique);
   }
   async setAutoReleaseGateLabel(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
     eligible: boolean,
   ): Promise<void> {
-    const slug = repository.getValue(),
-      num = pullRequestNumber.getValue();
     await this.kanbanPresenter.ensureLabel(
       repository,
       LABEL_AUTO_RELEASE_ELIGIBLE,
@@ -321,40 +315,30 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       repository,
       LABEL_AUTO_RELEASE_BLOCKED,
     );
-    const pr = await this.http.rest<{ labels?: Array<{ name?: string }> }>(
-        `/repos/${slug}/issues/${num}`,
+    const current = await this.labelApi.listLabels(
+        repository,
+        pullRequestNumber,
       ),
       labels = [
-        ...(pr.labels ?? [])
-          .map((l) => l.name ?? "")
-          .filter(
-            (l) => Boolean(l) && !l.startsWith(LABEL_PREFIX_AUTO_RELEASE),
-          ),
+        ...current.filter(
+          (l) => Boolean(l) && !l.startsWith(LABEL_PREFIX_AUTO_RELEASE),
+        ),
         eligible ? LABEL_AUTO_RELEASE_ELIGIBLE : LABEL_AUTO_RELEASE_BLOCKED,
       ];
-    await this.http.rest(`/repos/${slug}/issues/${num}/labels`, {
-      method: "PUT",
-      body: JSON.stringify({ labels }),
-    });
+    await this.labelApi.setLabels(repository, pullRequestNumber, labels);
   }
   async clearAutoReleaseGateLabels(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<void> {
-    const slug = repository.getValue(),
-      num = pullRequestNumber.getValue(),
-      pr = await this.http.rest<{ labels?: Array<{ name?: string }> }>(
-        `/repos/${slug}/issues/${num}`,
-      );
-    for (const stale of (pr.labels ?? [])
-      .map((l) => l.name ?? "")
-      .filter((l) => l.toLowerCase().startsWith(LABEL_PREFIX_AUTO_RELEASE)))
-      await this.http
-        .rest(
-          `/repos/${slug}/issues/${num}/labels/${encodeURIComponent(stale)}`,
-          { method: "DELETE" },
-        )
-        .catch(() => {});
+    const current = await this.labelApi.listLabels(
+      repository,
+      pullRequestNumber,
+    );
+    for (const stale of current.filter((l) =>
+      l.toLowerCase().startsWith(LABEL_PREFIX_AUTO_RELEASE),
+    ))
+      await this.labelApi.removeLabel(repository, pullRequestNumber, stale);
   }
   async replyToReviewComment(
     repository: RepositorySlug,
@@ -362,9 +346,11 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     commentId: number,
     body: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments/${commentId}/replies`,
-      { method: "POST", body: JSON.stringify({ body }) },
+    await this.prApi.replyToReviewComment(
+      repository,
+      pullRequestNumber,
+      commentId,
+      body,
     );
   }
   async squashMerge(
@@ -372,15 +358,6 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     pullRequestNumber: PullRequestNumber,
     commitTitle?: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/merge`,
-      {
-        method: "PUT",
-        body: JSON.stringify({
-          merge_method: "squash",
-          ...(commitTitle ? { commit_title: commitTitle } : {}),
-        }),
-      },
-    );
+    await this.prApi.squashMerge(repository, pullRequestNumber, commitTitle);
   }
 }
