@@ -2,6 +2,7 @@ import { inject, injectable } from "inversify";
 import type {
   ClientCreatedIssueDto,
   ClientCreateIssueInputDto,
+  ClientIssueDto,
   ClientLinkSubIssueInputDto,
 } from "../../../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../../../core/entities/utility/index.ts";
@@ -22,6 +23,25 @@ export class GitHubIssueApi implements IClientIssueApi {
     @inject(DI_TYPES.GitHubHttpClient)
     private readonly http: IGitHubHttpClient,
   ) {}
+
+  async getIssue(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+  ): Promise<ClientIssueDto> {
+    const issue = await this.http.rest<{
+      number?: number;
+      node_id?: string;
+      labels?: Array<{ name?: string } | string>;
+    }>(`/repos/${repository.getValue()}/issues/${issueNumber.getValue()}`);
+    return {
+      issueNumber: new IssueNumber(issue.number ?? issueNumber.getValue()),
+      nodeId: issue.node_id ?? "",
+      labels: (issue.labels ?? [])
+        .map((l) => (typeof l === "string" ? l : (l.name ?? "")))
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+  }
 
   async createComment(
     repository: RepositorySlug,

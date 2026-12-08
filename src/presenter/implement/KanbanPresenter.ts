@@ -1,17 +1,14 @@
 import { inject, injectable } from "inversify";
 import {
   DEFAULT_FALLBACK_LABEL_COLOR,
-  GITHUB_MAX_PER_PAGE,
   LABEL_COLORS,
   LABEL_DESCRIPTIONS,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
-  MAX_BOARD_ITEMS_PAGES,
   PROJECT_ITEM_RESEARCH_ATTEMPTS,
   PROJECT_ITEM_RESEARCH_BACKOFF_MS,
 } from "../../../core/entities/constants/index.ts";
-import type { IGitHubHttpClient } from "../../../core/entities/utility/index.ts";
 import type {
   IssueNumber,
   KanbanStatus,
@@ -21,6 +18,7 @@ import type {
 } from "../../../core/entities/vo/index.ts";
 import { LabelName } from "../../../core/entities/vo/index.ts";
 import type { IClientBoardApi } from "../../client/interfaces/IClientBoardApi.ts";
+import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
@@ -36,11 +34,12 @@ const strOf = (l: LabelName | string): string =>
 @injectable()
 export class KanbanPresenter implements IKanbanPresenter {
   constructor(
-    @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.ClientLabelApi)
     private readonly labelApi: IClientLabelApi,
     @inject(DI_TYPES.ClientBoardApi)
     private readonly boardApi: IClientBoardApi,
+    @inject(DI_TYPES.ClientIssueApi)
+    private readonly issueApi: IClientIssueApi,
   ) {}
 
   /** 再検索バックオフ用の待機関数（テストでは差し替えて待機を省略できる）。 */
@@ -85,47 +84,8 @@ export class KanbanPresenter implements IKanbanPresenter {
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (attempt > 0)
         await this.sleep(PROJECT_ITEM_RESEARCH_BACKOFF_MS * attempt);
-      let cursor: string | null = null;
-      for (let page = 0; page < MAX_BOARD_ITEMS_PAGES; page++) {
-        const q: {
-          node?: {
-            projectItems?: {
-              pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
-              nodes?: Array<{
-                id?: string;
-                isArchived?: boolean;
-                project?: { id?: string } | null;
-              } | null>;
-            };
-          } | null;
-        } = await this.http.graphql(
-          `query($c: ID!, $cur: String) { node(id: $c) { ... on Issue { projectItems(first: ${GITHUB_MAX_PER_PAGE}, after: $cur, includeArchived: true) { pageInfo { hasNextPage endCursor } nodes { id isArchived project { id } } } } } }`,
-          { c: contentId, cur: cursor },
-        );
-        const hit = (q?.node?.projectItems?.nodes ?? []).find(
-          (n) => Boolean(n?.id) && n?.project?.id === projectId,
-        );
-        if (hit?.id) {
-          if (hit.isArchived)
-            await this.http
-              .graphql(
-                `mutation($projectId: ID!, $itemId: ID!) { unarchiveProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) { item { id } } }`,
-                { projectId, itemId: hit.id },
-              )
-              .catch((err) =>
-                console.warn(
-                  `[KanbanPresenter] unarchiveProjectV2Item failed (project=${projectId}, item=${hit.id}): ${String(err)}`,
-                ),
-              );
-          return hit.id;
-        }
-        if (
-          !q?.node?.projectItems?.pageInfo?.hasNextPage ||
-          !q.node.projectItems.pageInfo.endCursor
-        )
-          break;
-        cursor = q.node.projectItems.pageInfo.endCursor;
-      }
+      const found = await this.boardApi.findItemId(projectId, contentId);
+      if (found) return found;
     }
     return null;
   }
@@ -140,25 +100,20 @@ export class KanbanPresenter implements IKanbanPresenter {
       1,
     ).catch(() => null);
     if (existing) return existing;
-    try {
-      return (
-        await this.http.graphql<{
-          addProjectV2ItemById: { item: { id: string } };
-        }>(
-          `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`,
-          { p: projectId, c: contentId },
-        )
-      ).addProjectV2ItemById.item.id;
-    } catch (err) {
-      if (!/already exists/i.test(String(err))) throw err;
-      const found = await this.findProjectItemId(
-        projectId,
-        contentId,
-        PROJECT_ITEM_RESEARCH_ATTEMPTS,
-      );
-      if (found) return found;
-      throw err;
-    }
+    const added = await this.boardApi.addItem(projectId, contentId);
+    if (added.kind === "added") return added.itemId;
+    const found = await this.findProjectItemId(
+      projectId,
+      contentId,
+      PROJECT_ITEM_RESEARCH_ATTEMPTS,
+    );
+    if (found) return found;
+    throw (
+      added.error ??
+      new Error(
+        `Board item conflict for project=${projectId}, content=${contentId}`,
+      )
+    );
   }
 
   private async applyIssueLabels(
@@ -195,20 +150,6 @@ export class KanbanPresenter implements IKanbanPresenter {
       );
   }
 
-  private async fetchIssue(
-    repository: RepositorySlug,
-    issueNumber: IssueNumber,
-  ): Promise<{ nodeId: string; labels: string[] }> {
-    const issue = await this.http.rest<{
-      node_id: string;
-      labels?: Array<{ name?: string }>;
-    }>(`/repos/${repository.getValue()}/issues/${issueNumber.getValue()}`);
-    return {
-      nodeId: issue.node_id,
-      labels: (issue.labels ?? []).map((l) => l.name ?? "").filter(Boolean),
-    };
-  }
-
   async syncIssueLabels({
     repository,
     issueNumber,
@@ -217,7 +158,7 @@ export class KanbanPresenter implements IKanbanPresenter {
     severity,
   }: KanbanLabelSyncRequestDto): Promise<void> {
     if (!status && !impact && !severity) return;
-    const issue = await this.fetchIssue(repository, issueNumber);
+    const issue = await this.issueApi.getIssue(repository, issueNumber);
     await this.applyIssueLabels(
       repository,
       issueNumber,
@@ -237,7 +178,7 @@ export class KanbanPresenter implements IKanbanPresenter {
     impact,
     severity,
   }: KanbanSyncRequestDto): Promise<{ readonly projectItemId: string | null }> {
-    const issue = await this.fetchIssue(repository, issueNumber);
+    const issue = await this.issueApi.getIssue(repository, issueNumber);
     await this.applyIssueLabels(
       repository,
       issueNumber,

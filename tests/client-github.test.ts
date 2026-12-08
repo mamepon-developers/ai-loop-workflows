@@ -600,4 +600,94 @@ describe("Client layer — GitHubProjectBoardApi board resolution & field update
       optionId: "O_RDY",
     });
   });
+
+  it("findItemId paginates projectItems and unarchives archived hit, addItem maps conflict, and GitHubIssueApi.getIssue fetches nodeId/labels", async () => {
+    const gql: Array<{ query: string; variables?: Record<string, unknown> }> =
+      [];
+    let failAdd = false;
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string): Promise<T> {
+        assert.equal(path, "/repos/acme/repo/issues/273");
+        return {
+          number: 273,
+          node_id: "I_273",
+          labels: [{ name: "AI" }, { name: "status:ready" }],
+        } as T;
+      },
+      async graphql<T>(
+        query: string,
+        variables?: Record<string, unknown>,
+      ): Promise<T> {
+        gql.push({ query, variables });
+        if (query.includes("projectItems(")) {
+          if (!variables?.cur)
+            return {
+              node: {
+                projectItems: {
+                  pageInfo: { hasNextPage: true, endCursor: "CUR_1" },
+                  nodes: [
+                    {
+                      id: "PVTI_other",
+                      isArchived: false,
+                      project: { id: "PVT_other" },
+                    },
+                  ],
+                },
+              },
+            } as T;
+          return {
+            node: {
+              projectItems: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [
+                  {
+                    id: "PVTI_hit",
+                    isArchived: true,
+                    project: { id: "PVT_target" },
+                  },
+                ],
+              },
+            },
+          } as T;
+        }
+        if (query.includes("addProjectV2ItemById")) {
+          if (failAdd)
+            throw new Error("Content already exists in this project");
+          return { addProjectV2ItemById: { item: { id: "PVTI_added" } } } as T;
+        }
+        return {} as T;
+      },
+    };
+    const boardApi = new GitHubProjectBoardApi(http),
+      issueApi = new GitHubIssueApi(http);
+
+    const issue = await issueApi.getIssue(
+      new RepositorySlug("acme/repo"),
+      new IssueNumber(273),
+    );
+    assert.equal(issue.nodeId, "I_273");
+    assert.deepEqual(issue.labels, ["AI", "status:ready"]);
+
+    const itemId = await boardApi.findItemId("PVT_target", "I_273");
+    assert.equal(itemId, "PVTI_hit");
+    assert.deepEqual(
+      gql.map((c) => c.variables),
+      [
+        { c: "I_273", cur: null },
+        { c: "I_273", cur: "CUR_1" },
+        { projectId: "PVT_target", itemId: "PVTI_hit" },
+      ],
+    );
+    assert.match(gql[2].query, /unarchiveProjectV2Item/);
+
+    assert.deepEqual(await boardApi.addItem("PVT_target", "I_273"), {
+      kind: "added",
+      itemId: "PVTI_added",
+    });
+    failAdd = true;
+    assert.equal(
+      (await boardApi.addItem("PVT_target", "I_273")).kind,
+      "conflict",
+    );
+  });
 });
