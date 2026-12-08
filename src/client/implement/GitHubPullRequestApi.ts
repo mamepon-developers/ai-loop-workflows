@@ -1,12 +1,19 @@
 import { inject, injectable } from "inversify";
-import type { ClientBranchCreateResultDto } from "../../../core/entities/dto/index.ts";
+import type {
+  ClientBranchCreateResultDto,
+  ClientCreatePullRequestInputDto,
+  ClientCreatePullRequestResultDto,
+  ClientPullRequestRefDto,
+  ClientUpdatePullRequestInputDto,
+} from "../../../core/entities/dto/index.ts";
 import {
   GitHubHttpError,
   type IGitHubHttpClient,
 } from "../../../core/entities/utility/index.ts";
-import type {
-  BranchName,
-  RepositorySlug,
+import {
+  type BranchName,
+  PullRequestNumber,
+  type RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IClientPullRequestApi } from "../interfaces/IClientPullRequestApi.ts";
@@ -67,5 +74,78 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
         return "exists";
       throw err;
     }
+  }
+
+  async findOpenByHead(
+    repository: RepositorySlug,
+    headBranch: BranchName,
+    baseBranch?: BranchName,
+  ): Promise<ClientPullRequestRefDto | null> {
+    const slug = repository.getValue(),
+      q = new URLSearchParams({
+        state: "open",
+        head: `${slug.split("/")[0]}:${headBranch.getValue()}`,
+        ...(baseBranch ? { base: baseBranch.getValue() } : {}),
+      }),
+      prs = await this.http.rest<Array<{ number: number; html_url?: string }>>(
+        `/repos/${slug}/pulls?${q.toString()}`,
+      );
+    if (!Array.isArray(prs) || !prs[0]?.number) return null;
+    return {
+      pullRequestNumber: new PullRequestNumber(prs[0].number),
+      htmlUrl: prs[0].html_url ?? "",
+    };
+  }
+
+  async create(
+    repository: RepositorySlug,
+    { headBranch, baseBranch, title, body }: ClientCreatePullRequestInputDto,
+  ): Promise<ClientCreatePullRequestResultDto> {
+    const slug = repository.getValue();
+    try {
+      const pr = await this.http.rest<{ number: number; html_url: string }>(
+        `/repos/${slug}/pulls`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            head: headBranch.getValue(),
+            base: baseBranch.getValue(),
+            title,
+            body,
+          }),
+        },
+      );
+      return {
+        kind: "created",
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(pr.number),
+          htmlUrl: pr.html_url,
+        },
+      };
+    } catch (err) {
+      if (
+        err instanceof GitHubHttpError &&
+        err.status === 422 &&
+        /already exists/i.test(err.message)
+      ) {
+        return { kind: "conflict", error: err };
+      }
+      throw err;
+    }
+  }
+
+  async update(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    { title, body }: ClientUpdatePullRequestInputDto,
+  ): Promise<ClientPullRequestRefDto> {
+    const pr = await this.http.rest<{ number: number; html_url: string }>(
+      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}`,
+      { method: "PATCH", body: JSON.stringify({ title, body }) },
+    );
+    return {
+      pullRequestNumber: new PullRequestNumber(pr.number),
+      htmlUrl: pr.html_url,
+    };
   }
 }

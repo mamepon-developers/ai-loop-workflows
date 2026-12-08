@@ -1,4 +1,9 @@
-import type { IssueNumber, LabelName } from "../vo/index.ts";
+import type {
+  BranchName,
+  IssueNumber,
+  LabelName,
+  PullRequestNumber,
+} from "../vo/index.ts";
 
 /** Tracker-agnostic open/closed state of an issue or pull request. */
 export type ClientItemStateDto = "open" | "closed";
@@ -29,3 +34,24 @@ export interface ClientLinkSubIssueInputDto {
 
 /** Result of creating a remote branch from a base branch via `IClientPullRequestApi.createBranchFromBase`. */
 export type ClientBranchCreateResultDto = "created" | "exists";
+
+export interface ClientPullRequestRefDto {
+  readonly pullRequestNumber: PullRequestNumber;
+  readonly htmlUrl: string;
+}
+
+export interface ClientCreatePullRequestInputDto {
+  readonly headBranch: BranchName;
+  readonly baseBranch: BranchName;
+  readonly title: string;
+  readonly body: string;
+}
+
+export interface ClientUpdatePullRequestInputDto {
+  readonly title: string;
+  readonly body: string;
+}
+
+export type ClientCreatePullRequestResultDto =
+  | { readonly kind: "created"; readonly pullRequest: ClientPullRequestRefDto }
+  | { readonly kind: "conflict"; readonly error?: unknown };

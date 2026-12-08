@@ -12,16 +12,13 @@ import type {
   IShellExecutor,
   ITemplateRenderer,
 } from "../../../core/entities/utility/index.ts";
-import {
-  GitHubHttpError,
-  shellQuote,
-} from "../../../core/entities/utility/index.ts";
+import { shellQuote } from "../../../core/entities/utility/index.ts";
 import type {
   BranchName,
   IssueNumber,
+  PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
-import { PullRequestNumber } from "../../../core/entities/vo/index.ts";
 import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanPresenter } from "../interfaces/IKanbanPresenter.ts";
@@ -250,64 +247,44 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       skipExistingLookup,
     }: Parameters<IPullRequestPresenter["createOrUpdatePullRequest"]>[1],
   ): Promise<CreatedPullRequestDto> {
-    const slug = repository.getValue(),
-      q = new URLSearchParams({
-        state: "open",
-        head: `${slug.split("/")[0]}:${headBranch.getValue()}`,
-        base: baseBranch.getValue(),
-      });
     if (!skipExistingLookup) {
-      const existing = await this.http.rest<
-        Array<{ number: number; html_url?: string }>
-      >(`/repos/${slug}/pulls?${q.toString()}`);
-      if (Array.isArray(existing) && existing[0]?.number) {
-        const pr = await this.http.rest<{ number: number; html_url: string }>(
-          `/repos/${slug}/pulls/${existing[0].number}`,
-          { method: "PATCH", body: JSON.stringify({ title, body }) },
-        );
-        return {
-          pullRequestNumber: new PullRequestNumber(pr.number),
-          htmlUrl: pr.html_url,
-          created: false,
-        };
-      }
-    }
-    try {
-      const pr = await this.http.rest<{ number: number; html_url: string }>(
-        `/repos/${slug}/pulls`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            head: headBranch.getValue(),
-            base: baseBranch.getValue(),
-            title,
-            body,
-          }),
-        },
+      const existing = await this.prApi.findOpenByHead(
+        repository,
+        headBranch,
+        baseBranch,
       );
-      return {
-        pullRequestNumber: new PullRequestNumber(pr.number),
-        htmlUrl: pr.html_url,
-        created: true,
-      };
-    } catch (err) {
-      if (
-        err instanceof GitHubHttpError &&
-        err.status === 422 &&
-        /already exists/i.test(err.message)
-      ) {
-        const raced = await this.http.rest<
-          Array<{ number: number; html_url?: string }>
-        >(`/repos/${slug}/pulls?${q.toString()}`);
-        if (Array.isArray(raced) && raced[0]?.number)
-          return {
-            pullRequestNumber: new PullRequestNumber(raced[0].number),
-            htmlUrl: raced[0].html_url ?? "",
-            created: false,
-          };
+      if (existing) {
+        const updated = await this.prApi.update(
+          repository,
+          existing.pullRequestNumber,
+          { title, body },
+        );
+        return { ...updated, created: false };
       }
-      throw err;
     }
+    const res = await this.prApi.create(repository, {
+      headBranch,
+      baseBranch,
+      title,
+      body,
+    });
+    if (res.kind === "created") {
+      return { ...res.pullRequest, created: true };
+    }
+    const raced = await this.prApi.findOpenByHead(
+      repository,
+      headBranch,
+      baseBranch,
+    );
+    if (raced) {
+      return { ...raced, created: false };
+    }
+    throw (
+      res.error ??
+      new Error(
+        `Pull request conflict for "${headBranch.getValue()}" -> "${baseBranch.getValue()}", and no open pull request was found.`,
+      )
+    );
   }
   async requestReviewers(
     repository: RepositorySlug,
