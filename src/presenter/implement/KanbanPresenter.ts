@@ -100,32 +100,6 @@ export class KanbanPresenter implements IKanbanPresenter {
         .catch(() => {});
   }
 
-  async applyExclusiveStatusLabel(
-    repository: RepositorySlug,
-    issueNumber: IssueNumber,
-    currentLabels: readonly (LabelName | string)[],
-    status: KanbanStatus,
-  ): Promise<boolean> {
-    const names = currentLabels.map(strOf),
-      target = `${LABEL_PREFIX_STATUS}${status.getValue()}`,
-      statusOnly = names.filter((l) =>
-        l.toLowerCase().startsWith(LABEL_PREFIX_STATUS),
-      );
-    if (
-      statusOnly.length === 1 &&
-      statusOnly[0].toLowerCase() === target.toLowerCase()
-    )
-      return false;
-    await this.applyExclusiveLabel(
-      repository,
-      issueNumber,
-      names,
-      LABEL_PREFIX_STATUS,
-      target,
-    );
-    return true;
-  }
-
   private async resolveBoard(
     repo: string,
     board: BoardConfigDto,

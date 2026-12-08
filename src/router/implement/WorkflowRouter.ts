@@ -10,7 +10,6 @@ import type { IDeployAndDiscoverHandler } from "../../handler/interfaces/IDeploy
 import type { IEvaluateGateHandler } from "../../handler/interfaces/IEvaluateGateHandler.ts";
 import type { IImplementHandler } from "../../handler/interfaces/IImplementHandler.ts";
 import type { IPromoteReleaseHandler } from "../../handler/interfaces/IPromoteReleaseHandler.ts";
-import type { IReconcileKanbanHandler } from "../../handler/interfaces/IReconcileKanbanHandler.ts";
 import type { IResolveCacheHandler } from "../../handler/interfaces/IResolveCacheHandler.ts";
 import type { IRevisePrHandler } from "../../handler/interfaces/IRevisePrHandler.ts";
 import type { ISyncKanbanHandler } from "../../handler/interfaces/ISyncKanbanHandler.ts";
@@ -28,8 +27,6 @@ export class WorkflowRouter implements IWorkflowRouter {
     private readonly loader: IGitHubContextLoader,
     @inject(DI_TYPES.SyncKanbanHandler)
     private readonly syncKanban: ISyncKanbanHandler,
-    @inject(DI_TYPES.ReconcileKanbanHandler)
-    private readonly reconcileKanban: IReconcileKanbanHandler,
     @inject(DI_TYPES.ResolveCacheHandler)
     private readonly resolveCache: IResolveCacheHandler,
     @inject(DI_TYPES.DecomposeProjectHandler)
@@ -52,10 +49,6 @@ export class WorkflowRouter implements IWorkflowRouter {
       case "sync-kanban":
         return this.syncKanban.handle(
           await this.loader.loadSyncKanbanContext(),
-        );
-      case "reconcile-kanban":
-        return this.reconcileKanban.handle(
-          await this.loader.loadReconcileKanbanContext(),
         );
       case "resolve-cache":
         return this.resolveCache.handle(

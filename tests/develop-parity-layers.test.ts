@@ -158,9 +158,6 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     });
     c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
       async ensureLabel() {},
-      async applyExclusiveStatusLabel() {
-        return true;
-      },
       async syncIssueKanban() {
         return { projectItemId: "P1" };
       },

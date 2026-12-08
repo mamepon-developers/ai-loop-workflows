@@ -4,11 +4,6 @@ import type {
   RiskLevelValue,
 } from "../vo/index.ts";
 
-export type KanbanReconcileModeDto =
-  | "board-wins"
-  | "label-wins"
-  | "latest-wins";
-
 export type RiskMatrixDto = Readonly<
   Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>
 >;
@@ -16,7 +11,6 @@ export type RiskMatrixDto = Readonly<
 export interface BoardConfigDto {
   readonly owner: string;
   readonly projectNumber: number | null;
-  readonly reconcileMode: KanbanReconcileModeDto;
   readonly fields: {
     readonly status: string;
     readonly impact: string;

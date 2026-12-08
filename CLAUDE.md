@@ -22,7 +22,7 @@ Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/li
   - `core/entities/utility/`: 業務知識を持たない低レベル共通ユーティリティ（`Paths`, `TemplateRenderer`, `GitHubHttpClient`, `ShellExecutor`）。
 - **`src/`（エンジン本体 5 レイヤー + InversifyJS DI + 互換起動シム）**:
   - 各層は **`interfaces/I*.ts`（抽象）** と **`implement/*.ts`（`@injectable()` 具象）** に分離し、具象クラスは他層の `implement/*` を直接 `import` せず `interfaces/I*.ts` と `core/` のみを参照すること（依存性の逆転）。具象のバインドは `src/di.config.ts`（+ `src/DITypes.ts`）に集約する。
-  - `src/router/`: ワークフローの起動受付（`GitHub -> Handler`）。環境変数・設定・GitHub 上の現在状態を取得し VO/DTO に変換して `I*Handler` を起動する。
+  - `src/router/`: ワークフローの起動受付（`GitHub -> Handler`）。`$GITHUB_EVENT_PATH`・環境変数・設定を優先読み取りし、イベント未収録の関連情報のみ GitHub API で補完して VO/DTO に変換し `I*Handler` を起動する（カンバン状態は読み取らない）。
   - `src/handler/`: ワークフロー全体の動きの制御（司令塔）。`I*Logic`・`IClaudeRepository`・`I*Presenter` を `@inject()` で受け取り進行・`Wait` 退避・親 Project 統合進行を制御する。
   - `src/presenter/`: ワークフローの外部変更（`Handler -> GitHub`）。テンプレート整形と Issue / PR / ラベル / Projects v2 / `GITHUB_OUTPUT` の更新を専任で行う。
   - `src/repository/`: Claude との接続専任（`Handler <-> Claude`）。Anthropic OIDC 認証と Claude Code CLI（JSON 推論 / Agent 編集）実行のみを担う。

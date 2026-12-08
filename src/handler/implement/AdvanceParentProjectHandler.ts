@@ -36,8 +36,6 @@ export class AdvanceParentProjectHandler
       parentState: parent.state,
       parentLabels: parent.labels,
       parentEvents: ctx.parentEvents,
-      parentBoardStatusOptionName: ctx.parentBoardStatusOptionName,
-      statuses: ctx.config.board.statuses,
       subIssues: subIssues.map((s) => ({
         issueNumber: s.issueNumber,
         labels: s.labels,

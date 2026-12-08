@@ -6,7 +6,6 @@ import {
   COREPACK_NPM_PACKAGE,
   DEFAULT_AI_LABEL,
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
-  DEFAULT_KANBAN_RECONCILE_MODE,
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
   DEFAULT_MAX_REVIEW_ITERATIONS,
   DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
@@ -21,7 +20,6 @@ import type {
   AiLoopConfigDto,
   BoardConfigDto,
   GuardrailEvaluationDto,
-  KanbanReconcileModeDto,
 } from "../../core/entities/dto/index.ts";
 import {
   type ITemplateRenderer,
@@ -743,8 +741,6 @@ export const evaluateParentProjectCompletion = (inp: {
   parentState: string;
   parentLabels?: string[];
   parentEvents?: IssueEventInputDto[];
-  parentBoardStatusOptionName?: string;
-  statuses?: Readonly<Record<KanbanStatusValue, string>>;
   subIssues?: Array<{ number: number; state?: string; labels: string[] }>;
 }) =>
   projectLogic.evaluateParentProjectCompletion({
@@ -917,40 +913,6 @@ export function resolveKanbanSyncIntent(
     statusKey: (r.status?.getValue() ?? "") as KanbanStatusKey | "",
     impact: (r.impact?.getValue() ?? "") as RiskLevel | "",
     severity: (r.severity?.getValue() ?? "") as RiskLevel | "",
-    reason: r.reason,
-  };
-}
-export const resolveStatusKeyFromBoardOption = (
-  opt: string | null | undefined,
-  statuses: Readonly<Record<KanbanStatusValue, string>>,
-): KanbanStatusKey | "" =>
-  (kanbanLogic.resolveStatusFromBoardOption(opt, statuses)?.getValue() ?? "") as
-    | KanbanStatusKey
-    | "";
-export function evaluateKanbanDriftItem(inp: {
-  issueNumber: number;
-  issueState: string;
-  currentLabels?: string[];
-  issueEvents?: IssueEventInputDto[];
-  boardStatusOptionName?: string;
-  boardStatusUpdatedAt?: string;
-  statuses: Readonly<Record<KanbanStatusValue, string>>;
-  reconcileMode?: KanbanReconcileModeDto;
-  nowMs?: number;
-  graceMs?: number;
-}) {
-  const r = kanbanLogic.evaluateKanbanDriftItem({
-    ...inp,
-    currentLabels: inp.currentLabels ?? [],
-    reconcileMode: inp.reconcileMode ?? DEFAULT_KANBAN_RECONCILE_MODE,
-    issueNumber: new IssueNumber(inp.issueNumber),
-  });
-  return {
-    issueNumber: r.issueNumber.getValue(),
-    direction: r.direction,
-    targetStatusKey: (r.targetStatus?.getValue() ?? "") as KanbanStatusKey | "",
-    issueStatusKey: (r.issueStatus?.getValue() ?? "") as KanbanStatusKey | "",
-    boardStatusKey: (r.boardStatus?.getValue() ?? "") as KanbanStatusKey | "",
     reason: r.reason,
   };
 }

@@ -2,7 +2,6 @@ import type {
   AiLoopConfigDto,
   BranchPatternsDto,
   GuardrailsConfigDto,
-  KanbanReconcileModeDto,
   PullRequestTemplatesDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
@@ -18,7 +17,6 @@ export interface IConfigLogic {
   ): GuardrailsConfigDto;
   normalizeRiskMatrix(raw?: Readonly<Record<string, unknown>>): RiskMatrixDto;
   normalizeMaxReviewIterations(raw: unknown): number;
-  normalizeReconcileMode(raw: unknown): KanbanReconcileModeDto;
   normalizeOutputLanguage(raw: unknown): string;
   normalizeBranches(raw?: Readonly<Record<string, unknown>>): BranchPatternsDto;
   normalizeTemplatePath(raw: unknown): string;

@@ -51,10 +51,9 @@ flowchart LR
     end
 
     Human -->|"Issue/ Review / Close"| Repo
-    Human -.->|"Card Drag"| Board
     Repo -->|"workflow_call"| Engine
     Repo <-->|"PR/ Labels"| Bot
-    Bot <-->|"GraphQL"| Board
+    Bot -->|"GraphQL"| Board
     Bot -.->|"Review Request"| Human
     Repo -->|"OIDC JWT"| Claude
 ```
@@ -62,7 +61,7 @@ flowchart LR
 | 登場するもの | 置き場所 | 役割 |
 | :--- | :--- | :--- |
 | **このリポジトリ** | Public | ワークフロー本体・TypeScript のコード・プロンプト・テンプレート。Public なので、別 Org の Private リポジトリからもトークンなしで呼び出せます。 |
-| **プロダクトのリポジトリ** | Private / Public | 呼び出し用のワークフロー（9本）と設定ファイル `.github/ai-loop.config.json` を置くだけです。 |
+| **プロダクトのリポジトリ** | Private / Public | 呼び出し用のワークフロー（8本）と設定ファイル `.github/ai-loop.config.json` を置くだけです。 |
 | **カンバン（GitHub Projects v2）** | Organization | プロダクト側の Org に作ります。Org 所有にすると GitHub App の権限だけで更新でき、個人の PAT が不要になります。 |
 | **GitHub App（Bot）** | プロダクト側の Org | AI の操作を行う Bot アカウントです。ジョブごとに1時間だけ有効なトークンを発行します。PRやコミットは Bot 名義になるので、**人が自分で PRを Approve できます**（自分が作った PRは Approve できないため）。 |
 | **Anthropic（OIDC 認証）** | Anthropic Console | API キーを置かずに Claude を使うための仕組みです。GitHub Actions が発行する一時トークンを Anthropic 側で確認し、その場限りの認証情報を出します。API キーの管理やローテーションが要りません。 |
@@ -79,7 +78,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     PRJ["Project"] -->|"🤖 AI付与で子Issue分割"| B["Backlog"]
-    B -->|"👤 AI + status:ready / ドラッグ"| RD["Ready"]
+    B -->|"👤 AI + status:ready"| RD["Ready"]
     RD -->|"🤖領域"| IP["InProgress"]
     IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
     IR -->|"👤 Request changes"| IP
@@ -120,7 +119,7 @@ flowchart LR
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
 | **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票し、統合ブランチ `ai/project-<N>` を作成（`project-decomposer.yml`）。子 Issueの PRはこの統合ブランチ向けに作られ、全子 Issueが `Release` になると統合 PRが作られます。 |
-| **`Backlog`** | 👤🤖 | Issue作成 / `Backlog`（本文未記載）への `AI` ラベル付与 | AI がコードや Issueコメントを読み、仕様・受け入れ条件・Impact / Severity を Issue本文に追記（`spec-writer.yml`）。カンバン上で Draft から Issue化した場合など、`Backlog` で本文が空（または HTML コメントのみ）の Issueに `AI` ラベルを付けたとき（または `AI` 付き Issueが `status:backlog` になったとき）も同様に追記します（すでに人が本文を書いている場合は上書きしません）。判断が必要でも `Wait` へは移さず `Backlog` のまま、本文のバナーと `human-decision-required` ラベルで知らせます（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記します）。 |
+| **`Backlog`** | 👤🤖 | Issue作成 / `status:backlog`（本文未記載）への `AI` ラベル付与 | AI がコードや Issueコメントを読み、仕様・受け入れ条件・Impact / Severity を Issue本文に追記（`spec-writer.yml`）。`status:backlog` で本文が空（または HTML コメントのみ）の Issueに `AI` ラベルを付けたとき（または `AI` 付き Issueに `status:backlog` を付けたとき）も同様に追記します（すでに人が本文を書いている場合は上書きしません）。判断が必要でも `Wait` へは移さず `Backlog` のまま、本文のバナーと `human-decision-required` ラベルで知らせます（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記します）。 |
 | **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前に `human-decision-required` ラベルの有無とリスク表をチェックし、ラベルが残っているかリスク表で不可なら `Wait` へ。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
@@ -140,7 +139,7 @@ flowchart LR
 
 > [!NOTE]
 > **Issueの作り方は2通りあります**
-> - **タイトルだけで作る場合**: ステータスラベルを付けずに作成してください（またはカンバンの `Backlog` で本文を空のまま Issue化し `AI` ラベルを付けます）。AI が仕様を追記し、Impact / Severity ラベルを付けたのを確認してから `AI` + `status:ready` を付けます。作成と同時に `status:ready` を付けると、仕様の追記と実装開始がぶつかって止まってしまいます。
+> - **タイトルだけで作る場合**: ステータスラベルを付けずに作成してください（または `status:backlog` で本文を空のまま作成し `AI` ラベルを付けます）。AI が仕様を追記し、Impact / Severity ラベルを付けたのを確認してから `AI` + `status:ready` を付けます。作成と同時に `status:ready` を付けると、仕様の追記と実装開始がぶつかって止まってしまいます。
 > - **最初から自分で仕様を書く場合**: Issueテンプレート `.github/ISSUE_TEMPLATE/task-spec.md` を使ってください。AI は仕様を上書きせず、書かれた内容をそのまま使います。
 
 ---
@@ -193,9 +192,9 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 - **`AI` ラベルが付いた Issueだけが対象**
   `AI` ラベル（名前は `aiLabel` で変更可）がない Issueには、どのステータスにしても AI は手を出しません。カンバンの同期だけ行います。
 
-- **ラベルとカンバンは自動で同期する**
-  - ステータスは基本的に `status:*` ラベルで変更します。誰がいつ変えたかが Issueの履歴に残るためです。
-  - カンバンのカードを直接ドラッグしても、`kanban-reconcile.yml`（定期実行・手動実行）がラベルと揃えます。どちらに合わせるかは `board.reconcileMode` で選べます（`board-wins`: カンバンに合わせる / `label-wins`: ラベルに合わせる / `latest-wins`: 新しく変更された方に合わせる）。
+- **ラベル → カンバンの一方向で自動同期する**
+  - ステータスは `status:*` ラベルだけで変更します（ラベルが唯一の正です）。誰がいつ変えたかが Issueの履歴に残るためです。
+  - カンバン（GitHub Projects v2）は表示専用で、ラベル変更・Issue Close 時に `kanban-sync.yml` がラベル → カンバンの一方向でのみ反映します（カンバン側の状態を読み取ったり、カード移動をラベルへ逆同期したりはしません）。
   - `status:*` ラベルが2つ付いた場合は、後から付けた方だけを残します。`impact:*` / `severity:*` も同じです。
   - Issueを Close すると、子 Issue・親のない通常 Issueは `status:release`（`Release`）に、`Project`（親 Issue）は `status:done`（`Done`）に移ります。
   - `Project` にある親 Issueの子 Issueがすべて `Release` になると、統合ブランチ（既定: `ai/project-<N>`）があれば統合 PRが作られ、人がその統合 PRをマージした時点で親 Issueが `Done` に移ります。統合ブランチがなければ、親 Issueは即 `Done` に移ります。
@@ -227,30 +226,30 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 
 TypeScript は `tsx`（InversifyJS デコレータ対応）で直接実行します。ビルドは不要です。
 エンジン内部は独立した **`core/`（VO・DTO・定数・エラー/結果型・共通ユーティリティ）** と **`src/` 配下の 5 レイヤー（`router` / `handler` / `presenter` / `repository` / `logic`）＋ 起動シム `stages/`** で構成され、各レイヤーは `interfaces/I*.ts`（抽象）と `implement/*.ts`（`@injectable()` 具象）に分離して Composition Root（`src/di.config.ts`）で依存性逆転（DIP）結合しています。
-また、このリポジトリ自身にも呼び出し用ワークフロー（9本）と `.github/ai-loop.config.json`・`CLAUDE.md` を配置し、自身の開発に適用しています（`reusable-*.yml` と呼び出し用 `*.yml` は同一 `.github/workflows/` 内で共存します）。
+また、このリポジトリ自身にも呼び出し用ワークフロー（8本）と `.github/ai-loop.config.json`・`CLAUDE.md` を配置し、自身の開発に適用しています（`reusable-*.yml` と呼び出し用 `*.yml` は同一 `.github/workflows/` 内で共存します）。
 
 ### 5.1 レイヤー構成と依存方向
 
 矢印は「呼び出す／参照する」向きです。各レイヤーの具象（`implement/*.ts`）は他レイヤーの `interfaces/I*.ts` だけを参照し、具象同士の結合は Composition Root（`src/di.config.ts`）に集約しています。
-`core/` は全レイヤーから参照できますが、`core/` から `src/` へは依存しません。`logic` は外部 I/O（FS / HTTP / Shell / `process.env`）を一切持たない純粋判定層で、外部への書き込みは `presenter`（GitHub API）、Claude との通信は `repository`（Claude Code CLI / Anthropic OIDC）だけが行います。
+`core/` は全レイヤーから参照できますが、`core/` から `src/` へは依存しません。`router` は `$GITHUB_EVENT_PATH`（Actions イベント JSON）と設定ファイルを優先利用して VO/DTO を組み立て、イベントに含まれない関連情報（過去コメント・リンク先 Issue・PR レビュー履歴・兄弟 Sub-issues 等）だけを GitHub API から補完します（カンバン状態は読み取りません）。`logic` は外部 I/O（FS / HTTP / Shell / `process.env`）を一切持たない純粋判定層で、外部への書き込みは `presenter`（GitHub API / `GITHUB_OUTPUT`）、Claude との通信は `repository`（Claude Code CLI / Anthropic OIDC）だけが行います。
 
 ```mermaid
 block-beta
-    columns 5
+    columns 3
 
-    WF["reusable-*.yml"] space:3 GH[("GitHub API")]
-    space:5
-    STAGES["src/stages/*.ts<br/>(薄い起動シム)"] space:4
-    space:5
-    DI["src/di.config.ts<br/>(Composition Root)"] space:4
-    space:5
-    ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"] space:3 PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
-    space:5
-    space:2 HANDLER["handler<br/>*Handler (11)"] space LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
-    space:5
-    space:2 REPOSITORY["repository<br/>ClaudeRepository / OidcAuthProvider"] space:2
-    space:5
-    space:2 CLAUDE[("Claude Code CLI / Anthropic OIDC")] space:2
+    WF["reusable-*.yml"] space GH[("GitHub API")]
+    space:3
+    STAGES["src/stages/*.ts<br/>(薄い起動シム)"] space:2
+    space:3
+    DI["src/di.config.ts<br/>(Composition Root)"] space:2
+    space:3
+    ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"] space PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
+    space:3
+    space HANDLER["handler<br/>*Handler (10)"] LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
+    space:3
+    space REPOSITORY["repository<br/>ClaudeRepository / OidcAuthProvider"] space
+    space:3
+    space CLAUDE[("Claude Code CLI / Anthropic OIDC")] space
 
     WF --> STAGES
     STAGES -- "runWorkflowStage(stage)" --> DI
@@ -259,14 +258,14 @@ block-beta
     HANDLER --> LOGIC
     HANDLER --> PRESENTER
     HANDLER --> REPOSITORY
-    ROUTER -- "現在状態の取得" --> GH
-    PRESENTER -- "Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT" --> GH
+    ROUTER -- "現在状態の取得 (Read)" --> GH
+    PRESENTER -- "Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT (Write)" --> GH
     REPOSITORY --> CLAUDE
 ```
 
 ### 5.2 実行シーケンス（例: `write-spec`）
 
-10 本の stage はすべて同じ構造で、`WorkflowRouter.run()` が stage 名に応じた Context DTO を `GitHubContextLoader` で組み立て、対応する Handler へ振り分けます。代表例として spec-writer（`WriteSpecHandler`）の流れを示します（エラー時は `postComment` と `human-decision-required` ラベル付与を行い `Backlog` のまま停止します）。
+9 本の stage はすべて同じ構造で、`WorkflowRouter.run()` が stage 名に応じた Context DTO を `GitHubContextLoader`（`$GITHUB_EVENT_PATH` 優先＋不足分のみ API 補完）で組み立て、対応する Handler へ振り分けます。代表例として Issue 新規作成時の spec-writer（`WriteSpecHandler`）の流れを示します（エラー時は `postComment` と `human-decision-required` ラベル付与を行い `Backlog` のまま停止します）。
 
 ```mermaid
 sequenceDiagram
@@ -288,8 +287,7 @@ sequenceDiagram
     Reusable->>Stage: tsx src/stages/write-spec.ts
     Stage->>DI: runWorkflowStage("write-spec")
     DI->>Router: createContainer() & run("write-spec")
-    Router->>Loader: loadWriteSpecContext()
-    Loader->>GH: Issue / ラベル / イベント / カンバン状態を取得
+    Router->>Loader: loadWriteSpecContext() (GITHUB_EVENT_PATH 読み取り)
     Loader-->>Router: WriteSpecContextDto
     Router->>Handler: handle(ctx)
     Handler->>Logic: evaluateSpecWriteEligibility()
@@ -302,6 +300,7 @@ sequenceDiagram
     Repo-->>Handler: impact / severity / 仕様セクション
     Handler->>Logic: normalizeImpact() / normalizeSeverity()
     Handler->>Loader: ctx.reloadLatestState()
+    Loader->>GH: 推論完了後の最新 Issue を再取得
     Handler->>Logic: evaluateSpecWriteEligibility() (再判定)
     Handler->>Presenter: renderSpecBody() → updateIssueBody()
     Presenter->>GH: Issue 本文を更新
@@ -319,9 +318,8 @@ ai-loop-workflows/
 │   ├── ai-loop.config.json            # このリポジトリ自身のドッグフーディング設定
 │   ├── scripts/                       # このリポジトリ自身のラベル・カンバン・スモークテスト
 │   ├── ISSUE_TEMPLATE/                # このリポジトリ自身の Issueテンプレート
-│   └── workflows/                     # 再利用ワークフロー（9本）＋ 自己呼び出し用（9本）
+│   └── workflows/                     # 再利用ワークフロー（8本）＋ 自己呼び出し用（8本）
 │       ├── reusable-kanban-sync.yml       # ラベル変更・Close → カンバンに反映
-│       ├── reusable-kanban-reconcile.yml  # カンバンを直接動かしたときのズレを修正
 │       ├── reusable-project-decomposer.yml # Project + AI: 複数子Issueへ自動分割
 │       ├── reusable-spec-writer.yml       # Backlog: 仕様を書く
 │       ├── reusable-implementer.yml       # Ready → InProgress → InReview: 実装して PR作成
@@ -329,7 +327,7 @@ ai-loop-workflows/
 │       ├── reusable-revise-pr.yml         # Request changes → 修正
 │       ├── reusable-approve-release.yml   # Approve → マージ
 │       ├── reusable-deploy-and-loop.yml   # Release: スモークテスト・完了クローズ・次の Issue起票
-│       └── {kanban-sync,kanban-reconcile,project-decomposer,spec-writer,implementer,review-gate,revise-pr,approve-release,deploy-and-loop}.yml
+│       └── {kanban-sync,project-decomposer,spec-writer,implementer,review-gate,revise-pr,approve-release,deploy-and-loop}.yml
 │
 ├── core/                              # 独立 Core 基盤（src/ への依存禁止）
 │   └── entities/
@@ -342,12 +340,12 @@ ai-loop-workflows/
 ├── src/                               # InversifyJS DI によるレイヤードエンジン実装
 │   ├── DITypes.ts                     # DI サービス識別子（Symbol.for）
 │   ├── di.config.ts                   # Composition Root（createContainer / runWorkflowStage: 全 I* と具象 implement/* の結合と起動）
-│   ├── router/                        # 起動受付層（GitHub 環境変数/API → VO 入り DTO 構築 → Handler ディスパッチ）
+│   ├── router/                        # 起動受付層（GITHUB_EVENT_PATH / 環境変数 / 設定 ＋ 関連情報補完 → VO 入り DTO 構築 → Handler ディスパッチ）
 │   │   ├── interfaces/                # IGitHubContextLoader, IWorkflowRouter
 │   │   └── implement/                 # GitHubContextLoader, WorkflowRouter
 │   ├── handler/                       # ワークフロー進行制御層（全体オーケストレーション）
-│   │   ├── interfaces/                # IAdvanceParentProjectHandler ほか全 11 Handler インターフェース
-│   │   └── implement/                 # SyncKanban / ReconcileKanban / DecomposeProject / WriteSpec / Implement / EvaluateGate / RevisePr / PromoteRelease / DeployAndDiscover / ResolveCache 等
+│   │   ├── interfaces/                # IAdvanceParentProjectHandler ほか全 10 Handler インターフェース
+│   │   └── implement/                 # SyncKanban / DecomposeProject / WriteSpec / Implement / EvaluateGate / RevisePr / PromoteRelease / DeployAndDiscover / ResolveCache 等
 │   ├── presenter/                     # 外部変更・表示整形層（GitHub Issue / PR / Projects v2 / GITHUB_OUTPUT）
 │   │   ├── interfaces/                # IIssuePresenter, IPullRequestPresenter, IKanbanPresenter, IActionOutputPresenter
 │   │   └── implement/                 # IssuePresenter, PullRequestPresenter, KanbanPresenter, ActionOutputPresenter
@@ -358,8 +356,8 @@ ai-loop-workflows/
 │   ├── logic/                         # 純粋ドメイン判定層（外部 I/O 非依存）
 │   │   ├── interfaces/                # IConfigLogic, IBranchLogic, ICacheLogic, IDiffGuardrailLogic, IRiskLogic, IKanbanLogic, IProjectLogic, IPrMergeLogic
 │   │   └── implement/                 # 設定正規化・ブランチ命名・キャッシュ計画・差分ガードレール・リスクGate・カンバン・Project・PRマージ判定
-│   └── stages/                        # Reusable Workflows から呼ばれる薄い起動シム（di.config.ts の runWorkflowStage に委譲・全 10 本）
-│       └── {sync-kanban,reconcile-kanban,decompose-project,write-spec,implement,evaluate-gate,revise-pr,promote-release,deploy-and-discover,resolve-cache}.ts
+│   └── stages/                        # Reusable Workflows から呼ばれる薄い起動シム（di.config.ts の runWorkflowStage に委譲・全 9 本）
+│       └── {sync-kanban,decompose-project,write-spec,implement,evaluate-gate,revise-pr,promote-release,deploy-and-discover,resolve-cache}.ts
 │
 ├── prompts/                           # Claude Code へのプロンプト（9本）
 │   ├── project-decomposer.md          # Project をガードレール適合粒度の複数子 Issueに分割する
@@ -381,7 +379,7 @@ ai-loop-workflows/
 │   └── caller-repo/                   # プロダクト側にコピーするファイル一式
 │       ├── .github/ISSUE_TEMPLATE/    # Issueテンプレート
 │       ├── .github/ai-loop.config.json
-│       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（9本）
+│       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（8本）
 │       ├── .github/scripts/setup-board.sh   # カンバン作成（8ステータス）
 │       ├── .github/scripts/setup-labels.sh  # ラベル作成（19個）
 │       ├── .github/scripts/smoke-test.sh    # スモークテストのひな形
@@ -414,7 +412,6 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | ファイル | 動くタイミング |
 | :--- | :--- |
 | `.github/workflows/kanban-sync.yml` | ラベル変更・IssueClose |
-| `.github/workflows/kanban-reconcile.yml` | 15分ごとの定期実行・手動実行（入力 `reconcile-mode` / `dry-run`） |
 | `.github/workflows/project-decomposer.yml` | `AI` + `status:project` を付けたとき |
 | `.github/workflows/spec-writer.yml` | Issue作成 / Backlog（本文未記載）への AI ラベル付与 |
 | `.github/workflows/implementer.yml` | `AI` + `status:ready` を付けたとき |
@@ -470,7 +467,6 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 - カンバンを Web（`https://github.com/orgs/<product-org>/projects/<N>`）で開き、次の設定をしておくと見やすくなります。
   1. `Kanban`（Board）ビューを開く（自動作成できなかった場合は **Board**（Column: `Status`）のビューを追加する）
   2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
-- すでに Open な Issue（`status:*` ラベル付き）があるリポジトリに後から導入した場合は、Step 6 まで終えたあとに `Kanban Drift Reconciler` を `reconcile-mode: label-wins` で手動実行すると、既存 Issue もまとめてカンバンに反映されます。
 
 #### 作成されるラベル19個
 
@@ -487,7 +483,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 | ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
 | `status:project` | `#fb8500` | 👤 | 親 Issue 作成時に人が付与（`AI` と併用で `project-decomposer.yml` が起動） | カンバン `Project`（Orange）。`AI` と一緒に付けると複数の子 Issueに自動分割 |
-| `status:backlog` | `#cfd3d7` | 👤🤖 | Issue 作成時。🤖 子 Issue・改善 Issue の起票時、仕様追記時（`spec-writer.yml`）、カンバン同期（`kanban-sync.yml` / `kanban-reconcile.yml`） | カンバン `Backlog`（Gray） |
+| `status:backlog` | `#cfd3d7` | 👤🤖 | Issue 作成時。🤖 子 Issue・改善 Issue の起票時、仕様追記時（`spec-writer.yml`）、カンバン同期（`kanban-sync.yml`） | カンバン `Backlog`（Gray） |
 | `status:ready` | `#0969da` | 👤 | 仕様確認後に `AI` と一緒に付与。`Wait` からの再開時も付け直す（`implementer.yml` が起動） | カンバン `Ready`（Blue）。`AI` と一緒に付けると実装開始 |
 | `status:inprogress` | `#1a7f37` | 🤖 | 実装開始時（`implementer.yml`）、Request changes 後の修正時（`revise-pr.yml`） | カンバン `InProgress`（Green）。実装中・修正中 |
 | `status:inreview` | `#fbca04` | 🤖 | PR 作成・更新時（`implementer.yml` / `revise-pr.yml`） | カンバン `InReview`（Yellow）。PR レビュー待ち |
@@ -640,13 +636,7 @@ gh secret list   --repo "$TARGET_REPO"
 ワークフローは **デフォルトブランチにマージされてから** 動き始めます。
 
 1. Step 1〜2 のファイルを PRでデフォルトブランチにマージします。
-2. まず GitHub App トークンとカンバンの疎通だけをすぐ確認したい場合は、以下を実行して緑チェックで完了することを確認します。
-
-   ```bash
-   gh workflow run kanban-reconcile.yml --repo "<product-org>/<product-repo>"
-   ```
-
-3. 続けて、次の順で自律ループ全体の動作を確認します。
+2. 続けて、次の順で自律ループ全体の動作を確認します。
 
 | # | やること | 確認すること |
 | :---: | :--- | :--- |
@@ -671,21 +661,42 @@ gh secret list   --repo "$TARGET_REPO"
 
 ## 7. 設定リファレンス
 
-`.github/ai-loop.config.json` の設定例です（[`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) と同じ内容。`<...>` は自分の値に置き換えてください）。デフォルト値（キーを省略したときの値）は下の表の「型（デフォルト）」を見てください。
+`.github/ai-loop.config.json` の設定一覧です（`<...>` は自分の値に置き換えてください。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます）。
 
-```json
+> [!NOTE]
+> 実際の `.github/ai-loop.config.json` は標準 JSON のため、コメント（`// ...`）は書けません。そのまま使えるコメントなしのひな形は [`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) にあります。
+
+```jsonc
 {
+  // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
+
+  // string (default: "Japanese") — Claude が生成する Issue / PR の文章の言語（例: "English"）
   "language": "Japanese",
+
+  // object (任意) — 通常は GitHub Actions Variables で渡すため不要。Variables が使えない場合の代替設定
+  // "anthropic": {
+  //   "oidc": {
+  //     "federationRuleId": "",
+  //     "organizationId": "",
+  //     "serviceAccountId": "",
+  //     "workspaceId": "",
+  //     "audience": "https://api.anthropic.com"
+  //   }
+  // },
+
   "board": {
+    // string (default: "") — カンバンを持つ Org 名（またはユーザー名）。空文字ならリポジトリのオーナー
     "owner": "<product-org>",
+    // number | null (default: null) — カンバン番号（URL の .../projects/<N>）。null ならリンク済みカンバンを自動検出
     "projectNumber": 1,
-    "reconcileMode": "board-wins",
+    // object — カンバンのフィールド名（setup-board.sh で作成した名前と合わせる）
     "fields": {
       "status": "Status",
       "impact": "Impact",
       "severity": "Severity"
     },
+    // object — カンバンのステータス選択肢名（setup-board.sh で作成した名前と合わせる）
     "statuses": {
       "project": "Project",
       "backlog": "Backlog",
@@ -697,36 +708,54 @@ gh secret list   --repo "$TARGET_REPO"
       "done": "Done"
     }
   },
+
+  // string (default: "24") — lint / test などを実行する Node.js のバージョン
   "nodeVersion": "24",
+
+  // string (default: "pnpm@10.11.0") — 使うパッケージマネージャ（例: "pnpm@10.11.0", "yarn@4.5.0", "npm"）
+  // "npm" / "npm@..." 指定時は Corepack をスキップして Node.js 同梱の npm を使用（commands.install: "npm ci" 推奨）
   "packageManager": "pnpm@10.11.0",
+
+  // object (各キー string) — 実装・チェック時に上から順で実行。空文字 "" にするとそのステップをスキップ
   "commands": {
-    "install": "pnpm install --frozen-lockfile",
-    "lint": "pnpm lint",
-    "typecheck": "pnpm typecheck",
-    "build": "pnpm build",
-    "test": "pnpm test",
-    "smokeTest": "bash .github/scripts/smoke-test.sh"
+    "install": "pnpm install --frozen-lockfile", // default: "pnpm install --frozen-lockfile"
+    "lint": "pnpm lint",                         // default: "pnpm lint"
+    "typecheck": "pnpm typecheck",               // default: "pnpm typecheck"
+    "build": "pnpm build",                       // default: "pnpm build"
+    "test": "pnpm test",                         // default: "pnpm test"
+    "smokeTest": "bash .github/scripts/smoke-test.sh" // default: ""（リリース後に実行。空文字ならスキップ）
   },
+
   "guardrails": {
+    // object — リスク表。Impact（行）× Severity（列）ごとに true: AI 実行可 / false: Wait へ（一部だけの指定も可）
     "riskMatrix": {
       "Low": { "Low": true, "Medium": true, "High": false },
       "Medium": { "Low": true, "Medium": false, "High": false },
       "High": { "Low": false, "Medium": false, "High": false }
     },
+    // チェック①（実装開始前のリスク表チェック）
     "gate1": {
-      "enabled": true,
-      "requireRiskLabels": true,
-      "maxChangedLines": 400
+      "enabled": true,            // boolean (default: true) — チェック①を使うか
+      "requireRiskLabels": true,  // boolean (default: true) — Impact / Severity ラベル未付与の Issue を Wait に移すか
+      "maxChangedLines": 400      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
     },
+    // チェック②（PR 作成後の実差分チェック）
     "gate2": {
-      "enabled": true,
-      "checkRiskMatrix": true,
-      "checkSpecAlignment": true,
-      "maxChangedLines": 500
+      "enabled": true,            // boolean (default: true) — チェック②を使うか
+      "checkRiskMatrix": true,    // boolean (default: true) — 差分から AI が再評価した Impact × Severity でもリスク表を判定するか
+      "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
+      "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
     },
+    // number | null (default: 12) — 1 PR で変更できるファイル数上限（null / 0 で無制限）
     "maxChangedFiles": 12,
+    // number | null (default: 400) — 互換用の旧キー（gate2 / gate1 の maxChangedLines 未指定時のフォールバック。不正値は未指定扱い）
+    // "maxChangedLines": 400,
+    // number (default: 3) — Request changes による自動手直しの上限回数（1 以上の整数。超えたら Wait へ）
     "maxReviewIterations": 3,
+    // boolean (default: true) — Approve 時に競合があれば自動でリベース・競合解消するか（false または解消不可なら Wait へ）
     "autoRebaseOnConflict": true,
+    // string[] (default: [".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"])
+    // AI に変更させないルート相対パスパターン（1つでも変更されたら Wait へ）
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
@@ -736,69 +765,41 @@ gh secret list   --repo "$TARGET_REPO"
       "pnpm-lock.yaml",
       "package-lock.json"
     ],
+    // boolean (default: true) — 既存テストの削除（テストファイル削除・it() / test() 数の減少）を禁止するか
     "forbidTestDeletion": true
   },
+
+  // string[] (default: []) — PR 作成時にレビュアーに指定する GitHub ユーザー名
   "reviewers": ["<your-github-username>"],
+
   "loop": {
-    "enabled": true,
-    "maxOpenAiBacklogIssues": 2,
-    "focusAreas": ["src"]
+    "enabled": true,              // boolean (default: true) — リリース後に次の改善案を探して Issue を起票するか
+    "maxOpenAiBacklogIssues": 2,  // number (default: 2) — AI が起票した未着手 Issue の上限数（作りすぎ防止）
+    "focusAreas": ["src"]         // string[] (default: []) — 改善案を優先探索するディレクトリ（空なら保護パスを除く全体）
   },
+
   "branches": {
-    "projectBase": "ai/project-{{ISSUE_NUMBER}}",
-    "issue": "ai/issue-{{ISSUE_NUMBER}}",
-    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"
+    "projectBase": "ai/project-{{ISSUE_NUMBER}}", // string (default: "ai/project-{{ISSUE_NUMBER}}") — 親 Project の統合ブランチ名
+    "issue": "ai/issue-{{ISSUE_NUMBER}}",         // string (default: "ai/issue-{{ISSUE_NUMBER}}") — 単体 Issue の作業ブランチ名
+    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"     // string (default: branches.issue と同じ) — 子 Issue の作業ブランチ名
   },
+
   "pullRequest": {
     "issue": {
+      // string (default: "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})") — Issue の実装 PR のタイトル
       "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+      // string (default: "") — Issue の実装 PR 本文のカスタムテンプレート（ルート相対パス。"" なら内蔵テンプレート）
       "bodyTemplatePath": ""
     },
     "projectIntegration": {
+      // string (default: "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ") — 統合 PR のタイトル
       "titleTemplate": "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ",
+      // string (default: "") — 統合 PR 本文のカスタムテンプレート（ルート相対パス。"" なら内蔵テンプレート）
       "bodyTemplatePath": ""
     }
   }
 }
 ```
-
-| キー | 型（デフォルト） | 説明 |
-| :--- | :--- | :--- |
-| `aiLabel` | `string`（`"AI"`） | AI に任せる Issueに付けるラベル名 |
-| `language` | `string`（`"Japanese"`） | Claude が生成する Issue/PR の文章の言語（例: `"English"`） |
-| `anthropic.oidc.*` | `object`（任意） | `federationRuleId` / `organizationId` / `serviceAccountId` / `workspaceId` / `audience`。通常は Variables で渡すので不要。Variables がないときの代わりとして使えます |
-| `board.owner` | `string`（`""`） | カンバンを持つOrg名（またはユーザー名）。空ならリポジトリのオーナー |
-| `board.projectNumber` | `number \| null`（`null`） | カンバンの番号（URL の `.../projects/<N>`）。`null` ならリポジトリにリンクされたカンバンを自動で探す |
-| `board.reconcileMode` | `string`（`"board-wins"`） | ラベルとカンバンがずれたときにどちらに合わせるか。`"board-wins"`: カンバン / `"label-wins"`: ラベル / `"latest-wins"`: 新しく変更された方 |
-| `board.fields` / `statuses` | `object` | カンバンの項目名とステータス名（`setup-board.sh` で作ったものと合わせる） |
-| `nodeVersion` | `string`（`"24"`） | lint / test などを実行する Node.js のバージョン |
-| `packageManager` | `string`（`"pnpm@10.11.0"`） | 使うパッケージマネージャ（例: `"pnpm@10.11.0"`, `"yarn@4.5.0"`, `"npm"`）。`"npm"` / `"npm@..."` のときは Corepack をスキップして Node.js 同梱の `npm` をそのまま使います（`package-lock.json` をコミットし `commands.install: "npm ci"` にするのを推奨） |
-| `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test` は実装・チェック時に順番に実行（`""` 空文字ならスキップ。デフォルトは `"pnpm install --frozen-lockfile"` / `"pnpm lint"` / `"pnpm typecheck"` / `"pnpm build"` / `"pnpm test"`）。`smokeTest` はリリース後に実行（デフォルト `""`。未指定ならスキップ） |
-| `guardrails.riskMatrix` | `object` | リスク表。Impact（行）× Severity（列）ごとに `true`: AI に任せる / `false`: `Wait` へ。一部だけ書いても OK |
-| `guardrails.gate1.enabled` | `boolean`（`true`） | チェック①（実装前のリスク表チェック）を使うか |
-| `guardrails.gate1.requireRiskLabels` | `boolean`（`true`） | Impact / Severity ラベルがない Issueを `Wait` に移すか |
-| `guardrails.gate1.maxChangedLines` | `number \| null`（`gate2` の値） | 関門①（仕様書作成・Project 分割時の見積もり）の変更行数上限。`null` か `0` で無制限。常に `gate2.maxChangedLines` 以下に切り詰められます（`gate2` に上限がある場合は無制限にできません） |
-| `guardrails.gate2.enabled` | `boolean`（`true`） | チェック②（PR作成後の差分チェック）を使うか |
-| `guardrails.gate2.checkRiskMatrix` | `boolean`（`true`） | 差分を見て AI が付け直した Impact × Severity でもリスク表を判定するか |
-| `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issueの仕様からずれていないかを確認するか |
-| `guardrails.gate2.maxChangedLines` | `number \| null`（`400`） | 関門②（PR作成後の実差分）の変更行数（追加 + 削除）上限。`null` か `0` で無制限。未指定なら旧キー `guardrails.maxChangedLines` を使います |
-| `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PRで変更できるファイル数の上限。`null` か `0` で無制限 |
-| `guardrails.maxChangedLines` | `number \| null`（`400`） | 互換用の旧キー。`gate2.maxChangedLines`（および `gate1.maxChangedLines`）が未指定のときのフォールバックとして使われます。`null` か `0` で無制限。0 以上の整数（数値文字列も可）以外の不正値（負数・小数・非数値）は未指定扱い（`gate1` / `gate2` の `maxChangedLines` も同様） |
-| `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ。1 以上の整数（数値文字列も可）。不正値（0・負数・小数・非数値）はデフォルト `3` にフォールバック |
-| `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
-| `guardrails.protectedGlobs` | `string[]`（`[".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"]`） | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
-| `guardrails.forbidTestDeletion` | `boolean`（`true`） | 既存テストの削除（ファイル削除・`it()` / `test()` の減少）を禁止するか |
-| `reviewers` | `string[]`（`[]`） | PRを作ったときにレビュアーに指定する GitHub ユーザー名 |
-| `loop.enabled` | `boolean`（`true`） | リリース後に次の改善案を探して Issueを起票するか |
-| `loop.maxOpenAiBacklogIssues` | `number`（`2`） | AI が起票した未着手の Issueの上限数（作りすぎ防止） |
-| `loop.focusAreas` | `string[]`（`[]`） | 改善案を探すときに優先して見るディレクトリ。空ならリポジトリ全体（保護パスを除く）を対象にする |
-| `branches.projectBase` | `string`（`"ai/project-{{ISSUE_NUMBER}}"`） | 親 `Project` の統合ブランチ名のパターン |
-| `branches.issue` | `string`（`"ai/issue-{{ISSUE_NUMBER}}"`） | 親のない単体 Issue の作業ブランチ名のパターン |
-| `branches.childIssue` | `string`（`branches.issue` と同じ） | 統合ブランチ向けに PR を作る子 Issue の作業ブランチ名のパターン |
-| `pullRequest.issue.titleTemplate` | `string`（`"feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})"`） | Issue の実装 PR のタイトル |
-| `pullRequest.issue.bodyTemplatePath` | `string`（`""`） | Issue の実装 PR 本文のカスタムテンプレート（リポジトリルートからの相対パス）。`""` なら内蔵テンプレート |
-| `pullRequest.projectIntegration.titleTemplate` | `string`（`"Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ"`） | 統合 PR のタイトル |
-| `pullRequest.projectIntegration.bodyTemplatePath` | `string`（`""`） | 統合 PR 本文のカスタムテンプレート（リポジトリルートからの相対パス）。`""` なら内蔵テンプレート |
 
 ### ブランチ命名と PR テンプレート
 
@@ -814,7 +815,7 @@ gh secret list   --repo "$TARGET_REPO"
 | `{{SUB_ISSUE_LIST}}` | 統合ブランチに取り込まれた子 Issue の一覧（`- #<番号> <タイトル>`、番号順） | 統合 PR 本文 |
 | `{{BASE_BRANCH_NOTE}}` | 子 Issue の PR が統合ブランチ向けのときの補足（親 Project 番号つき）。それ以外は空 | Issue の実装 PR 本文 |
 
-`branches.*` は `{{ISSUE_NUMBER}}` をちょうど1回含み、展開後に有効な Git ブランチ名になる必要があります。条件を満たさない値は既定値に戻ります（`childIssue` は `branches.issue` の値に戻ります）。
+`branches.*`（`branches.projectBase` / `branches.issue` / `branches.childIssue`）は `{{ISSUE_NUMBER}}` をちょうど1回含み、展開後に有効な Git ブランチ名になる必要があります。条件を満たさない値は既定値に戻ります（`childIssue` は `branches.issue` の値に戻ります）。また PR のタイトルと本文は `pullRequest.issue.titleTemplate` / `pullRequest.issue.bodyTemplatePath` および `pullRequest.projectIntegration.titleTemplate` / `pullRequest.projectIntegration.bodyTemplatePath` でカスタマイズできます。
 
 #### 設定例: `feature/` 系のブランチ名にする
 

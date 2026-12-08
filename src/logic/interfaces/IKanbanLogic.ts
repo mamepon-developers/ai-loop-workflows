@@ -1,8 +1,5 @@
-import type { KanbanReconcileModeDto } from "../../../core/entities/dto/index.ts";
 import type {
-  IssueNumber,
   KanbanStatus,
-  KanbanStatusValue,
   LabelName,
   RiskImpact,
   RiskSeverity,
@@ -28,14 +25,6 @@ export type KanbanSyncDecisionDto = {
   readonly severity: RiskSeverity | null;
   readonly reason: string;
 };
-export type KanbanDriftDecisionDto = {
-  readonly issueNumber: IssueNumber;
-  readonly direction: "none" | "board_to_label" | "label_to_board";
-  readonly targetStatus: KanbanStatus | null;
-  readonly issueStatus: KanbanStatus | null;
-  readonly boardStatus: KanbanStatus | null;
-  readonly reason: string;
-};
 export interface IKanbanLogic {
   pickLatestPrefixedValue(
     labels: readonly (LabelName | string)[],
@@ -48,10 +37,6 @@ export interface IKanbanLogic {
     labels: readonly (LabelName | string)[],
     issueEvents?: readonly IssueEventInputDto[],
     triggerLabel?: string,
-  ): KanbanStatus | null;
-  resolveStatusFromBoardOption(
-    optionName: string | null | undefined,
-    statuses: Readonly<Record<KanbanStatusValue, string>>,
   ): KanbanStatus | null;
   isBotLogin(login?: string | null, userType?: string | null): boolean;
   isAutomatedSystemComment(body?: string | null): boolean;
@@ -67,16 +52,4 @@ export interface IKanbanLogic {
     readonly hasParent?: boolean;
     readonly subIssueCount?: number;
   }): KanbanSyncDecisionDto;
-  evaluateKanbanDriftItem(input: {
-    readonly issueNumber: IssueNumber;
-    readonly issueState: string;
-    readonly currentLabels: readonly (LabelName | string)[];
-    readonly issueEvents?: readonly IssueEventInputDto[];
-    readonly boardStatusOptionName?: string;
-    readonly boardStatusUpdatedAt?: string;
-    readonly statuses: Readonly<Record<KanbanStatusValue, string>>;
-    readonly reconcileMode?: KanbanReconcileModeDto;
-    readonly nowMs?: number;
-    readonly graceMs?: number;
-  }): KanbanDriftDecisionDto;
 }

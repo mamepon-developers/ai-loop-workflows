@@ -6,7 +6,6 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type {
   KanbanStatus,
-  KanbanStatusValue,
   LabelName,
   RiskImpact,
   RiskLevelValue,
@@ -82,7 +81,5 @@ export interface IRiskLogic {
     readonly aiLabel?: LabelName | string;
     readonly hasParent?: boolean;
     readonly subIssueCount?: number;
-    readonly boardStatusOptionName?: string | null;
-    readonly boardStatuses?: Readonly<Record<KanbanStatusValue, string>>;
   }): SpecWriteEligibilityDto;
 }

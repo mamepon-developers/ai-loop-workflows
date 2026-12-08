@@ -1,7 +1,6 @@
 import { injectable } from "inversify";
 import {
   AUTOMATED_SYSTEM_COMMENT_PREFIXES,
-  DEFAULT_KANBAN_RECONCILE_MODE,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
@@ -21,7 +20,6 @@ import type {
   IKanbanLogic,
   IssueCommentInputDto,
   IssueEventInputDto,
-  KanbanDriftDecisionDto,
   KanbanSyncDecisionDto,
 } from "../interfaces/IKanbanLogic.ts";
 
@@ -30,11 +28,7 @@ const STATUS_SET = new Set<string>(KANBAN_STATUS_VALUES),
   labelStr = (l: LabelName | string): string =>
     l instanceof LabelName ? l.getValue() : String(l),
   toRiskCase = (s: string): RiskLevelValue =>
-    s === "low" ? "Low" : s === "high" ? "High" : "Medium",
-  normKey = (v: string): string =>
-    String(v ?? "")
-      .toLowerCase()
-      .replace(/[\s_-]+/g, "");
+    s === "low" ? "Low" : s === "high" ? "High" : "Medium";
 
 @injectable()
 export class KanbanLogic implements IKanbanLogic {
@@ -88,18 +82,6 @@ export class KanbanLogic implements IKanbanLogic {
       triggerLabel,
     );
     return key ? new KanbanStatus(key as KanbanStatusValue) : null;
-  }
-  resolveStatusFromBoardOption(
-    optionName: string | null | undefined,
-    statuses: Readonly<Record<KanbanStatusValue, string>>,
-  ): KanbanStatus | null {
-    const clean = normKey(optionName ?? ""),
-      hit = clean
-        ? (Object.entries(statuses) as Array<[KanbanStatusValue, string]>).find(
-            ([k, d]) => normKey(d) === clean || normKey(k) === clean,
-          )
-        : undefined;
-    return hit ? new KanbanStatus(hit[0]) : null;
   }
   isBotLogin(login?: string | null, userType?: string | null): boolean {
     return (
@@ -247,134 +229,6 @@ export class KanbanLogic implements IKanbanLogic {
           impact: null,
           severity: null,
           reason: "No valid Kanban labels.",
-        };
-  }
-
-  evaluateKanbanDriftItem({
-    issueNumber,
-    issueState,
-    currentLabels,
-    issueEvents = [],
-    boardStatusOptionName = "",
-    boardStatusUpdatedAt,
-    statuses,
-    reconcileMode = DEFAULT_KANBAN_RECONCILE_MODE,
-    nowMs = Date.now(),
-    graceMs = 45_000,
-  }: Parameters<
-    IKanbanLogic["evaluateKanbanDriftItem"]
-  >[0]): KanbanDriftDecisionDto {
-    if (String(issueState ?? "").toLowerCase() !== "open")
-      return {
-        issueNumber,
-        direction: "none",
-        targetStatus: null,
-        issueStatus: null,
-        boardStatus: null,
-        reason: "Issue not open.",
-      };
-    const issueStatus = this.resolveLatestStatus(currentLabels, issueEvents),
-      boardStatus = this.resolveStatusFromBoardOption(
-        boardStatusOptionName,
-        statuses,
-      );
-    if (!issueStatus && !boardStatus)
-      return {
-        issueNumber,
-        direction: "none",
-        targetStatus: null,
-        issueStatus: null,
-        boardStatus: null,
-        reason: "No status.",
-      };
-    const statusCount = currentLabels.filter((l) =>
-      labelStr(l).trim().toLowerCase().startsWith(LABEL_PREFIX_STATUS),
-    ).length;
-    if (issueStatus && boardStatus && issueStatus.equals(boardStatus))
-      return statusCount > 1
-        ? {
-            issueNumber,
-            direction: "board_to_label",
-            targetStatus: issueStatus,
-            issueStatus,
-            boardStatus,
-            reason: "Pruning duplicate status labels.",
-          }
-        : {
-            issueNumber,
-            direction: "none",
-            targetStatus: issueStatus,
-            issueStatus,
-            boardStatus,
-            reason: "Aligned.",
-          };
-    if (issueStatus && !boardStatus)
-      return {
-        issueNumber,
-        direction: "label_to_board",
-        targetStatus: issueStatus,
-        issueStatus,
-        boardStatus: null,
-        reason: "Populating unset board Status.",
-      };
-    if (!issueStatus && boardStatus)
-      return {
-        issueNumber,
-        direction: "board_to_label",
-        targetStatus: boardStatus,
-        issueStatus: null,
-        boardStatus,
-        reason: "Populating missing status label.",
-      };
-    const targetLower = `${LABEL_PREFIX_STATUS}${issueStatus?.getValue() ?? ""}`,
-      times = issueEvents
-        .filter(
-          (e) =>
-            e.event === "labeled" &&
-            e.label?.name?.trim().toLowerCase() === targetLower &&
-            e.created_at,
-        )
-        .map((e) => Date.parse(e.created_at ?? ""))
-        .filter(Number.isFinite);
-    const latestMs = times.length > 0 ? Math.max(...times) : Number.NaN,
-      boardMs = boardStatusUpdatedAt
-        ? Date.parse(boardStatusUpdatedAt)
-        : Number.NaN;
-    if (
-      graceMs > 0 &&
-      Number.isFinite(latestMs) &&
-      Math.abs(nowMs - latestMs) <= graceMs
-    )
-      return {
-        issueNumber,
-        direction: "none",
-        targetStatus: null,
-        issueStatus,
-        boardStatus,
-        reason: "Within in-flight grace window.",
-      };
-    const labelWins =
-      reconcileMode === "label-wins" ||
-      (reconcileMode === "latest-wins" &&
-        Number.isFinite(latestMs) &&
-        Number.isFinite(boardMs) &&
-        latestMs > boardMs);
-    return labelWins
-      ? {
-          issueNumber,
-          direction: "label_to_board",
-          targetStatus: issueStatus,
-          issueStatus,
-          boardStatus,
-          reason: `Syncing label -> board (${reconcileMode}).`,
-        }
-      : {
-          issueNumber,
-          direction: "board_to_label",
-          targetStatus: boardStatus,
-          issueStatus,
-          boardStatus,
-          reason: `Reverse-syncing board -> label (${reconcileMode}).`,
         };
   }
 }

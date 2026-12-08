@@ -1,9 +1,21 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { ErrorCode, fail, ok } from "../core/entities/errors/index.ts";
+import {
+  type IGitHubHttpClient,
+  ShellExecutor,
+} from "../core/entities/utility/index.ts";
+import { KanbanStatus } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer, runWorkflowStage } from "../src/di.config.ts";
 import type { IGitHubContextLoader } from "../src/router/interfaces/IGitHubContextLoader.ts";
@@ -52,7 +64,6 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.ActionOutputPresenter,
       DI_TYPES.AdvanceParentProjectHandler,
       DI_TYPES.SyncKanbanHandler,
-      DI_TYPES.ReconcileKanbanHandler,
       DI_TYPES.ResolveCacheHandler,
       DI_TYPES.DecomposeProjectHandler,
       DI_TYPES.WriteSpecHandler,
@@ -72,15 +83,13 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     }
   });
 
-  it("dispatches all 10 workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
+  it("dispatches all 9 workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
     const container = createContainer({}),
       dispatched: string[] = [];
     container
       .rebind<IGitHubContextLoader>(DI_TYPES.GitHubContextLoader)
       .toConstantValue({
         loadSyncKanbanContext: async () => ({ tag: "sync-kanban" }) as never,
-        loadReconcileKanbanContext: async () =>
-          ({ tag: "reconcile-kanban" }) as never,
         loadResolveCacheContext: async () =>
           ({ tag: "resolve-cache" }) as never,
         loadDecomposeProjectContext: async () =>
@@ -97,7 +106,6 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       });
     for (const token of [
       DI_TYPES.SyncKanbanHandler,
-      DI_TYPES.ReconcileKanbanHandler,
       DI_TYPES.ResolveCacheHandler,
       DI_TYPES.DecomposeProjectHandler,
       DI_TYPES.WriteSpecHandler,
@@ -173,6 +181,102 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
           );
         }
       }
+  });
+
+  it("uses GITHUB_EVENT_PATH in GitHubContextLoader to skip redundant Issue / PR / default_branch API calls", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ai-loop-event-"));
+    try {
+      const eventPath = join(dir, "event.json");
+      writeFileSync(
+        eventPath,
+        JSON.stringify({
+          action: "opened",
+          label: { name: "status:ready" },
+          issue: {
+            number: 233,
+            node_id: "I_233",
+            state: "open",
+            title: "Use GITHUB_EVENT_PATH",
+            body: "",
+            labels: [
+              { name: "AI" },
+              { name: "status:backlog" },
+              { name: "status:ready" },
+            ],
+            parent_issue_url: null,
+            sub_issues_summary: { total: 0 },
+          },
+          pull_request: {
+            number: 235,
+            state: "open",
+            title: "feat: #233",
+            body: "Refs #233",
+            mergeable: true,
+            mergeable_state: "clean",
+            head: { ref: "feature/issue-233" },
+            base: { ref: "develop" },
+            labels: [{ name: "AI" }],
+          },
+          repository: { default_branch: "develop" },
+        }),
+      );
+      const restPaths: string[] = [],
+        gqlQueries: string[] = [];
+      const container = createContainer({
+        GITHUB_REPOSITORY: "mamepon-developers/ai-loop-workflows",
+        GITHUB_EVENT_PATH: eventPath,
+        STAGE_ISSUE_NUMBER: "233",
+        STAGE_PR_NUMBER: "235",
+        STAGE_EVENT_ACTION: "opened",
+        STAGE_TRIGGER_LABEL: "status:ready",
+      });
+      container
+        .rebind<IGitHubHttpClient>(DI_TYPES.GitHubHttpClient)
+        .toConstantValue({
+          async rest<T>(path: string): Promise<T> {
+            restPaths.push(path);
+            if (path.endsWith("/issues/233"))
+              return {
+                number: 233,
+                state: "open",
+                title: "Linked",
+                body: "Spec",
+                labels: [{ name: "AI" }],
+              } as T;
+            return [] as T;
+          },
+          async graphql<T>(q: string): Promise<T> {
+            gqlQueries.push(q);
+            return {} as T;
+          },
+        });
+      container.rebind(DI_TYPES.ShellExecutor).toConstantValue(
+        new ShellExecutor({
+          runFn: () => {},
+          captureFn: () => "/usr/bin/claude",
+        }),
+      );
+
+      const loader = container.get<IGitHubContextLoader>(
+        DI_TYPES.GitHubContextLoader,
+      );
+      const syncCtx = await loader.loadSyncKanbanContext();
+      assert.equal(syncCtx.issue.status?.equals(KanbanStatus.Ready), true);
+      const specCtx = await loader.loadWriteSpecContext();
+      assert.equal(specCtx.issue.issueNumber.getValue(), 233);
+      assert.deepEqual(restPaths, []);
+      assert.deepEqual(gqlQueries, []);
+
+      const promoCtx = await loader.loadPromoteReleaseContext();
+      assert.equal(promoCtx.defaultBranch.getValue(), "develop");
+      assert.equal(promoCtx.linkedIssue?.issueNumber.getValue(), 233);
+      assert.deepEqual(restPaths, [
+        "/repos/mamepon-developers/ai-loop-workflows/issues/233",
+      ]);
+      assert.deepEqual(gqlQueries, []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("executes stages through Composition Root runWorkflowStage and logs/exits on failure", async () => {

@@ -5,7 +5,6 @@ import {
   canAttemptAiConflictResolution,
   evaluateDiscoveryQuota,
   evaluateImplementationEligibility,
-  evaluateKanbanDriftItem,
   evaluateMergeConflictAction,
   evaluateParentProjectCompletion,
   evaluateProjectDecompositionEligibility,
@@ -32,7 +31,6 @@ import {
   normalizeDecomposedChildTask,
   type RiskLevel,
   resolveKanbanSyncIntent,
-  resolveStatusKeyFromBoardOption,
   resolveTerminalStatusKey,
   shouldDeferBlankIssueSpec,
   shouldDeferBlankIssueSpecOnWait,
@@ -750,172 +748,6 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(tight.includes("初期補足"), false);
   });
 
-  it("Kanban Drift Reconciler: detects Board <-> Label drift, supports board-wins / label-wins / latest-wins idempotently, and respects grace window", () => {
-    const statuses = {
-      project: "Project",
-      backlog: "Backlog",
-      ready: "Ready",
-      inprogress: "InProgress",
-      inreview: "InReview",
-      release: "Release",
-      done: "Done",
-      wait: "Wait",
-    };
-
-    assert.equal(
-      resolveStatusKeyFromBoardOption("Project", statuses),
-      "project",
-    );
-    assert.equal(
-      resolveStatusKeyFromBoardOption("InReview", statuses),
-      "inreview",
-    );
-    assert.equal(
-      resolveStatusKeyFromBoardOption("in_progress", statuses),
-      "inprogress",
-    );
-    assert.equal(resolveStatusKeyFromBoardOption("", statuses), "");
-
-    // 1. Aligned item -> idempotent none (zero mutations / zero loop)
-    const aligned = evaluateKanbanDriftItem({
-      issueNumber: 10,
-      issueState: "OPEN",
-      currentLabels: ["AI", "status:ready", "impact:low"],
-      boardStatusOptionName: "Ready",
-      statuses,
-      reconcileMode: "board-wins",
-      graceMs: 0,
-    });
-    assert.equal(aligned.direction, "none");
-
-    // 2. Closed issue -> ignored
-    assert.equal(
-      evaluateKanbanDriftItem({
-        issueNumber: 11,
-        issueState: "CLOSED",
-        currentLabels: ["status:release"],
-        boardStatusOptionName: "Done",
-        statuses,
-      }).direction,
-      "none",
-    );
-
-    // 3. Card dragged on Kanban (Backlog -> Ready): board-wins -> reverse-syncs board_to_label
-    const draggedBoardWins = evaluateKanbanDriftItem({
-      issueNumber: 12,
-      issueState: "OPEN",
-      currentLabels: ["AI", "status:backlog"],
-      boardStatusOptionName: "Ready",
-      statuses,
-      reconcileMode: "board-wins",
-      graceMs: 0,
-    });
-    assert.equal(draggedBoardWins.direction, "board_to_label");
-    assert.equal(draggedBoardWins.targetStatusKey, "ready");
-
-    // 4. Same drift in label-wins mode -> restores board back to Backlog (label_to_board)
-    const draggedLabelWins = evaluateKanbanDriftItem({
-      issueNumber: 12,
-      issueState: "OPEN",
-      currentLabels: ["AI", "status:backlog"],
-      boardStatusOptionName: "Ready",
-      statuses,
-      reconcileMode: "label-wins",
-      graceMs: 0,
-    });
-    assert.equal(draggedLabelWins.direction, "label_to_board");
-    assert.equal(draggedLabelWins.targetStatusKey, "backlog");
-
-    // 5. latest-wins mode compares timestamps accurately in both directions
-    const boardNewer = evaluateKanbanDriftItem({
-      issueNumber: 13,
-      issueState: "OPEN",
-      currentLabels: ["status:backlog"],
-      issueEvents: [
-        {
-          id: 1,
-          event: "labeled",
-          created_at: "2026-12-04T04:00:00Z",
-          label: { name: "status:backlog" },
-        },
-      ],
-      boardStatusOptionName: "Ready",
-      boardStatusUpdatedAt: "2026-12-04T04:10:00Z",
-      statuses,
-      reconcileMode: "latest-wins",
-      nowMs: Date.parse("2026-12-04T04:15:00Z"),
-      graceMs: 45_000,
-    });
-    assert.equal(boardNewer.direction, "board_to_label");
-    assert.equal(boardNewer.targetStatusKey, "ready");
-
-    const labelNewer = evaluateKanbanDriftItem({
-      issueNumber: 14,
-      issueState: "OPEN",
-      currentLabels: ["status:inreview"],
-      issueEvents: [
-        {
-          id: 2,
-          event: "labeled",
-          created_at: "2026-12-04T04:12:00Z",
-          label: { name: "status:inreview" },
-        },
-      ],
-      boardStatusOptionName: "InProgress",
-      boardStatusUpdatedAt: "2026-12-04T04:05:00Z",
-      statuses,
-      reconcileMode: "latest-wins",
-      nowMs: Date.parse("2026-12-04T04:15:00Z"),
-      graceMs: 45_000,
-    });
-    assert.equal(labelNewer.direction, "label_to_board");
-    assert.equal(labelNewer.targetStatusKey, "inreview");
-
-    // 6. In-flight grace window prevents clobbering a brand-new Issue label (attached 10s ago)
-    const inFlight = evaluateKanbanDriftItem({
-      issueNumber: 15,
-      issueState: "OPEN",
-      currentLabels: ["status:inprogress"],
-      issueEvents: [
-        {
-          id: 3,
-          event: "labeled",
-          created_at: "2026-12-04T04:14:50Z",
-          label: { name: "status:inprogress" },
-        },
-      ],
-      boardStatusOptionName: "Ready",
-      boardStatusUpdatedAt: "2026-12-04T04:10:00Z",
-      statuses,
-      reconcileMode: "board-wins",
-      nowMs: Date.parse("2026-12-04T04:15:00Z"),
-      graceMs: 45_000,
-    });
-    assert.equal(inFlight.direction, "none");
-
-    // 7. Missing board status or missing issue label fills in the missing side
-    assert.equal(
-      evaluateKanbanDriftItem({
-        issueNumber: 16,
-        issueState: "OPEN",
-        currentLabels: ["status:backlog"],
-        boardStatusOptionName: "",
-        statuses,
-      }).direction,
-      "label_to_board",
-    );
-    assert.equal(
-      evaluateKanbanDriftItem({
-        issueNumber: 17,
-        issueState: "OPEN",
-        currentLabels: ["AI"],
-        boardStatusOptionName: "Wait",
-        statuses,
-      }).direction,
-      "board_to_label",
-    );
-  });
-
   it("Project Kanban status, Parent auto-Done when all sub-issues reach Release, and AI Project decomposition guardrails", () => {
     // 1. Project classification & terminal status key
     assert.equal(
@@ -1366,16 +1198,6 @@ describe("Backlog Issues are never escalated to Wait (Ready onward only)", () =>
 });
 
 describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () => {
-  const boardStatuses = {
-    project: "Project",
-    backlog: "Backlog",
-    ready: "Ready",
-    inprogress: "InProgress",
-    inreview: "InReview",
-    release: "Release",
-    done: "Done",
-    wait: "Wait",
-  };
   const base = {
     eventAction: "labeled",
     issueState: "open",
@@ -1417,31 +1239,13 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
     );
   });
 
-  it("labeled: falls back to board Status when no status:* label exists", () => {
-    const r = evaluateSpecWriteEligibility({
+  it("labeled: requires an explicit status:backlog label and never falls back to board Status", () => {
+    const noStatusLabel = evaluateSpecWriteEligibility({
       ...base,
       currentLabels: ["AI"],
-      boardStatusOptionName: "Backlog",
-      boardStatuses,
     });
-    assert.equal(r.eligible, true);
-    assert.equal(r.effectiveStatusKey, "backlog");
-    for (const boardStatusOptionName of ["Ready", "Project", ""]) {
-      const n = evaluateSpecWriteEligibility({
-        ...base,
-        currentLabels: ["AI"],
-        boardStatusOptionName,
-        boardStatuses,
-      });
-      assert.equal(n.eligible, false, boardStatusOptionName);
-    }
-    const noBoard = evaluateSpecWriteEligibility({
-      ...base,
-      currentLabels: ["AI"],
-      boardStatusOptionName: "Backlog",
-    });
-    assert.equal(noBoard.eligible, false);
-    assert.equal(noBoard.effectiveStatusKey, "");
+    assert.equal(noStatusLabel.eligible, false);
+    assert.equal(noStatusLabel.effectiveStatusKey, "");
   });
 
   it("labeled: ineligible for human body, missing AI label, non-backlog, closed, Project, or marker", () => {

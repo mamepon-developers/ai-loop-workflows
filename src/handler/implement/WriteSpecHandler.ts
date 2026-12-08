@@ -72,8 +72,6 @@ export class WriteSpecHandler implements IWriteSpecHandler {
       aiLabel: config.aiLabel,
       hasParent: ctx.hasParent,
       subIssueCount: ctx.subIssueCount,
-      boardStatusOptionName: ctx.boardStatusOptionName,
-      boardStatuses: config.board.statuses,
     });
     if (!elig.eligible) {
       if (!isLabeled && elig.syncProjectBoard) {
@@ -157,9 +155,6 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             aiLabel: config.aiLabel,
             hasParent: l.hasParent,
             subIssueCount: l.subIssueCount,
-            boardStatusOptionName:
-              l.boardStatusOptionName ?? ctx.boardStatusOptionName,
-            boardStatuses: config.board.statuses,
           });
         if (!recheck.eligible)
           return ok(ErrorCode.Success, {

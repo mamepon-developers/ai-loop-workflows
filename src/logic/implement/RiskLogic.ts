@@ -234,8 +234,6 @@ export class RiskLogic implements IRiskLogic {
     aiLabel = DEFAULT_AI_LABEL,
     hasParent = false,
     subIssueCount = 0,
-    boardStatusOptionName = "",
-    boardStatuses,
   }: Parameters<
     IRiskLogic["evaluateSpecWriteEligibility"]
   >[0]): SpecWriteEligibilityDto {
@@ -243,14 +241,7 @@ export class RiskLogic implements IRiskLogic {
         currentLabels,
         issueEvents,
       ),
-      effectiveStatus =
-        labelStatus ??
-        (boardStatuses
-          ? this.kanbanLogic.resolveStatusFromBoardOption(
-              boardStatusOptionName,
-              boardStatuses,
-            )
-          : null);
+      effectiveStatus = labelStatus;
     const isProject =
         !hasParent &&
         (labelStatus?.equals(KanbanStatus.Project) ||

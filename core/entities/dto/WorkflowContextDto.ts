@@ -36,7 +36,7 @@ export interface PullRequestContextDto {
   readonly labels: readonly LabelName[];
 }
 
-/** Label ⇔ board status/risk synchronisation request (`null` = leave unchanged / cleared). */
+/** Label -> board status/risk synchronisation request (`null` = leave unchanged / cleared). */
 export interface KanbanSyncDto {
   readonly repository: RepositorySlug;
   readonly issueNumber: IssueNumber;
@@ -44,15 +44,6 @@ export interface KanbanSyncDto {
   readonly toStatus: KanbanStatus | null;
   readonly impact: RiskImpact | null;
   readonly severity: RiskSeverity | null;
-}
-
-/** Board item state captured during reconciliation. */
-export interface BoardIssueSnapshotDto {
-  readonly issueNumber: IssueNumber;
-  readonly boardStatus: KanbanStatus | null;
-  readonly labelStatus: KanbanStatus | null;
-  readonly labels: readonly LabelName[];
-  readonly state: GitHubItemStateDto;
 }
 
 /** Parent Project Issue and its sub-issues. */
