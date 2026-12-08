@@ -4,7 +4,6 @@ import { homedir } from "node:os";
 import { inject, injectable, optional } from "inversify";
 import {
   AI_BACKLOG_ISSUES_QUERY_LIMIT,
-  DEFAULT_BASE_BRANCH,
   DEFAULT_CONFIG_PATH,
   GITHUB_MAX_PER_PAGE,
   LABEL_PREFIX_IMPACT,
@@ -19,6 +18,7 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
+  ClientEventPayloadDto,
   ClientItemStateDto,
   IssueContextDto,
   PullRequestContextDto,
@@ -32,8 +32,9 @@ import {
   IssueNumber,
   LabelName,
   PullRequestNumber,
-  RepositorySlug,
+  type RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
+import type { IClientRunContext } from "../../client/interfaces/IClientRunContext.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { AdvanceParentProjectContextDto } from "../../handler/interfaces/IAdvanceParentProjectHandler.ts";
 import type { DecomposeProjectContextDto } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
@@ -74,7 +75,7 @@ type RawIssue = {
   pull_request?: unknown;
   parent_issue_url?: string | null;
   sub_issues_summary?: { total?: number };
-  labels?: Array<{ name?: string } | string>;
+  labels?: ReadonlyArray<{ readonly name?: string } | string>;
 };
 type RawPullRequest = {
   number: number;
@@ -86,14 +87,6 @@ type RawPullRequest = {
   head: { ref: string };
   base: { ref: string };
   labels?: RawIssue["labels"];
-};
-type GitHubEventPayload = {
-  action?: string;
-  label?: { name?: string };
-  issue?: RawIssue;
-  pull_request?: RawPullRequest;
-  repository?: { default_branch?: string };
-  head_commit?: { message?: string };
 };
 type GqlIssueNode = {
   id?: string;
@@ -146,9 +139,11 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
     @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+    @inject(DI_TYPES.ClientRunContext)
+    private readonly runContext: IClientRunContext,
     @inject(DI_TYPES.ProcessEnv) @optional() env?: NodeJS.ProcessEnv,
   ) {
-    this.env = env ?? process.env;
+    this.env = env ?? {};
   }
   private loadConfig(): AiLoopConfigDto {
     const p = this.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
@@ -158,23 +153,14 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         )
       : this.configLogic.normalizeConfig({});
   }
-  private readEventPayload(): GitHubEventPayload | null {
-    const p = (this.env.GITHUB_EVENT_PATH ?? "").trim();
-    if (!p || !existsSync(p)) return null;
-    try {
-      const parsed = JSON.parse(readFileSync(p, "utf8"));
-      return parsed && typeof parsed === "object"
-        ? (parsed as GitHubEventPayload)
-        : null;
-    } catch {
-      return null;
-    }
+  private readEventPayload(): ClientEventPayloadDto | null {
+    return this.runContext.readEventPayload();
   }
   private repo(): RepositorySlug {
-    return new RepositorySlug(this.env.GITHUB_REPOSITORY ?? "");
+    return this.runContext.repository();
   }
   private runUrl(repo: RepositorySlug): string {
-    return `${this.env.GITHUB_SERVER_URL || "https://github.com"}/${repo.getValue()}/actions/runs/${this.env.GITHUB_RUN_ID || ""}`;
+    return this.runContext.runUrl(repo);
   }
   private commitAuthor(): { readonly name: string; readonly email: string } {
     const slug = (this.env.GH_APP_SLUG ?? "").trim();
@@ -214,17 +200,9 @@ export class GitHubContextLoader implements IGitHubContextLoader {
   }
   private async resolveDefaultBranch(
     repo: RepositorySlug,
-    ev?: GitHubEventPayload | null,
+    ev?: ClientEventPayloadDto | null,
   ): Promise<BranchName> {
-    const fromEvent = ev?.repository?.default_branch?.trim();
-    if (fromEvent) return new BranchName(fromEvent);
-    return new BranchName(
-      (
-        await this.http.rest<{ default_branch?: string }>(
-          `/repos/${repo.getValue()}`,
-        )
-      ).default_branch || DEFAULT_BASE_BRANCH,
-    );
+    return this.runContext.resolveDefaultBranch(repo, ev);
   }
   private async fetchBranchExists(
     repo: RepositorySlug,
@@ -267,7 +245,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
   private async resolveTriggerIssue(
     repo: RepositorySlug,
     num: IssueNumber,
-    ev: GitHubEventPayload | null,
+    ev: ClientEventPayloadDto | null,
     triggerLabel = "",
   ): Promise<{
     dto: IssueContextDto;
@@ -373,7 +351,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     config: AiLoopConfigDto,
     childNum: IssueNumber,
     defaultBranch?: BranchName,
-    ev?: GitHubEventPayload | null,
+    ev?: ClientEventPayloadDto | null,
   ): Promise<AdvanceParentProjectContextDto | null> {
     const h = await this.fetchHierarchy(repo, childNum);
     if (!h.parent) return null;
@@ -449,7 +427,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       lockfileHash,
       npmCacheDir,
       pnpmHome: this.env.PNPM_HOME,
-      outputFilePath: this.env.GITHUB_OUTPUT,
+      outputFilePath: this.runContext.outputFilePath(),
     };
   }
   async loadSyncKanbanContext(): Promise<SyncKanbanContextDto> {
@@ -668,7 +646,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
   }
   private async resolvePrBundle(
     repo: RepositorySlug,
-    ev: GitHubEventPayload | null,
+    ev: ClientEventPayloadDto | null,
     opts: {
       readonly requireMergeable?: boolean;
       readonly includeLinkedComments?: boolean;

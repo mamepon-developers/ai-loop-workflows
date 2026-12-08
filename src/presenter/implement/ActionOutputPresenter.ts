@@ -20,12 +20,7 @@ export class ActionOutputPresenter implements IActionOutputPresenter {
     outputs: Readonly<Record<string, string>>,
     outputFilePath?: string,
   ): void {
-    const t = (
-        outputFilePath ??
-        this.defaultOutputPath ??
-        process.env.GITHUB_OUTPUT ??
-        ""
-      ).trim(),
+    const t = (outputFilePath ?? this.defaultOutputPath ?? "").trim(),
       f = this.formatOutputs(outputs);
     if (t && f) appendFileSync(t, f, "utf8");
   }

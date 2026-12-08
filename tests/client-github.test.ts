@@ -1,6 +1,13 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
@@ -14,6 +21,7 @@ import {
   PullRequestNumber,
   RepositorySlug,
 } from "../core/entities/vo/index.ts";
+import { GitHubActionsRunContext } from "../src/client/implement/GitHubActionsRunContext.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
 import { GitHubProjectBoardApi } from "../src/client/implement/GitHubProjectBoardApi.ts";
@@ -689,5 +697,91 @@ describe("Client layer — GitHubProjectBoardApi board resolution & field update
       (await boardApi.addItem("PVT_target", "I_273")).kind,
       "conflict",
     );
+  });
+});
+
+describe("Client layer — GitHubActionsRunContext", () => {
+  it("resolves event payload, repository, runUrl, outputFilePath, and skips REST when event has default_branch", async () => {
+    const outSrc = readFileSync(
+        join(
+          import.meta.dirname,
+          "..",
+          "src/presenter/implement/ActionOutputPresenter.ts",
+        ),
+        "utf8",
+      ),
+      loaderSrc = readFileSync(
+        join(
+          import.meta.dirname,
+          "..",
+          "src/router/implement/GitHubContextLoader.ts",
+        ),
+        "utf8",
+      );
+    for (const s of ["process.env", "GITHUB_"])
+      assert.equal(outSrc.includes(s), false, s);
+    for (const s of [
+      "process.env",
+      "GitHubEventPayload",
+      "GITHUB_EVENT_PATH",
+      "GITHUB_REPOSITORY",
+      "GITHUB_SERVER_URL",
+      "GITHUB_RUN_ID",
+      "GITHUB_OUTPUT",
+    ])
+      assert.equal(loaderSrc.includes(s), false, s);
+
+    const dir = mkdtempSync(join(tmpdir(), "run-ctx-"));
+    try {
+      const eventPath = join(dir, "event.json");
+      writeFileSync(
+        eventPath,
+        JSON.stringify({
+          action: "labeled",
+          repository: { default_branch: "develop" },
+        }),
+      );
+      const restPaths: string[] = [];
+      const http: IGitHubHttpClient = {
+        async rest<T>(path: string): Promise<T> {
+          restPaths.push(path);
+          return { default_branch: "trunk" } as T;
+        },
+        async graphql<T>(): Promise<T> {
+          throw new Error("unexpected graphql");
+        },
+      };
+      const ctx = new GitHubActionsRunContext(
+        {
+          GITHUB_EVENT_PATH: eventPath,
+          GITHUB_REPOSITORY: "acme/repo",
+          GITHUB_SERVER_URL: "https://ghe.example.com",
+          GITHUB_RUN_ID: "98765",
+          GITHUB_OUTPUT: "/tmp/gh-out",
+        },
+        http,
+      );
+      const repo = ctx.repository();
+      assert.equal(repo.getValue(), "acme/repo");
+      assert.equal(
+        ctx.runUrl(repo),
+        "https://ghe.example.com/acme/repo/actions/runs/98765",
+      );
+      assert.equal(ctx.outputFilePath(), "/tmp/gh-out");
+      assert.equal(ctx.readEventPayload()?.action, "labeled");
+      assert.equal(
+        (await ctx.resolveDefaultBranch(repo)).getValue(),
+        "develop",
+      );
+      assert.deepEqual(restPaths, []);
+
+      assert.equal(
+        (await ctx.resolveDefaultBranch(repo, null)).getValue(),
+        "trunk",
+      );
+      assert.deepEqual(restPaths, ["/repos/acme/repo"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
