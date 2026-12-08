@@ -59,6 +59,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.OidcAuthProvider,
       DI_TYPES.ClaudeRepository,
       DI_TYPES.ClientLabelApi,
+      DI_TYPES.ClientIssueApi,
       DI_TYPES.IssuePresenter,
       DI_TYPES.PullRequestPresenter,
       DI_TYPES.KanbanPresenter,
