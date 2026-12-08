@@ -73,9 +73,6 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     };
     const mockKanban = {
       async ensureLabel() {},
-      async applyExclusiveStatusLabel() {
-        return true;
-      },
       async syncIssueKanban(req: KanbanSyncRequestDto) {
         synced.push(req);
         return { projectItemId: "PVTI_1" };

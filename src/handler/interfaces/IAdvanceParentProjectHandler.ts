@@ -16,7 +16,6 @@ export interface AdvanceParentProjectContextDto {
   readonly defaultBranch: BranchName;
   readonly hierarchy: ParentProjectHierarchyDto | null;
   readonly parentEvents?: readonly IssueEventInputDto[];
-  readonly parentBoardStatusOptionName?: string;
   readonly existingIntegrationPrNumber?: PullRequestNumber | null;
   readonly repoRoot?: string;
 }

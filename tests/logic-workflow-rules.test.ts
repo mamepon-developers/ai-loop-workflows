@@ -183,47 +183,6 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
         .status?.equals(KanbanStatus.Release),
       true,
     );
-    assert.equal(
-      kanban.evaluateKanbanDriftItem({
-        issueNumber: num,
-        issueState: "open",
-        currentLabels: ["status:ready"],
-        boardStatusOptionName: "InProgress",
-        statuses: STATUSES,
-        reconcileMode: "board-wins",
-      }).direction,
-      "label_to_board",
-    );
-    assert.equal(
-      kanban.evaluateKanbanDriftItem({
-        issueNumber: num,
-        issueState: "open",
-        currentLabels: ["status:ready"],
-        boardStatusOptionName: "InProgress",
-        statuses: STATUSES,
-        reconcileMode: "label-wins",
-      }).direction,
-      "label_to_board",
-    );
-    assert.equal(
-      kanban.evaluateKanbanDriftItem({
-        issueNumber: num,
-        issueState: "open",
-        currentLabels: ["status:ready"],
-        issueEvents: [
-          {
-            id: 1,
-            event: "labeled",
-            label: { name: "status:ready" },
-            created_at: "2026-12-07T12:00:00Z",
-          },
-        ],
-        boardStatusOptionName: "Backlog",
-        statuses: STATUSES,
-        nowMs: Date.parse("2026-12-07T12:00:20Z"),
-      }).direction,
-      "none",
-    );
     assert.match(
       kanban.formatHumanIssueComments([
         { body: "⚠️ **auto**", user: { login: "u" } },

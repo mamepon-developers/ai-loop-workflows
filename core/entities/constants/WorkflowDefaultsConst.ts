@@ -7,7 +7,6 @@ export const DEFAULT_BASE_BRANCH = "develop";
 export const DEFAULT_NODE_VERSION = "24";
 export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";
 export const DEFAULT_PACKAGE_MANAGER = "pnpm@10.11.0";
-export const DEFAULT_KANBAN_RECONCILE_MODE = "board-wins" as const;
 
 export const AI_ISSUE_BRANCH_PREFIX = "ai/issue-";
 export const AI_PROJECT_BRANCH_PREFIX = "ai/project-";
@@ -82,7 +81,6 @@ export const RELEASE_ISSUES_QUERY_LIMIT = 10;
 export const AI_BACKLOG_ISSUES_QUERY_LIMIT = 20;
 export const RECENT_ISSUES_DISCOVERY_LIMIT = 25;
 export const PROJECT_V2_FIELDS_QUERY_LIMIT = 50;
-export const PROJECT_V2_ITEM_FIELD_VALUES_LIMIT = 20;
 export const PROJECT_V2_ISSUE_LABELS_LIMIT = 50;
 export const MAX_BOARD_ITEMS_PAGES = 10;
 export const REPO_PROJECTS_V2_QUERY_LIMIT = 20;

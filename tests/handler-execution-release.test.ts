@@ -168,9 +168,6 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
     } as unknown as IOidcAuthProvider);
     c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
       async ensureLabel() {},
-      async applyExclusiveStatusLabel() {
-        return true;
-      },
       async syncIssueKanban() {
         return { projectItemId: "PVTI_1" };
       },

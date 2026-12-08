@@ -21,12 +21,6 @@ export interface IKanbanPresenter {
     repository: RepositorySlug,
     label: LabelName | string,
   ): Promise<void>;
-  applyExclusiveStatusLabel(
-    repository: RepositorySlug,
-    issueNumber: IssueNumber,
-    currentLabels: readonly (LabelName | string)[],
-    status: KanbanStatus,
-  ): Promise<boolean>;
   syncIssueKanban(
     request: KanbanSyncRequestDto,
   ): Promise<{ readonly projectItemId: string | null }>;

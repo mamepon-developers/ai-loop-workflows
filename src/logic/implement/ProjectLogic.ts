@@ -176,22 +176,16 @@ export class ProjectLogic implements IProjectLogic {
     parentState,
     parentLabels,
     parentEvents = [],
-    parentBoardStatusOptionName = "",
-    statuses,
     subIssues,
   }: Parameters<
     IProjectLogic["evaluateParentProjectCompletion"]
   >[0]): ParentProjectCompletionDecisionDto {
     if (subIssues.length === 0)
       return { shouldComplete: false, reason: "No sub-issues." };
-    const effective =
-      this.kanbanLogic.resolveLatestStatus(parentLabels, parentEvents) ??
-      (statuses
-        ? this.kanbanLogic.resolveStatusFromBoardOption(
-            parentBoardStatusOptionName,
-            statuses,
-          )
-        : null);
+    const effective = this.kanbanLogic.resolveLatestStatus(
+      parentLabels,
+      parentEvents,
+    );
     if (!effective?.equals(KanbanStatus.Project))
       return {
         shouldComplete: false,

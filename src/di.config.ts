@@ -16,7 +16,6 @@ import { DeployAndDiscoverHandler } from "./handler/implement/DeployAndDiscoverH
 import { EvaluateGateHandler } from "./handler/implement/EvaluateGateHandler.ts";
 import { ImplementHandler } from "./handler/implement/ImplementHandler.ts";
 import { PromoteReleaseHandler } from "./handler/implement/PromoteReleaseHandler.ts";
-import { ReconcileKanbanHandler } from "./handler/implement/ReconcileKanbanHandler.ts";
 import { ResolveCacheHandler } from "./handler/implement/ResolveCacheHandler.ts";
 import { RevisePrHandler } from "./handler/implement/RevisePrHandler.ts";
 import { SyncKanbanHandler } from "./handler/implement/SyncKanbanHandler.ts";
@@ -83,7 +82,6 @@ export function createContainer(
     [DI_TYPES.ActionOutputPresenter, ActionOutputPresenter],
     [DI_TYPES.AdvanceParentProjectHandler, AdvanceParentProjectHandler],
     [DI_TYPES.SyncKanbanHandler, SyncKanbanHandler],
-    [DI_TYPES.ReconcileKanbanHandler, ReconcileKanbanHandler],
     [DI_TYPES.ResolveCacheHandler, ResolveCacheHandler],
     [DI_TYPES.DecomposeProjectHandler, DecomposeProjectHandler],
     [DI_TYPES.WriteSpecHandler, WriteSpecHandler],

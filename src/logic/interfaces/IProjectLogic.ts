@@ -7,7 +7,6 @@ import type {
   BranchName,
   IssueNumber,
   KanbanStatus,
-  KanbanStatusValue,
   LabelName,
   PullRequestNumber,
 } from "../../../core/entities/vo/index.ts";
@@ -91,8 +90,6 @@ export interface IProjectLogic {
     readonly parentState: string;
     readonly parentLabels: readonly (LabelName | string)[];
     readonly parentEvents?: readonly IssueEventInputDto[];
-    readonly parentBoardStatusOptionName?: string;
-    readonly statuses?: Readonly<Record<KanbanStatusValue, string>>;
     readonly subIssues: readonly SubIssueSummaryInputDto[];
   }): ParentProjectCompletionDecisionDto;
   evaluateProjectIntegrationAction(input: {

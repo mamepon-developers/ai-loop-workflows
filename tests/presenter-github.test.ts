@@ -37,7 +37,6 @@ import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullReq
 const BOARD: BoardConfigDto = {
   owner: "mamepon-developers",
   projectNumber: 1,
-  reconcileMode: "board-wins",
   fields: { status: "Status", impact: "Impact", severity: "Severity" },
   statuses: {
     project: "Project",

@@ -4,7 +4,6 @@ import {
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
   DEFAULT_ISSUE_BRANCH_PATTERN,
   DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
-  DEFAULT_KANBAN_RECONCILE_MODE,
   DEFAULT_MAX_CHANGED_FILES,
   DEFAULT_MAX_CHANGED_LINES,
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
@@ -20,7 +19,6 @@ import type {
   AiLoopConfigDto,
   BranchPatternsDto,
   GuardrailsConfigDto,
-  KanbanReconcileModeDto,
   PullRequestTemplatesDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
@@ -29,11 +27,6 @@ import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type { IConfigLogic } from "../interfaces/IConfigLogic.ts";
 
-const VALID_MODES = new Set<KanbanReconcileModeDto>([
-  "board-wins",
-  "label-wins",
-  "latest-wins",
-]);
 export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = {
   Low: { Low: true, Medium: true, High: false },
   Medium: { Low: true, Medium: false, High: false },
@@ -163,14 +156,6 @@ export class ConfigLogic implements IConfigLogic {
     };
   }
 
-  normalizeReconcileMode(raw: unknown): KanbanReconcileModeDto {
-    const c =
-      typeof raw === "string"
-        ? (raw.trim().toLowerCase() as KanbanReconcileModeDto)
-        : null;
-    return c && VALID_MODES.has(c) ? c : DEFAULT_KANBAN_RECONCILE_MODE;
-  }
-
   normalizeOutputLanguage(raw: unknown): string {
     return trimmed(raw, DEFAULT_OUTPUT_LANGUAGE);
   }
@@ -247,7 +232,6 @@ export class ConfigLogic implements IConfigLogic {
       board: {
         owner: str(b.owner, ""),
         projectNumber: numOrNull(b.projectNumber, null),
-        reconcileMode: this.normalizeReconcileMode(b.reconcileMode),
         fields: {
           status: trimmed(f.status, "Status"),
           impact: trimmed(f.impact, "Impact"),

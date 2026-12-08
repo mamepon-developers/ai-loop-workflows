@@ -17,7 +17,6 @@ const CHILD = 125;
 const board = {
   owner: "org",
   projectNumber: 1,
-  reconcileMode: "board-wins",
   fields: { status: "Status", impact: "Impact", severity: "Severity" },
   statuses: {
     project: "Project",

@@ -17,13 +17,11 @@ export type WriteSpecContextDto = {
   readonly issueComments?: readonly IssueCommentInputDto[];
   readonly hasParent?: boolean;
   readonly subIssueCount?: number;
-  readonly boardStatusOptionName?: string | null;
   readonly reloadLatestState?: () => Promise<{
     readonly issue: IssueContextDto;
     readonly hasParent: boolean;
     readonly subIssueCount: number;
     readonly issueEvents?: readonly IssueEventInputDto[];
-    readonly boardStatusOptionName?: string | null;
   }>;
 };
 export type WriteSpecResultDto = {
