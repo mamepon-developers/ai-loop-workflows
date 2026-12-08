@@ -289,25 +289,31 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 ## 5. ディレクトリ構成
 
 TypeScript は `tsx`（InversifyJS デコレータ対応）で直接実行します。ビルドは不要です。
-エンジン内部は独立した **`core/`（VO・DTO・定数・エラー/結果型・共通ユーティリティ）** と **`src/` 配下の 5 レイヤー（`router` / `handler` / `presenter` / `repository` / `logic`）＋ 起動シム `stages/`** で構成され、各レイヤーは `interfaces/I*.ts`（抽象）と `implement/*.ts`（`@injectable()` 具象）に分離して Composition Root（`src/di.config.ts`）で依存性逆転（DIP）結合しています。
+エンジン内部は独立した **`core/`（VO・DTO・定数・エラー/結果型・共通ユーティリティ）** と **`src/` 配下の 6 レイヤー（`router` / `handler` / `presenter` / `client` / `repository` / `logic`）＋ 起動シム `stages/`** で構成され、各レイヤーは `interfaces/I*.ts`（抽象）と `implement/*.ts`（`@injectable()` 具象）に分離して Composition Root（`src/di.config.ts`）で依存性逆転（DIP）結合しています。
 また、このリポジトリ自身にも呼び出し用ワークフロー（8本）と `.github/ai-loop.config.json`・`CLAUDE.md` を配置し、自身の開発に適用しています（`reusable-*.yml` と呼び出し用 `*.yml` は同一 `.github/workflows/` 内で共存します）。
 
 ### 5.1 レイヤー構成と依存方向
 
 矢印は「呼び出す／参照する」向きです。各レイヤーの具象（`implement/*.ts`）は他レイヤーの `interfaces/I*.ts` だけを参照し、具象同士の結合は Composition Root（`src/di.config.ts`）に集約しています。
-`core/` は全レイヤーから参照できますが、`core/` から `src/` へは依存しません。`router` は `$GITHUB_EVENT_PATH`（Actions イベント JSON）と設定ファイルを優先利用して VO/DTO を組み立て、イベントに含まれない関連情報（過去コメント・リンク先 Issue・PR レビュー履歴・兄弟 Sub-issues 等）だけを GitHub API から補完します（カンバン状態は読み取りません）。`logic` は外部 I/O（FS / HTTP / Shell / `process.env`）を一切持たない純粋判定層で、外部への書き込みは `presenter`（GitHub API / `GITHUB_OUTPUT`）、Claude との通信は `repository`（Claude Code CLI / Anthropic OIDC）だけが行います。
+`core/` は全レイヤーから参照できますが、`core/` から `src/` へは依存しません。`router`（`WorkflowContextLoader` / `WorkflowRouter`）は `IClientRunContext` でイベントペイロードと設定ファイルを優先利用して VO/DTO を組み立て、イベントに含まれない関連情報（過去コメント・リンク先 Issue・PR レビュー履歴・兄弟 Sub-issues 等）だけを `IClient*Api` 経由で補完します（カンバン状態は読み取りません）。`logic` は外部 I/O（FS / HTTP / Shell / `process.env`）を一切持たない純粋判定層で、外部への書き込み整形は `presenter`、Claude との通信は `repository`（Claude Code CLI / Anthropic OIDC）だけが行います。
+
+外部トラッカー（GitHub REST / GraphQL）と CI 実行環境（`$GITHUB_EVENT_PATH` / `GITHUB_*` 環境変数）への直接アクセスは **`client` 層（`src/client/`）** に閉じ込めており、次の規約を設けています。
+
+- **命名規約（`Client*` / `IClient*` / `GitHub*`）**: クライアント非依存のインターフェースと DTO には `IClient*` / `Client*` プレフィックス（`src/client/interfaces/IClient*.ts`、`core/entities/dto/ClientDto.ts`）を付け、GitHub 依存の具象クラスには `GitHub*` プレフィックス（`src/client/implement/GitHub*.ts`）を付けます。
+- **参照制限**: `router` と `presenter` は `IClient*` インターフェースと `Client*` DTO だけに依存し、`GitHubHttpClient`（および `IGitHubHttpClient` / `GitHubHttpError`）を参照してよいのは `src/client/implement/**` と Composition Root（`src/di.config.ts`）だけです。
+- **対象外**: ハンドラ内の Git シェルコマンド（`git fetch` / `rebase` / `diff` / `commit` / `push` 等）は client 層には移しません。
 
 ```mermaid
 block-beta
     columns 3
 
-    WF["reusable-*.yml"] space GH[("GitHub API")]
+    WF["reusable-*.yml"] space GH[("GitHub API / Actions Env")]
     space:3
-    STAGES["src/stages/*.ts<br/>(薄い起動シム)"] space:2
+    STAGES["src/stages/*.ts<br/>(薄い起動シム)"] space CLIENT["client<br/>IClient* / GitHub*"]
     space:3
     DI["src/di.config.ts<br/>(Composition Root)"] space:2
     space:3
-    ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"] space PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
+    ROUTER["router<br/>WorkflowRouter / WorkflowContextLoader"] space PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
     space:3
     space HANDLER["handler<br/>*Handler (10)"] LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
     space:3
@@ -322,14 +328,15 @@ block-beta
     HANDLER --> LOGIC
     HANDLER --> PRESENTER
     HANDLER --> REPOSITORY
-    ROUTER -- "現在状態の取得 (Read)" --> GH
-    PRESENTER -- "Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT (Write)" --> GH
+    ROUTER -- "現在状態の取得 (IClient*)" --> CLIENT
+    PRESENTER -- "外部状態の更新 (IClient*)" --> CLIENT
+    CLIENT -- "REST / GraphQL / GITHUB_*" --> GH
     REPOSITORY --> CLAUDE
 ```
 
 ### 5.2 実行シーケンス（例: `write-spec`）
 
-9 本の stage はすべて同じ構造で、`WorkflowRouter.run()` が stage 名に応じた Context DTO を `GitHubContextLoader`（`$GITHUB_EVENT_PATH` 優先＋不足分のみ API 補完）で組み立て、対応する Handler へ振り分けます。代表例として空本文の Issue に `AI` ラベルが付与されたときの spec-writer（`WriteSpecHandler`）の流れを示します（エラー時は `postComment` と `human-decision-required` ラベル付与を行い `Backlog` のまま停止します）。
+9 本の stage はすべて同じ構造で、`WorkflowRouter.run()` が stage 名に応じた Context DTO を `WorkflowContextLoader`（`IClientRunContext` のイベント優先読み取り＋不足分のみ `IClient*Api` 補完）で組み立て、対応する Handler へ振り分けます。代表例として空本文の Issue に `AI` ラベルが付与されたときの spec-writer（`WriteSpecHandler`）の流れを示します（エラー時は `postComment` と `human-decision-required` ラベル付与を行い `Backlog` のまま停止します）。
 
 ```mermaid
 sequenceDiagram
@@ -339,37 +346,44 @@ sequenceDiagram
     participant Stage as src/stages/write-spec.ts
     participant DI as src/di.config.ts
     participant Router as WorkflowRouter
-    participant Loader as GitHubContextLoader
+    participant Loader as WorkflowContextLoader
     participant Handler as WriteSpecHandler
     participant Logic as RiskLogic
     participant Repo as ClaudeRepository
     participant Presenter as IssuePresenter / KanbanPresenter
-    participant GH as GitHub API
+    participant Client as IClient* (GitHub*)
+    participant GH as GitHub API / Actions Env
     participant Claude as Claude Code CLI
 
     Caller->>Reusable: uses (workflow_call)
     Reusable->>Stage: tsx src/stages/write-spec.ts
     Stage->>DI: runWorkflowStage("write-spec")
     DI->>Router: createContainer() & run("write-spec")
-    Router->>Loader: loadWriteSpecContext() (GITHUB_EVENT_PATH 読み取り)
+    Router->>Loader: loadWriteSpecContext()
+    Loader->>Client: イベント読み取り / 不足情報の補完 (IClientRunContext / IClient*Api)
+    Client->>GH: GITHUB_EVENT_PATH / REST・GraphQL
     Loader-->>Router: WriteSpecContextDto
     Router->>Handler: handle(ctx)
     Handler->>Logic: evaluateSpecWriteEligibility()
     Logic-->>Handler: eligible
     Handler->>Presenter: syncIssueKanban(Backlog)
-    Presenter->>GH: Projects v2 Status 更新
+    Presenter->>Client: resolveBoard() / updateSingleSelectField()
+    Client->>GH: Projects v2 Status 更新
     Handler->>Repo: runJson("spec-writer.md", CLAUDE_TOOLS_READONLY)
     Repo->>Claude: OIDC 認証 + claude -p (JSON 推論)
     Claude-->>Repo: 仕様 JSON
     Repo-->>Handler: impact / severity / 仕様セクション
     Handler->>Logic: normalizeImpact() / normalizeSeverity()
     Handler->>Loader: ctx.reloadLatestState()
-    Loader->>GH: 推論完了後の最新 Issue を再取得
+    Loader->>Client: getIssue()
+    Client->>GH: 推論完了後の最新 Issue を再取得
     Handler->>Logic: evaluateSpecWriteEligibility() (再判定)
     Handler->>Presenter: renderSpecBody() → updateIssueBody()
-    Presenter->>GH: Issue 本文を更新
+    Presenter->>Client: updateBody()
+    Client->>GH: Issue 本文を更新
     Handler->>Presenter: syncIssueKanban(targetStatus, impact, severity)
-    Presenter->>GH: Status / Impact / Severity 更新
+    Presenter->>Client: updateSingleSelectField()
+    Client->>GH: Status / Impact / Severity 更新
     Handler-->>Router: LogicResult
     Router-->>DI: LogicResult (失敗時はログ出力・exit 1)
 ```
@@ -396,23 +410,26 @@ ai-loop-workflows/
 ├── core/                              # 独立 Core 基盤（src/ への依存禁止）
 │   └── entities/
 │       ├── vo/                        # ValueObject 基底・IssueNumber / BranchName / KanbanStatus 等のドメイン VO
-│       ├── dto/                       # レイヤー間受け渡し用の VO ベース DTO
+│       ├── dto/                       # レイヤー間受け渡し用の VO ベース DTO・トラッカー非依存の Client* DTO（ClientDto.ts）
 │       ├── constants/                 # ラベル名・色・既定ガードレール・Claude CLI 設定等の定数
 │       ├── errors/                    # AppError / ErrorCode / LogicResult<T>
-│       └── utility/                   # GitHubHttpClient（リトライ付き）・TemplateRenderer・ShellExecutor・Paths
+│       └── utility/                   # GitHubHttpClient（client/implement と di.config.ts 専用）・TemplateRenderer・ShellExecutor・Paths
 │
 ├── src/                               # InversifyJS DI によるレイヤードエンジン実装
 │   ├── DITypes.ts                     # DI サービス識別子（Symbol.for）
 │   ├── di.config.ts                   # Composition Root（createContainer / runWorkflowStage: 全 I* と具象 implement/* の結合と起動）
-│   ├── router/                        # 起動受付層（GITHUB_EVENT_PATH / 環境変数 / 設定 ＋ 関連情報補完 → VO 入り DTO 構築 → Handler ディスパッチ）
-│   │   ├── interfaces/                # IGitHubContextLoader, IWorkflowRouter
-│   │   └── implement/                 # GitHubContextLoader, WorkflowRouter
+│   ├── router/                        # 起動受付層（IClientRunContext / IClient*Api でイベント＋関連情報補完 → VO 入り DTO 構築 → Handler ディスパッチ）
+│   │   ├── interfaces/                # IWorkflowContextLoader, IWorkflowRouter
+│   │   └── implement/                 # WorkflowContextLoader, WorkflowRouter
 │   ├── handler/                       # ワークフロー進行制御層（全体オーケストレーション）
 │   │   ├── interfaces/                # IAdvanceParentProjectHandler ほか全 10 Handler インターフェース
 │   │   └── implement/                 # SyncKanban / DecomposeProject / WriteSpec / Implement / EvaluateGate / RevisePr / PromoteRelease / DeployAndDiscover / ResolveCache 等
-│   ├── presenter/                     # 外部変更・表示整形層（GitHub Issue / PR / Projects v2 / GITHUB_OUTPUT）
+│   ├── presenter/                     # 外部変更・表示整形層（テンプレート整形 ＋ IClient* 経由の Issue / PR / ボード / 出力更新）
 │   │   ├── interfaces/                # IIssuePresenter, IPullRequestPresenter, IKanbanPresenter, IActionOutputPresenter
 │   │   └── implement/                 # IssuePresenter, PullRequestPresenter, KanbanPresenter, ActionOutputPresenter
+│   ├── client/                        # 外部トラッカー・実行基盤接続層（IClient* 抽象と GitHub* 具象に API / GraphQL / GITHUB_* 環境変数を隔離）
+│   │   ├── interfaces/                # IClientIssueApi, IClientPullRequestApi, IClientLabelApi, IClientBoardApi, IClientRunContext
+│   │   └── implement/                 # GitHubIssueApi, GitHubPullRequestApi, GitHubLabelApi, GitHubProjectBoardApi, GitHubActionsRunContext
 │   ├── repository/                    # AI エージェント実行・認証層（Anthropic OIDC / Claude Code CLI）
 │   │   ├── dto/                       # InternalClaudeInvocationDto
 │   │   ├── interfaces/                # IOidcAuthProvider, IClaudeRepository
