@@ -8,20 +8,18 @@ import {
   LINKED_ISSUE_REFERENCE_PATTERN,
 } from "../../../core/entities/constants/index.ts";
 import type {
-  IGitHubHttpClient,
   IShellExecutor,
   ITemplateRenderer,
 } from "../../../core/entities/utility/index.ts";
-import {
-  GitHubHttpError,
-  shellQuote,
-} from "../../../core/entities/utility/index.ts";
+import { shellQuote } from "../../../core/entities/utility/index.ts";
 import type {
   BranchName,
   IssueNumber,
+  PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
-import { PullRequestNumber } from "../../../core/entities/vo/index.ts";
+import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
+import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanPresenter } from "../interfaces/IKanbanPresenter.ts";
 import type {
@@ -31,14 +29,12 @@ import type {
 } from "../interfaces/IPullRequestPresenter.ts";
 
 const sanitizeTitle = (raw: string): string =>
-    raw
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional ASCII/C1 control-character sanitization in PR titles
-      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
-      .replace(/["`$\\]/g, "")
-      .replace(/\s{2,}/g, " ")
-      .trim(),
-  encodeRef = (branch: BranchName): string =>
-    branch.getValue().split("/").map(encodeURIComponent).join("/");
+  raw
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional ASCII/C1 control-character sanitization in PR titles
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+    .replace(/["`$\\]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 
 function extractOverview(
   body: string | null | undefined,
@@ -77,11 +73,14 @@ function extractOverview(
 @injectable()
 export class PullRequestPresenter implements IPullRequestPresenter {
   constructor(
-    @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.TemplateRenderer) private readonly tpl: ITemplateRenderer,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
+    @inject(DI_TYPES.ClientPullRequestApi)
+    private readonly prApi: IClientPullRequestApi,
+    @inject(DI_TYPES.ClientLabelApi)
+    private readonly labelApi: IClientLabelApi,
   ) {}
 
   renderTitle(
@@ -223,32 +222,12 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     branch: BranchName,
     baseBranch: BranchName,
   ): Promise<{ readonly created: boolean }> {
-    const slug = repository.getValue(),
-      baseRef = await this.http.rest<{ object?: { sha?: string } }>(
-        `/repos/${slug}/git/ref/heads/${encodeRef(baseBranch)}`,
-      );
-    if (!baseRef?.object?.sha)
-      throw new Error(
-        `Could not resolve SHA of base branch "${baseBranch.getValue()}" in ${slug}.`,
-      );
-    try {
-      await this.http.rest(`/repos/${slug}/git/refs`, {
-        method: "POST",
-        body: JSON.stringify({
-          ref: `refs/heads/${branch.getValue()}`,
-          sha: baseRef.object.sha,
-        }),
-      });
-      return { created: true };
-    } catch (err) {
-      if (
-        err instanceof GitHubHttpError &&
-        err.status === 422 &&
-        /already exists/i.test(err.message)
-      )
-        return { created: false };
-      throw err;
-    }
+    const outcome = await this.prApi.createBranchFromBase(
+      repository,
+      branch,
+      baseBranch,
+    );
+    return { created: outcome === "created" };
   }
   pushBranch(
     branch: BranchName,
@@ -269,64 +248,44 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       skipExistingLookup,
     }: Parameters<IPullRequestPresenter["createOrUpdatePullRequest"]>[1],
   ): Promise<CreatedPullRequestDto> {
-    const slug = repository.getValue(),
-      q = new URLSearchParams({
-        state: "open",
-        head: `${slug.split("/")[0]}:${headBranch.getValue()}`,
-        base: baseBranch.getValue(),
-      });
     if (!skipExistingLookup) {
-      const existing = await this.http.rest<
-        Array<{ number: number; html_url?: string }>
-      >(`/repos/${slug}/pulls?${q.toString()}`);
-      if (Array.isArray(existing) && existing[0]?.number) {
-        const pr = await this.http.rest<{ number: number; html_url: string }>(
-          `/repos/${slug}/pulls/${existing[0].number}`,
-          { method: "PATCH", body: JSON.stringify({ title, body }) },
-        );
-        return {
-          pullRequestNumber: new PullRequestNumber(pr.number),
-          htmlUrl: pr.html_url,
-          created: false,
-        };
-      }
-    }
-    try {
-      const pr = await this.http.rest<{ number: number; html_url: string }>(
-        `/repos/${slug}/pulls`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            head: headBranch.getValue(),
-            base: baseBranch.getValue(),
-            title,
-            body,
-          }),
-        },
+      const existing = await this.prApi.findOpenByHead(
+        repository,
+        headBranch,
+        baseBranch,
       );
-      return {
-        pullRequestNumber: new PullRequestNumber(pr.number),
-        htmlUrl: pr.html_url,
-        created: true,
-      };
-    } catch (err) {
-      if (
-        err instanceof GitHubHttpError &&
-        err.status === 422 &&
-        /already exists/i.test(err.message)
-      ) {
-        const raced = await this.http.rest<
-          Array<{ number: number; html_url?: string }>
-        >(`/repos/${slug}/pulls?${q.toString()}`);
-        if (Array.isArray(raced) && raced[0]?.number)
-          return {
-            pullRequestNumber: new PullRequestNumber(raced[0].number),
-            htmlUrl: raced[0].html_url ?? "",
-            created: false,
-          };
+      if (existing) {
+        const updated = await this.prApi.update(
+          repository,
+          existing.pullRequestNumber,
+          { title, body },
+        );
+        return { ...updated, created: false };
       }
-      throw err;
     }
+    const res = await this.prApi.create(repository, {
+      headBranch,
+      baseBranch,
+      title,
+      body,
+    });
+    if (res.kind === "created") {
+      return { ...res.pullRequest, created: true };
+    }
+    const raced = await this.prApi.findOpenByHead(
+      repository,
+      headBranch,
+      baseBranch,
+    );
+    if (raced) {
+      return { ...raced, created: false };
+    }
+    throw (
+      res.error ??
+      new Error(
+        `Pull request conflict for "${headBranch.getValue()}" -> "${baseBranch.getValue()}", and no open pull request was found.`,
+      )
+    );
   }
   async requestReviewers(
     repository: RepositorySlug,
@@ -341,20 +300,13 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       ),
     ];
     if (unique.length > 0)
-      await this.http
-        .rest(
-          `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/requested_reviewers`,
-          { method: "POST", body: JSON.stringify({ reviewers: unique }) },
-        )
-        .catch(() => {});
+      await this.prApi.requestReviewers(repository, pullRequestNumber, unique);
   }
   async setAutoReleaseGateLabel(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
     eligible: boolean,
   ): Promise<void> {
-    const slug = repository.getValue(),
-      num = pullRequestNumber.getValue();
     await this.kanbanPresenter.ensureLabel(
       repository,
       LABEL_AUTO_RELEASE_ELIGIBLE,
@@ -363,40 +315,30 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       repository,
       LABEL_AUTO_RELEASE_BLOCKED,
     );
-    const pr = await this.http.rest<{ labels?: Array<{ name?: string }> }>(
-        `/repos/${slug}/issues/${num}`,
+    const current = await this.labelApi.listLabels(
+        repository,
+        pullRequestNumber,
       ),
       labels = [
-        ...(pr.labels ?? [])
-          .map((l) => l.name ?? "")
-          .filter(
-            (l) => Boolean(l) && !l.startsWith(LABEL_PREFIX_AUTO_RELEASE),
-          ),
+        ...current.filter(
+          (l) => Boolean(l) && !l.startsWith(LABEL_PREFIX_AUTO_RELEASE),
+        ),
         eligible ? LABEL_AUTO_RELEASE_ELIGIBLE : LABEL_AUTO_RELEASE_BLOCKED,
       ];
-    await this.http.rest(`/repos/${slug}/issues/${num}/labels`, {
-      method: "PUT",
-      body: JSON.stringify({ labels }),
-    });
+    await this.labelApi.setLabels(repository, pullRequestNumber, labels);
   }
   async clearAutoReleaseGateLabels(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<void> {
-    const slug = repository.getValue(),
-      num = pullRequestNumber.getValue(),
-      pr = await this.http.rest<{ labels?: Array<{ name?: string }> }>(
-        `/repos/${slug}/issues/${num}`,
-      );
-    for (const stale of (pr.labels ?? [])
-      .map((l) => l.name ?? "")
-      .filter((l) => l.toLowerCase().startsWith(LABEL_PREFIX_AUTO_RELEASE)))
-      await this.http
-        .rest(
-          `/repos/${slug}/issues/${num}/labels/${encodeURIComponent(stale)}`,
-          { method: "DELETE" },
-        )
-        .catch(() => {});
+    const current = await this.labelApi.listLabels(
+      repository,
+      pullRequestNumber,
+    );
+    for (const stale of current.filter((l) =>
+      l.toLowerCase().startsWith(LABEL_PREFIX_AUTO_RELEASE),
+    ))
+      await this.labelApi.removeLabel(repository, pullRequestNumber, stale);
   }
   async replyToReviewComment(
     repository: RepositorySlug,
@@ -404,9 +346,11 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     commentId: number,
     body: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments/${commentId}/replies`,
-      { method: "POST", body: JSON.stringify({ body }) },
+    await this.prApi.replyToReviewComment(
+      repository,
+      pullRequestNumber,
+      commentId,
+      body,
     );
   }
   async squashMerge(
@@ -414,15 +358,6 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     pullRequestNumber: PullRequestNumber,
     commitTitle?: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/merge`,
-      {
-        method: "PUT",
-        body: JSON.stringify({
-          merge_method: "squash",
-          ...(commitTitle ? { commit_title: commitTitle } : {}),
-        }),
-      },
-    );
+    await this.prApi.squashMerge(repository, pullRequestNumber, commitTitle);
   }
 }

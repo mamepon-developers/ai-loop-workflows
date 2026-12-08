@@ -38,7 +38,7 @@ import type {
   KanbanSyncRequestDto,
 } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
-import type { IGitHubContextLoader } from "../src/router/interfaces/IGitHubContextLoader.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 
 const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
 
@@ -206,7 +206,7 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
   });
 });
 
-describe("GitHubContextLoader.loadSyncKanbanContext lazy parent context (#257)", () => {
+describe("WorkflowContextLoader.loadSyncKanbanContext lazy parent context (#257)", () => {
   it("provides loadParentAdvanceContext when parent_issue_url is missing and defers fetchHierarchy", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ai-loop-sync-"));
     try {
@@ -270,8 +270,8 @@ describe("GitHubContextLoader.loadSyncKanbanContext lazy parent context (#257)",
             } as T;
           },
         });
-      const loader = container.get<IGitHubContextLoader>(
-        DI_TYPES.GitHubContextLoader,
+      const loader = container.get<IWorkflowContextLoader>(
+        DI_TYPES.WorkflowContextLoader,
       );
       const ctx = await loader.loadSyncKanbanContext();
       assert.equal(typeof ctx.loadParentAdvanceContext, "function");

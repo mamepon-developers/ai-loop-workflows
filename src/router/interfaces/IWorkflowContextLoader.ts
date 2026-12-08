@@ -8,7 +8,7 @@ import type { RevisePrContextDto } from "../../handler/interfaces/IRevisePrHandl
 import type { SyncKanbanContextDto } from "../../handler/interfaces/ISyncKanbanHandler.ts";
 import type { WriteSpecContextDto } from "../../handler/interfaces/IWriteSpecHandler.ts";
 
-export interface IGitHubContextLoader {
+export interface IWorkflowContextLoader {
   loadSyncKanbanContext(): Promise<SyncKanbanContextDto>;
   loadResolveCacheContext(): Promise<ResolveCacheContextDto>;
   loadDecomposeProjectContext(): Promise<DecomposeProjectContextDto>;

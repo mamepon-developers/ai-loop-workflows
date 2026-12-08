@@ -4,36 +4,35 @@ import { homedir } from "node:os";
 import { inject, injectable, optional } from "inversify";
 import {
   AI_BACKLOG_ISSUES_QUERY_LIMIT,
-  DEFAULT_BASE_BRANCH,
   DEFAULT_CONFIG_PATH,
-  GITHUB_MAX_PER_PAGE,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
   LABEL_STATUS_BACKLOG,
   LABEL_STATUS_RELEASE,
-  PROJECT_V2_ISSUE_LABELS_LIMIT,
   RECENT_ISSUES_DISCOVERY_LIMIT,
   RELEASE_ISSUES_QUERY_LIMIT,
-  SUB_ISSUES_QUERY_LIMIT,
 } from "../../../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
-  GitHubItemStateDto,
+  ClientEventPayloadDto,
+  ClientIssueDto,
+  ClientItemStateDto,
+  ClientPullRequestDto,
   IssueContextDto,
   PullRequestContextDto,
 } from "../../../core/entities/dto/index.ts";
-import type {
-  IGitHubHttpClient,
-  IShellExecutor,
-} from "../../../core/entities/utility/index.ts";
+import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
 import {
   BranchName,
   IssueNumber,
   LabelName,
   PullRequestNumber,
-  RepositorySlug,
+  type RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
+import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
+import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
+import type { IClientRunContext } from "../../client/interfaces/IClientRunContext.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { AdvanceParentProjectContextDto } from "../../handler/interfaces/IAdvanceParentProjectHandler.ts";
 import type { DecomposeProjectContextDto } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
@@ -56,53 +55,10 @@ import type {
   IssueCommentInputDto,
   IssueEventInputDto,
 } from "../../logic/interfaces/IKanbanLogic.ts";
-import type {
-  IPrMergeLogic,
-  PullRequestInlineCommentInputDto,
-  PullRequestReviewInputDto,
-} from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
-import type { IGitHubContextLoader } from "../interfaces/IGitHubContextLoader.ts";
+import type { IWorkflowContextLoader } from "../interfaces/IWorkflowContextLoader.ts";
 
-type RawIssue = {
-  number: number;
-  node_id?: string;
-  id?: number;
-  title?: string;
-  body?: string | null;
-  state?: string;
-  pull_request?: unknown;
-  parent_issue_url?: string | null;
-  sub_issues_summary?: { total?: number };
-  labels?: Array<{ name?: string } | string>;
-};
-type RawPullRequest = {
-  number: number;
-  state?: string;
-  title?: string;
-  body?: string | null;
-  mergeable?: boolean | null;
-  mergeable_state?: string | null;
-  head: { ref: string };
-  base: { ref: string };
-  labels?: RawIssue["labels"];
-};
-type GitHubEventPayload = {
-  action?: string;
-  label?: { name?: string };
-  issue?: RawIssue;
-  pull_request?: RawPullRequest;
-  repository?: { default_branch?: string };
-  head_commit?: { message?: string };
-};
-type GqlIssueNode = {
-  id?: string;
-  number?: number;
-  title?: string;
-  body?: string | null;
-  state?: string;
-  labels?: { nodes?: Array<{ name?: string } | null> };
-};
 const LOCKFILES = [
   "pnpm-lock.yaml",
   "yarn.lock",
@@ -114,9 +70,11 @@ const TRACKED_PREFIXES = [
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
 ] as const;
-const toState = (s?: string): GitHubItemStateDto =>
+const toState = (s?: string): ClientItemStateDto =>
   String(s ?? "open").toLowerCase() === "closed" ? "closed" : "open";
-const extractNames = (labels?: RawIssue["labels"]): string[] =>
+const extractNames = (
+  labels?: ReadonlyArray<{ readonly name?: string } | string>,
+): string[] =>
   (labels ?? [])
     .map((l) => (typeof l === "string" ? l : (l?.name ?? "")))
     .map((s) => s.trim())
@@ -135,7 +93,7 @@ const needsEventsForDisambiguation = (
 };
 
 @injectable()
-export class GitHubContextLoader implements IGitHubContextLoader {
+export class WorkflowContextLoader implements IWorkflowContextLoader {
   private readonly env: NodeJS.ProcessEnv;
   constructor(
     @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
@@ -144,11 +102,16 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
     @inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic,
     @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
-    @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+    @inject(DI_TYPES.ClientRunContext)
+    private readonly runContext: IClientRunContext,
+    @inject(DI_TYPES.ClientIssueApi)
+    private readonly issueApi: IClientIssueApi,
+    @inject(DI_TYPES.ClientPullRequestApi)
+    private readonly prApi: IClientPullRequestApi,
     @inject(DI_TYPES.ProcessEnv) @optional() env?: NodeJS.ProcessEnv,
   ) {
-    this.env = env ?? process.env;
+    this.env = env ?? {};
   }
   private loadConfig(): AiLoopConfigDto {
     const p = this.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
@@ -158,23 +121,14 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         )
       : this.configLogic.normalizeConfig({});
   }
-  private readEventPayload(): GitHubEventPayload | null {
-    const p = (this.env.GITHUB_EVENT_PATH ?? "").trim();
-    if (!p || !existsSync(p)) return null;
-    try {
-      const parsed = JSON.parse(readFileSync(p, "utf8"));
-      return parsed && typeof parsed === "object"
-        ? (parsed as GitHubEventPayload)
-        : null;
-    } catch {
-      return null;
-    }
+  private readEventPayload(): ClientEventPayloadDto | null {
+    return this.runContext.readEventPayload();
   }
   private repo(): RepositorySlug {
-    return new RepositorySlug(this.env.GITHUB_REPOSITORY ?? "");
+    return this.runContext.repository();
   }
   private runUrl(repo: RepositorySlug): string {
-    return `${this.env.GITHUB_SERVER_URL || "https://github.com"}/${repo.getValue()}/actions/runs/${this.env.GITHUB_RUN_ID || ""}`;
+    return this.runContext.runUrl(repo);
   }
   private commitAuthor(): { readonly name: string; readonly email: string } {
     const slug = (this.env.GH_APP_SLUG ?? "").trim();
@@ -214,50 +168,33 @@ export class GitHubContextLoader implements IGitHubContextLoader {
   }
   private async resolveDefaultBranch(
     repo: RepositorySlug,
-    ev?: GitHubEventPayload | null,
+    ev?: ClientEventPayloadDto | null,
   ): Promise<BranchName> {
-    const fromEvent = ev?.repository?.default_branch?.trim();
-    if (fromEvent) return new BranchName(fromEvent);
-    return new BranchName(
-      (
-        await this.http.rest<{ default_branch?: string }>(
-          `/repos/${repo.getValue()}`,
-        )
-      ).default_branch || DEFAULT_BASE_BRANCH,
-    );
+    return this.runContext.resolveDefaultBranch(repo, ev);
   }
   private async fetchBranchExists(
     repo: RepositorySlug,
     branch: BranchName,
   ): Promise<boolean> {
-    try {
-      const r = await this.http.rest<{ object?: { sha?: string } }>(
-        `/repos/${repo.getValue()}/git/ref/heads/${branch.getValue().split("/").map(encodeURIComponent).join("/")}`,
-      );
-      return Boolean(r?.object?.sha);
-    } catch {
-      return false;
-    }
+    return this.prApi.branchExists(repo, branch).catch(() => false);
   }
   private async fetchIssue(
     repo: RepositorySlug,
     num: IssueNumber,
     events?: readonly IssueEventInputDto[],
     triggerLabel = "",
-  ): Promise<{ dto: IssueContextDto; raw: RawIssue }> {
-    const raw = await this.http.rest<RawIssue>(
-      `/repos/${repo.getValue()}/issues/${num.getValue()}`,
-    );
+  ): Promise<{ dto: IssueContextDto; raw: ClientIssueDto }> {
+    const raw = await this.issueApi.getIssue(repo, num);
     return {
       raw,
       dto: this.toIssueDto(
         repo,
         {
-          number: raw.number,
+          number: raw.issueNumber.getValue(),
           title: raw.title,
           body: raw.body,
           state: raw.state,
-          labels: extractNames(raw.labels),
+          labels: raw.labels,
         },
         events,
         triggerLabel,
@@ -267,11 +204,11 @@ export class GitHubContextLoader implements IGitHubContextLoader {
   private async resolveTriggerIssue(
     repo: RepositorySlug,
     num: IssueNumber,
-    ev: GitHubEventPayload | null,
+    ev: ClientEventPayloadDto | null,
     triggerLabel = "",
   ): Promise<{
     dto: IssueContextDto;
-    raw: RawIssue;
+    raw: ClientIssueDto;
     events: IssueEventInputDto[];
     fromEvent: boolean;
   }> {
@@ -279,9 +216,23 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       const names = extractNames(ev.issue.labels),
         events = needsEventsForDisambiguation(names, triggerLabel)
           ? await this.fetchIssueEvents(repo, num)
-          : [];
+          : [],
+        raw: ClientIssueDto = {
+          issueNumber: num,
+          nodeId: ev.issue.node_id ?? "",
+          state: toState(ev.issue.state),
+          title: ev.issue.title ?? "",
+          body: ev.issue.body ?? "",
+          labels: names,
+          isPullRequest: Boolean(ev.issue.pull_request),
+          hasParent:
+            ev.issue.parent_issue_url === undefined
+              ? undefined
+              : Boolean(ev.issue.parent_issue_url),
+          subIssueCount: ev.issue.sub_issues_summary?.total,
+        };
       return {
-        raw: ev.issue,
+        raw,
         events,
         fromEvent: true,
         dto: this.toIssueDto(
@@ -306,17 +257,13 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     repo: RepositorySlug,
     num: IssueNumber,
   ): Promise<IssueEventInputDto[]> {
-    return this.http.rest<IssueEventInputDto[]>(
-      `/repos/${repo.getValue()}/issues/${num.getValue()}/events?per_page=${GITHUB_MAX_PER_PAGE}`,
-    );
+    return this.issueApi.listEvents(repo, num);
   }
   private fetchIssueComments(
     repo: RepositorySlug,
     num: IssueNumber,
   ): Promise<IssueCommentInputDto[]> {
-    return this.http.rest<IssueCommentInputDto[]>(
-      `/repos/${repo.getValue()}/issues/${num.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
-    );
+    return this.issueApi.listComments(repo, num);
   }
   private async fetchHierarchy(
     repo: RepositorySlug,
@@ -326,46 +273,19 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     subIssues: IssueContextDto[];
     parentSubIssues: IssueContextDto[];
   }> {
-    const [o, n] = repo.getValue().split("/"),
-      f = `number title body state labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) { nodes { name } }`;
-    const gql = await this.http
-      .graphql<{
-        repository?: {
-          issue?: GqlIssueNode & {
-            parent?:
-              | (GqlIssueNode & {
-                  subIssues?: { nodes?: Array<GqlIssueNode | null> };
-                })
-              | null;
-            subIssues?: { nodes?: Array<GqlIssueNode | null> };
-          };
-        };
-      }>(
-        `query($o: String!, $n: String!, $num: Int!) { repository(owner: $o, name: $n) { issue(number: $num) { parent { ${f} subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) { nodes { ${f} } } } subIssues(first: ${SUB_ISSUES_QUERY_LIMIT}) { nodes { ${f} } } } } }`,
-        { o, n, num: num.getValue() },
-        { "GraphQL-Features": "sub_issues" },
-      )
-      .catch(() => null);
-    const mapNode = (x?: GqlIssueNode | null): IssueContextDto | null =>
-      x?.number
-        ? this.toIssueDto(repo, {
-            number: x.number,
-            title: x.title,
-            body: x.body,
-            state: x.state,
-            labels: (x.labels?.nodes ?? [])
-              .map((l) => l?.name ?? "")
-              .filter(Boolean),
-          })
-        : null;
+    const h = await this.issueApi.getHierarchy(repo, num),
+      mapDto = (x: ClientIssueDto): IssueContextDto =>
+        this.toIssueDto(repo, {
+          number: x.issueNumber.getValue(),
+          title: x.title,
+          body: x.body,
+          state: x.state,
+          labels: x.labels,
+        });
     return {
-      parent: mapNode(gql?.repository?.issue?.parent),
-      subIssues: (gql?.repository?.issue?.subIssues?.nodes ?? [])
-        .map(mapNode)
-        .filter((x): x is IssueContextDto => Boolean(x)),
-      parentSubIssues: (gql?.repository?.issue?.parent?.subIssues?.nodes ?? [])
-        .map(mapNode)
-        .filter((x): x is IssueContextDto => Boolean(x)),
+      parent: h.parent ? mapDto(h.parent) : null,
+      subIssues: h.subIssues.map(mapDto),
+      parentSubIssues: h.parentSubIssues.map(mapDto),
     };
   }
   private async buildParentAdvanceContext(
@@ -373,7 +293,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     config: AiLoopConfigDto,
     childNum: IssueNumber,
     defaultBranch?: BranchName,
-    ev?: GitHubEventPayload | null,
+    ev?: ClientEventPayloadDto | null,
   ): Promise<AdvanceParentProjectContextDto | null> {
     const h = await this.fetchHierarchy(repo, childNum);
     if (!h.parent) return null;
@@ -384,14 +304,11 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         h.parent.issueNumber,
       ),
       exists = await this.fetchBranchExists(repo, intBranch);
-    const slug = repo.getValue(),
-      prs = exists
-        ? await this.http
-            .rest<Array<{ number: number }>>(
-              `/repos/${slug}/pulls?${new URLSearchParams({ state: "open", head: `${slug.split("/")[0]}:${intBranch.getValue()}`, base: defBranch.getValue() }).toString()}`,
-            )
-            .catch(() => [])
-        : [];
+    const existingPr = exists
+      ? await this.prApi
+          .findOpenByHead(repo, intBranch, defBranch)
+          .catch(() => null)
+      : null;
     const parentLabels = h.parent.labels.map((l) => l.getValue()),
       parentEvents = needsEventsForDisambiguation(parentLabels)
         ? await this.fetchIssueEvents(repo, h.parent.issueNumber).catch(
@@ -408,9 +325,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         integrationBranch: exists ? intBranch : null,
       },
       parentEvents,
-      existingIntegrationPrNumber: prs[0]?.number
-        ? new PullRequestNumber(prs[0].number)
-        : null,
+      existingIntegrationPrNumber: existingPr?.pullRequestNumber ?? null,
     };
   }
   async loadResolveCacheContext(): Promise<ResolveCacheContextDto> {
@@ -449,7 +364,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       lockfileHash,
       npmCacheDir,
       pnpmHome: this.env.PNPM_HOME,
-      outputFilePath: this.env.GITHUB_OUTPUT,
+      outputFilePath: this.runContext.outputFilePath(),
     };
   }
   async loadSyncKanbanContext(): Promise<SyncKanbanContextDto> {
@@ -467,16 +382,16 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       ev,
       triggerLabel,
     );
-    // Only an explicit `null` means "no parent"; a missing field (undefined) must still be explored.
-    const mayHaveParent = raw.parent_issue_url !== null;
+    // Only an explicit `false` (`parent_issue_url: null`) means "no parent"; `undefined` must still be explored.
+    const mayHaveParent = raw.hasParent !== false;
     return {
       issue: dto,
       config,
       eventAction,
       triggerLabel,
       issueEvents: events,
-      hasParent: Boolean(raw.parent_issue_url),
-      subIssueCount: raw.sub_issues_summary?.total ?? 0,
+      hasParent: Boolean(raw.hasParent),
+      subIssueCount: raw.subIssueCount ?? 0,
       // Resolved lazily after the Kanban sync so the hierarchy reflects the updated labels.
       loadParentAdvanceContext: mayHaveParent
         ? () => this.buildParentAdvanceContext(repo, config, num, undefined, ev)
@@ -498,20 +413,18 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         this.resolveDefaultBranch(repo, ev),
       ]);
     const h =
-      !fromEvent && raw.sub_issues_summary?.total === undefined
+      !fromEvent && raw.subIssueCount === undefined
         ? await this.fetchHierarchy(repo, num)
         : null;
     return {
       issue: dto,
-      issueNodeId: raw.node_id,
+      issueNodeId: raw.nodeId || undefined,
       config,
       defaultBranch,
       issueEvents: events,
       issueComments: comments,
-      hasParent: h ? Boolean(h.parent) : Boolean(raw.parent_issue_url),
-      existingSubIssueCount: h
-        ? h.subIssues.length
-        : (raw.sub_issues_summary?.total ?? 0),
+      hasParent: h ? Boolean(h.parent) : Boolean(raw.hasParent),
+      existingSubIssueCount: h ? h.subIssues.length : (raw.subIssueCount ?? 0),
       runUrl: this.runUrl(repo),
       reloadParentBody: async () => (await this.fetchIssue(repo, num)).dto.body,
     };
@@ -534,7 +447,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         : this.fetchIssueComments(repo, num),
     ]);
     const h =
-      !fromEvent && raw.sub_issues_summary?.total === undefined
+      !fromEvent && raw.subIssueCount === undefined
         ? await this.fetchHierarchy(repo, num)
         : null;
     const reloadLatestState = async () => {
@@ -548,7 +461,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
           ? this.toIssueDto(
               repo,
               {
-                number: fresh.raw.number,
+                number: fresh.raw.issueNumber.getValue(),
                 title: fresh.raw.title,
                 body: fresh.raw.body,
                 state: fresh.raw.state,
@@ -559,17 +472,15 @@ export class GitHubContextLoader implements IGitHubContextLoader {
           : fresh.dto;
       return {
         issue,
-        hasParent: Boolean(fresh.raw.parent_issue_url),
-        subIssueCount: fresh.raw.sub_issues_summary?.total ?? 0,
+        hasParent: Boolean(fresh.raw.hasParent),
+        subIssueCount: fresh.raw.subIssueCount ?? 0,
         issueEvents: freshEvents,
       };
     };
     return {
       issue: dto,
-      hasParent: h ? Boolean(h.parent) : Boolean(raw.parent_issue_url),
-      subIssueCount: h
-        ? h.subIssues.length
-        : (raw.sub_issues_summary?.total ?? 0),
+      hasParent: h ? Boolean(h.parent) : Boolean(raw.hasParent),
+      subIssueCount: h ? h.subIssues.length : (raw.subIssueCount ?? 0),
       issueEvents: events,
       config,
       eventAction,
@@ -584,7 +495,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       num = new IssueNumber(
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
-      slug = repo.getValue(),
       triggerLabel = ev?.label?.name ?? "";
     const [{ dto, raw, fromEvent }, comments, defaultBranch] =
       await Promise.all([
@@ -593,9 +503,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         this.resolveDefaultBranch(repo, ev),
       ]);
     const h =
-      !fromEvent || raw.parent_issue_url
-        ? await this.fetchHierarchy(repo, num)
-        : null;
+      !fromEvent || raw.hasParent ? await this.fetchHierarchy(repo, num) : null;
     const parentEvents =
       h?.parent &&
       needsEventsForDisambiguation(h.parent.labels.map((l) => l.getValue()))
@@ -615,19 +523,13 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     const detectReviewResume: NonNullable<
       ImplementContextDto["detectReviewResume"]
     > = async (workingBranch) => {
-      const prs = await this.http.rest<Array<{ number: number }>>(
-        `/repos/${slug}/pulls?${new URLSearchParams({ state: "open", head: `${slug.split("/")[0]}:${workingBranch.getValue()}` }).toString()}`,
-      );
-      const prVal = prs[0]?.number;
-      if (!prVal) return null;
+      const openPr = await this.prApi.findOpenByHead(repo, workingBranch);
+      if (!openPr) return null;
+      const prNum = openPr.pullRequestNumber;
       const [reviews, inlineComments, prComments] = await Promise.all([
-        this.http.rest<PullRequestReviewInputDto[]>(
-          `/repos/${slug}/pulls/${prVal}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
-        ),
-        this.http.rest<PullRequestInlineCommentInputDto[]>(
-          `/repos/${slug}/pulls/${prVal}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
-        ),
-        this.fetchIssueComments(repo, new IssueNumber(prVal)),
+        this.prApi.listReviews(repo, prNum),
+        this.prApi.listReviewComments(repo, prNum),
+        this.fetchIssueComments(repo, new IssueNumber(prNum.getValue())),
       ]);
       const targetReview = this.prMergeLogic.selectPendingRevisionReview({
         reviews,
@@ -640,7 +542,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
           !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
       ).length;
       return {
-        pullRequestNumber: new PullRequestNumber(prVal),
+        pullRequestNumber: prNum,
         targetReview,
         inlineComments,
         reviewFeedbackMarkdown: this.prMergeLogic.formatReviewFeedback({
@@ -668,14 +570,14 @@ export class GitHubContextLoader implements IGitHubContextLoader {
   }
   private async resolvePrBundle(
     repo: RepositorySlug,
-    ev: GitHubEventPayload | null,
+    ev: ClientEventPayloadDto | null,
     opts: {
       readonly requireMergeable?: boolean;
       readonly includeLinkedComments?: boolean;
     } = {},
   ): Promise<{
     pr: PullRequestContextDto;
-    prState: GitHubItemStateDto;
+    prState: ClientItemStateDto;
     mergeable: boolean | null;
     mergeableState: string | null;
     linkedIssue: IssueContextDto | null;
@@ -692,28 +594,36 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         evPr !== null &&
         (!opts.requireMergeable ||
           (evPr.mergeable !== null && evPr.mergeable !== undefined));
-    const raw = canUseEventPr
-      ? evPr
-      : await this.http.rest<RawPullRequest>(
-          `/repos/${repo.getValue()}/pulls/${prNum.getValue()}`,
-        );
+    const raw: ClientPullRequestDto = canUseEventPr
+      ? {
+          pullRequestNumber: prNum,
+          state: toState(evPr.state),
+          title: evPr.title ?? "",
+          body: evPr.body ?? "",
+          headBranch: new BranchName(evPr.head.ref),
+          baseBranch: new BranchName(evPr.base.ref),
+          labels: extractNames(evPr.labels),
+          mergeable: evPr.mergeable ?? null,
+          mergeableState: evPr.mergeable_state ?? null,
+        }
+      : await this.prApi.get(repo, prNum);
     const linkedNum = this.prMergeLogic.extractLinkedIssueNumber(raw.body),
       pr: PullRequestContextDto = {
         repository: repo,
         pullRequestNumber: prNum,
         linkedIssueNumber: linkedNum,
-        headBranch: new BranchName(raw.head.ref),
-        baseBranch: new BranchName(raw.base.ref),
-        title: raw.title ?? "",
-        body: raw.body ?? "",
-        labels: extractNames(raw.labels).map((l) => new LabelName(l)),
+        headBranch: raw.headBranch,
+        baseBranch: raw.baseBranch,
+        title: raw.title,
+        body: raw.body,
+        labels: raw.labels.map((l) => new LabelName(l)),
       };
     if (!linkedNum)
       return {
         pr,
-        prState: toState(raw.state),
-        mergeable: raw.mergeable ?? null,
-        mergeableState: raw.mergeable_state ?? null,
+        prState: raw.state,
+        mergeable: raw.mergeable,
+        mergeableState: raw.mergeableState,
         linkedIssue: null,
         linkedIssueComments: [],
       };
@@ -725,9 +635,9 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     ]);
     return {
       pr,
-      prState: toState(raw.state),
-      mergeable: raw.mergeable ?? null,
-      mergeableState: raw.mergeable_state ?? null,
+      prState: raw.state,
+      mergeable: raw.mergeable,
+      mergeableState: raw.mergeableState,
       linkedIssue: iss.dto,
       linkedIssueComments,
     };
@@ -749,21 +659,10 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       config = this.loadConfig(),
       ev = this.readEventPayload(),
       b = await this.resolvePrBundle(repo, ev),
-      slug = repo.getValue(),
-      prVal = b.pr.pullRequestNumber.getValue();
+      prNum = b.pr.pullRequestNumber;
     const [reviews, inlineComments] = await Promise.all([
-      this.http.rest<
-        Array<PullRequestReviewInputDto & { html_url?: string | null }>
-      >(
-        `/repos/${slug}/pulls/${prVal}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
-      ),
-      this.http.rest<
-        Array<
-          PullRequestInlineCommentInputDto & { in_reply_to_id?: number | null }
-        >
-      >(
-        `/repos/${slug}/pulls/${prVal}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
-      ),
+      this.prApi.listReviews(repo, prNum),
+      this.prApi.listReviewComments(repo, prNum),
     ]);
     return {
       pullRequest: b.pr,
@@ -817,17 +716,16 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
-      slug = repo.getValue(),
       ai = config.aiLabel.getValue(),
       discoverOnly = this.env.STAGE_DISCOVER_ONLY === "true",
       releaseTargets: ReleaseTargetInputDto[] = [];
     if (!discoverOnly) {
-      const relRaw = await this.http.rest<RawIssue[]>(
-        `/repos/${slug}/issues?state=open&labels=${encodeURIComponent(`${LABEL_STATUS_RELEASE},${ai}`)}&per_page=${RELEASE_ISSUES_QUERY_LIMIT}`,
-      );
-      let nums = relRaw
-        .filter((i) => !i.pull_request)
-        .map((i) => new IssueNumber(i.number));
+      const relRaw = await this.issueApi.listByLabels(repo, {
+        state: "open",
+        labels: [LABEL_STATUS_RELEASE, ai],
+        limit: RELEASE_ISSUES_QUERY_LIMIT,
+      });
+      let nums = relRaw.map((i) => i.issueNumber);
       if (nums.length === 0) {
         const commitMsg =
             ev?.head_commit?.message ||
@@ -840,7 +738,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
               new IssueNumber(Number(m[1])),
             );
             if (
-              !cand.raw.pull_request &&
+              !cand.raw.isPullRequest &&
               this.riskLogic.hasLabel(cand.dto.labels, config.aiLabel)
             )
               nums = [cand.dto.issueNumber];
@@ -867,23 +765,23 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       };
     }
     const [backlog, recent] = await Promise.all([
-      this.http.rest<RawIssue[]>(
-        `/repos/${slug}/issues?state=open&labels=${encodeURIComponent(`${LABEL_STATUS_BACKLOG},${ai}`)}&per_page=${AI_BACKLOG_ISSUES_QUERY_LIMIT}`,
-      ),
-      this.http.rest<RawIssue[]>(
-        `/repos/${slug}/issues?state=all&per_page=${RECENT_ISSUES_DISCOVERY_LIMIT}`,
-      ),
+      this.issueApi.listByLabels(repo, {
+        state: "open",
+        labels: [LABEL_STATUS_BACKLOG, ai],
+        limit: AI_BACKLOG_ISSUES_QUERY_LIMIT,
+      }),
+      this.issueApi.listByLabels(repo, {
+        state: "all",
+        limit: RECENT_ISSUES_DISCOVERY_LIMIT,
+      }),
     ]);
     return {
       repository: repo,
       config,
       discoverOnly,
       releaseTargets,
-      openAiBacklogCount: backlog.filter((i) => !i.pull_request).length,
-      recentIssueTitles: recent
-        .filter((i) => !i.pull_request)
-        .map((i) => i.title ?? "")
-        .filter(Boolean),
+      openAiBacklogCount: backlog.length,
+      recentIssueTitles: recent.map((i) => i.title ?? "").filter(Boolean),
       sshDeploy,
       runUrl: this.runUrl(repo),
       loadParentAdvanceContext: (n) =>

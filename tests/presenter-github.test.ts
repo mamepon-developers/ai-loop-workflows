@@ -24,6 +24,13 @@ import {
   RiskImpact,
   RiskSeverity,
 } from "../core/entities/vo/index.ts";
+import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
+import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
+import { GitHubProjectBoardApi } from "../src/client/implement/GitHubProjectBoardApi.ts";
+import { GitHubPullRequestApi } from "../src/client/implement/GitHubPullRequestApi.ts";
+import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
+import type { IClientPullRequestApi } from "../src/client/interfaces/IClientPullRequestApi.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ActionOutputPresenter } from "../src/presenter/implement/ActionOutputPresenter.ts";
 import { IssuePresenter } from "../src/presenter/implement/IssuePresenter.ts";
@@ -138,6 +145,10 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       }),
     );
     for (const [t, impl] of [
+      [DI_TYPES.ClientLabelApi, GitHubLabelApi],
+      [DI_TYPES.ClientIssueApi, GitHubIssueApi],
+      [DI_TYPES.ClientPullRequestApi, GitHubPullRequestApi],
+      [DI_TYPES.ClientBoardApi, GitHubProjectBoardApi],
       [DI_TYPES.KanbanPresenter, KanbanPresenter],
       [DI_TYPES.IssuePresenter, IssuePresenter],
       [DI_TYPES.PullRequestPresenter, PullRequestPresenter],
@@ -236,5 +247,325 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("operates IssuePresenter without IGitHubHttpClient using fake IClientIssueApi and IClientLabelApi", async () => {
+    const issuePresenterSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src",
+        "presenter",
+        "implement",
+        "IssuePresenter.ts",
+      ),
+      "utf8",
+    );
+    for (const forbidden of [
+      "/repos/",
+      "graphql",
+      "IGitHubHttpClient",
+      "GitHubHttp",
+    ]) {
+      assert.equal(
+        issuePresenterSrc.includes(forbidden),
+        false,
+        `IssuePresenter.ts must not contain ${forbidden}`,
+      );
+    }
+
+    const log: string[] = [];
+    const c = new Container();
+    c.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toConstantValue(
+      new TemplateRenderer(),
+    );
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      ensureLabel: async (_repo, label) => {
+        log.push(`ensure:${String(label)}`);
+      },
+      syncIssueLabels: async () => {},
+      syncIssueKanban: async () => ({ projectItemId: null }),
+    });
+    c.bind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
+      ensureLabel: async () => {},
+      addLabels: async (_repo, num, labels) => {
+        log.push(`addLabels:${num.getValue()}:${labels.join(",")}`);
+      },
+      setLabels: async () => {},
+      removeLabel: async () => {},
+      listLabels: async () => [],
+    });
+    c.bind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+      getIssue: async (_repo, num) => ({
+        issueNumber: num,
+        nodeId: "I_0",
+        labels: [],
+      }),
+      getHierarchy: async () => ({
+        parent: null,
+        subIssues: [],
+        parentSubIssues: [],
+      }),
+      listEvents: async () => [],
+      listComments: async () => [],
+      listByLabels: async () => [],
+      createComment: async (_repo, num, body) => {
+        log.push(`comment:${num.getValue()}:${body.split("\n")[0]}`);
+      },
+      updateBody: async (_repo, num, body) => {
+        log.push(`updateBody:${num.getValue()}:${body}`);
+      },
+      close: async (_repo, num) => {
+        log.push(`close:${num.getValue()}`);
+      },
+      create: async (_repo, input) => {
+        log.push(`create:${input.title}`);
+        return {
+          id: 1,
+          nodeId: "I_1",
+          issueNumber: new IssueNumber(201),
+          htmlUrl: "https://example.test/issues/201",
+        };
+      },
+      linkSubIssue: async (_repo, input) => {
+        log.push(
+          `link:${input.parentIssueNumber.getValue()}->${input.childIssueNumber.getValue()}`,
+        );
+      },
+    });
+    c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter)
+      .to(IssuePresenter)
+      .inSingletonScope();
+
+    const pres = c.get<IIssuePresenter>(DI_TYPES.IssuePresenter),
+      repo = new RepositorySlug("org/repo"),
+      parent = new IssueNumber(200);
+    const created = await pres.createIssue(repo, {
+      title: "Child task",
+      labels: ["AI"],
+    });
+    await pres.linkSubIssue(repo, {
+      parentIssueNumber: parent,
+      childIssueNumber: created.issueNumber,
+    });
+    await pres.updateIssueBody(repo, created.issueNumber, "spec");
+    await pres.postWaitComment(repo, created.issueNumber, "needs input");
+    await pres.closeIssue(repo, created.issueNumber);
+
+    assert.deepEqual(log, [
+      "ensure:AI",
+      "create:Child task",
+      "link:200->201",
+      "updateBody:201:spec",
+      "ensure:human-decision-required",
+      "addLabels:201:human-decision-required",
+      "comment:201:⚠️ **人間の判断が必要なため `Wait` へ移動しました**",
+      "close:201",
+    ]);
+  });
+
+  it("controls createOrUpdatePullRequest (update existing, create new, re-search on conflict) via fake IClientPullRequestApi without GitHubHttpError", async () => {
+    const prPresenterSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src/presenter/implement/PullRequestPresenter.ts",
+      ),
+      "utf8",
+    );
+    assert.doesNotMatch(prPresenterSrc, /\bGitHubHttpError\b/);
+
+    const ref = (n: number) => ({
+      pullRequestNumber: new PullRequestNumber(n),
+      htmlUrl: `https://example.test/pull/${n}`,
+    });
+    const log: string[] = [];
+    let lookupQueue: Array<ReturnType<typeof ref> | null> = [],
+      createResult: Awaited<ReturnType<IClientPullRequestApi["create"]>> = {
+        kind: "created",
+        pullRequest: ref(301),
+      };
+    const fakePrApi: IClientPullRequestApi = {
+      branchExists: async () => false,
+      createBranchFromBase: async () => "created",
+      findOpenByHead: async (_repo, head, base) => {
+        log.push(`find:${head.getValue()}->${base?.getValue() ?? ""}`);
+        return lookupQueue.shift() ?? null;
+      },
+      get: async () => {
+        throw new Error("unexpected get");
+      },
+      listReviews: async () => [],
+      listReviewComments: async () => [],
+      create: async (_repo, input) => {
+        log.push(`create:${input.title}`);
+        return createResult;
+      },
+      update: async (_repo, num, input) => {
+        log.push(`update:${num.getValue()}:${input.title}`);
+        return ref(num.getValue());
+      },
+      requestReviewers: async () => {},
+      replyToReviewComment: async () => {},
+      squashMerge: async () => {},
+    };
+    const pres = new PullRequestPresenter(
+        new TemplateRenderer(),
+        new ShellExecutor({ runFn: () => {} }),
+        {} as IKanbanPresenter,
+        fakePrApi,
+        {} as IClientLabelApi,
+      ),
+      repo = new RepositorySlug("org/repo"),
+      head = new BranchName("feature/issue-270"),
+      base = new BranchName("feature/base-issue-261");
+
+    const call = (title: string) =>
+      pres.createOrUpdatePullRequest(repo, {
+        headBranch: head,
+        baseBranch: base,
+        title,
+        body: title,
+      });
+    lookupQueue = [ref(300)];
+    const updated = await call("updated");
+    assert.equal(
+      updated.created === false && updated.pullRequestNumber.getValue() === 300,
+      true,
+    );
+    lookupQueue = [null];
+    const created = await call("new");
+    assert.equal(
+      created.created === true && created.pullRequestNumber.getValue() === 301,
+      true,
+    );
+    lookupQueue = [null, ref(302)];
+    createResult = { kind: "conflict" };
+    const raced = await call("raced");
+    assert.equal(
+      raced.created === false && raced.pullRequestNumber.getValue() === 302,
+      true,
+    );
+    assert.deepEqual(log, [
+      "find:feature/issue-270->feature/base-issue-261",
+      "update:300:updated",
+      "find:feature/issue-270->feature/base-issue-261",
+      "create:new",
+      "find:feature/issue-270->feature/base-issue-261",
+      "create:raced",
+      "find:feature/issue-270->feature/base-issue-261",
+    ]);
+  });
+
+  it("operates PullRequestPresenter without IGitHubHttpClient using fake IClientPullRequestApi and IClientLabelApi", async () => {
+    const prPresenterSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src/presenter/implement/PullRequestPresenter.ts",
+      ),
+      "utf8",
+    );
+    for (const forbidden of [
+      "/repos/",
+      "graphql",
+      "GITHUB_",
+      "IGitHubHttpClient",
+      "GitHubHttp",
+    ]) {
+      assert.equal(
+        prPresenterSrc.includes(forbidden),
+        false,
+        `PullRequestPresenter.ts must not contain ${forbidden}`,
+      );
+    }
+
+    const log: string[] = [];
+    let currentLabels = ["AI", "auto-release:blocked"];
+    const c = new Container();
+    c.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toConstantValue(
+      new TemplateRenderer(),
+    );
+    c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(
+      new ShellExecutor({ runFn: () => {} }),
+    );
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      ensureLabel: async (_repo, label) => {
+        log.push(`ensure:${String(label)}`);
+      },
+      syncIssueLabels: async () => {},
+      syncIssueKanban: async () => ({ projectItemId: null }),
+    });
+    c.bind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
+      ensureLabel: async () => {},
+      addLabels: async () => {},
+      setLabels: async (_repo, num, labels) => {
+        currentLabels = [...labels].map(String);
+        log.push(`setLabels:${num.getValue()}:${currentLabels.join(",")}`);
+      },
+      removeLabel: async (_repo, num, label) => {
+        log.push(`removeLabel:${num.getValue()}:${String(label)}`);
+      },
+      listLabels: async (_repo, num) => {
+        log.push(`listLabels:${num.getValue()}`);
+        return currentLabels;
+      },
+    });
+    c.bind<IClientPullRequestApi>(
+      DI_TYPES.ClientPullRequestApi,
+    ).toConstantValue({
+      branchExists: async () => false,
+      createBranchFromBase: async () => "exists",
+      findOpenByHead: async () => null,
+      get: async () => {
+        throw new Error("unexpected get");
+      },
+      listReviews: async () => [],
+      listReviewComments: async () => [],
+      create: async () => ({
+        kind: "created",
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(271),
+          htmlUrl: "https://example.test/pull/271",
+        },
+      }),
+      update: async (_r, num) => ({
+        pullRequestNumber: num,
+        htmlUrl: "https://example.test/pull/271",
+      }),
+      requestReviewers: async (_r, num, reviewers) => {
+        log.push(`reviewers:${num.getValue()}:${reviewers.join(",")}`);
+      },
+      replyToReviewComment: async (_r, num, cid, body) => {
+        log.push(`reply:${num.getValue()}:${cid}:${body}`);
+      },
+      squashMerge: async (_r, num, title) => {
+        log.push(`merge:${num.getValue()}:${title ?? ""}`);
+      },
+    });
+    c.bind<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter)
+      .to(PullRequestPresenter)
+      .inSingletonScope();
+
+    const pres = c.get<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter),
+      repo = new RepositorySlug("org/repo"),
+      prNum = new PullRequestNumber(271);
+    await pres.requestReviewers(repo, prNum, ["alice", "bot[bot]"]);
+    await pres.setAutoReleaseGateLabel(repo, prNum, true);
+    await pres.clearAutoReleaseGateLabels(repo, prNum);
+    await pres.replyToReviewComment(repo, prNum, 12, "fixed");
+    await pres.squashMerge(repo, prNum, "feat: merge (#271)");
+
+    assert.deepEqual(log, [
+      "reviewers:271:alice",
+      "ensure:auto-release:eligible",
+      "ensure:auto-release:blocked",
+      "listLabels:271",
+      "setLabels:271:AI,auto-release:eligible",
+      "listLabels:271",
+      "removeLabel:271:auto-release:eligible",
+      "reply:271:12:fixed",
+      "merge:271:feat: merge (#271)",
+    ]);
   });
 });

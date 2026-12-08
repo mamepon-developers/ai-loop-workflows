@@ -6,12 +6,16 @@ import {
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type {
-  IGitHubHttpClient,
   ITemplateRenderer,
   TemplateVariables,
 } from "../../../core/entities/utility/index.ts";
-import type { RepositorySlug } from "../../../core/entities/vo/index.ts";
-import { IssueNumber, LabelName } from "../../../core/entities/vo/index.ts";
+import type {
+  IssueNumber,
+  RepositorySlug,
+} from "../../../core/entities/vo/index.ts";
+import { LabelName } from "../../../core/entities/vo/index.ts";
+import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
   ChecklistItemDto,
@@ -28,10 +32,13 @@ const strOf = (l: LabelName | string): string =>
 @injectable()
 export class IssuePresenter implements IIssuePresenter {
   constructor(
-    @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.TemplateRenderer) private readonly tpl: ITemplateRenderer,
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
+    @inject(DI_TYPES.ClientIssueApi)
+    private readonly issueApi: IClientIssueApi,
+    @inject(DI_TYPES.ClientLabelApi)
+    private readonly labelApi: IClientLabelApi,
   ) {}
 
   renderSpecBody(variables: TemplateVariables): string {
@@ -179,10 +186,7 @@ export class IssuePresenter implements IIssuePresenter {
     issueNumber: IssueNumber,
     body: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}/comments`,
-      { method: "POST", body: JSON.stringify({ body }) },
-    );
+    await this.issueApi.createComment(repository, issueNumber, body);
   }
   async postWaitComment(
     repository: RepositorySlug,
@@ -203,19 +207,13 @@ export class IssuePresenter implements IIssuePresenter {
     issueNumber: IssueNumber,
     body: string,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}`,
-      { method: "PATCH", body: JSON.stringify({ body }) },
-    );
+    await this.issueApi.updateBody(repository, issueNumber, body);
   }
   async closeIssue(
     repository: RepositorySlug,
     issueNumber: IssueNumber,
   ): Promise<void> {
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}`,
-      { method: "PATCH", body: JSON.stringify({ state: "closed" }) },
-    );
+    await this.issueApi.close(repository, issueNumber);
   }
   async createIssue(
     repository: RepositorySlug,
@@ -232,21 +230,7 @@ export class IssuePresenter implements IIssuePresenter {
     const names = labels.map((l) => strOf(l).trim()).filter(Boolean);
     for (const l of names)
       await this.kanbanPresenter.ensureLabel(repository, l);
-    const c = await this.http.rest<{
-      id: number;
-      node_id: string;
-      number: number;
-      html_url: string;
-    }>(`/repos/${repository.getValue()}/issues`, {
-      method: "POST",
-      body: JSON.stringify({ title, body, labels: names }),
-    });
-    return {
-      id: c.id,
-      nodeId: c.node_id,
-      issueNumber: new IssueNumber(c.number),
-      htmlUrl: c.html_url,
-    };
+    return this.issueApi.create(repository, { title, body, labels: names });
   }
   async addLabels(
     repository: RepositorySlug,
@@ -257,49 +241,12 @@ export class IssuePresenter implements IIssuePresenter {
     if (names.length === 0) return;
     for (const l of names)
       await this.kanbanPresenter.ensureLabel(repository, l);
-    await this.http.rest(
-      `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}/labels`,
-      { method: "POST", body: JSON.stringify({ labels: names }) },
-    );
+    await this.labelApi.addLabels(repository, issueNumber, names);
   }
   async linkSubIssue(
     repository: RepositorySlug,
-    {
-      parentIssueNumber,
-      parentNodeId,
-      childIssueNumber,
-      childNodeId,
-      childDatabaseId,
-    }: Parameters<IIssuePresenter["linkSubIssue"]>[1],
+    input: Parameters<IIssuePresenter["linkSubIssue"]>[1],
   ): Promise<void> {
-    const slug = repository.getValue(),
-      pNode =
-        parentNodeId ||
-        (
-          await this.http.rest<{ node_id: string }>(
-            `/repos/${slug}/issues/${parentIssueNumber.getValue()}`,
-          )
-        ).node_id;
-    let cNode = childNodeId,
-      cDb = childDatabaseId;
-    if (!cNode || typeof cDb !== "number") {
-      const c = await this.http.rest<{ id: number; node_id: string }>(
-        `/repos/${slug}/issues/${childIssueNumber.getValue()}`,
-      );
-      cNode = cNode || c.node_id;
-      cDb = cDb ?? c.id;
-    }
-    try {
-      await this.http.graphql(
-        `mutation($parentId: ID!, $childId: ID!) { addSubIssue(input: { issueId: $parentId, subIssueId: $childId }) { issue { id } } }`,
-        { parentId: pNode, childId: cNode },
-        { "GraphQL-Features": "sub_issues" },
-      );
-    } catch {
-      await this.http.rest(
-        `/repos/${slug}/issues/${parentIssueNumber.getValue()}/sub_issues`,
-        { method: "POST", body: JSON.stringify({ sub_issue_id: cDb }) },
-      );
-    }
+    await this.issueApi.linkSubIssue(repository, input);
   }
 }

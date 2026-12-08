@@ -16,6 +16,11 @@ import {
   ShellExecutor,
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
+import { GitHubActionsRunContext } from "./client/implement/GitHubActionsRunContext.ts";
+import { GitHubIssueApi } from "./client/implement/GitHubIssueApi.ts";
+import { GitHubLabelApi } from "./client/implement/GitHubLabelApi.ts";
+import { GitHubProjectBoardApi } from "./client/implement/GitHubProjectBoardApi.ts";
+import { GitHubPullRequestApi } from "./client/implement/GitHubPullRequestApi.ts";
 import { DI_TYPES } from "./DITypes.ts";
 import { AdvanceParentProjectHandler } from "./handler/implement/AdvanceParentProjectHandler.ts";
 import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
@@ -43,7 +48,7 @@ import { PullRequestPresenter } from "./presenter/implement/PullRequestPresenter
 import type { ClaudeCliSetupFn } from "./repository/dto/InternalClaudeInvocationDto.ts";
 import { ClaudeRepositoryImpl } from "./repository/implement/ClaudeRepositoryImpl.ts";
 import { OidcAuthProviderImpl } from "./repository/implement/OidcAuthProviderImpl.ts";
-import { GitHubContextLoader } from "./router/implement/GitHubContextLoader.ts";
+import { WorkflowContextLoader } from "./router/implement/WorkflowContextLoader.ts";
 import { WorkflowRouter } from "./router/implement/WorkflowRouter.ts";
 import type {
   IWorkflowRouter,
@@ -136,6 +141,11 @@ export function createContainer(
     [DI_TYPES.PrMergeLogic, PrMergeLogic],
     [DI_TYPES.OidcAuthProvider, OidcAuthProviderImpl],
     [DI_TYPES.ClaudeRepository, ClaudeRepositoryImpl],
+    [DI_TYPES.ClientLabelApi, GitHubLabelApi],
+    [DI_TYPES.ClientIssueApi, GitHubIssueApi],
+    [DI_TYPES.ClientPullRequestApi, GitHubPullRequestApi],
+    [DI_TYPES.ClientBoardApi, GitHubProjectBoardApi],
+    [DI_TYPES.ClientRunContext, GitHubActionsRunContext],
     [DI_TYPES.KanbanPresenter, KanbanPresenter],
     [DI_TYPES.IssuePresenter, IssuePresenter],
     [DI_TYPES.PullRequestPresenter, PullRequestPresenter],
@@ -150,7 +160,7 @@ export function createContainer(
     [DI_TYPES.RevisePrHandler, RevisePrHandler],
     [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
     [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
-    [DI_TYPES.GitHubContextLoader, GitHubContextLoader],
+    [DI_TYPES.WorkflowContextLoader, WorkflowContextLoader],
     [DI_TYPES.WorkflowRouter, WorkflowRouter],
   ] as const)
     container
