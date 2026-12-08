@@ -292,6 +292,68 @@ describe("parseNumstat rename handling", () => {
   });
 });
 
+describe("rename source protected path detection", () => {
+  const protectedViolations = (violations: readonly string[]) =>
+    violations.filter((v) => v.startsWith("Protected path modified"));
+
+  it("detects braced renames out of protected paths", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput: "0\t0\t{.github/workflows => docs}/ci.yml",
+      config: { guardrails: { protectedGlobs: [".github/**"] } },
+    });
+    assert.equal(res.passed, false);
+    const pv = protectedViolations(res.violations);
+    assert.equal(pv.length, 1);
+    assert.ok(pv[0].includes(".github/workflows/ci.yml"));
+    assert.ok(pv[0].includes("docs/ci.yml"));
+  });
+
+  it("detects unbraced renames out of protected paths", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput: "2\t2\tpackage.json => pkg/package.json",
+      config: { guardrails: { protectedGlobs: ["package.json"] } },
+    });
+    assert.equal(res.passed, false);
+    const pv = protectedViolations(res.violations);
+    assert.equal(pv.length, 1);
+    assert.ok(pv[0].includes("package.json"));
+  });
+
+  it("does not flag renames where both sides are unprotected", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput: "1\t1\tsrc/{old => new}/a.ts",
+      config: { guardrails: { protectedGlobs: [".github/**"] } },
+    });
+    assert.equal(res.passed, true);
+    assert.deepEqual(res.violations, []);
+  });
+
+  it("reports a single violation when both sides are protected", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput: "1\t1\t.github/{workflows => wf}/ci.yml",
+      config: { guardrails: { protectedGlobs: [".github/**"] } },
+    });
+    const pv = protectedViolations(res.violations);
+    assert.equal(pv.length, 1);
+    assert.ok(pv[0].includes("Protected path modified: `.github/wf/ci.yml`"));
+  });
+
+  it("keeps changedFiles limited to new paths for rename source violations", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput: "0\t0\t{.github/workflows => docs}/ci.yml",
+      config: { guardrails: { protectedGlobs: [".github/**"] } },
+    });
+    assert.deepEqual(res.changedFiles, ["docs/ci.yml"]);
+    assert.equal(res.changedFilesCount, 1);
+  });
+
+  it("keeps parseNumstat output shape for renames out of protected paths", () => {
+    assert.deepEqual(parseNumstat("0\t0\t{.github/workflows => docs}/ci.yml"), [
+      { filePath: "docs/ci.yml", added: 0, deleted: 0 },
+    ]);
+  });
+});
+
 describe("globToRegExp", () => {
   const cases: Array<[string, string, boolean]> = [
     ["**/Dockerfile", "Dockerfile", true],
