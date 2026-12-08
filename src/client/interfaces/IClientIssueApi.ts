@@ -1,6 +1,7 @@
 import type {
   ClientCreatedIssueDto,
   ClientCreateIssueInputDto,
+  ClientLinkSubIssueInputDto,
 } from "../../../core/entities/dto/index.ts";
 import type {
   IssueNumber,
@@ -23,4 +24,8 @@ export interface IClientIssueApi {
     repository: RepositorySlug,
     input: ClientCreateIssueInputDto,
   ): Promise<ClientCreatedIssueDto>;
+  linkSubIssue(
+    repository: RepositorySlug,
+    input: ClientLinkSubIssueInputDto,
+  ): Promise<void>;
 }

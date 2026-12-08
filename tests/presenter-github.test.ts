@@ -26,6 +26,8 @@ import {
 } from "../core/entities/vo/index.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
+import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ActionOutputPresenter } from "../src/presenter/implement/ActionOutputPresenter.ts";
 import { IssuePresenter } from "../src/presenter/implement/IssuePresenter.ts";
@@ -240,5 +242,107 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("operates IssuePresenter without IGitHubHttpClient using fake IClientIssueApi and IClientLabelApi", async () => {
+    const issuePresenterSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src",
+        "presenter",
+        "implement",
+        "IssuePresenter.ts",
+      ),
+      "utf8",
+    );
+    for (const forbidden of [
+      "/repos/",
+      "graphql",
+      "IGitHubHttpClient",
+      "GitHubHttp",
+    ]) {
+      assert.equal(
+        issuePresenterSrc.includes(forbidden),
+        false,
+        `IssuePresenter.ts must not contain ${forbidden}`,
+      );
+    }
+
+    const log: string[] = [];
+    const c = new Container();
+    c.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toConstantValue(
+      new TemplateRenderer(),
+    );
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      ensureLabel: async (_repo, label) => {
+        log.push(`ensure:${String(label)}`);
+      },
+      syncIssueLabels: async () => {},
+      syncIssueKanban: async () => ({ projectItemId: null }),
+    });
+    c.bind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
+      ensureLabel: async () => {},
+      addLabels: async (_repo, num, labels) => {
+        log.push(`addLabels:${num.getValue()}:${labels.join(",")}`);
+      },
+      setLabels: async () => {},
+      removeLabel: async () => {},
+      listLabels: async () => [],
+    });
+    c.bind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+      createComment: async (_repo, num, body) => {
+        log.push(`comment:${num.getValue()}:${body.split("\n")[0]}`);
+      },
+      updateBody: async (_repo, num, body) => {
+        log.push(`updateBody:${num.getValue()}:${body}`);
+      },
+      close: async (_repo, num) => {
+        log.push(`close:${num.getValue()}`);
+      },
+      create: async (_repo, input) => {
+        log.push(`create:${input.title}`);
+        return {
+          id: 1,
+          nodeId: "I_1",
+          issueNumber: new IssueNumber(201),
+          htmlUrl: "https://example.test/issues/201",
+        };
+      },
+      linkSubIssue: async (_repo, input) => {
+        log.push(
+          `link:${input.parentIssueNumber.getValue()}->${input.childIssueNumber.getValue()}`,
+        );
+      },
+    });
+    c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter)
+      .to(IssuePresenter)
+      .inSingletonScope();
+
+    const pres = c.get<IIssuePresenter>(DI_TYPES.IssuePresenter),
+      repo = new RepositorySlug("org/repo"),
+      parent = new IssueNumber(200);
+    const created = await pres.createIssue(repo, {
+      title: "Child task",
+      labels: ["AI"],
+    });
+    await pres.linkSubIssue(repo, {
+      parentIssueNumber: parent,
+      childIssueNumber: created.issueNumber,
+    });
+    await pres.updateIssueBody(repo, created.issueNumber, "spec");
+    await pres.postWaitComment(repo, created.issueNumber, "needs input");
+    await pres.closeIssue(repo, created.issueNumber);
+
+    assert.deepEqual(log, [
+      "ensure:AI",
+      "create:Child task",
+      "link:200->201",
+      "updateBody:201:spec",
+      "ensure:human-decision-required",
+      "addLabels:201:human-decision-required",
+      "comment:201:⚠️ **人間の判断が必要なため `Wait` へ移動しました**",
+      "close:201",
+    ]);
   });
 });

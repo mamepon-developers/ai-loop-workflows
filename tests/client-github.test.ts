@@ -204,4 +204,69 @@ describe("Client layer — GitHubIssueApi write operations", () => {
       },
     ]);
   });
+
+  it("linkSubIssue links via GraphQL addSubIssue and falls back to REST sub_issues when GraphQL fails", async () => {
+    const restCalls: RecordedRestCall[] = [],
+      gqlCalls: Array<{
+        query: string;
+        variables?: Record<string, unknown>;
+        headers?: Record<string, string>;
+      }> = [];
+    let shouldFailGql = false;
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+        const method = init.method ?? "GET",
+          body = init.body ? JSON.parse(String(init.body)) : undefined;
+        restCalls.push({ path, method, body });
+        if (method === "GET" && path === "/repos/org/repo/issues/100")
+          return { node_id: "I_parent_100" } as T;
+        if (method === "GET" && path === "/repos/org/repo/issues/101")
+          return { id: 5101, node_id: "I_child_101" } as T;
+        return {} as T;
+      },
+      async graphql<T>(
+        query: string,
+        variables?: Record<string, unknown>,
+        headers?: Record<string, string>,
+      ): Promise<T> {
+        gqlCalls.push({ query, variables, headers });
+        if (shouldFailGql) throw new Error("sub_issues GraphQL unavailable");
+        return { addSubIssue: { issue: { id: "I_parent_100" } } } as T;
+      },
+    };
+    const api = new GitHubIssueApi(http),
+      repo = new RepositorySlug("org/repo");
+
+    await api.linkSubIssue(repo, {
+      parentIssueNumber: new IssueNumber(100),
+      parentNodeId: "I_parent_100",
+      childIssueNumber: new IssueNumber(102),
+      childNodeId: "I_child_102",
+      childDatabaseId: 5102,
+    });
+    assert.equal(restCalls.length, 0);
+    assert.equal(gqlCalls.length, 1);
+    assert.match(gqlCalls[0].query, /addSubIssue\(/);
+    assert.deepEqual(gqlCalls[0].variables, {
+      parentId: "I_parent_100",
+      childId: "I_child_102",
+    });
+    assert.deepEqual(gqlCalls[0].headers, { "GraphQL-Features": "sub_issues" });
+
+    shouldFailGql = true;
+    await api.linkSubIssue(repo, {
+      parentIssueNumber: new IssueNumber(100),
+      childIssueNumber: new IssueNumber(101),
+    });
+    assert.equal(gqlCalls.length, 2);
+    assert.deepEqual(restCalls, [
+      { path: "/repos/org/repo/issues/100", method: "GET", body: undefined },
+      { path: "/repos/org/repo/issues/101", method: "GET", body: undefined },
+      {
+        path: "/repos/org/repo/issues/100/sub_issues",
+        method: "POST",
+        body: { sub_issue_id: 5101 },
+      },
+    ]);
+  });
 });
