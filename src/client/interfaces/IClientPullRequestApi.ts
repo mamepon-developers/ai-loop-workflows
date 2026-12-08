@@ -2,7 +2,10 @@ import type {
   ClientBranchCreateResultDto,
   ClientCreatePullRequestInputDto,
   ClientCreatePullRequestResultDto,
+  ClientPullRequestDto,
   ClientPullRequestRefDto,
+  ClientPullRequestReviewDto,
+  ClientReviewCommentDto,
   ClientUpdatePullRequestInputDto,
 } from "../../../core/entities/dto/index.ts";
 import type {
@@ -26,6 +29,18 @@ export interface IClientPullRequestApi {
     headBranch: BranchName,
     baseBranch?: BranchName,
   ): Promise<ClientPullRequestRefDto | null>;
+  get(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientPullRequestDto>;
+  listReviews(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientPullRequestReviewDto[]>;
+  listReviewComments(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientReviewCommentDto[]>;
   create(
     repository: RepositorySlug,
     input: ClientCreatePullRequestInputDto,
