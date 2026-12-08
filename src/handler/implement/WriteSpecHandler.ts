@@ -3,7 +3,6 @@ import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
   LABEL_HUMAN_DECISION_REQUIRED,
-  LABEL_PREFIX_STATUS,
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
@@ -61,8 +60,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
     const { issue, config } = ctx,
       repo = issue.repository,
       num = issue.issueNumber,
-      aiLabel = config.aiLabel.getValue(),
-      isLabeled = ctx.eventAction.trim().toLowerCase() === "labeled";
+      aiLabel = config.aiLabel.getValue();
     const elig = this.riskLogic.evaluateSpecWriteEligibility({
       eventAction: ctx.eventAction,
       issueState: issue.state,
@@ -74,31 +72,6 @@ export class WriteSpecHandler implements IWriteSpecHandler {
       subIssueCount: ctx.subIssueCount,
     });
     if (!elig.eligible) {
-      if (!isLabeled && elig.syncProjectBoard) {
-        await this.kanbanPresenter.syncIssueKanban({
-          repository: repo,
-          issueNumber: num,
-          board: config.board,
-          status: KanbanStatus.Project,
-        });
-        return ok(ErrorCode.Success, {
-          outcome: "skipped",
-          status: KanbanStatus.Project,
-        });
-      }
-      if (
-        !isLabeled &&
-        !ctx.hasParent &&
-        !issue.labels.some((l) =>
-          l.getValue().toLowerCase().startsWith(LABEL_PREFIX_STATUS),
-        )
-      )
-        await this.kanbanPresenter.syncIssueKanban({
-          repository: repo,
-          issueNumber: num,
-          board: config.board,
-          status: KanbanStatus.Backlog,
-        });
       return ok(ErrorCode.Success, {
         outcome: "skipped",
         status: elig.effectiveStatus,

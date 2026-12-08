@@ -100,9 +100,9 @@ flowchart LR
 | # | 誰が | やること | ステータス |
 | :---: | :---: | :--- | :--- |
 | 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が規約内で `InReview` まで進める複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` をベースブランチから作成（親 Issue 本文の分割セクションに「統合 PR: 未作成」行を追記） | `Project` → 子は `Backlog` |
-| 1 | 👤 | （単体タスクの場合）Issueを作る（タイトルだけでも OK） | `Backlog` |
-| 2 | 🤖 | コードを読んで、仕様・受け入れ条件を Issue本文に追記。影響度（Impact）と深刻度（Severity）のラベルも付ける | `Backlog` |
-| 3 | 👤 | 内容を確認し、`AI` と `status:ready` のラベルを付ける | `Ready` |
+| 1 | 👤 | （単体タスクの場合）本文を空にして Issue を作り（補足内容はコメントに書き）、`AI` ラベルを付ける | `Backlog` |
+| 2 | 🤖 | コードと Issue コメントを読んで、仕様・受け入れ条件を Issue 本文に追記。`status:backlog` と影響度（Impact）・深刻度（Severity）のラベルも付ける | `Backlog` |
+| 3 | 👤 | 内容を確認し、`status:ready` ラベルを付ける（`AI` ラベルは付いたまま） | `Ready` |
 | 4 | 🤖 | ブランチ `ai/issue-<番号>`（既定値。`branches.issue` / `branches.childIssue` で変更可）で実装し、lint / typecheck / build / test を実行 | `InProgress` |
 | 5 | 🤖 | PRを作って `AI` ラベルを付け、レビュアーを指定（親 `Project` の統合ブランチがある子 Issueは、PRの base が `ai/project-<N>` になる）。Issueの受け入れ条件にチェックを入れ、Issueの先頭に PRリンクを追加 | `InReview` |
 | 6 | 🤖 | 差分をチェック（[3. 安全のための仕組み](#3-安全のための仕組み)）。問題なければ PRに `auto-release:eligible` ラベルを付ける | `InReview` |
@@ -119,7 +119,7 @@ flowchart LR
 | ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
 | :--- | :---: | :--- | :--- |
 | **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issueを束ねる親単位。`AI` ラベルを付けると、ガードレールに引っかからず `InReview` まで進める粒度で複数の子 Issue（Sub-issues）を自動起票し、統合ブランチ `ai/project-<N>` を作成（`project-decomposer.yml`）。子 Issueの PRはこの統合ブランチ向けに作られ、全子 Issueが `Release` になると統合 PRが作られます。 |
-| **`Backlog`** | 👤🤖 | Issue作成 / `status:backlog`（本文未記載）への `AI` ラベル付与 | AI がコードや Issueコメントを読み、仕様・受け入れ条件・Impact / Severity を Issue本文に追記（`spec-writer.yml`）。`status:backlog` で本文が空（または HTML コメントのみ）の Issueに `AI` ラベルを付けたとき（または `AI` 付き Issueに `status:backlog` を付けたとき）も同様に追記します（すでに人が本文を書いている場合は上書きしません）。判断が必要でも `Wait` へは移さず `Backlog` のまま、本文のバナーと `human-decision-required` ラベルで知らせます（タイトルのみで本文が空の Issueは本文を上書きせず、理由・注意を Issueコメントで追記します）。 |
+| **`Backlog`** | 👤🤖 | 本文未記載の Issue への `AI` ラベル付与 | Issue 作成時は GitHub Projects v2 のビルトイン Workflows でカンバンの `Backlog` に自動追加されます（この時点では AI は動きません）。本文が空（または HTML コメントのみ）でステータス未設定（または `status:backlog`）の Issue に `AI` ラベルを付けると、AI がコードや Issue コメントを読み、仕様・受け入れ条件・Impact / Severity を Issue 本文に追記します（`spec-writer.yml`。すでに人が本文を書いている場合は上書きしません）。判断が必要でも `Wait` へは移さず `Backlog` のまま、本文のバナーと `human-decision-required` ラベルで知らせます（本文が空の Issue は本文を上書きせず、理由・注意を Issue コメントで追記します）。 |
 | **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` ラベル付きの Issueだけ実装を開始（`implementer.yml`）。開始前に `human-decision-required` ラベルの有無とリスク表をチェックし、ラベルが残っているかリスク表で不可なら `Wait` へ。`AI` ラベルがなければカンバンの同期だけ行います。 |
 | **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装（またはレビュー指摘の修正）と lint / typecheck / build / test（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | 🤖 | PR作成・更新 | PR作成、レビュアー指定、受け入れ条件の更新、差分チェック。結果は Issueに記録し、合格なら PRに `auto-release:eligible`（`review-gate.yml`）。 |
@@ -139,7 +139,7 @@ flowchart LR
 
 > [!NOTE]
 > **Issueの作り方は2通りあります**
-> - **タイトルだけで作る場合**: ステータスラベルを付けずに作成してください（または `status:backlog` で本文を空のまま作成し `AI` ラベルを付けます）。AI が仕様を追記し、Impact / Severity ラベルを付けたのを確認してから `AI` + `status:ready` を付けます。作成と同時に `status:ready` を付けると、仕様の追記と実装開始がぶつかって止まってしまいます。
+> - **AI に仕様を書かせる場合**: 本文は空のまま（ステータスラベルも不要）で Issue を作成し、補足したい背景や要件があれば **Issue コメント** に書いたうえで **`AI` ラベル**を付けてください。AI が仕様を追記し、`status:backlog` と Impact / Severity ラベルを付けたのを確認してから `status:ready` を付けます（最初から `status:ready` を付けると仕様追記の対象外になり Gate 1 で止まります）。
 > - **最初から自分で仕様を書く場合**: Issueテンプレート `.github/ISSUE_TEMPLATE/task-spec.md` を使ってください。AI は仕様を上書きせず、書かれた内容をそのまま使います。
 
 ---
@@ -265,7 +265,7 @@ block-beta
 
 ### 5.2 実行シーケンス（例: `write-spec`）
 
-9 本の stage はすべて同じ構造で、`WorkflowRouter.run()` が stage 名に応じた Context DTO を `GitHubContextLoader`（`$GITHUB_EVENT_PATH` 優先＋不足分のみ API 補完）で組み立て、対応する Handler へ振り分けます。代表例として Issue 新規作成時の spec-writer（`WriteSpecHandler`）の流れを示します（エラー時は `postComment` と `human-decision-required` ラベル付与を行い `Backlog` のまま停止します）。
+9 本の stage はすべて同じ構造で、`WorkflowRouter.run()` が stage 名に応じた Context DTO を `GitHubContextLoader`（`$GITHUB_EVENT_PATH` 優先＋不足分のみ API 補完）で組み立て、対応する Handler へ振り分けます。代表例として空本文の Issue に `AI` ラベルが付与されたときの spec-writer（`WriteSpecHandler`）の流れを示します（エラー時は `postComment` と `human-decision-required` ラベル付与を行い `Backlog` のまま停止します）。
 
 ```mermaid
 sequenceDiagram
@@ -413,7 +413,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | :--- | :--- |
 | `.github/workflows/kanban-sync.yml` | ラベル変更・IssueClose |
 | `.github/workflows/project-decomposer.yml` | `AI` + `status:project` を付けたとき |
-| `.github/workflows/spec-writer.yml` | Issue作成 / Backlog（本文未記載）への AI ラベル付与 |
+| `.github/workflows/spec-writer.yml` | 本文未記載（ステータス未設定 / `status:backlog`）の Issue への `AI` ラベル付与 |
 | `.github/workflows/implementer.yml` | `AI` + `status:ready` を付けたとき |
 | `.github/workflows/review-gate.yml` | `AI` ラベル付き、または `ai/issue-*` ブランチの PR作成・更新（`AI` ラベルのない統合 PR は対象外） |
 | `.github/workflows/revise-pr.yml` | PRに Request changes |
@@ -464,9 +464,12 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 - `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を、`.github/ai-loop.config.json` の `board.projectNumber` に書きます（`null` のままでもリンクされたカンバンを自動検出しますが、Org 内に複数カンバンがある場合は番号を固定するのが確実です）。
 - `setup-board.sh` は Status 列で並ぶ **Board レイアウトのビュー（既定名 `Kanban`、環境変数 `BOARD_VIEW_NAME` で変更可）** を REST API で自動作成します。Board ビューが既にあれば作成をスキップするため、再実行しても重複しません。
 - API 未対応や権限不足でビューを作れなかった場合は、警告を出して正常終了します。その場合はプロジェクトを開いて **"+ New view" → "Board"** で手動追加してください。
-- カンバンを Web（`https://github.com/orgs/<product-org>/projects/<N>`）で開き、次の設定をしておくと見やすくなります。
-  1. `Kanban`（Board）ビューを開く（自動作成できなかった場合は **Board**（Column: `Status`）のビューを追加する）
-  2. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
+- カンバンを Web（`https://github.com/orgs/<product-org>/projects/<N>`）で開き、次の初期設定を行います。
+  1. 右上の **`...` メニュー > Workflows** を開き、新規作成した Issue が自動でカンバンの `Backlog` に入るよう次の2つのビルトイン Workflow を有効化する（**必須**）
+     - **Auto-add to project**: 対象リポジトリを選び、フィルタ `is:issue is:open` で **Save and turn on workflow**
+     - **Item added to project**: **Set value** で `Status: Backlog` を選び **Save and turn on workflow**
+  2. `Kanban`（Board）ビューを開く（自動作成できなかった場合は **Board**（Column: `Status`）のビューを追加する）
+  3. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
 
 #### 作成されるラベル19個
 
@@ -640,8 +643,8 @@ gh secret list   --repo "$TARGET_REPO"
 
 | # | やること | 確認すること |
 | :---: | :--- | :--- |
-| 1 | 小さなタスク（例:「〇〇関数の境界値テストを追加」）を**タイトルだけ**で Issue作成 | 本文に仕様が追記され、`status:backlog` が付き、カンバンの `Backlog` に入る |
-| 2 | 仕様を確認して `AI` と `status:ready` を付ける | `Ready` → `InProgress` → `InReview` と進み、Bot が PRを作ってあなたをレビュアーに指定する。Issueの受け入れ条件にチェックが入り、先頭に PRリンクが付く。差分チェック結果が Issueに記録され、PRに `auto-release:eligible` が付く |
+| 1 | 小さなタスク（例:「〇〇関数の境界値テストを追加」）を**本文を空のまま** Issue 作成し（新規作成時点で Projects v2 の `Backlog` に入る）、続けて **`AI` ラベル**を付ける | 本文に仕様が追記され、`status:backlog` と Impact / Severity ラベルが付く |
+| 2 | 仕様を確認して `status:ready` を付ける（`AI` は付いたまま） | `Ready` → `InProgress` → `InReview` と進み、Bot が PRを作ってあなたをレビュアーに指定する。Issueの受け入れ条件にチェックが入り、先頭に PRリンクが付く。差分チェック結果が Issueに記録され、PRに `auto-release:eligible` が付く |
 | 3 | （任意）PRに Request changes で軽い修正を依頼 | 一度 `InProgress` に戻り、修正が push されて再レビュー依頼が来る |
 | 4 | PRを Approve | Bot が Squash Merge し、`Release` に移る。スモークテスト通過で対象 Issueが完了クローズされ、次の Issue起票が実行される |
 | 5 | （任意）`status:project` + `AI` で親 Issueを試す | ガードレール適合粒度の複数の子 Issue（Sub-issues）が自動作成され、すべての子 Issueが `Release` になると親 Issueが自動で `Done` に移り完了クローズされる |

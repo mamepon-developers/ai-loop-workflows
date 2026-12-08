@@ -60,6 +60,25 @@ describe("templates/caller-repo starter review-gate.yml", () => {
   });
 });
 
+describe("templates/caller-repo starter spec-writer.yml", () => {
+  const workflow = readRepoFile(
+    CALLER_GITHUB_DIR,
+    "workflows",
+    "spec-writer.yml",
+  );
+
+  it("triggers only on labeled events without opened", () => {
+    assert.match(workflow, /types:\s*\[labeled\]/);
+    assert.doesNotMatch(workflow, /\bopened\b/);
+    assert.match(workflow, /github\.event\.action == 'labeled'/);
+    assert.match(
+      workflow,
+      /!contains\(github\.event\.issue\.body \|\| '', '<!-- ai-spec-generated -->'\)/,
+    );
+    assert.match(workflow, /github\.event\.label\.name == 'AI'/);
+  });
+});
+
 describe("branch naming / PR template documentation", () => {
   it("README documents branches / pullRequest keys, placeholders and feature/ example", () => {
     const readme = readRepoFile(REPO_ROOT, "README.md");

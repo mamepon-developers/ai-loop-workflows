@@ -67,6 +67,12 @@ describe("templates/caller-repo setup-board.sh board view creation", () => {
     );
   });
 
+  it("prints next-step instructions for Projects v2 built-in workflows to Backlog", () => {
+    assert.match(script, /Auto-add to project/);
+    assert.match(script, /Item added to project/);
+    assert.match(script, /Status: Backlog/);
+  });
+
   it("has valid bash syntax and valid embedded JavaScript", () => {
     execFileSync("bash", ["-n", SCRIPT_PATH]);
     const dir = mkdtempSync(join(tmpdir(), "setup-board-"));

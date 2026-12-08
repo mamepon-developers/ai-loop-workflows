@@ -240,7 +240,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     };
     await c
       .get<IWriteSpecHandler>(DI_TYPES.WriteSpecHandler)
-      .handle({ issue: specIssue, config, eventAction: "opened" });
+      .handle({ issue: specIssue, config, eventAction: "labeled" });
     assert.equal(capturedVars[0]?.MAX_CHANGED_LINES, "250");
 
     const readyIssue: IssueContextDto = {

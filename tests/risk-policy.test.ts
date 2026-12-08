@@ -905,27 +905,29 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.equal(explicitHumanChild.aiEligible, false);
     assert.equal(explicitHumanChild.initialStatusKey, "backlog");
 
-    // 5. Spec Writer duplicate-execution suppression for title-only child sub-issues
-    const projectParentSpec = evaluateSpecWriterEligibility({
+    // 5. Spec Writer eligibility on labeled vs opened (no spec generation or board sync on opened)
+    const openedProjectParentSpec = evaluateSpecWriterEligibility({
       issueBody: "Parent requirements",
       currentLabels: ["AI", "status:project"],
       hasParent: false,
       subIssueCount: 0,
     });
-    assert.equal(projectParentSpec.eligible, false);
-    assert.equal(projectParentSpec.syncProjectBoard, true);
+    assert.equal(openedProjectParentSpec.eligible, false);
+    assert.equal(openedProjectParentSpec.syncProjectBoard, false);
 
-    const emptyChildSubIssueSpec = evaluateSpecWriterEligibility({
+    const emptyChildSubIssueSpec = evaluateSpecWriteEligibility({
+      eventAction: "labeled",
+      issueState: "open",
       issueBody: "",
-      currentLabels: [],
+      currentLabels: ["AI"],
       hasParent: true,
       subIssueCount: 0,
     });
     assert.equal(emptyChildSubIssueSpec.eligible, false);
-    assert.equal(emptyChildSubIssueSpec.syncProjectBoard, false);
-    assert.equal(emptyChildSubIssueSpec.syncBacklogIfUnlabeled, false);
 
-    const standaloneTitleOnlySpec = evaluateSpecWriterEligibility({
+    const standaloneTitleOnlySpec = evaluateSpecWriteEligibility({
+      eventAction: "labeled",
+      issueState: "open",
       issueBody: "",
       currentLabels: ["AI"],
       hasParent: false,
@@ -933,14 +935,15 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     });
     assert.equal(standaloneTitleOnlySpec.eligible, true);
 
-    const manualPreSpecIssue = evaluateSpecWriterEligibility({
+    const manualPreSpecIssue = evaluateSpecWriteEligibility({
+      eventAction: "labeled",
+      issueState: "open",
       issueBody: "<!-- ai-spec-generated -->\n## 1. 概要",
-      currentLabels: [],
+      currentLabels: ["AI"],
       hasParent: false,
       subIssueCount: 0,
     });
     assert.equal(manualPreSpecIssue.eligible, false);
-    assert.equal(manualPreSpecIssue.syncBacklogIfUnlabeled, true);
   });
 });
 
@@ -1239,13 +1242,20 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
     );
   });
 
-  it("labeled: requires an explicit status:backlog label and never falls back to board Status", () => {
+  it("labeled: allows blank AI Issue when status:* label is unset (Projects v2 Backlog) or status:backlog", () => {
     const noStatusLabel = evaluateSpecWriteEligibility({
       ...base,
       currentLabels: ["AI"],
     });
-    assert.equal(noStatusLabel.eligible, false);
+    assert.equal(noStatusLabel.eligible, true);
     assert.equal(noStatusLabel.effectiveStatusKey, "");
+
+    const discovered = evaluateSpecWriteEligibility({
+      ...base,
+      currentLabels: ["AI", "ai-discovered"],
+    });
+    assert.equal(discovered.eligible, true);
+    assert.equal(discovered.effectiveStatusKey, "");
   });
 
   it("labeled: ineligible for human body, missing AI label, non-backlog, closed, Project, or marker", () => {
@@ -1308,28 +1318,23 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
     assert.equal(r.effectiveStatusKey, "ready");
   });
 
-  it("opened: keeps legacy behavior (author notes allowed; marker / Project skipped)", () => {
-    const memo = evaluateSpecWriteEligibility({
-      eventAction: "opened",
-      issueState: "open",
-      issueBody: "作成者のメモ",
-      currentLabels: [],
-    });
-    assert.equal(memo.eligible, true);
-    assert.equal(memo.effectiveStatusKey, "");
-    assert.equal(
-      evaluateSpecWriteEligibility({
-        eventAction: "",
+  it("opened and non-labeled actions: always ineligible without spec generation", () => {
+    for (const eventAction of ["opened", "OPENED", "", "edited"]) {
+      const res = evaluateSpecWriteEligibility({
+        eventAction,
         issueState: "open",
-        issueBody: "メモ",
-      }).eligible,
-      true,
-    );
+        issueBody: "",
+        currentLabels: ["AI"],
+      });
+      assert.equal(res.eligible, false, `action=${eventAction}`);
+      assert.equal(res.effectiveStatusKey, "");
+    }
     assert.equal(
       evaluateSpecWriteEligibility({
         eventAction: "opened",
         issueState: "open",
-        issueBody: "<!-- ai-spec-generated -->\n本文",
+        issueBody: "",
+        currentLabels: ["AI", "status:backlog"],
       }).eligible,
       false,
     );
@@ -1338,14 +1343,6 @@ describe("evaluateSpecWriteEligibility (opened / labeled spec generation)", () =
         eventAction: "opened",
         issueState: "open",
         currentLabels: ["status:project"],
-      }).eligible,
-      false,
-    );
-    assert.equal(
-      evaluateSpecWriteEligibility({
-        eventAction: "opened",
-        issueState: "open",
-        subIssueCount: 1,
       }).eligible,
       false,
     );
