@@ -148,4 +148,54 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
       htmlUrl: pr.html_url,
     };
   }
+
+  async requestReviewers(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    reviewers: readonly string[],
+  ): Promise<void> {
+    const unique = [
+      ...new Set(
+        reviewers
+          .map((r) => r.trim())
+          .filter((r) => Boolean(r) && !r.toLowerCase().endsWith("[bot]")),
+      ),
+    ];
+    if (unique.length === 0) return;
+    await this.http
+      .rest(
+        `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/requested_reviewers`,
+        { method: "POST", body: JSON.stringify({ reviewers: unique }) },
+      )
+      .catch(() => {});
+  }
+
+  async replyToReviewComment(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    commentId: number,
+    body: string,
+  ): Promise<void> {
+    await this.http.rest(
+      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments/${commentId}/replies`,
+      { method: "POST", body: JSON.stringify({ body }) },
+    );
+  }
+
+  async squashMerge(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    commitTitle?: string,
+  ): Promise<void> {
+    await this.http.rest(
+      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/merge`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          merge_method: "squash",
+          ...(commitTitle ? { commit_title: commitTitle } : {}),
+        }),
+      },
+    );
+  }
 }

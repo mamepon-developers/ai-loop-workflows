@@ -35,4 +35,20 @@ export interface IClientPullRequestApi {
     pullRequestNumber: PullRequestNumber,
     input: ClientUpdatePullRequestInputDto,
   ): Promise<ClientPullRequestRefDto>;
+  requestReviewers(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    reviewers: readonly string[],
+  ): Promise<void>;
+  replyToReviewComment(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    commentId: number,
+    body: string,
+  ): Promise<void>;
+  squashMerge(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    commitTitle?: string,
+  ): Promise<void>;
 }

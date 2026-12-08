@@ -445,4 +445,69 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
       ],
     );
   });
+
+  it("requestReviewers, replyToReviewComment, and squashMerge issue expected REST paths, methods, and bodies", async () => {
+    const calls: RecordedRestCall[] = [];
+    let failReviewers = false;
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+        const method = init.method ?? "GET",
+          body = init.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ path, method, body });
+        if (failReviewers && path.endsWith("/requested_reviewers"))
+          throw new GitHubHttpError("Review cannot be requested", 422);
+        return {} as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubPullRequestApi(http),
+      repo = new RepositorySlug("org/repo"),
+      prNum = new PullRequestNumber(271);
+
+    await api.requestReviewers(repo, prNum, ["", "ai-loop[bot]"]);
+    await api.requestReviewers(repo, prNum, [
+      " alice ",
+      "alice",
+      "bot[BOT]",
+      "bob",
+    ]);
+    failReviewers = true;
+    await api.requestReviewers(repo, prNum, ["charlie"]);
+    await api.replyToReviewComment(repo, prNum, 88, "addressed in 1234abc");
+    await api.squashMerge(repo, prNum);
+    await api.squashMerge(repo, prNum, "feat: squash title (#271)");
+
+    assert.deepEqual(calls, [
+      {
+        path: "/repos/org/repo/pulls/271/requested_reviewers",
+        method: "POST",
+        body: { reviewers: ["alice", "bob"] },
+      },
+      {
+        path: "/repos/org/repo/pulls/271/requested_reviewers",
+        method: "POST",
+        body: { reviewers: ["charlie"] },
+      },
+      {
+        path: "/repos/org/repo/pulls/271/comments/88/replies",
+        method: "POST",
+        body: { body: "addressed in 1234abc" },
+      },
+      {
+        path: "/repos/org/repo/pulls/271/merge",
+        method: "PUT",
+        body: { merge_method: "squash" },
+      },
+      {
+        path: "/repos/org/repo/pulls/271/merge",
+        method: "PUT",
+        body: {
+          merge_method: "squash",
+          commit_title: "feat: squash title (#271)",
+        },
+      },
+    ]);
+  });
 });
