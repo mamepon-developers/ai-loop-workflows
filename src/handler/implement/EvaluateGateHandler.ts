@@ -67,10 +67,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     } catch (ciErr) {
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, false);
       if (linkedIssue) {
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
-          board: config.board,
           status: KanbanStatus.Wait,
         });
         await this.issuePresenter.postComment(
@@ -113,10 +112,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           linkedIssue.issueNumber,
           `✅ **AI Review Gate: Auto-Release Eligible（関門② 差分・リスク監査スキップ設定）**\n\nCI 品質検証を通過し PR #${prNum.getValue()} に \`auto-release:eligible\` を付与しました。`,
         );
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
-          board: config.board,
           status: KanbanStatus.InReview,
         });
       }
@@ -171,10 +169,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           aiReason: aiJudge.reason ?? "",
         }),
       );
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: linkedIssue.issueNumber,
-        board: config.board,
         status: verdict.nextStatus,
         impact: verdict.impact,
         severity: verdict.severity,

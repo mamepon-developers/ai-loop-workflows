@@ -37,6 +37,7 @@ import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
 import type {
   IKanbanPresenter,
+  KanbanLabelSyncRequestDto,
   KanbanSyncRequestDto,
 } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
@@ -61,7 +62,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     let nextJson: unknown = {},
       failQualityGate = false,
       nextIssueNum = 200;
-    const synced: KanbanSyncRequestDto[] = [],
+    const synced: KanbanLabelSyncRequestDto[] = [],
       waitComments: string[] = [],
       gateLabels: boolean[] = [],
       createdBranches: string[] = [];
@@ -73,6 +74,9 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     };
     const mockKanban = {
       async ensureLabel() {},
+      async syncIssueLabels(req: KanbanLabelSyncRequestDto) {
+        synced.push(req);
+      },
       async syncIssueKanban(req: KanbanSyncRequestDto) {
         synced.push(req);
         return { projectItemId: "PVTI_1" };
@@ -363,5 +367,195 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
         synced.at(-1)?.status?.equals(KanbanStatus.Wait),
       true,
     );
+  });
+
+  it("updates kanban via syncIssueLabels only and never calls syncIssueKanban (Projects v2 is left to kanban-sync)", async () => {
+    let nextJson: unknown = {},
+      failQualityGate = false,
+      nextIssueNum = 300,
+      kanbanCalls = 0;
+    const labelSyncs: KanbanLabelSyncRequestDto[] = [];
+    const mockKanban = {
+      async ensureLabel() {},
+      async syncIssueLabels(req: KanbanLabelSyncRequestDto) {
+        labelSyncs.push(req);
+      },
+      async syncIssueKanban() {
+        kanbanCalls++;
+        return { projectItemId: "PVTI_X" };
+      },
+    } as unknown as IKanbanPresenter;
+    const mockIssue = {
+      renderSpecBody: () => "<!-- ai-spec-generated -->\nspec",
+      renderReviewGateComment: ({
+        verdict,
+      }: {
+        verdict: { verdictHeader: string };
+      }) => verdict.verdictHeader,
+      formatProjectIntegrationPrLine: () => "統合 PR: 未作成",
+      postComment: async () => {},
+      postWaitComment: async () => {},
+      createIssue: async (_r: RepositorySlug, inp: { title: string }) => {
+        const n = ++nextIssueNum;
+        return {
+          id: n,
+          nodeId: `N_${n}`,
+          issueNumber: new IssueNumber(n),
+          htmlUrl: `https://github.com/o/r/issues/${n}`,
+          title: inp.title,
+        };
+      },
+      updateIssueBody: async () => {},
+      addLabels: async () => {},
+      linkSubIssue: async () => {},
+    } as unknown as IIssuePresenter;
+    const mockPr = {
+      createRemoteBranchFromBase: async () => ({ created: true }),
+      setAutoReleaseGateLabel: async () => {},
+    } as unknown as IPullRequestPresenter;
+    const c = new Container();
+    for (const [t, impl] of [
+      [DI_TYPES.BranchLogic, BranchLogic],
+      [DI_TYPES.ConfigLogic, ConfigLogic],
+      [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
+      [DI_TYPES.KanbanLogic, KanbanLogic],
+      [DI_TYPES.RiskLogic, RiskLogic],
+      [DI_TYPES.ProjectLogic, ProjectLogic],
+      [DI_TYPES.DecomposeProjectHandler, DecomposeProjectHandler],
+      [DI_TYPES.WriteSpecHandler, WriteSpecHandler],
+      [DI_TYPES.EvaluateGateHandler, EvaluateGateHandler],
+    ] as const)
+      c.bind(t)
+        .to(impl as never)
+        .inSingletonScope();
+    c.bind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
+      extractJson: <T>(s: string) => JSON.parse(s) as T,
+      runJson: async <T>() => nextJson as T,
+      runAgent: async () => {},
+    });
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue(
+      mockKanban,
+    );
+    c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue(mockIssue);
+    c.bind<IPullRequestPresenter>(
+      DI_TYPES.PullRequestPresenter,
+    ).toConstantValue(mockPr);
+    c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(
+      new ShellExecutor({
+        runFn: (cmd) => {
+          if (failQualityGate && cmd.includes("test"))
+            throw new Error("test failed");
+        },
+        captureFn: () => "",
+      }),
+    );
+
+    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows"),
+      config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({});
+    const projIssue: IssueContextDto = {
+      repository: repo,
+      issueNumber: new IssueNumber(152),
+      state: "open",
+      title: "Project",
+      body: "Spec",
+      labels: [new LabelName("AI"), new LabelName("status:project")],
+      status: KanbanStatus.Project,
+      impact: null,
+      severity: null,
+    };
+    const decomposer = c.get<IDecomposeProjectHandler>(
+      DI_TYPES.DecomposeProjectHandler,
+    );
+    nextJson = { needs_human_decision: true, decision_reason: "?" };
+    await decomposer.handle({
+      issue: projIssue,
+      config,
+      defaultBranch: new BranchName("develop"),
+    });
+    assert.equal(labelSyncs[0]?.status?.equals(KanbanStatus.Project), true);
+    assert.equal(labelSyncs.at(-1)?.status?.equals(KanbanStatus.Wait), true);
+    nextJson = {
+      needs_human_decision: false,
+      tasks: [
+        { title: "Step 1", impact: "Low", severity: "Low", ai_eligible: true },
+      ],
+    };
+    await decomposer.handle({
+      issue: projIssue,
+      config,
+      defaultBranch: new BranchName("develop"),
+    });
+    const child = labelSyncs.at(-1);
+    assert.equal(child?.issueNumber.getValue(), 301);
+    assert.equal(child?.impact?.equals(RiskImpact.Low), true);
+    assert.equal(child?.severity?.equals(RiskSeverity.Low), true);
+
+    const writer = c.get<IWriteSpecHandler>(DI_TYPES.WriteSpecHandler);
+    const issue: IssueContextDto = {
+      ...projIssue,
+      issueNumber: new IssueNumber(162),
+      title: "Task",
+      body: "",
+      labels: [new LabelName("AI")],
+      status: null,
+    };
+    nextJson = {
+      impact: "Low",
+      severity: "Medium",
+      needs_human_decision: false,
+      overview: "Spec",
+    };
+    const written = await writer.handle({
+      issue,
+      config,
+      eventAction: "labeled",
+    });
+    assert.equal(written.success && written.data?.outcome, "written");
+    const specSync = labelSyncs.at(-1);
+    assert.equal(specSync?.status?.equals(KanbanStatus.Backlog), true);
+    assert.equal(specSync?.impact?.equals(RiskImpact.Low), true);
+    assert.equal(specSync?.severity?.equals(RiskSeverity.Medium), true);
+
+    const gate = c.get<IEvaluateGateHandler>(DI_TYPES.EvaluateGateHandler);
+    const gateCtx = {
+      pullRequest: {
+        repository: repo,
+        pullRequestNumber: new PullRequestNumber(182),
+        linkedIssueNumber: new IssueNumber(162),
+        headBranch: new BranchName("feature/issue-162"),
+        baseBranch: new BranchName("develop"),
+        title: "feat",
+        body: "Closes #162",
+        labels: [new LabelName("AI")],
+      },
+      linkedIssue: {
+        ...issue,
+        status: KanbanStatus.InReview,
+        impact: RiskImpact.Low,
+        severity: RiskSeverity.Low,
+      },
+      config,
+      numstatOutput: "5\t1\tsrc/a.ts",
+      rawDiffOutput: "",
+    };
+    failQualityGate = true;
+    await gate.handle(gateCtx);
+    assert.equal(labelSyncs.at(-1)?.status?.equals(KanbanStatus.Wait), true);
+    failQualityGate = false;
+    nextJson = {
+      impact: "Low",
+      severity: "Low",
+      spec_aligned: true,
+      reason: "LGTM",
+    };
+    await gate.handle(gateCtx);
+    const verdictSync = labelSyncs.at(-1);
+    assert.equal(verdictSync?.status?.equals(KanbanStatus.InReview), true);
+    assert.equal(verdictSync?.impact?.equals(RiskImpact.Low), true);
+    assert.equal(verdictSync?.severity?.equals(RiskSeverity.Low), true);
+
+    assert.equal(kanbanCalls, 0);
+    assert.ok(labelSyncs.length >= 7);
+    for (const req of labelSyncs) assert.equal("board" in req, false);
   });
 });
