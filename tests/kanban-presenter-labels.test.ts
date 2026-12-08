@@ -30,11 +30,18 @@ const BOARD: BoardConfigDto = {
 
 type RestCall = { path: string; method: string; body?: unknown };
 
+type MockItem = { id: string; isArchived: boolean; projectId: string };
+
 const createMockHttp = (opts: {
-  existingItems?: Array<{ id: string; isArchived: boolean; projectId: string }>;
+  existingItems?: MockItem[];
+  /** projectItems 検索の呼び出し順ごとの応答（指定時は existingItems より優先）。 */
+  searchSequence?: MockItem[][];
+  /** addProjectV2ItemById を常に "already exists" で失敗させる。 */
+  addAlreadyExists?: boolean;
 }) => {
   const restCalls: RestCall[] = [],
     gqlCalls: string[] = [];
+  let searchCount = 0;
   const http: IGitHubHttpClient = {
     async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
       const method = init.method ?? "GET",
@@ -77,12 +84,16 @@ const createMockHttp = (opts: {
             },
           },
         } as T;
-      if (query.includes("projectItems("))
+      if (query.includes("projectItems(")) {
+        const items = opts.searchSequence
+          ? (opts.searchSequence[searchCount] ?? [])
+          : (opts.existingItems ?? []);
+        searchCount++;
         return {
           node: {
             projectItems: {
               pageInfo: { hasNextPage: false, endCursor: null },
-              nodes: (opts.existingItems ?? []).map((i) => ({
+              nodes: items.map((i) => ({
                 id: i.id,
                 isArchived: i.isArchived,
                 project: { id: i.projectId },
@@ -90,8 +101,14 @@ const createMockHttp = (opts: {
             },
           },
         } as T;
-      if (query.includes("addProjectV2ItemById"))
+      }
+      if (query.includes("addProjectV2ItemById")) {
+        if (opts.addAlreadyExists)
+          throw new Error(
+            'GitHub GraphQL error: [{"type":"UNPROCESSABLE","message":"Content already exists in this project"}]',
+          );
         return { addProjectV2ItemById: { item: { id: "PVTI_new" } } } as T;
+      }
       return {} as T;
     },
   };
@@ -186,5 +203,65 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
     const searchIdx = gqlCalls.findIndex((q) => q.includes("projectItems(")),
       addIdx = gqlCalls.findIndex((q) => q.includes("addProjectV2ItemById"));
     assert.ok(searchIdx < addIdx);
+  });
+
+  it("syncIssueLabels skips the issue fetch entirely when no status/impact/severity is given", async () => {
+    const { http, restCalls, gqlCalls } = createMockHttp({});
+    await new KanbanPresenter(http).syncIssueLabels({
+      repository: new RepositorySlug("org/repo"),
+      issueNumber: new IssueNumber(10),
+    });
+
+    assert.equal(restCalls.length, 0);
+    assert.equal(gqlCalls.length, 0);
+  });
+
+  it("does not call ensureLabel (GET /labels/:name) for labels already attached to the issue", async () => {
+    const { http, restCalls } = createMockHttp({});
+    await new KanbanPresenter(http).syncIssueLabels({
+      repository: new RepositorySlug("org/repo"),
+      issueNumber: new IssueNumber(10),
+      status: KanbanStatus.Ready,
+      impact: RiskImpact.Low,
+      severity: RiskSeverity.Low,
+    });
+
+    const labelLookups = restCalls
+      .filter((r) => r.method === "GET" && r.path.includes("/labels/"))
+      .map((r) => r.path);
+    assert.deepEqual(labelLookups, [
+      "/repos/org/repo/labels/status%3Aready",
+      "/repos/org/repo/labels/impact%3Alow",
+    ]);
+  });
+
+  it("falls back to re-searching with backoff when addProjectV2ItemById fails with 'already exists' after a search miss", async () => {
+    const { http, gqlCalls } = createMockHttp({
+      addAlreadyExists: true,
+      // 1 回目（事前検索）と 2 回目（再検索 1 回目）は replica 遅延で空、3 回目で取得できる。
+      searchSequence: [
+        [],
+        [],
+        [{ id: "PVTI_lagged", isArchived: false, projectId: "PVT_1" }],
+      ],
+    });
+    const presenter = new KanbanPresenter(http),
+      sleeps: number[] = [];
+    presenter.sleep = async (ms) => {
+      sleeps.push(ms);
+    };
+    const res = await presenter.syncIssueKanban({
+      repository: new RepositorySlug("org/repo"),
+      issueNumber: new IssueNumber(10),
+      board: BOARD,
+      status: KanbanStatus.Ready,
+    });
+
+    assert.equal(res.projectItemId, "PVTI_lagged");
+    assert.equal(count(gqlCalls, "addProjectV2ItemById"), 1);
+    assert.equal(count(gqlCalls, "projectItems("), 3);
+    assert.equal(sleeps.length, 1);
+    assert.ok(sleeps[0] > 0);
+    assert.equal(count(gqlCalls, "updateProjectV2ItemFieldValue"), 1);
   });
 });
