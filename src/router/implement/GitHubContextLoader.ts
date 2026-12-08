@@ -19,7 +19,7 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
-  GitHubItemStateDto,
+  ClientItemStateDto,
   IssueContextDto,
   PullRequestContextDto,
 } from "../../../core/entities/dto/index.ts";
@@ -114,7 +114,7 @@ const TRACKED_PREFIXES = [
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
 ] as const;
-const toState = (s?: string): GitHubItemStateDto =>
+const toState = (s?: string): ClientItemStateDto =>
   String(s ?? "open").toLowerCase() === "closed" ? "closed" : "open";
 const extractNames = (labels?: RawIssue["labels"]): string[] =>
   (labels ?? [])
@@ -675,7 +675,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     } = {},
   ): Promise<{
     pr: PullRequestContextDto;
-    prState: GitHubItemStateDto;
+    prState: ClientItemStateDto;
     mergeable: boolean | null;
     mergeableState: string | null;
     linkedIssue: IssueContextDto | null;

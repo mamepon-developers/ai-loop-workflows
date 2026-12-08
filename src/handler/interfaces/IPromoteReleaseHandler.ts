@@ -1,6 +1,6 @@
 import type {
   AiLoopConfigDto,
-  GitHubItemStateDto,
+  ClientItemStateDto,
   IssueContextDto,
   PullRequestContextDto,
 } from "../../../core/entities/dto/index.ts";
@@ -9,7 +9,7 @@ import type { BranchName } from "../../../core/entities/vo/index.ts";
 import type { AdvanceParentProjectContextDto } from "./IAdvanceParentProjectHandler.ts";
 export type PromoteReleaseContextDto = {
   readonly pullRequest: PullRequestContextDto;
-  readonly prState: GitHubItemStateDto;
+  readonly prState: ClientItemStateDto;
   readonly linkedIssue: IssueContextDto | null;
   readonly config: AiLoopConfigDto;
   readonly defaultBranch: BranchName;
