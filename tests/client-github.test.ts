@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
 import {
+  GitHubHttpError,
+  type IGitHubHttpClient,
+} from "../core/entities/utility/index.ts";
+import {
+  BranchName,
   IssueNumber,
   LabelName,
   PullRequestNumber,
@@ -12,6 +16,7 @@ import {
 } from "../core/entities/vo/index.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
+import { GitHubPullRequestApi } from "../src/client/implement/GitHubPullRequestApi.ts";
 
 type RecordedRestCall = { path: string; method: string; body?: unknown };
 
@@ -268,5 +273,104 @@ describe("Client layer — GitHubIssueApi write operations", () => {
         body: { sub_issue_id: 5101 },
       },
     ]);
+  });
+});
+
+describe("Client layer — GitHubPullRequestApi branch operations", () => {
+  it("branchExists returns true on 200, false on 404, and rethrows non-404 GitHubHttpError", async () => {
+    const calls: RecordedRestCall[] = [];
+    let mode: "ok" | "404" | "401" = "ok";
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+        calls.push({ path, method: init.method ?? "GET" });
+        if (mode === "ok") return { object: { sha: "sha-123" } } as T;
+        if (mode === "404") throw new GitHubHttpError("Not Found", 404);
+        throw new GitHubHttpError("Bad credentials", 401);
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubPullRequestApi(http),
+      repo = new RepositorySlug("org/repo");
+
+    assert.equal(
+      await api.branchExists(repo, new BranchName("feature/issue-269")),
+      true,
+    );
+    mode = "404";
+    assert.equal(
+      await api.branchExists(repo, new BranchName("feature/missing")),
+      false,
+    );
+    mode = "401";
+    await assert.rejects(
+      api.branchExists(repo, new BranchName("develop")),
+      (err: unknown) => err instanceof GitHubHttpError && err.status === 401,
+    );
+    assert.deepEqual(
+      calls.map((c) => c.path),
+      [
+        "/repos/org/repo/git/ref/heads/feature/issue-269",
+        "/repos/org/repo/git/ref/heads/feature/missing",
+        "/repos/org/repo/git/ref/heads/develop",
+      ],
+    );
+  });
+
+  it("createBranchFromBase returns 'created', maps 422 already-exists to 'exists', and rethrows other errors", async () => {
+    const calls: RecordedRestCall[] = [];
+    let postMode: "ok" | "exists" | "other422" | "500" = "ok";
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+        const method = init.method ?? "GET",
+          body = init.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ path, method, body });
+        if (method === "GET") return { object: { sha: "base-sha-999" } } as T;
+        if (postMode === "exists")
+          throw new GitHubHttpError("Reference already exists", 422);
+        if (postMode === "other422")
+          throw new GitHubHttpError("Reference update failed", 422);
+        if (postMode === "500")
+          throw new GitHubHttpError("Internal Error", 500);
+        return {} as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubPullRequestApi(http),
+      repo = new RepositorySlug("org/repo"),
+      branch = new BranchName("feature/issue-269"),
+      base = new BranchName("feature/base-issue-261");
+
+    assert.equal(await api.createBranchFromBase(repo, branch, base), "created");
+    assert.deepEqual(calls.slice(0, 2), [
+      {
+        path: "/repos/org/repo/git/ref/heads/feature/base-issue-261",
+        method: "GET",
+        body: undefined,
+      },
+      {
+        path: "/repos/org/repo/git/refs",
+        method: "POST",
+        body: { ref: "refs/heads/feature/issue-269", sha: "base-sha-999" },
+      },
+    ]);
+
+    postMode = "exists";
+    assert.equal(await api.createBranchFromBase(repo, branch, base), "exists");
+
+    postMode = "other422";
+    await assert.rejects(
+      api.createBranchFromBase(repo, branch, base),
+      (err: unknown) => err instanceof GitHubHttpError && err.status === 422,
+    );
+
+    postMode = "500";
+    await assert.rejects(
+      api.createBranchFromBase(repo, branch, base),
+      (err: unknown) => err instanceof GitHubHttpError && err.status === 500,
+    );
   });
 });

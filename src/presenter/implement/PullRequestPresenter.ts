@@ -22,6 +22,7 @@ import type {
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
 import { PullRequestNumber } from "../../../core/entities/vo/index.ts";
+import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanPresenter } from "../interfaces/IKanbanPresenter.ts";
 import type {
@@ -31,14 +32,12 @@ import type {
 } from "../interfaces/IPullRequestPresenter.ts";
 
 const sanitizeTitle = (raw: string): string =>
-    raw
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional ASCII/C1 control-character sanitization in PR titles
-      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
-      .replace(/["`$\\]/g, "")
-      .replace(/\s{2,}/g, " ")
-      .trim(),
-  encodeRef = (branch: BranchName): string =>
-    branch.getValue().split("/").map(encodeURIComponent).join("/");
+  raw
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional ASCII/C1 control-character sanitization in PR titles
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+    .replace(/["`$\\]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 
 function extractOverview(
   body: string | null | undefined,
@@ -82,6 +81,8 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
+    @inject(DI_TYPES.ClientPullRequestApi)
+    private readonly prApi: IClientPullRequestApi,
   ) {}
 
   renderTitle(
@@ -223,32 +224,12 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     branch: BranchName,
     baseBranch: BranchName,
   ): Promise<{ readonly created: boolean }> {
-    const slug = repository.getValue(),
-      baseRef = await this.http.rest<{ object?: { sha?: string } }>(
-        `/repos/${slug}/git/ref/heads/${encodeRef(baseBranch)}`,
-      );
-    if (!baseRef?.object?.sha)
-      throw new Error(
-        `Could not resolve SHA of base branch "${baseBranch.getValue()}" in ${slug}.`,
-      );
-    try {
-      await this.http.rest(`/repos/${slug}/git/refs`, {
-        method: "POST",
-        body: JSON.stringify({
-          ref: `refs/heads/${branch.getValue()}`,
-          sha: baseRef.object.sha,
-        }),
-      });
-      return { created: true };
-    } catch (err) {
-      if (
-        err instanceof GitHubHttpError &&
-        err.status === 422 &&
-        /already exists/i.test(err.message)
-      )
-        return { created: false };
-      throw err;
-    }
+    const outcome = await this.prApi.createBranchFromBase(
+      repository,
+      branch,
+      baseBranch,
+    );
+    return { created: outcome === "created" };
   }
   pushBranch(
     branch: BranchName,
