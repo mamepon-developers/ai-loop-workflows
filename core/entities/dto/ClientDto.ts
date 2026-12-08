@@ -17,3 +17,12 @@ export interface ClientCreatedIssueDto {
   readonly issueNumber: IssueNumber;
   readonly htmlUrl: string;
 }
+
+/** Input payload for linking a child sub-issue to a parent issue via `IClientIssueApi.linkSubIssue`. */
+export interface ClientLinkSubIssueInputDto {
+  readonly parentIssueNumber: IssueNumber;
+  readonly parentNodeId?: string;
+  readonly childIssueNumber: IssueNumber;
+  readonly childNodeId?: string;
+  readonly childDatabaseId?: number;
+}

@@ -2,6 +2,7 @@ import { inject, injectable } from "inversify";
 import type {
   ClientCreatedIssueDto,
   ClientCreateIssueInputDto,
+  ClientLinkSubIssueInputDto,
 } from "../../../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../../../core/entities/utility/index.ts";
 import {
@@ -74,5 +75,46 @@ export class GitHubIssueApi implements IClientIssueApi {
       issueNumber: new IssueNumber(created.number),
       htmlUrl: created.html_url,
     };
+  }
+
+  async linkSubIssue(
+    repository: RepositorySlug,
+    {
+      parentIssueNumber,
+      parentNodeId,
+      childIssueNumber,
+      childNodeId,
+      childDatabaseId,
+    }: ClientLinkSubIssueInputDto,
+  ): Promise<void> {
+    const slug = repository.getValue(),
+      pNode =
+        parentNodeId ||
+        (
+          await this.http.rest<{ node_id: string }>(
+            `/repos/${slug}/issues/${parentIssueNumber.getValue()}`,
+          )
+        ).node_id;
+    let cNode = childNodeId,
+      cDb = childDatabaseId;
+    if (!cNode || typeof cDb !== "number") {
+      const c = await this.http.rest<{ id: number; node_id: string }>(
+        `/repos/${slug}/issues/${childIssueNumber.getValue()}`,
+      );
+      cNode = cNode || c.node_id;
+      cDb = cDb ?? c.id;
+    }
+    try {
+      await this.http.graphql(
+        `mutation($parentId: ID!, $childId: ID!) { addSubIssue(input: { issueId: $parentId, subIssueId: $childId }) { issue { id } } }`,
+        { parentId: pNode, childId: cNode },
+        { "GraphQL-Features": "sub_issues" },
+      );
+    } catch {
+      await this.http.rest(
+        `/repos/${slug}/issues/${parentIssueNumber.getValue()}/sub_issues`,
+        { method: "POST", body: JSON.stringify({ sub_issue_id: cDb }) },
+      );
+    }
   }
 }

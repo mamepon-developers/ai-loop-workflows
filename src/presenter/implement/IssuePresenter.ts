@@ -6,7 +6,6 @@ import {
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type {
-  IGitHubHttpClient,
   ITemplateRenderer,
   TemplateVariables,
 } from "../../../core/entities/utility/index.ts";
@@ -33,7 +32,6 @@ const strOf = (l: LabelName | string): string =>
 @injectable()
 export class IssuePresenter implements IIssuePresenter {
   constructor(
-    @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.TemplateRenderer) private readonly tpl: ITemplateRenderer,
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
@@ -247,42 +245,8 @@ export class IssuePresenter implements IIssuePresenter {
   }
   async linkSubIssue(
     repository: RepositorySlug,
-    {
-      parentIssueNumber,
-      parentNodeId,
-      childIssueNumber,
-      childNodeId,
-      childDatabaseId,
-    }: Parameters<IIssuePresenter["linkSubIssue"]>[1],
+    input: Parameters<IIssuePresenter["linkSubIssue"]>[1],
   ): Promise<void> {
-    const slug = repository.getValue(),
-      pNode =
-        parentNodeId ||
-        (
-          await this.http.rest<{ node_id: string }>(
-            `/repos/${slug}/issues/${parentIssueNumber.getValue()}`,
-          )
-        ).node_id;
-    let cNode = childNodeId,
-      cDb = childDatabaseId;
-    if (!cNode || typeof cDb !== "number") {
-      const c = await this.http.rest<{ id: number; node_id: string }>(
-        `/repos/${slug}/issues/${childIssueNumber.getValue()}`,
-      );
-      cNode = cNode || c.node_id;
-      cDb = cDb ?? c.id;
-    }
-    try {
-      await this.http.graphql(
-        `mutation($parentId: ID!, $childId: ID!) { addSubIssue(input: { issueId: $parentId, subIssueId: $childId }) { issue { id } } }`,
-        { parentId: pNode, childId: cNode },
-        { "GraphQL-Features": "sub_issues" },
-      );
-    } catch {
-      await this.http.rest(
-        `/repos/${slug}/issues/${parentIssueNumber.getValue()}/sub_issues`,
-        { method: "POST", body: JSON.stringify({ sub_issue_id: cDb }) },
-      );
-    }
+    await this.issueApi.linkSubIssue(repository, input);
   }
 }
