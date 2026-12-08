@@ -38,4 +38,32 @@ export interface MessageCatalog {
   readonly commentTruncatedSuffix: string;
   readonly noSupplementalComments: string;
   readonly omittedOlderCommentsNotice: (count: number | string) => string;
+  readonly revisionReviewWord: string;
+  readonly revisionSummaryIntro: (
+    mention: string,
+    reviewRef: string,
+    iteration: number | string,
+    maxIterations: number | string,
+  ) => string;
+  readonly revisionResumedFromWaitNote: string;
+  readonly revisionCommitLabel: (commitSha: string) => string;
+  readonly revisionSummaryHeading: string;
+  readonly revisionSummaryFailed: string;
+  readonly revisionChangedFilesHeading: string;
+  readonly revisionSummaryTruncatedNotice: string;
+  readonly reviewOverallCommentHeading: (author: string) => string;
+  readonly reviewInlineCommentsHeading: string;
+  readonly reviewInlineItemHeading: (
+    index: number | string,
+    location: string,
+    author: string,
+  ) => string;
+  readonly revisionMaxIterationsExceededReason: (
+    maxIterations: number | string,
+    iteration: number | string,
+  ) => string;
+  readonly revisionNoActionableFeedbackReason: string;
+  readonly autoRebaseDisabledWaitReason: string;
+  readonly protectedPathConflictReason: (filePath: string) => string;
+  readonly anthropicAuthMissingReason: string;
 }
