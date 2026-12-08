@@ -2,11 +2,17 @@ import { inject, injectable } from "inversify";
 import {
   DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
+  DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN,
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
   LABEL_PREFIX_AUTO_RELEASE,
   LINKED_ISSUE_REFERENCE_PATTERN,
 } from "../../../core/entities/constants/index.ts";
+import {
+  DEFAULT_LOCALE,
+  getMessages,
+  type SupportedLocale,
+} from "../../../core/entities/i18n/index.ts";
 import type {
   IShellExecutor,
   ITemplateRenderer,
@@ -36,17 +42,19 @@ const sanitizeTitle = (raw: string): string =>
     .replace(/\s{2,}/g, " ")
     .trim();
 
-function extractOverview(
+const OVERVIEW_HEADING_RE =
+  /^##\s+(?:\d+\.\s*)?(?:概要(?:・目的)?|Overview(?:\s*(?:&|and)\s*Purpose)?)\s*$/i;
+
+export function extractOverview(
   body: string | null | undefined,
   maxChars = 1500,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): string {
   const cleaned = String(body ?? "")
       .replace(/\r\n?/g, "\n")
       .replace(/<!--[\s\S]*?-->/g, ""),
     lines = cleaned.split("\n"),
-    h = lines.findIndex((l) =>
-      /^##\s+(?:\d+\.\s*)?概要(?:・目的)?\s*$/.test(l.trim()),
-    );
+    h = lines.findIndex((l) => OVERVIEW_HEADING_RE.test(l.trim()));
   let sec = cleaned;
   if (h >= 0) {
     const rest = lines.slice(h + 1),
@@ -61,7 +69,7 @@ function extractOverview(
   const text = secLines.slice(i).join("\n").trim(),
     chars = Array.from(text);
   return !text
-    ? "(概要なし)"
+    ? getMessages(locale).noOverview
     : chars.length <= maxChars
       ? text
       : `${chars
@@ -116,21 +124,27 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     const rest = cur.replace(/^\s*\n/, "");
     return rest ? `${keyword} #${num}\n\n${rest}` : `${keyword} #${num}`;
   }
-  renderIssuePr({
-    issueNumber,
-    issueTitle,
-    headBranch,
-    baseBranch,
-    parentProjectIssueNumber,
-    template,
-    repoRoot,
-  }: Parameters<IPullRequestPresenter["renderIssuePr"]>[0]): {
+  renderIssuePr(
+    {
+      issueNumber,
+      issueTitle,
+      headBranch,
+      baseBranch,
+      parentProjectIssueNumber,
+      template,
+      repoRoot,
+      locale: inputLocale,
+    }: Parameters<IPullRequestPresenter["renderIssuePr"]>[0],
+    locale?: SupportedLocale,
+  ): {
     readonly title: string;
     readonly body: string;
   } {
-    const num = issueNumber.getValue(),
+    const resolvedLocale = locale ?? inputLocale ?? DEFAULT_LOCALE,
+      msg = getMessages(resolvedLocale),
+      num = issueNumber.getValue(),
       note = parentProjectIssueNumber?.isValid()
-        ? `\n\n> 🔀 親 Project #${parentProjectIssueNumber.getValue()} の統合ブランチ向け PR です（base: \`${baseBranch.getValue()}\`）。`
+        ? `\n\n${msg.parentProjectBaseBranchNote(parentProjectIssueNumber.getValue(), baseBranch.getValue())}`
         : "";
     const title = this.renderTitle(
       template?.titleTemplate,
@@ -155,34 +169,42 @@ export class PullRequestPresenter implements IPullRequestPresenter {
             BASE_BRANCH: baseBranch.getValue(),
             BASE_BRANCH_NOTE: note,
           },
-          { repoRoot },
+          resolvedLocale !== DEFAULT_LOCALE
+            ? { repoRoot, locale: resolvedLocale }
+            : { repoRoot },
         ),
         issueNumber,
         "Refs",
       ),
     };
   }
-  renderProjectIntegrationPr({
-    parentIssueNumber,
-    parentTitle,
-    parentBody,
-    subIssues,
-    headBranch,
-    baseBranch,
-    template,
-    repoRoot,
-  }: ProjectIntegrationPrRenderInputDto): {
+  renderProjectIntegrationPr(
+    {
+      parentIssueNumber,
+      parentTitle,
+      parentBody,
+      subIssues,
+      headBranch,
+      baseBranch,
+      template,
+      repoRoot,
+      locale: inputLocale,
+    }: ProjectIntegrationPrRenderInputDto,
+    locale?: SupportedLocale,
+  ): {
     readonly title: string;
     readonly body: string;
   } {
-    const num = parentIssueNumber.getValue(),
+    const resolvedLocale = locale ?? inputLocale ?? DEFAULT_LOCALE,
+      msg = getMessages(resolvedLocale),
+      num = parentIssueNumber.getValue(),
       cleanTitle = String(parentTitle ?? "")
         .replace(/\s+/g, " ")
         .trim(),
       sorted = [...subIssues].sort((a, b) => a.number - b.number);
     const list =
       sorted.length === 0
-        ? "(子 Issue なし)"
+        ? msg.noSubIssues
         : sorted
             .map((s) => {
               const t = String(s.title ?? "")
@@ -194,23 +216,25 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     const vars = {
       ISSUE_NUMBER: num,
       ISSUE_TITLE: cleanTitle,
-      PROJECT_OVERVIEW: extractOverview(parentBody),
+      PROJECT_OVERVIEW: extractOverview(parentBody, 1500, resolvedLocale),
       SUB_ISSUE_LIST: list,
       HEAD_BRANCH: headBranch.getValue(),
       BASE_BRANCH: baseBranch.getValue(),
     };
+    const fallbackTitle =
+      resolvedLocale === "en"
+        ? DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN
+        : DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE;
     return {
-      title: this.renderTitle(
-        template?.titleTemplate,
-        vars,
-        DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
-      ),
+      title: this.renderTitle(template?.titleTemplate, vars, fallbackTitle),
       body: this.ensureLinkedIssueReference(
         this.tpl.renderMarkdownTemplateWithOverride(
           "github/pull-request/project-body.md",
           template?.bodyTemplatePath,
           vars,
-          { repoRoot },
+          resolvedLocale !== DEFAULT_LOCALE
+            ? { repoRoot, locale: resolvedLocale }
+            : { repoRoot },
         ),
         parentIssueNumber,
         "Closes",

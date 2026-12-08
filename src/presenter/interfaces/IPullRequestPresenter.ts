@@ -1,4 +1,5 @@
 import type { PullRequestTemplateDto } from "../../../core/entities/dto/index.ts";
+import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchName,
   IssueNumber,
@@ -22,6 +23,7 @@ export type ProjectIntegrationPrRenderInputDto = {
   readonly baseBranch: BranchName;
   readonly template?: Partial<PullRequestTemplateDto>;
   readonly repoRoot?: string;
+  readonly locale?: SupportedLocale;
 };
 export interface IPullRequestPresenter {
   renderTitle(
@@ -39,16 +41,23 @@ export interface IPullRequestPresenter {
     issueNumber: IssueNumber,
     keyword?: "Refs" | "Closes",
   ): string;
-  renderIssuePr(input: {
-    readonly issueNumber: IssueNumber;
-    readonly issueTitle: string;
-    readonly headBranch: BranchName;
-    readonly baseBranch: BranchName;
-    readonly parentProjectIssueNumber?: IssueNumber | null;
-    readonly template?: Partial<PullRequestTemplateDto>;
-    readonly repoRoot?: string;
-  }): { readonly title: string; readonly body: string };
-  renderProjectIntegrationPr(input: ProjectIntegrationPrRenderInputDto): {
+  renderIssuePr(
+    input: {
+      readonly issueNumber: IssueNumber;
+      readonly issueTitle: string;
+      readonly headBranch: BranchName;
+      readonly baseBranch: BranchName;
+      readonly parentProjectIssueNumber?: IssueNumber | null;
+      readonly template?: Partial<PullRequestTemplateDto>;
+      readonly repoRoot?: string;
+      readonly locale?: SupportedLocale;
+    },
+    locale?: SupportedLocale,
+  ): { readonly title: string; readonly body: string };
+  renderProjectIntegrationPr(
+    input: ProjectIntegrationPrRenderInputDto,
+    locale?: SupportedLocale,
+  ): {
     readonly title: string;
     readonly body: string;
   };
