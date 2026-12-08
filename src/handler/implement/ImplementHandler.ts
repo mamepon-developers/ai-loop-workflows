@@ -74,10 +74,9 @@ export class ImplementHandler implements IImplementHandler {
         baseBranch: null,
       });
     if (!gate1.eligible) {
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,
-        board: config.board,
         status: gate1.nextStatusOnReject ?? KanbanStatus.Wait,
       });
       await this.issuePresenter.postWaitComment(repo, num, gate1.reason);
@@ -102,10 +101,9 @@ export class ImplementHandler implements IImplementHandler {
         hasParentProject: baseDec.isProjectBranch,
         branches: config.branches,
       });
-    await this.kanbanPresenter.syncIssueKanban({
+    await this.kanbanPresenter.syncIssueLabels({
       repository: repo,
       issueNumber: num,
-      board: config.board,
       status: KanbanStatus.InProgress,
     });
     try {
@@ -181,6 +179,52 @@ export class ImplementHandler implements IImplementHandler {
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(msg)}`,
         { cwd: ctx.cwd },
       );
+      // 受け入れ条件の検証は Push・PR 作成・AI ラベル付与より前に行う。
+      // 未達のまま Push / PR 作成すると並列起動する review-gate が InReview で上書きし得るため。
+      const currentBody = ctx.reloadIssueBody
+        ? await ctx.reloadIssueBody()
+        : issue.body;
+      let workingBody = currentBody;
+      const unchecked =
+        this.issuePresenter.extractUncheckedChecklist(workingBody);
+      if (unchecked.length > 0) {
+        const check = await this.claudeRepo.runJson<AcceptanceJson>({
+          promptFileName: "acceptance-checker.md",
+          allowedTools: CLAUDE_TOOLS_JUDGE,
+          maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
+          oidcConfig: config.anthropic.oidc,
+          cwd: ctx.cwd,
+          variables: {
+            ISSUE_NUMBER: num.getValue(),
+            ISSUE_TITLE: issue.title,
+            ISSUE_BODY: workingBody,
+            HUMAN_COMMENTS: humanComments,
+            CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
+            QUALITY_GATES_STATUS: "全品質ゲート通過済み",
+            IMPLEMENTED_DIFF: this.shell
+              .capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, {
+                cwd: ctx.cwd,
+              })
+              .slice(0, 35_000),
+          },
+        });
+        workingBody = this.issuePresenter.applyVerifiedChecklist(
+          workingBody,
+          Array.isArray(check.verified_indices)
+            ? check.verified_indices.filter(Number.isInteger)
+            : [],
+        );
+        const unmet = Array.isArray(check.unmet_required_indices)
+          ? check.unmet_required_indices.filter(Number.isInteger)
+          : [];
+        if (unmet.length > 0) {
+          if (workingBody !== currentBody)
+            await this.issuePresenter.updateIssueBody(repo, num, workingBody);
+          throw new Error(
+            `Unmet required acceptance criteria indices: [${unmet.join(", ")}]`,
+          );
+        }
+      }
       this.prPresenter.pushBranch(workingBranch, {
         forceWithLease: true,
         cwd: ctx.cwd,
@@ -294,64 +338,15 @@ export class ImplementHandler implements IImplementHandler {
           pr.pullRequestNumber,
           reviewers,
         );
-      const currentBody = ctx.reloadIssueBody
-        ? await ctx.reloadIssueBody()
-        : issue.body;
-      let workingBody = currentBody;
-      const unchecked =
-        this.issuePresenter.extractUncheckedChecklist(workingBody);
-      if (unchecked.length > 0) {
-        const check = await this.claudeRepo.runJson<AcceptanceJson>({
-          promptFileName: "acceptance-checker.md",
-          allowedTools: CLAUDE_TOOLS_JUDGE,
-          maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
-          oidcConfig: config.anthropic.oidc,
-          cwd: ctx.cwd,
-          variables: {
-            ISSUE_NUMBER: num.getValue(),
-            ISSUE_TITLE: issue.title,
-            ISSUE_BODY: workingBody,
-            HUMAN_COMMENTS: humanComments,
-            CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
-            QUALITY_GATES_STATUS: "全品質ゲート通過済み",
-            IMPLEMENTED_DIFF: this.shell
-              .capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, {
-                cwd: ctx.cwd,
-              })
-              .slice(0, 35_000),
-          },
-        });
-        workingBody = this.issuePresenter.applyVerifiedChecklist(
-          workingBody,
-          Array.isArray(check.verified_indices)
-            ? check.verified_indices.filter(Number.isInteger)
-            : [],
-        );
-        const unmet = Array.isArray(check.unmet_required_indices)
-          ? check.unmet_required_indices.filter(Number.isInteger)
-          : [];
-        if (unmet.length > 0) {
-          const partial = this.issuePresenter.upsertPullRequestSection(
-            workingBody,
-            pr.htmlUrl,
-          );
-          if (partial !== currentBody)
-            await this.issuePresenter.updateIssueBody(repo, num, partial);
-          throw new Error(
-            `Unmet required acceptance criteria indices: [${unmet.join(", ")}]`,
-          );
-        }
-      }
       const nextBody = this.issuePresenter.upsertPullRequestSection(
         workingBody,
         pr.htmlUrl,
       );
       if (nextBody !== currentBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,
-        board: config.board,
         status: KanbanStatus.InReview,
       });
       return ok(ErrorCode.Success, {
@@ -363,10 +358,9 @@ export class ImplementHandler implements IImplementHandler {
       });
     } catch (err) {
       await this.kanbanPresenter
-        .syncIssueKanban({
+        .syncIssueLabels({
           repository: repo,
           issueNumber: num,
-          board: config.board,
           status: KanbanStatus.Wait,
         })
         .catch(() => {});

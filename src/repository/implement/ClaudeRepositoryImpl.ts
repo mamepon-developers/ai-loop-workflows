@@ -8,6 +8,7 @@ import {
 import type { ITemplateRenderer } from "../../../core/entities/utility/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
+  ClaudeCliSetupFn,
   ClaudeInvocationRequestDto,
   ClaudeProcessResultDto,
   ClaudeProcessRunnerFn,
@@ -64,6 +65,7 @@ function defaultProcessRunner(
 @injectable()
 export class ClaudeRepositoryImpl implements IClaudeRepository {
   private readonly runProcess: ClaudeProcessRunnerFn;
+  private cliReady = false;
 
   constructor(
     @inject(DI_TYPES.OidcAuthProvider)
@@ -73,8 +75,18 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     @inject(DI_TYPES.ClaudeProcessRunner)
     @optional()
     processRunner?: ClaudeProcessRunnerFn,
+    @inject(DI_TYPES.ClaudeCliSetup)
+    @optional()
+    private readonly cliSetup?: ClaudeCliSetupFn,
   ) {
     this.runProcess = processRunner ?? defaultProcessRunner;
+  }
+
+  /** Runs the injected CLI setup at most once per process, before auth env (and its PATH) is built. */
+  private ensureCliReady(): void {
+    if (this.cliReady) return;
+    this.cliSetup?.();
+    this.cliReady = true;
   }
 
   private resolvePromptText(req: ClaudeInvocationRequestDto): string {
@@ -158,6 +170,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     const allowedTools = req.allowedTools ?? CLAUDE_TOOLS_READONLY;
     const maxTurns = req.maxTurns ?? CLAUDE_MAX_TURNS.DEFAULT_JSON;
     const cwd = req.cwd ?? process.cwd();
+    this.ensureCliReady();
     const auth = await this.oidcAuth.prepareAuthEnv(req.oidcConfig);
     try {
       const res = await this.runProcess(
@@ -189,6 +202,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     const allowedTools = req.allowedTools ?? CLAUDE_TOOLS_AGENT_WRITE;
     const maxTurns = req.maxTurns ?? CLAUDE_MAX_TURNS.IMPLEMENTER;
     const cwd = req.cwd ?? process.cwd();
+    this.ensureCliReady();
     const auth = await this.oidcAuth.prepareAuthEnv(req.oidcConfig);
     try {
       const res = await this.runProcess(

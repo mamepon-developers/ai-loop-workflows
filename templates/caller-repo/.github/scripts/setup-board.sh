@@ -3,6 +3,7 @@ set -euo pipefail
 
 # Usage:
 #   ./.github/scripts/setup-board.sh [owner/repo] [project_number] ["Project Title"]
+#   ./.github/scripts/setup-board.sh --check-workflows [owner/repo] [project_number]
 #
 # Creates or updates a GitHub Projects v2 Kanban board (User or Organization),
 # links it to the target repository, and configures the 8 Status options and
@@ -17,20 +18,36 @@ set -euo pipefail
 #   - Done       : PINK
 #
 # Board layout view ("Kanban") is created automatically via the REST API
-# (POST /orgs/{org}|/users/{user_id} /projectsV2/{number}/views, layout=board)
+# (POST /orgs/{org}|/users/{user_id}/projectsV2/{number}/views, layout=board)
 # unless a BOARD_LAYOUT view already exists. Override the name with the
 # BOARD_VIEW_NAME env var. If the API call fails, a warning with manual steps
 # ("+ New view" → "Board") is printed and the script still exits 0.
 # The default "View 1" (table layout) cannot be changed via API and remains.
 #
+# Built-in workflows audit (read-only):
+#   GitHub's GraphQL / REST API exposes `ProjectV2.workflows { name enabled }`
+#   for reading, so this script inspects and warns about missing required-ON or
+#   conflicting-ON built-in workflows (pass `--check-workflows` to run a
+#   non-mutating audit that exits 1 when manual fixes are needed).
+#   However, GitHub provides NO API mutation to toggle built-in workflows ON/OFF
+#   or to set/read their filter (`is:issue is:open`) and field value
+#   (`Status: Backlog`), nor to toggle visible card fields (`Labels`, `Impact`,
+#   `Severity`) on a Board view; those steps must be completed in the Web UI.
+#
 # Prerequisites:
 #   `gh` CLI authenticated with `repo` and `project` scopes (or GitHub App token in GH_TOKEN).
+
+CHECK_WORKFLOWS_ONLY="0"
+if [ "${1:-}" = "--check-workflows" ]; then
+  CHECK_WORKFLOWS_ONLY="1"
+  shift
+fi
 
 CONFIG_FILE=".github/ai-loop.config.json"
 REPO="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)}"
 
 if [ -z "$REPO" ]; then
-  echo "Usage: $0 <owner/repo> [project_number] [project_title]" >&2
+  echo "Usage: $0 [--check-workflows] <owner/repo> [project_number] [project_title]" >&2
   exit 1
 fi
 
@@ -51,9 +68,13 @@ fi
 PROJECT_NUMBER="${2:-$CFG_NUMBER}"
 PROJECT_TITLE="${3:-${REPO_NAME} Kanban}"
 
-echo "Configuring GitHub Projects v2 Kanban for ${REPO} (owner: ${BOARD_OWNER})..."
+if [ "$CHECK_WORKFLOWS_ONLY" = "1" ]; then
+  echo "Auditing GitHub Projects v2 built-in workflows for ${REPO} (owner: ${BOARD_OWNER})..."
+else
+  echo "Configuring GitHub Projects v2 Kanban for ${REPO} (owner: ${BOARD_OWNER})..."
+fi
 
-export REPO_OWNER REPO_NAME BOARD_OWNER PROJECT_NUMBER PROJECT_TITLE
+export REPO_OWNER REPO_NAME BOARD_OWNER PROJECT_NUMBER PROJECT_TITLE CHECK_WORKFLOWS_ONLY
 
 node --input-type=module <<'EOF'
 import { execFileSync } from "node:child_process";
@@ -66,6 +87,7 @@ const targetProjectNumber = process.env.PROJECT_NUMBER
   : null;
 const projectTitle = process.env.PROJECT_TITLE || `${repoName} Kanban`;
 const boardViewName = process.env.BOARD_VIEW_NAME || "Kanban";
+const checkWorkflowsOnly = process.env.CHECK_WORKFLOWS_ONLY === "1";
 
 function graphql(query, variables = {}) {
   const inputPayload = { query, variables };
@@ -85,6 +107,9 @@ const repoData = graphql(
     repository(owner: $owner, name: $name) {
       id
       owner { id __typename login }
+      projectsV2(first: 20) {
+        nodes { id number title url }
+      }
     }
   }`,
   { owner: repoOwner, name: repoName },
@@ -132,29 +157,178 @@ const projectFragment = `
   }
 `;
 
-let project = null;
-if (targetProjectNumber) {
+function loadExistingProject(num) {
+  if (!num) return null;
   try {
     if (ownerType === "Organization") {
       const d = graphql(
         `query($login: String!, $num: Int!) {
           organization(login: $login) { projectV2(number: $num) { ${projectFragment} } }
         }`,
-        { login: boardOwner, num: targetProjectNumber },
+        { login: boardOwner, num },
       );
-      project = d?.organization?.projectV2 ?? null;
-    } else {
-      const d = graphql(
-        `query($login: String!, $num: Int!) {
-          user(login: $login) { projectV2(number: $num) { ${projectFragment} } }
-        }`,
-        { login: boardOwner, num: targetProjectNumber },
-      );
-      project = d?.user?.projectV2 ?? null;
+      return d?.organization?.projectV2 ?? null;
     }
+    const d = graphql(
+      `query($login: String!, $num: Int!) {
+        user(login: $login) { projectV2(number: $num) { ${projectFragment} } }
+      }`,
+      { login: boardOwner, num },
+    );
+    return d?.user?.projectV2 ?? null;
   } catch {
-    project = null;
+    return null;
   }
+}
+
+let project = loadExistingProject(targetProjectNumber);
+
+const normalize = (s) => s.toLowerCase().replace(/[\s_-]+/g, "");
+
+const REQUIRED_ON_WORKFLOWS = [
+  {
+    name: "Auto-add to project",
+    matches: (wfName) =>
+      wfName.trim().toLowerCase().startsWith("auto-add to project"),
+    hint: `repository: ${repoOwner}/${repoName}, filter: is:issue is:open`,
+  },
+  {
+    name: "Item added to project",
+    matches: (wfName) =>
+      normalize(wfName) === normalize("Item added to project"),
+    hint: "Set value → Status: Backlog",
+  },
+];
+
+const CONFLICTING_OFF_WORKFLOWS = [
+  {
+    name: "Item closed",
+    reason: 'moves closed items to "Done" and overwrites "Release"',
+  },
+  {
+    name: "Pull request merged",
+    reason: 'moves merged PR items to "Done" and overwrites "Release"',
+  },
+  {
+    name: "Pull request linked to issue",
+    reason:
+      'overwrites Status when a PR is linked and can clobber "Wait" / label sync',
+  },
+  {
+    name: "Auto-close issue",
+    reason:
+      "auto-closes issues on board Status changes before smoke tests finish",
+  },
+  {
+    name: "Code review approved",
+    reason: 'changes Status on review approval and overwrites "Wait"',
+  },
+  {
+    name: "Code changes requested",
+    reason: 'changes Status on review changes requested and overwrites "Wait"',
+  },
+  {
+    name: "Item reopened",
+    reason: "overwrites Status when an issue is reopened",
+  },
+];
+
+function inspectBuiltInWorkflows(targetProject) {
+  try {
+    const wfData = graphql(
+      `query($id: ID!) {
+        node(id: $id) {
+          ... on ProjectV2 {
+            workflows(first: 30) {
+              nodes { number name enabled }
+            }
+          }
+        }
+      }`,
+      { id: targetProject.id },
+    );
+    const nodes = (wfData?.node?.workflows?.nodes ?? []).filter(Boolean);
+
+    const missingOn = [];
+    for (const req of REQUIRED_ON_WORKFLOWS) {
+      const matched = nodes.filter((w) => req.matches(String(w.name || "")));
+      if (!matched.some((w) => w.enabled === true)) {
+        missingOn.push({
+          ...req,
+          state: matched.length > 0 ? "currently OFF" : "not configured",
+        });
+      }
+    }
+
+    const conflictingOn = [];
+    for (const wf of nodes) {
+      if (wf.enabled !== true) continue;
+      const rule = CONFLICTING_OFF_WORKFLOWS.find(
+        (c) => normalize(c.name) === normalize(String(wf.name || "")),
+      );
+      if (rule) {
+        conflictingOn.push({ name: wf.name, reason: rule.reason });
+      }
+    }
+
+    if (missingOn.length === 0 && conflictingOn.length === 0) {
+      console.log(
+        '  ✔ Built-in workflows check passed ("Auto-add to project": ON, "Item added to project": ON, conflicting workflows: OFF)',
+      );
+      console.log(
+        '    (Note: GitHub API cannot inspect workflow filters/values; verify filter "is:issue is:open" and "Status: Backlog" in Web UI.)',
+      );
+      return { passed: true, inspected: true };
+    }
+
+    const lines = [
+      `  ⚠ Built-in workflows need manual update in Web UI (${targetProject.url} → "..." → "Workflows"):`,
+      "    (GitHub API provides no mutation to toggle Projects v2 built-in workflows automatically.)",
+    ];
+    for (const item of missingOn) {
+      lines.push(
+        `    - Turn ON : "${item.name}" (${item.state} — ${item.hint})`,
+      );
+    }
+    for (const item of conflictingOn) {
+      lines.push(
+        `    - Turn OFF: "${item.name}" (currently ON — ${item.reason})`,
+      );
+    }
+    console.warn(lines.join("\n"));
+    return { passed: false, inspected: true };
+  } catch (err) {
+    const reason = String(err?.stderr || err?.message || err).trim();
+    console.warn(
+      `  ⚠ Could not inspect built-in workflows via GraphQL (${reason}). Check Web UI manually.`,
+    );
+    return { passed: false, inspected: false };
+  }
+}
+
+if (checkWorkflowsOnly) {
+  if (!project) {
+    const linked = (repoData?.repository?.projectsV2?.nodes ?? []).filter(
+      Boolean,
+    );
+    if (linked.length > 0) {
+      project = loadExistingProject(linked[0].number) || linked[0];
+    }
+  }
+  if (!project) {
+    console.error(
+      `Error: Could not find an existing Project v2 for ${repoOwner}/${repoName} (owner: ${boardOwner}, projectNumber: ${targetProjectNumber ?? "auto"}).`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `Project #${project.number} ("${project.title}"): ${project.url}`,
+  );
+  const audit = inspectBuiltInWorkflows(project);
+  if (!audit.passed) {
+    process.exit(1);
+  }
+  process.exit(0);
 }
 
 if (!project) {
@@ -215,8 +389,6 @@ const desiredFields = [
     ],
   },
 ];
-
-const normalize = (s) => s.toLowerCase().replace(/[\s_-]+/g, "");
 
 for (const spec of desiredFields) {
   const existing = (project.fields?.nodes ?? []).find(
@@ -303,11 +475,24 @@ function ensureBoardView() {
 }
 
 ensureBoardView();
+inspectBuiltInWorkflows(project);
 
 console.log(`Board configured successfully: ${project.url} (projectNumber: ${project.number})`);
 console.log(
-  `  Next step: Open ${project.url} → "..." (top-right) → "Workflows", and enable:\n` +
+  `  Next step (manual Web UI — GitHub API does not support modifying built-in workflows):\n` +
+    `  Open ${project.url} → "..." (top-right) → "Workflows", and enable:\n` +
     `    1. "Auto-add to project" (repository: ${repoOwner}/${repoName}, filter: is:issue is:open)\n` +
-    `    2. "Item added to project" (Set value → Status: Backlog)`,
+    `    2. "Item added to project" (Set value → Status: Backlog)\n` +
+    `  Then disable (turn OFF) the following built-in workflows:\n` +
+    `    - "Item closed"\n` +
+    `    - "Pull request merged"\n` +
+    `    - "Pull request linked to issue"\n` +
+    `    - "Auto-close issue"\n` +
+    `    - "Code review approved"\n` +
+    `    - "Code changes requested"\n` +
+    `    - "Item reopened"\n` +
+    `    (If left ON, they overwrite the Status set by ai-loop's label sync,\n` +
+    `     e.g. "Release" on issue close or "Wait" on errors, or close issues prematurely.)\n` +
+    `  After updating in Web UI, run: bash .github/scripts/setup-board.sh --check-workflows ${repoOwner}/${repoName} ${project.number}`,
 );
 EOF

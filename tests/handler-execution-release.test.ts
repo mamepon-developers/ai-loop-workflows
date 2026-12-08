@@ -41,7 +41,10 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type {
+  IKanbanPresenter,
+  KanbanLabelSyncRequestDto,
+} from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
@@ -60,9 +63,12 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
         );
       }
   });
-  it("executes Implement, RevisePr, PromoteRelease, and DeployAndDiscover consistently applying AdvanceParentProjectHandler", async () => {
+  const runExecutionReleaseFlow = async () => {
     let nextJson: unknown = {},
-      failRebase = false;
+      failRebase = false,
+      phase = "";
+    const labelSyncs: string[] = [],
+      kanbanSyncPhases: string[] = [];
     const integrationPrTitles: string[] = [],
       closedIssues: number[] = [],
       agentPrompts: string[] = [],
@@ -168,7 +174,13 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
     } as unknown as IOidcAuthProvider);
     c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
       async ensureLabel() {},
+      async syncIssueLabels(req: KanbanLabelSyncRequestDto) {
+        labelSyncs.push(
+          `${phase}:#${req.issueNumber.getValue()}:${req.status?.getValue() ?? "-"}`,
+        );
+      },
       async syncIssueKanban() {
+        kanbanSyncPhases.push(phase);
         return { projectItemId: "PVTI_1" };
       },
     } as unknown as IKanbanPresenter);
@@ -226,6 +238,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
         integrationBranch: new BranchName("feature/base-issue-152"),
       },
     };
+    phase = "implement";
     nextJson = { verified_indices: [0], unmet_required_indices: [] };
     const implRes = await c
       .get<IImplementHandler>(DI_TYPES.ImplementHandler)
@@ -257,6 +270,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       summary: "Fixed types",
       replies: [{ comment_id: 10, reply: "Done" }],
     };
+    phase = "revise";
     const revRes = await c
       .get<IRevisePrHandler>(DI_TYPES.RevisePrHandler)
       .handle({
@@ -283,6 +297,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       true,
     );
     failRebase = true;
+    phase = "promote";
     const promoRes = await c
       .get<IPromoteReleaseHandler>(DI_TYPES.PromoteReleaseHandler)
       .handle({
@@ -307,6 +322,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       true,
     );
     nextJson = { title: "refactor: next loop task" };
+    phase = "deploy";
     const depRes = await c
       .get<IDeployAndDiscoverHandler>(DI_TYPES.DeployAndDiscoverHandler)
       .handle({
@@ -327,6 +343,22 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
     assert.deepEqual(integrationPrTitles, [
       "CustomIntegrate {{ISSUE_NUMBER}}:#152",
       "CustomIntegrate {{ISSUE_NUMBER}}:#152",
+    ]);
+    return { labelSyncs, kanbanSyncPhases };
+  };
+  it("executes Implement, RevisePr, PromoteRelease, and DeployAndDiscover consistently applying AdvanceParentProjectHandler", async () => {
+    await runExecutionReleaseFlow();
+  });
+  it("updates kanban via syncIssueLabels only and never calls syncIssueKanban in Implement / RevisePr / PromoteRelease / DeployAndDiscover", async () => {
+    const { labelSyncs, kanbanSyncPhases } = await runExecutionReleaseFlow();
+    assert.deepEqual(kanbanSyncPhases, []);
+    assert.deepEqual(labelSyncs, [
+      "implement:#163:inprogress",
+      "implement:#163:inreview",
+      "revise:#163:inprogress",
+      "revise:#163:inreview",
+      "promote:#163:release",
+      "deploy:#163:release",
     ]);
   });
 });

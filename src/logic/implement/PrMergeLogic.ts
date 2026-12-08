@@ -357,11 +357,23 @@ export class PrMergeLogic implements IPrMergeLogic {
   evaluateDiscoveryQuota({
     loopConfig = {},
     openAiBacklogCount = 0,
+    discoverOnly,
+    releasedCount,
   }: Parameters<
     IPrMergeLogic["evaluateDiscoveryQuota"]
   >[0]): DiscoveryQuotaDecisionDto {
     if (loopConfig.enabled === false)
       return { shouldDiscover: false, reason: "Discovery disabled." };
+    if (
+      (discoverOnly !== undefined || releasedCount !== undefined) &&
+      discoverOnly !== true &&
+      !(typeof releasedCount === "number" && releasedCount > 0)
+    )
+      return {
+        shouldDiscover: false,
+        reason:
+          "No discovery trigger (not discoverOnly and no released AI issues).",
+      };
     const raw: unknown = loopConfig.maxOpenAiBacklogIssues;
     const max =
       typeof raw === "number" && Number.isInteger(raw) && raw >= 0

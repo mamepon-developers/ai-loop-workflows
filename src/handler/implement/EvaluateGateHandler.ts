@@ -67,10 +67,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     } catch (ciErr) {
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, false);
       if (linkedIssue) {
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
-          board: config.board,
           status: KanbanStatus.Wait,
         });
         await this.issuePresenter.postComment(
@@ -108,17 +107,16 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     if (config.guardrails.gate2.enabled === false) {
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, true);
       if (linkedIssue) {
+        await this.kanbanPresenter.syncIssueLabels({
+          repository: repo,
+          issueNumber: linkedIssue.issueNumber,
+          status: KanbanStatus.InReview,
+        });
         await this.issuePresenter.postComment(
           repo,
           linkedIssue.issueNumber,
           `✅ **AI Review Gate: Auto-Release Eligible（関門② 差分・リスク監査スキップ設定）**\n\nCI 品質検証を通過し PR #${prNum.getValue()} に \`auto-release:eligible\` を付与しました。`,
         );
-        await this.kanbanPresenter.syncIssueKanban({
-          repository: repo,
-          issueNumber: linkedIssue.issueNumber,
-          board: config.board,
-          status: KanbanStatus.InReview,
-        });
       }
       return ok(ErrorCode.Success, {
         outcome: "gate2_disabled_eligible",
@@ -131,36 +129,59 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       rawDiffOutput: rawDiff,
       guardrails: config.guardrails,
     });
-    const aiJudge = await this.claudeRepo.runJson<
-      AiJudgeResultInputDto & { reason?: string }
-    >({
-      promptFileName: "review-judge.md",
-      allowedTools: CLAUDE_TOOLS_JUDGE,
-      maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
-      oidcConfig: config.anthropic.oidc,
-      cwd: ctx.cwd,
-      variables: {
-        ISSUE_TITLE: linkedIssue?.title || "(関連Issueなし)",
-        ISSUE_BODY: linkedIssue?.body || "",
-        HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
-          ctx.linkedIssueComments ?? [],
-        ),
-        GUARDRAIL_REPORT_JSON: JSON.stringify(guardrailResult, null, 2),
-        PR_DIFF: rawDiff.slice(0, 35_000),
-        OUTPUT_LANGUAGE: config.language,
-      },
-    });
+    // 決定論的に判定が確定する場合（ハード違反で Wait 確定 / AI 判定項目がすべて無効）は Claude 呼び出しを省略する
+    const hardViolation = guardrailResult.passed === false,
+      aiChecksDisabled =
+        config.guardrails.gate2.checkRiskMatrix === false &&
+        config.guardrails.gate2.checkSpecAlignment === false,
+      skipAiJudge = hardViolation || aiChecksDisabled;
+    const aiJudge = skipAiJudge
+      ? null
+      : await this.claudeRepo.runJson<
+          AiJudgeResultInputDto & { reason?: string }
+        >({
+          promptFileName: "review-judge.md",
+          allowedTools: CLAUDE_TOOLS_JUDGE,
+          maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
+          oidcConfig: config.anthropic.oidc,
+          cwd: ctx.cwd,
+          variables: {
+            ISSUE_TITLE: linkedIssue?.title || "(関連Issueなし)",
+            ISSUE_BODY: linkedIssue?.body || "",
+            HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
+              ctx.linkedIssueComments ?? [],
+            ),
+            GUARDRAIL_REPORT_JSON: JSON.stringify(guardrailResult, null, 2),
+            PR_DIFF: rawDiff.slice(0, 35_000),
+            OUTPUT_LANGUAGE: config.language,
+          },
+        });
     const verdict = this.riskLogic.evaluateGate2({
       guardrailResult,
-      aiJudgeResult: aiJudge,
+      // 省略時は空の判定結果を渡し、Impact / Severity を Medium へフォールバックさせる
+      aiJudgeResult: aiJudge ?? {},
       guardrails: config.guardrails,
     });
+    // AI 判定項目がすべて無効（かつハード違反なし）の場合は、フォールバック値で impact / severity ラベルを上書きしない
+    const keepRiskLabels = aiChecksDisabled && !hardViolation;
+    const aiReason = skipAiJudge
+      ? hardViolation
+        ? "決定論的判定のため AI 判定を省略しました（ハード制約違反により `Wait` が確定）。"
+        : "決定論的判定のため AI 判定を省略しました（`gate2.checkRiskMatrix` / `gate2.checkSpecAlignment` がいずれも無効）。"
+      : (aiJudge?.reason ?? "");
     await this.prPresenter.setAutoReleaseGateLabel(
       repo,
       prNum,
       verdict.eligible,
     );
     if (linkedIssue) {
+      await this.kanbanPresenter.syncIssueLabels({
+        repository: repo,
+        issueNumber: linkedIssue.issueNumber,
+        status: verdict.nextStatus,
+        impact: keepRiskLabels ? null : verdict.impact,
+        severity: keepRiskLabels ? null : verdict.severity,
+      });
       await this.issuePresenter.postComment(
         repo,
         linkedIssue.issueNumber,
@@ -168,17 +189,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           pullRequestNumber: prNum,
           guardrail: guardrailResult,
           verdict,
-          aiReason: aiJudge.reason ?? "",
+          aiReason,
         }),
       );
-      await this.kanbanPresenter.syncIssueKanban({
-        repository: repo,
-        issueNumber: linkedIssue.issueNumber,
-        board: config.board,
-        status: verdict.nextStatus,
-        impact: verdict.impact,
-        severity: verdict.severity,
-      });
     }
     return ok(ErrorCode.Success, { outcome: "evaluated", verdict });
   }

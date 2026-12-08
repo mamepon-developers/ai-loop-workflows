@@ -1,0 +1,267 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { Container } from "inversify";
+import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import {
+  type IShellExecutor,
+  ShellExecutor,
+} from "../core/entities/utility/index.ts";
+import {
+  BranchName,
+  IssueNumber,
+  KanbanStatus,
+  LabelName,
+  PullRequestNumber,
+  RepositorySlug,
+  RiskImpact,
+  RiskSeverity,
+} from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { ImplementHandler } from "../src/handler/implement/ImplementHandler.ts";
+import type {
+  IImplementHandler,
+  ImplementContextDto,
+} from "../src/handler/interfaces/IImplementHandler.ts";
+import { BranchLogic } from "../src/logic/implement/BranchLogic.ts";
+import { ConfigLogic } from "../src/logic/implement/ConfigLogic.ts";
+import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
+import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
+import { PrMergeLogic } from "../src/logic/implement/PrMergeLogic.ts";
+import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
+import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
+import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
+import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
+import type {
+  IKanbanPresenter,
+  KanbanLabelSyncRequestDto,
+} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+
+type Scenario = {
+  checklist: boolean;
+  acceptance: { verified_indices: number[]; unmet_required_indices: number[] };
+  resume?: boolean;
+};
+
+const runImplement = async (scenario: Scenario) => {
+  const calls: string[] = [],
+    bodies: string[] = [];
+  const mockClaude: IClaudeRepository = {
+    extractJson: <T>(s: string) => JSON.parse(s) as T,
+    runJson: async <T>(req: Parameters<IClaudeRepository["runJson"]>[0]) => {
+      calls.push(`runJson:${req.promptFileName}`);
+      return (
+        req.promptFileName === "acceptance-checker.md"
+          ? scenario.acceptance
+          : { summary: "ok", replies: [] }
+      ) as T;
+    },
+    runAgent: async () => {
+      calls.push("runAgent");
+    },
+  };
+  const mockIssue = {
+    extractUncheckedChecklist: () =>
+      scenario.checklist
+        ? [
+            { index: 0, text: "A", details: "" },
+            { index: 1, text: "B", details: "" },
+          ]
+        : [],
+    applyVerifiedChecklist: (md: string, idx: number[]) =>
+      idx.reduce(
+        (b, i) => b.replace(`- [ ] ${"AB"[i]}`, `- [x] ${"AB"[i]}`),
+        md,
+      ),
+    upsertPullRequestSection: (md: string, url: string) => `${md}\nPR: ${url}`,
+    postComment: async () => {
+      calls.push("postComment");
+    },
+    postWaitComment: async () => {
+      calls.push("postWaitComment");
+    },
+    updateIssueBody: async (_r: RepositorySlug, _n: IssueNumber, b: string) => {
+      calls.push("updateIssueBody");
+      bodies.push(b);
+    },
+    addLabels: async () => {
+      calls.push("addLabels");
+    },
+  } as unknown as IIssuePresenter;
+  const mockPr = {
+    pushBranch: () => {
+      calls.push("pushBranch");
+    },
+    requestReviewers: async () => {
+      calls.push("requestReviewers");
+    },
+    clearAutoReleaseGateLabels: async () => {},
+    renderIssuePr: () => ({ title: "feat: #243", body: "Refs #243" }),
+    createOrUpdatePullRequest: async () => {
+      calls.push("createOrUpdatePullRequest");
+      return {
+        pullRequestNumber: new PullRequestNumber(500),
+        htmlUrl: "https://github.com/o/r/pull/500",
+      };
+    },
+    replyToReviewComment: async () => {},
+  } as unknown as IPullRequestPresenter;
+  const mockShell = new ShellExecutor({
+    runFn: (cmd) => {
+      if (cmd.includes("git commit")) calls.push("commit");
+    },
+    captureFn: (cmd) =>
+      cmd.includes("status --porcelain") ? "M src/a.ts" : "abc1234",
+  });
+  const c = new Container();
+  for (const [t, impl] of [
+    [DI_TYPES.BranchLogic, BranchLogic],
+    [DI_TYPES.ConfigLogic, ConfigLogic],
+    [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
+    [DI_TYPES.KanbanLogic, KanbanLogic],
+    [DI_TYPES.RiskLogic, RiskLogic],
+    [DI_TYPES.ProjectLogic, ProjectLogic],
+    [DI_TYPES.PrMergeLogic, PrMergeLogic],
+    [DI_TYPES.ImplementHandler, ImplementHandler],
+  ] as const)
+    c.bind(t)
+      .to(impl as never)
+      .inSingletonScope();
+  c.bind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue(
+    mockClaude,
+  );
+  c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+    async ensureLabel() {},
+    async syncIssueLabels(req: KanbanLabelSyncRequestDto) {
+      calls.push(`sync:${req.status?.getValue() ?? "-"}`);
+    },
+    async syncIssueKanban() {
+      return { projectItemId: "P1" };
+    },
+  } as unknown as IKanbanPresenter);
+  c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue(mockIssue);
+  c.bind<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter).toConstantValue(
+    mockPr,
+  );
+  c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+  const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+  const config = c
+    .get<IConfigLogic>(DI_TYPES.ConfigLogic)
+    .normalizeConfig({ reviewers: ["alice"] });
+  const issue: IssueContextDto = {
+    repository: repo,
+    issueNumber: new IssueNumber(243),
+    state: "open",
+    title: "Acceptance order",
+    body: "- [ ] A\n- [ ] B",
+    labels: [
+      new LabelName("AI"),
+      new LabelName("impact:low"),
+      new LabelName("severity:low"),
+      new LabelName("status:ready"),
+    ],
+    status: KanbanStatus.Ready,
+    impact: RiskImpact.Low,
+    severity: RiskSeverity.Low,
+  };
+  const ctx: ImplementContextDto = {
+    issue,
+    config,
+    defaultBranch: new BranchName("develop"),
+    ...(scenario.resume
+      ? {
+          detectReviewResume: async () => ({
+            pullRequestNumber: new PullRequestNumber(500),
+            targetReview: {
+              id: 7,
+              state: "CHANGES_REQUESTED",
+              body: "fix",
+              user: { login: "bob" },
+            },
+            inlineComments: [],
+            reviewFeedbackMarkdown: "fix",
+            iteration: 1,
+          }),
+        }
+      : {}),
+  };
+  const res = await c
+    .get<IImplementHandler>(DI_TYPES.ImplementHandler)
+    .handle(ctx);
+  return { res, calls, bodies };
+};
+
+const count = (calls: string[], name: string) =>
+  calls.filter((c) => c === name).length;
+
+describe("ImplementHandler acceptance-checker ordering (#243)", () => {
+  it("runs acceptance-checker after commit and before push / PR creation / AI label", async () => {
+    const { res, calls, bodies } = await runImplement({
+      checklist: true,
+      acceptance: { verified_indices: [0, 1], unmet_required_indices: [] },
+    });
+    assert.equal(res.success && res.data?.outcome, "implemented");
+    const idx = (n: string) => calls.indexOf(n);
+    const check = idx("runJson:acceptance-checker.md");
+    assert.ok(idx("commit") >= 0 && idx("commit") < check);
+    assert.ok(check < idx("pushBranch"));
+    assert.ok(idx("pushBranch") < idx("createOrUpdatePullRequest"));
+    assert.ok(idx("createOrUpdatePullRequest") < idx("addLabels"));
+    assert.ok(idx("addLabels") < idx("updateIssueBody"));
+    assert.ok(
+      idx("updateIssueBody") <
+        calls.lastIndexOf(`sync:${KanbanStatus.InReview.getValue()}`),
+    );
+    assert.equal(
+      bodies[0],
+      "- [x] A\n- [x] B\nPR: https://github.com/o/r/pull/500",
+    );
+  });
+
+  it("does not push or create a PR and retreats to Wait when required criteria are unmet", async () => {
+    const { res, calls, bodies } = await runImplement({
+      checklist: true,
+      acceptance: { verified_indices: [0], unmet_required_indices: [1] },
+    });
+    assert.equal(res.success, false);
+    assert.equal(count(calls, "pushBranch"), 0);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
+    assert.equal(count(calls, "addLabels"), 0);
+    assert.deepEqual(bodies, ["- [x] A\n- [ ] B"]);
+    assert.equal(calls.at(-2), `sync:${KanbanStatus.Wait.getValue()}`);
+    assert.equal(calls.at(-1), "postWaitComment");
+    assert.equal(
+      calls.includes(`sync:${KanbanStatus.InReview.getValue()}`),
+      false,
+    );
+  });
+
+  it("skips acceptance-checker when there is no unchecked item and still creates the PR", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+    });
+    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(count(calls, "runJson:acceptance-checker.md"), 0);
+    assert.equal(count(calls, "pushBranch"), 1);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
+    assert.equal(count(calls, "addLabels"), 1);
+  });
+
+  it("does not push on the resume path when required criteria are unmet", async () => {
+    const { res, calls } = await runImplement({
+      checklist: true,
+      acceptance: { verified_indices: [], unmet_required_indices: [0] },
+      resume: true,
+    });
+    assert.equal(res.success, false);
+    assert.equal(count(calls, "pushBranch"), 0);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
+    assert.equal(count(calls, "runJson:revision-summarizer.md"), 0);
+    assert.equal(count(calls, "postComment"), 0);
+    assert.equal(count(calls, "updateIssueBody"), 0);
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+});

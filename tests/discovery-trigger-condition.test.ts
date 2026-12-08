@@ -1,0 +1,223 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { Container } from "inversify";
+import {
+  type IShellExecutor,
+  ShellExecutor,
+} from "../core/entities/utility/index.ts";
+import { IssueNumber, RepositorySlug } from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { DeployAndDiscoverHandler } from "../src/handler/implement/DeployAndDiscoverHandler.ts";
+import type { IAdvanceParentProjectHandler } from "../src/handler/interfaces/IAdvanceParentProjectHandler.ts";
+import type { IDeployAndDiscoverHandler } from "../src/handler/interfaces/IDeployAndDiscoverHandler.ts";
+import { BranchLogic } from "../src/logic/implement/BranchLogic.ts";
+import { ConfigLogic } from "../src/logic/implement/ConfigLogic.ts";
+import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
+import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
+import { PrMergeLogic } from "../src/logic/implement/PrMergeLogic.ts";
+import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
+import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
+import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
+import type { IPrMergeLogic } from "../src/logic/interfaces/IPrMergeLogic.ts";
+import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+
+const createLogicContainer = (): Container => {
+  const c = new Container();
+  for (const [t, impl] of [
+    [DI_TYPES.BranchLogic, BranchLogic],
+    [DI_TYPES.ConfigLogic, ConfigLogic],
+    [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
+    [DI_TYPES.KanbanLogic, KanbanLogic],
+    [DI_TYPES.RiskLogic, RiskLogic],
+    [DI_TYPES.ProjectLogic, ProjectLogic],
+    [DI_TYPES.PrMergeLogic, PrMergeLogic],
+  ] as const)
+    c.bind(t)
+      .to(impl as never)
+      .inSingletonScope();
+  return c;
+};
+
+describe("PrMergeLogic.evaluateDiscoveryQuota discovery trigger (discoverOnly / releasedCount)", () => {
+  const logic = createLogicContainer().get<IPrMergeLogic>(
+    DI_TYPES.PrMergeLogic,
+  );
+  const loopConfig = { enabled: true, maxOpenAiBacklogIssues: 2 };
+
+  it("keeps legacy behavior when discoverOnly and releasedCount are omitted", () => {
+    assert.equal(
+      logic.evaluateDiscoveryQuota({ loopConfig, openAiBacklogCount: 0 })
+        .shouldDiscover,
+      true,
+    );
+    assert.equal(
+      logic.evaluateDiscoveryQuota({ loopConfig, openAiBacklogCount: 2 })
+        .shouldDiscover,
+      false,
+    );
+  });
+
+  it("does not discover when discoverOnly is false and releasedCount is 0", () => {
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig,
+        openAiBacklogCount: 0,
+        discoverOnly: false,
+        releasedCount: 0,
+      }).shouldDiscover,
+      false,
+    );
+  });
+
+  it("discovers within quota when discoverOnly is true even without releases", () => {
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig,
+        openAiBacklogCount: 1,
+        discoverOnly: true,
+        releasedCount: 0,
+      }).shouldDiscover,
+      true,
+    );
+  });
+
+  it("discovers within quota when at least one AI issue was released", () => {
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig,
+        openAiBacklogCount: 1,
+        discoverOnly: false,
+        releasedCount: 1,
+      }).shouldDiscover,
+      true,
+    );
+  });
+
+  it("still respects the backlog quota and loop.enabled when a trigger is present", () => {
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig,
+        openAiBacklogCount: 2,
+        discoverOnly: true,
+        releasedCount: 3,
+      }).shouldDiscover,
+      false,
+    );
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig: { enabled: false },
+        openAiBacklogCount: 0,
+        discoverOnly: true,
+        releasedCount: 1,
+      }).shouldDiscover,
+      false,
+    );
+  });
+});
+
+describe("DeployAndDiscoverHandler discovery trigger", () => {
+  const setup = () => {
+    const calls = { runJson: 0, createIssue: 0 };
+    const c = createLogicContainer();
+    c.bind(DI_TYPES.DeployAndDiscoverHandler)
+      .to(DeployAndDiscoverHandler)
+      .inSingletonScope();
+    c.bind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
+      extractJson: <T>(s: string) => JSON.parse(s) as T,
+      runJson: async <T>() => {
+        calls.runJson += 1;
+        return { title: "refactor: next loop task" } as T;
+      },
+      runAgent: async () => {},
+    } as unknown as IClaudeRepository);
+    c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
+      postComment: async () => {},
+      postWaitComment: async () => {},
+      closeIssue: async () => {},
+      createIssue: async () => {
+        calls.createIssue += 1;
+        return {
+          id: 401,
+          nodeId: "N_401",
+          issueNumber: new IssueNumber(401),
+          htmlUrl: "https://github.com/o/r/issues/401",
+        };
+      },
+    } as unknown as IIssuePresenter);
+    c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      async ensureLabel() {},
+      async syncIssueLabels() {},
+    } as unknown as IKanbanPresenter);
+    c.bind<IAdvanceParentProjectHandler>(
+      DI_TYPES.AdvanceParentProjectHandler,
+    ).toConstantValue({
+      handle: async () => ({ success: true, data: null }),
+    } as unknown as IAdvanceParentProjectHandler);
+    c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(
+      new ShellExecutor({ runFn: () => {}, captureFn: () => "" }),
+    );
+    const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
+      commands: { smokeTest: "true" },
+      loop: { enabled: true, maxOpenAiBacklogIssues: 2 },
+    });
+    const handler = c.get<IDeployAndDiscoverHandler>(
+      DI_TYPES.DeployAndDiscoverHandler,
+    );
+    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+    return { calls, config, handler, repo };
+  };
+
+  it("skips issue-discoverer and createIssue on a plain human push (no discoverOnly, no releases)", async () => {
+    const { calls, config, handler, repo } = setup();
+    const res = await handler.handle({
+      repository: repo,
+      config,
+      discoverOnly: false,
+      releaseTargets: [],
+      openAiBacklogCount: 0,
+      recentIssueTitles: [],
+    });
+    assert.equal(res.success, true);
+    assert.equal(res.data?.discoveredIssueNumber, null);
+    assert.equal(calls.runJson, 0);
+    assert.equal(calls.createIssue, 0);
+  });
+
+  it("runs issue-discoverer when discoverOnly is true and within quota", async () => {
+    const { calls, config, handler, repo } = setup();
+    const res = await handler.handle({
+      repository: repo,
+      config,
+      discoverOnly: true,
+      releaseTargets: [],
+      openAiBacklogCount: 0,
+      recentIssueTitles: [],
+    });
+    assert.equal(res.success, true);
+    assert.equal(res.data?.discoveredIssueNumber?.getValue(), 401);
+    assert.equal(calls.runJson, 1);
+    assert.equal(calls.createIssue, 1);
+  });
+
+  it("runs issue-discoverer after successfully releasing at least one AI issue", async () => {
+    const { calls, config, handler, repo } = setup();
+    const res = await handler.handle({
+      repository: repo,
+      config,
+      releaseTargets: [{ issueNumber: new IssueNumber(244) }],
+      openAiBacklogCount: 0,
+      recentIssueTitles: [],
+    });
+    assert.equal(res.success, true);
+    assert.deepEqual(
+      res.data?.releasedIssueNumbers.map((n) => n.getValue()),
+      [244],
+    );
+    assert.equal(res.data?.discoveredIssueNumber?.getValue(), 401);
+    assert.equal(calls.runJson, 1);
+    assert.equal(calls.createIssue, 1);
+  });
+});

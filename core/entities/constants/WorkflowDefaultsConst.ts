@@ -83,6 +83,9 @@ export const RECENT_ISSUES_DISCOVERY_LIMIT = 25;
 export const PROJECT_V2_FIELDS_QUERY_LIMIT = 50;
 export const PROJECT_V2_ISSUE_LABELS_LIMIT = 50;
 export const MAX_BOARD_ITEMS_PAGES = 10;
+/** `addProjectV2ItemById` が already exists で失敗した後の projectItems 再検索の試行回数と線形バックオフ基準（read replica 遅延対策）。 */
+export const PROJECT_ITEM_RESEARCH_ATTEMPTS = 3;
+export const PROJECT_ITEM_RESEARCH_BACKOFF_MS = 500;
 export const REPO_PROJECTS_V2_QUERY_LIMIT = 20;
 
 export const GITHUB_API_BASE_URL = "https://api.github.com";
@@ -95,4 +98,7 @@ export const HTTP_STATUS_FORBIDDEN = 403;
 export const MS_PER_SECOND = 1_000;
 export const MAX_GRAPHQL_ERROR_PREVIEW_CHARS = 500;
 export const COREPACK_NPM_PACKAGE = "corepack@latest";
+export const CLAUDE_CODE_NPM_PACKAGE = "@anthropic-ai/claude-code";
+/** Claude Code CLI のキャッシュ先（`$HOME` からの相対サフィックス）。 */
+export const CLAUDE_CLI_CACHE_DIR_SUFFIX = "/.cache/ai-loop/claude-cli";
 export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;

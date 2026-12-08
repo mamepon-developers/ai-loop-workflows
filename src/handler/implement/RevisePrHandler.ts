@@ -66,10 +66,9 @@ export class RevisePrHandler implements IRevisePrHandler {
       if (dec.escalateToWait) {
         await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, false);
         if (linkedIssue) {
-          await this.kanbanPresenter.syncIssueKanban({
+          await this.kanbanPresenter.syncIssueLabels({
             repository: repo,
             issueNumber: linkedIssue.issueNumber,
-            board: config.board,
             status: KanbanStatus.Wait,
           });
           await this.issuePresenter.postWaitComment(
@@ -90,10 +89,9 @@ export class RevisePrHandler implements IRevisePrHandler {
     }
     await this.prPresenter.clearAutoReleaseGateLabels(repo, prNum);
     if (linkedIssue)
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: linkedIssue.issueNumber,
-        board: config.board,
         status: KanbanStatus.InProgress,
       });
     try {
@@ -250,10 +248,9 @@ export class RevisePrHandler implements IRevisePrHandler {
           linkedIssue.issueNumber,
           `🔄 **PR #${prNum.getValue()} のレビュー指摘（Round ${dec.iteration}/${dec.maxIterations}）を反映して Push しました**: ステータスを \`InReview\` へ戻し再監査を実行します。`,
         );
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
-          board: config.board,
           status: KanbanStatus.InReview,
         });
       }
@@ -267,10 +264,9 @@ export class RevisePrHandler implements IRevisePrHandler {
         .catch(() => {});
       if (linkedIssue) {
         await this.kanbanPresenter
-          .syncIssueKanban({
+          .syncIssueLabels({
             repository: repo,
             issueNumber: linkedIssue.issueNumber,
-            board: config.board,
             status: KanbanStatus.Wait,
           })
           .catch(() => {});
