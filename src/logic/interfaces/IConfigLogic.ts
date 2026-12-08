@@ -5,6 +5,7 @@ import type {
   PullRequestTemplatesDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
+import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 
 export interface IConfigLogic {
   parseConfigJson(
@@ -18,9 +19,11 @@ export interface IConfigLogic {
   normalizeRiskMatrix(raw?: Readonly<Record<string, unknown>>): RiskMatrixDto;
   normalizeMaxReviewIterations(raw: unknown): number;
   normalizeOutputLanguage(raw: unknown): string;
+  normalizeLocale(explicit: unknown, language?: string): SupportedLocale;
   normalizeBranches(raw?: Readonly<Record<string, unknown>>): BranchPatternsDto;
   normalizeTemplatePath(raw: unknown): string;
   normalizePullRequest(
     raw?: Readonly<Record<string, unknown>>,
+    locale?: SupportedLocale,
   ): PullRequestTemplatesDto;
 }

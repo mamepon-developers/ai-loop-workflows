@@ -13,6 +13,7 @@ import {
   DEFAULT_PACKAGE_MANAGER,
   DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
   DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
+  DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN,
   DEFAULT_PROTECTED_GLOBS,
 } from "../../../core/entities/constants/index.ts";
 import type {
@@ -22,6 +23,11 @@ import type {
   PullRequestTemplatesDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
+import {
+  DEFAULT_LOCALE,
+  resolveLocale,
+  type SupportedLocale,
+} from "../../../core/entities/i18n/index.ts";
 import { LabelName } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
@@ -160,6 +166,10 @@ export class ConfigLogic implements IConfigLogic {
     return trimmed(raw, DEFAULT_OUTPUT_LANGUAGE);
   }
 
+  normalizeLocale(explicit: unknown, language?: string): SupportedLocale {
+    return resolveLocale(explicit, language);
+  }
+
   normalizeBranches(
     raw?: Readonly<Record<string, unknown>>,
   ): BranchPatternsDto {
@@ -191,18 +201,20 @@ export class ConfigLogic implements IConfigLogic {
 
   normalizePullRequest(
     raw?: Readonly<Record<string, unknown>>,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): PullRequestTemplatesDto {
     const s = rec(raw),
       tpl = (v: unknown, def: string) => ({
         titleTemplate: trimmed(rec(v).titleTemplate, def),
         bodyTemplatePath: this.normalizeTemplatePath(rec(v).bodyTemplatePath),
-      });
+      }),
+      defaultProjectTitle =
+        locale === "en"
+          ? DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN
+          : DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE;
     return {
       issue: tpl(s.issue, DEFAULT_ISSUE_PR_TITLE_TEMPLATE),
-      projectIntegration: tpl(
-        s.projectIntegration,
-        DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
-      ),
+      projectIntegration: tpl(s.projectIntegration, defaultProjectTitle),
     };
   }
 
@@ -210,6 +222,8 @@ export class ConfigLogic implements IConfigLogic {
     raw: Readonly<Record<string, unknown>> = {},
   ): AiLoopConfigDto {
     const s = rec(raw),
+      language = this.normalizeOutputLanguage(s.language),
+      locale = this.normalizeLocale(s.locale, language),
       oidc = rec(rec(s.anthropic).oidc),
       b = rec(s.board),
       f = rec(b.fields),
@@ -219,7 +233,8 @@ export class ConfigLogic implements IConfigLogic {
       mb = l.maxOpenAiBacklogIssues;
     return {
       aiLabel: new LabelName(trimmed(s.aiLabel, DEFAULT_AI_LABEL)),
-      language: this.normalizeOutputLanguage(s.language),
+      language,
+      locale,
       anthropic: {
         oidc: {
           federationRuleId: str(oidc.federationRuleId, ""),
@@ -269,7 +284,7 @@ export class ConfigLogic implements IConfigLogic {
         focusAreas: strArr(l.focusAreas, []),
       },
       branches: this.normalizeBranches(rec(s.branches)),
-      pullRequest: this.normalizePullRequest(rec(s.pullRequest)),
+      pullRequest: this.normalizePullRequest(rec(s.pullRequest), locale),
     };
   }
 }

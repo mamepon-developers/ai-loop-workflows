@@ -1,3 +1,4 @@
+import type { SupportedLocale } from "../i18n/index.ts";
 import type {
   KanbanStatusValue,
   LabelName,
@@ -81,6 +82,7 @@ export interface PullRequestTemplatesDto {
 export interface AiLoopConfigDto {
   readonly aiLabel: LabelName;
   readonly language: string;
+  readonly locale: SupportedLocale;
   readonly anthropic: AnthropicConfigDto;
   readonly board: BoardConfigDto;
   readonly nodeVersion: string;
