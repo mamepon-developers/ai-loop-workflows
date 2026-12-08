@@ -235,18 +235,33 @@ TypeScript は `tsx`（InversifyJS デコレータ対応）で直接実行しま
 `core/` は全レイヤーから参照できますが、`core/` から `src/` へは依存しません。`logic` は外部 I/O（FS / HTTP / Shell / `process.env`）を一切持たない純粋判定層で、外部への書き込みは `presenter`（GitHub API）、Claude との通信は `repository`（Claude Code CLI / Anthropic OIDC）だけが行います。
 
 ```mermaid
-flowchart TB
-    WF["reusable-*.yml"] --> STAGES["src/stages/*.ts<br/>(薄い起動シム)"]
-    STAGES -->|"createContainer()"| DI["src/di.config.ts<br/>(Composition Root)"]
-    DI -. "interfaces/I*.ts と implement/*.ts を結合" .-> ROUTER
-    STAGES -->|"run(stage)"| ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"]
-    ROUTER --> HANDLER["handler<br/>*Handler (11)"]
-    HANDLER --> LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
-    HANDLER --> PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
-    HANDLER --> REPOSITORY["repository<br/>ClaudeRepository / OidcAuthProvider"]
-    ROUTER -->|"現在状態の取得"| GH[("GitHub API")]
-    PRESENTER -->|"Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT"| GH
-    REPOSITORY --> CLAUDE[("Claude Code CLI / Anthropic OIDC")]
+block-beta
+    columns 5
+
+    WF["reusable-*.yml"] space:3 GH[("GitHub API")]
+    space:5
+    STAGES["src/stages/*.ts<br/>(薄い起動シム)"] space:4
+    space:5
+    DI["src/di.config.ts<br/>(Composition Root)"] space:4
+    space:5
+    ROUTER["router<br/>WorkflowRouter / GitHubContextLoader"] space:3 PRESENTER["presenter<br/>Issue / PullRequest / Kanban / ActionOutput"]
+    space:5
+    space:2 HANDLER["handler<br/>*Handler (11)"] space LOGIC["logic<br/>*Logic (純粋関数・I/O なし)"]
+    space:5
+    space:2 REPOSITORY["repository<br/>ClaudeRepository / OidcAuthProvider"] space:2
+    space:5
+    space:2 CLAUDE[("Claude Code CLI / Anthropic OIDC")] space:2
+
+    WF --> STAGES
+    STAGES -- "createContainer()" --> DI
+    DI -- "interfaces/I*.ts と implement/*.ts を結合" --> ROUTER
+    ROUTER --> HANDLER
+    HANDLER --> LOGIC
+    HANDLER --> PRESENTER
+    HANDLER --> REPOSITORY
+    ROUTER -- "現在状態の取得" --> GH
+    PRESENTER -- "Issue / PR / ラベル / Projects v2 / GITHUB_OUTPUT" --> GH
+    REPOSITORY --> CLAUDE
 ```
 
 ### 5.2 実行シーケンス（例: `write-spec`）
