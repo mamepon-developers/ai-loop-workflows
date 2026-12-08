@@ -103,6 +103,23 @@ describe("branch naming / PR template documentation", () => {
     }
   });
 
+  it("README documents Projects v2 built-in workflows to turn ON and OFF", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const expected of [
+      "`Auto-add to project`",
+      "`Item added to project`（Status: Backlog）",
+      "`Item closed`",
+      "`Pull request merged`",
+      "`Code review approved`",
+      "`Code changes requested`",
+    ]) {
+      assert.ok(readme.includes(expected), `README should mention ${expected}`);
+    }
+    assert.match(readme, /\| `Item closed` \| \*\*OFF\*\* \|/);
+    assert.match(readme, /Projects v2 標準の Workflows[^\n]*\*\*OFF\*\*/);
+    assert.match(readme, /`Release`[^\n]*`Wait`[^\n]*上書き/);
+  });
+
   it("starter CLAUDE.md describes branch names via branches.* settings", () => {
     const claudeMd = readRepoFile(
       REPO_ROOT,

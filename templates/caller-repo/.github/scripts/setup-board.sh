@@ -308,6 +308,13 @@ console.log(`Board configured successfully: ${project.url} (projectNumber: ${pro
 console.log(
   `  Next step: Open ${project.url} → "..." (top-right) → "Workflows", and enable:\n` +
     `    1. "Auto-add to project" (repository: ${repoOwner}/${repoName}, filter: is:issue is:open)\n` +
-    `    2. "Item added to project" (Set value → Status: Backlog)`,
+    `    2. "Item added to project" (Set value → Status: Backlog)\n` +
+    `  Then disable (turn OFF) the following built-in workflows:\n` +
+    `    - "Item closed"\n` +
+    `    - "Pull request merged"\n` +
+    `    - "Code review approved"\n` +
+    `    - "Code changes requested"\n` +
+    `    (If left ON, they overwrite the Status set by ai-loop's label sync,\n` +
+    `     e.g. "Release" on issue close or "Wait" on errors.)`,
 );
 EOF
