@@ -3,6 +3,7 @@ import type {
   IssueNumber,
   LabelName,
   PullRequestNumber,
+  RepositorySlug,
 } from "../vo/index.ts";
 
 /** Tracker-agnostic open/closed state of an issue or pull request. */
@@ -55,3 +56,33 @@ export interface ClientUpdatePullRequestInputDto {
 export type ClientCreatePullRequestResultDto =
   | { readonly kind: "created"; readonly pullRequest: ClientPullRequestRefDto }
   | { readonly kind: "conflict"; readonly error?: unknown };
+
+export interface ClientBoardFieldOptionDto {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface ClientBoardFieldDto {
+  readonly id: string;
+  readonly name: string;
+  readonly options: readonly ClientBoardFieldOptionDto[];
+}
+
+export interface ClientBoardDto {
+  readonly id: string;
+  readonly number: number;
+  readonly fields: readonly ClientBoardFieldDto[];
+}
+
+export interface ClientResolveBoardInputDto {
+  readonly repository: RepositorySlug;
+  readonly owner?: string;
+  readonly projectNumber?: number | null;
+}
+
+export interface ClientUpdateSingleSelectFieldInputDto {
+  readonly boardId: string;
+  readonly itemId: string;
+  readonly fieldId: string;
+  readonly optionId: string;
+}

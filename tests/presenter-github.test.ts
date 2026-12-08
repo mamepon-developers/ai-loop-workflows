@@ -26,6 +26,7 @@ import {
 } from "../core/entities/vo/index.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
+import { GitHubProjectBoardApi } from "../src/client/implement/GitHubProjectBoardApi.ts";
 import { GitHubPullRequestApi } from "../src/client/implement/GitHubPullRequestApi.ts";
 import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
@@ -147,6 +148,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       [DI_TYPES.ClientLabelApi, GitHubLabelApi],
       [DI_TYPES.ClientIssueApi, GitHubIssueApi],
       [DI_TYPES.ClientPullRequestApi, GitHubPullRequestApi],
+      [DI_TYPES.ClientBoardApi, GitHubProjectBoardApi],
       [DI_TYPES.KanbanPresenter, KanbanPresenter],
       [DI_TYPES.IssuePresenter, IssuePresenter],
       [DI_TYPES.PullRequestPresenter, PullRequestPresenter],

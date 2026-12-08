@@ -19,6 +19,7 @@ export const DI_TYPES = {
   ClientLabelApi: Symbol.for("DI.ClientLabelApi"),
   ClientIssueApi: Symbol.for("DI.ClientIssueApi"),
   ClientPullRequestApi: Symbol.for("DI.ClientPullRequestApi"),
+  ClientBoardApi: Symbol.for("DI.ClientBoardApi"),
   IssuePresenter: Symbol.for("DI.IssuePresenter"),
   PullRequestPresenter: Symbol.for("DI.PullRequestPresenter"),
   KanbanPresenter: Symbol.for("DI.KanbanPresenter"),
