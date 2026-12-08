@@ -23,4 +23,28 @@ export const jaMessages: MessageCatalog = {
     baseBranch: string,
   ): string =>
     `> 🔀 親 Project #${parentIssueNumber} の統合ブランチ向け PR です（base: \`${baseBranch}\`）。`,
+  allowedRiskCellSeparator: "・",
+  noAllowedRiskCells: "なし（すべて人間判断）",
+  gate1HumanDecisionLabelReason: (label: string): string =>
+    `\`${label}\` ラベルが付与されているため、人間の対応が必要です。`,
+  gate1RiskOutsideAllowedMatrixReason: (allowedCells: string): string =>
+    `リスク判定（Impact × Severity）が AI 自動実装の許可範囲外のため、人間の対応が必要です（許可: ${allowedCells}）。`,
+  gate2VerdictEligibleHeader: (impact: string, severity: string): string =>
+    `✅ **AI Review Gate: Auto-Release Eligible (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2VerdictWaitHeader: (impact: string, severity: string): string =>
+    `🛑 **AI Review Gate: Escalated to Wait (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2NextStepEligible:
+    "人間のレビュアーがこのPRを **Approve** すると、自動的に `Release` レーンへ移動し、マージ＆リリース検証が実行されます。",
+  gate2NextStepWait:
+    "リスク基準超過または仕様確認事項が検出されたため、カンバンを **`Wait`** に移動しました。",
+  humanCommentHeading: (
+    index: number | string,
+    author: string,
+    createdAt?: string | null,
+  ): string =>
+    `### コメント ${index}: @${author}${createdAt ? ` (${createdAt})` : ""}`,
+  commentTruncatedSuffix: "...(長文のため省略)",
+  noSupplementalComments: "(補足コメントなし)",
+  omittedOlderCommentsNotice: (count: number | string): string =>
+    `*(古いコメント ${count} 件は文字数上限のため省略されました)*`,
 };

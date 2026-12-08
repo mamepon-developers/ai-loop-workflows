@@ -23,4 +23,28 @@ export const enMessages: MessageCatalog = {
     baseBranch: string,
   ): string =>
     `> 🔀 This PR targets the integration branch of parent Project #${parentIssueNumber} (base: \`${baseBranch}\`).`,
+  allowedRiskCellSeparator: ", ",
+  noAllowedRiskCells: "none (all require human decision)",
+  gate1HumanDecisionLabelReason: (label: string): string =>
+    `Human action is required because the \`${label}\` label is attached.`,
+  gate1RiskOutsideAllowedMatrixReason: (allowedCells: string): string =>
+    `Risk level (Impact × Severity) is outside the allowed matrix for autonomous AI implementation; human action is required (allowed: ${allowedCells}).`,
+  gate2VerdictEligibleHeader: (impact: string, severity: string): string =>
+    `✅ **AI Review Gate: Auto-Release Eligible (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2VerdictWaitHeader: (impact: string, severity: string): string =>
+    `🛑 **AI Review Gate: Escalated to Wait (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2NextStepEligible:
+    "Once a human reviewer **Approves** this PR, it will automatically move to the `Release` lane for merge and release verification.",
+  gate2NextStepWait:
+    "Moved Kanban status to **`Wait`** because risk thresholds were exceeded or specification alignment requires review.",
+  humanCommentHeading: (
+    index: number | string,
+    author: string,
+    createdAt?: string | null,
+  ): string =>
+    `### Comment ${index}: @${author}${createdAt ? ` (${createdAt})` : ""}`,
+  commentTruncatedSuffix: "...(truncated due to length)",
+  noSupplementalComments: "(no supplemental comments)",
+  omittedOlderCommentsNotice: (count: number | string): string =>
+    `*(${count} older comment(s) omitted due to character limit)*`,
 };
