@@ -1,8 +1,11 @@
 import type {
   ClientCreatedIssueDto,
   ClientCreateIssueInputDto,
+  ClientIssueCommentDto,
   ClientIssueDto,
+  ClientIssueEventDto,
   ClientLinkSubIssueInputDto,
+  ClientListIssuesOptionsDto,
 } from "../../../core/entities/dto/index.ts";
 import type {
   IssueNumber,
@@ -14,6 +17,18 @@ export interface IClientIssueApi {
     repository: RepositorySlug,
     issueNumber: IssueNumber,
   ): Promise<ClientIssueDto>;
+  listEvents(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+  ): Promise<ClientIssueEventDto[]>;
+  listComments(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+  ): Promise<ClientIssueCommentDto[]>;
+  listByLabels(
+    repository: RepositorySlug,
+    options?: ClientListIssuesOptionsDto,
+  ): Promise<ClientIssueDto[]>;
   createComment(
     repository: RepositorySlug,
     issueNumber: IssueNumber,

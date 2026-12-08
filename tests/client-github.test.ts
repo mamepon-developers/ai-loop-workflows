@@ -785,3 +785,65 @@ describe("Client layer — GitHubActionsRunContext", () => {
     }
   });
 });
+
+describe("Client layer — GitHubIssueApi read operations", () => {
+  it("getIssue, listEvents, listComments, and listByLabels issue expected REST paths and filter PR rows", async () => {
+    const paths: string[] = [];
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string): Promise<T> {
+        paths.push(path);
+        if (path === "/repos/org/repo/issues/275")
+          return {
+            number: 275,
+            node_id: "I_275",
+            state: "CLOSED",
+            title: "Read API",
+            body: "body",
+            labels: [{ name: "AI" }],
+            parent_issue_url:
+              "https://api.github.com/repos/org/repo/issues/261",
+            sub_issues_summary: { total: 2 },
+          } as T;
+        if (path.includes("/events?"))
+          return [{ id: 1, event: "labeled" }] as T;
+        if (path.includes("/comments?")) return [{ body: "note" }] as T;
+        if (path.includes("/issues?"))
+          return [
+            { number: 10, title: "Issue 10", labels: ["AI"] },
+            { number: 11, title: "PR 11", pull_request: { url: "u" } },
+          ] as T;
+        return [] as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubIssueApi(http),
+      repo = new RepositorySlug("org/repo"),
+      num = new IssueNumber(275);
+
+    const got = await api.getIssue(repo, num);
+    assert.equal(got.state, "closed");
+    assert.equal(got.hasParent, true);
+    assert.equal(got.subIssueCount, 2);
+    assert.equal((await api.listEvents(repo, num))[0]?.event, "labeled");
+    assert.equal((await api.listComments(repo, num))[0]?.body, "note");
+    const byLabels = await api.listByLabels(repo, {
+      state: "open",
+      labels: ["status:backlog", new LabelName("AI")],
+      limit: 100,
+    });
+    assert.deepEqual(
+      byLabels.map((i) => i.issueNumber.getValue()),
+      [10],
+    );
+    await api.listByLabels(repo, { state: "all", limit: 30 });
+    assert.deepEqual(paths, [
+      "/repos/org/repo/issues/275",
+      "/repos/org/repo/issues/275/events?per_page=100",
+      "/repos/org/repo/issues/275/comments?per_page=100",
+      "/repos/org/repo/issues?state=open&labels=status%3Abacklog%2CAI&per_page=100",
+      "/repos/org/repo/issues?state=all&per_page=30",
+    ]);
+  });
+});

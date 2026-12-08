@@ -19,6 +19,7 @@ import {
 import type {
   AiLoopConfigDto,
   ClientEventPayloadDto,
+  ClientIssueDto,
   ClientItemStateDto,
   IssueContextDto,
   PullRequestContextDto,
@@ -34,6 +35,7 @@ import {
   PullRequestNumber,
   type RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
+import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientRunContext } from "../../client/interfaces/IClientRunContext.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { AdvanceParentProjectContextDto } from "../../handler/interfaces/IAdvanceParentProjectHandler.ts";
@@ -65,18 +67,6 @@ import type {
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
 import type { IGitHubContextLoader } from "../interfaces/IGitHubContextLoader.ts";
 
-type RawIssue = {
-  number: number;
-  node_id?: string;
-  id?: number;
-  title?: string;
-  body?: string | null;
-  state?: string;
-  pull_request?: unknown;
-  parent_issue_url?: string | null;
-  sub_issues_summary?: { total?: number };
-  labels?: ReadonlyArray<{ readonly name?: string } | string>;
-};
 type RawPullRequest = {
   number: number;
   state?: string;
@@ -86,7 +76,7 @@ type RawPullRequest = {
   mergeable_state?: string | null;
   head: { ref: string };
   base: { ref: string };
-  labels?: RawIssue["labels"];
+  labels?: ReadonlyArray<{ readonly name?: string } | string>;
 };
 type GqlIssueNode = {
   id?: string;
@@ -109,7 +99,9 @@ const TRACKED_PREFIXES = [
 ] as const;
 const toState = (s?: string): ClientItemStateDto =>
   String(s ?? "open").toLowerCase() === "closed" ? "closed" : "open";
-const extractNames = (labels?: RawIssue["labels"]): string[] =>
+const extractNames = (
+  labels?: ReadonlyArray<{ readonly name?: string } | string>,
+): string[] =>
   (labels ?? [])
     .map((l) => (typeof l === "string" ? l : (l?.name ?? "")))
     .map((s) => s.trim())
@@ -141,6 +133,8 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
     @inject(DI_TYPES.ClientRunContext)
     private readonly runContext: IClientRunContext,
+    @inject(DI_TYPES.ClientIssueApi)
+    private readonly issueApi: IClientIssueApi,
     @inject(DI_TYPES.ProcessEnv) @optional() env?: NodeJS.ProcessEnv,
   ) {
     this.env = env ?? {};
@@ -222,20 +216,18 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     num: IssueNumber,
     events?: readonly IssueEventInputDto[],
     triggerLabel = "",
-  ): Promise<{ dto: IssueContextDto; raw: RawIssue }> {
-    const raw = await this.http.rest<RawIssue>(
-      `/repos/${repo.getValue()}/issues/${num.getValue()}`,
-    );
+  ): Promise<{ dto: IssueContextDto; raw: ClientIssueDto }> {
+    const raw = await this.issueApi.getIssue(repo, num);
     return {
       raw,
       dto: this.toIssueDto(
         repo,
         {
-          number: raw.number,
+          number: raw.issueNumber.getValue(),
           title: raw.title,
           body: raw.body,
           state: raw.state,
-          labels: extractNames(raw.labels),
+          labels: raw.labels,
         },
         events,
         triggerLabel,
@@ -249,7 +241,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     triggerLabel = "",
   ): Promise<{
     dto: IssueContextDto;
-    raw: RawIssue;
+    raw: ClientIssueDto;
     events: IssueEventInputDto[];
     fromEvent: boolean;
   }> {
@@ -257,9 +249,23 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       const names = extractNames(ev.issue.labels),
         events = needsEventsForDisambiguation(names, triggerLabel)
           ? await this.fetchIssueEvents(repo, num)
-          : [];
+          : [],
+        raw: ClientIssueDto = {
+          issueNumber: num,
+          nodeId: ev.issue.node_id ?? "",
+          state: toState(ev.issue.state),
+          title: ev.issue.title ?? "",
+          body: ev.issue.body ?? "",
+          labels: names,
+          isPullRequest: Boolean(ev.issue.pull_request),
+          hasParent:
+            ev.issue.parent_issue_url === undefined
+              ? undefined
+              : Boolean(ev.issue.parent_issue_url),
+          subIssueCount: ev.issue.sub_issues_summary?.total,
+        };
       return {
-        raw: ev.issue,
+        raw,
         events,
         fromEvent: true,
         dto: this.toIssueDto(
@@ -284,17 +290,13 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     repo: RepositorySlug,
     num: IssueNumber,
   ): Promise<IssueEventInputDto[]> {
-    return this.http.rest<IssueEventInputDto[]>(
-      `/repos/${repo.getValue()}/issues/${num.getValue()}/events?per_page=${GITHUB_MAX_PER_PAGE}`,
-    );
+    return this.issueApi.listEvents(repo, num);
   }
   private fetchIssueComments(
     repo: RepositorySlug,
     num: IssueNumber,
   ): Promise<IssueCommentInputDto[]> {
-    return this.http.rest<IssueCommentInputDto[]>(
-      `/repos/${repo.getValue()}/issues/${num.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
-    );
+    return this.issueApi.listComments(repo, num);
   }
   private async fetchHierarchy(
     repo: RepositorySlug,
@@ -445,16 +447,16 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       ev,
       triggerLabel,
     );
-    // Only an explicit `null` means "no parent"; a missing field (undefined) must still be explored.
-    const mayHaveParent = raw.parent_issue_url !== null;
+    // Only an explicit `false` (`parent_issue_url: null`) means "no parent"; `undefined` must still be explored.
+    const mayHaveParent = raw.hasParent !== false;
     return {
       issue: dto,
       config,
       eventAction,
       triggerLabel,
       issueEvents: events,
-      hasParent: Boolean(raw.parent_issue_url),
-      subIssueCount: raw.sub_issues_summary?.total ?? 0,
+      hasParent: Boolean(raw.hasParent),
+      subIssueCount: raw.subIssueCount ?? 0,
       // Resolved lazily after the Kanban sync so the hierarchy reflects the updated labels.
       loadParentAdvanceContext: mayHaveParent
         ? () => this.buildParentAdvanceContext(repo, config, num, undefined, ev)
@@ -476,20 +478,18 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         this.resolveDefaultBranch(repo, ev),
       ]);
     const h =
-      !fromEvent && raw.sub_issues_summary?.total === undefined
+      !fromEvent && raw.subIssueCount === undefined
         ? await this.fetchHierarchy(repo, num)
         : null;
     return {
       issue: dto,
-      issueNodeId: raw.node_id,
+      issueNodeId: raw.nodeId || undefined,
       config,
       defaultBranch,
       issueEvents: events,
       issueComments: comments,
-      hasParent: h ? Boolean(h.parent) : Boolean(raw.parent_issue_url),
-      existingSubIssueCount: h
-        ? h.subIssues.length
-        : (raw.sub_issues_summary?.total ?? 0),
+      hasParent: h ? Boolean(h.parent) : Boolean(raw.hasParent),
+      existingSubIssueCount: h ? h.subIssues.length : (raw.subIssueCount ?? 0),
       runUrl: this.runUrl(repo),
       reloadParentBody: async () => (await this.fetchIssue(repo, num)).dto.body,
     };
@@ -512,7 +512,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         : this.fetchIssueComments(repo, num),
     ]);
     const h =
-      !fromEvent && raw.sub_issues_summary?.total === undefined
+      !fromEvent && raw.subIssueCount === undefined
         ? await this.fetchHierarchy(repo, num)
         : null;
     const reloadLatestState = async () => {
@@ -526,7 +526,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
           ? this.toIssueDto(
               repo,
               {
-                number: fresh.raw.number,
+                number: fresh.raw.issueNumber.getValue(),
                 title: fresh.raw.title,
                 body: fresh.raw.body,
                 state: fresh.raw.state,
@@ -537,17 +537,15 @@ export class GitHubContextLoader implements IGitHubContextLoader {
           : fresh.dto;
       return {
         issue,
-        hasParent: Boolean(fresh.raw.parent_issue_url),
-        subIssueCount: fresh.raw.sub_issues_summary?.total ?? 0,
+        hasParent: Boolean(fresh.raw.hasParent),
+        subIssueCount: fresh.raw.subIssueCount ?? 0,
         issueEvents: freshEvents,
       };
     };
     return {
       issue: dto,
-      hasParent: h ? Boolean(h.parent) : Boolean(raw.parent_issue_url),
-      subIssueCount: h
-        ? h.subIssues.length
-        : (raw.sub_issues_summary?.total ?? 0),
+      hasParent: h ? Boolean(h.parent) : Boolean(raw.hasParent),
+      subIssueCount: h ? h.subIssues.length : (raw.subIssueCount ?? 0),
       issueEvents: events,
       config,
       eventAction,
@@ -571,9 +569,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         this.resolveDefaultBranch(repo, ev),
       ]);
     const h =
-      !fromEvent || raw.parent_issue_url
-        ? await this.fetchHierarchy(repo, num)
-        : null;
+      !fromEvent || raw.hasParent ? await this.fetchHierarchy(repo, num) : null;
     const parentEvents =
       h?.parent &&
       needsEventsForDisambiguation(h.parent.labels.map((l) => l.getValue()))
@@ -795,17 +791,16 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
-      slug = repo.getValue(),
       ai = config.aiLabel.getValue(),
       discoverOnly = this.env.STAGE_DISCOVER_ONLY === "true",
       releaseTargets: ReleaseTargetInputDto[] = [];
     if (!discoverOnly) {
-      const relRaw = await this.http.rest<RawIssue[]>(
-        `/repos/${slug}/issues?state=open&labels=${encodeURIComponent(`${LABEL_STATUS_RELEASE},${ai}`)}&per_page=${RELEASE_ISSUES_QUERY_LIMIT}`,
-      );
-      let nums = relRaw
-        .filter((i) => !i.pull_request)
-        .map((i) => new IssueNumber(i.number));
+      const relRaw = await this.issueApi.listByLabels(repo, {
+        state: "open",
+        labels: [LABEL_STATUS_RELEASE, ai],
+        limit: RELEASE_ISSUES_QUERY_LIMIT,
+      });
+      let nums = relRaw.map((i) => i.issueNumber);
       if (nums.length === 0) {
         const commitMsg =
             ev?.head_commit?.message ||
@@ -818,7 +813,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
               new IssueNumber(Number(m[1])),
             );
             if (
-              !cand.raw.pull_request &&
+              !cand.raw.isPullRequest &&
               this.riskLogic.hasLabel(cand.dto.labels, config.aiLabel)
             )
               nums = [cand.dto.issueNumber];
@@ -845,23 +840,23 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       };
     }
     const [backlog, recent] = await Promise.all([
-      this.http.rest<RawIssue[]>(
-        `/repos/${slug}/issues?state=open&labels=${encodeURIComponent(`${LABEL_STATUS_BACKLOG},${ai}`)}&per_page=${AI_BACKLOG_ISSUES_QUERY_LIMIT}`,
-      ),
-      this.http.rest<RawIssue[]>(
-        `/repos/${slug}/issues?state=all&per_page=${RECENT_ISSUES_DISCOVERY_LIMIT}`,
-      ),
+      this.issueApi.listByLabels(repo, {
+        state: "open",
+        labels: [LABEL_STATUS_BACKLOG, ai],
+        limit: AI_BACKLOG_ISSUES_QUERY_LIMIT,
+      }),
+      this.issueApi.listByLabels(repo, {
+        state: "all",
+        limit: RECENT_ISSUES_DISCOVERY_LIMIT,
+      }),
     ]);
     return {
       repository: repo,
       config,
       discoverOnly,
       releaseTargets,
-      openAiBacklogCount: backlog.filter((i) => !i.pull_request).length,
-      recentIssueTitles: recent
-        .filter((i) => !i.pull_request)
-        .map((i) => i.title ?? "")
-        .filter(Boolean),
+      openAiBacklogCount: backlog.length,
+      recentIssueTitles: recent.map((i) => i.title ?? "").filter(Boolean),
       sshDeploy,
       runUrl: this.runUrl(repo),
       loadParentAdvanceContext: (n) =>
