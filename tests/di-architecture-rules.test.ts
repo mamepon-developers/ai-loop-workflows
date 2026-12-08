@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { ErrorCode, ok } from "../core/entities/errors/index.ts";
+import { ErrorCode, fail, ok } from "../core/entities/errors/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
-import { createContainer } from "../src/di.config.ts";
+import { createContainer, runWorkflowStage } from "../src/di.config.ts";
 import type { IGitHubContextLoader } from "../src/router/interfaces/IGitHubContextLoader.ts";
 import {
   type IWorkflowRouter,
@@ -173,5 +173,111 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
           );
         }
       }
+  });
+
+  it("executes stages through Composition Root runWorkflowStage and logs/exits on failure", async () => {
+    const okContainer = createContainer({});
+    okContainer
+      .rebind<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
+      .toConstantValue({
+        run: async (stage) => ok(ErrorCode.Success, { stage }),
+      });
+    const okLogs: string[] = [];
+    const okExits: number[] = [];
+    const okRes = await runWorkflowStage("implement", {
+      container: okContainer,
+      logError: (msg) => okLogs.push(msg),
+      exitFn: (code) => okExits.push(code),
+    });
+    assert.equal(okRes.success, true);
+    assert.deepEqual(okRes.data, { stage: "implement" });
+    assert.deepEqual(okLogs, []);
+    assert.deepEqual(okExits, []);
+
+    const defaultContainerLogs: string[] = [];
+    const defaultContainerExits: number[] = [];
+    const unknownRes = await runWorkflowStage("invalid-stage" as never, {
+      env: {},
+      logError: (msg) => defaultContainerLogs.push(msg),
+      exitFn: (code) => defaultContainerExits.push(code),
+    });
+    assert.equal(unknownRes.success, false);
+    assert.deepEqual(defaultContainerLogs, [
+      '[invalid-stage] Unknown workflow stage: "invalid-stage"',
+    ]);
+    assert.deepEqual(defaultContainerExits, [1]);
+
+    const codeOnlyContainer = createContainer({});
+    codeOnlyContainer
+      .rebind<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
+      .toConstantValue({
+        run: async () => ({
+          success: false,
+          code: ErrorCode.InternalError,
+        }),
+      });
+    const codeOnlyLogs: string[] = [];
+    const codeOnlyExits: number[] = [];
+    const codeOnlyRes = await runWorkflowStage("write-spec", {
+      container: codeOnlyContainer,
+      logError: (msg) => codeOnlyLogs.push(msg),
+      exitFn: (code) => codeOnlyExits.push(code),
+    });
+    assert.equal(codeOnlyRes.success, false);
+    assert.deepEqual(codeOnlyLogs, [`[write-spec] ${ErrorCode.InternalError}`]);
+    assert.deepEqual(codeOnlyExits, [1]);
+
+    const msgFailContainer = createContainer({});
+    msgFailContainer
+      .rebind<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
+      .toConstantValue({
+        run: async () =>
+          fail(ErrorCode.ExternalServiceError, "rate limit exceeded"),
+      });
+    const msgLogs: string[] = [];
+    const msgExits: number[] = [];
+    await runWorkflowStage("sync-kanban", {
+      container: msgFailContainer,
+      logError: (msg) => msgLogs.push(msg),
+      exitFn: (code) => msgExits.push(code),
+    });
+    assert.deepEqual(msgLogs, ["[sync-kanban] rate limit exceeded"]);
+    assert.deepEqual(msgExits, [1]);
+  });
+
+  it("enforces src/stages/*.ts entrypoints delegate solely to Composition Root runWorkflowStage after ensureEngineTsconfig", () => {
+    const stagesDir = resolve(import.meta.dirname, "..", "src", "stages");
+    const files = readdirSync(stagesDir)
+      .filter((f) => f.endsWith(".ts"))
+      .sort();
+    assert.deepEqual(files, [...WORKFLOW_STAGES].map((s) => `${s}.ts`).sort());
+    for (const file of files) {
+      const stageName = file.replace(/\.ts$/, "");
+      const src = readFileSync(join(stagesDir, file), "utf8");
+      const specs = extractImports(src);
+      assert.deepEqual(
+        specs,
+        ["../../core/entities/utility/Paths.ts", "../di.config.ts"],
+        `Stage ${file} must only import Paths.ts and ../di.config.ts`,
+      );
+      const bootstrapIdx = src.indexOf(
+        "ensureEngineTsconfig(import.meta.filename)",
+      );
+      const dynamicDiIdx = src.indexOf('await import("../di.config.ts")');
+      assert.ok(
+        bootstrapIdx >= 0 && dynamicDiIdx > bootstrapIdx,
+        `Stage ${file} must dynamically import ../di.config.ts after ensureEngineTsconfig`,
+      );
+      assert.doesNotMatch(
+        src,
+        /\b(?:createContainer|DI_TYPES|WorkflowRouter|IWorkflowRouter|process\.exit)\b/,
+        `Stage ${file} must not assemble DI container or exit directly`,
+      );
+      assert.match(
+        src,
+        new RegExp(`await\\s+runWorkflowStage\\("${stageName}"\\)`),
+        `Stage ${file} must delegate to runWorkflowStage("${stageName}")`,
+      );
+    }
   });
 });

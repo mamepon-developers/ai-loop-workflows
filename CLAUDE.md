@@ -27,7 +27,7 @@ Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/li
   - `src/presenter/`: ワークフローの外部変更（`Handler -> GitHub`）。テンプレート整形と Issue / PR / ラベル / Projects v2 / `GITHUB_OUTPUT` の更新を専任で行う。
   - `src/repository/`: Claude との接続専任（`Handler <-> Claude`）。Anthropic OIDC 認証と Claude Code CLI（JSON 推論 / Agent 編集）実行のみを担う。
   - `src/logic/`: どことも接続しない純粋関数クラス群（`Handler <-> Logic`）。外部 I/O（FS / HTTP / Shell / `process.env`）は一切禁止し、`tests/` で単体テストを書くこと。
-  - `src/stages/`: `.github/workflows/reusable-*.yml` から起動されるエントリポイント（段階的移行完了後は `createContainer()` から `IWorkflowRouter` を呼ぶ薄い起動シムとする）。
+  - `src/stages/`: `.github/workflows/reusable-*.yml` から起動されるエントリポイント（`ensureEngineTsconfig` 実行後に `src/di.config.ts` の `runWorkflowStage` へ委譲する薄い起動シムとし、コンテナ構築や `IWorkflowRouter` 解決は Composition Root に集約する）。
 - **`prompts/` / `templates/`**: Claude Code プロンプト（`prompts/*.md`）、Issue/PR 本文テンプレート（`templates/github/**`）、および導入先リポジトリ向けスターター一式（`templates/caller-repo/**`）。公開仕様や設定項目を追加・変更した場合は `templates/caller-repo/**` と `README.md` の整合も保つこと。
 - **TypeScript 記述ルール**:
   - 相対インポートには必ず `.ts` 拡張子を明記すること（例: `import { ... } from "../../../core/entities/vo/index.ts";`）。
