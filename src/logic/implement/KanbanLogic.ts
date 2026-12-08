@@ -5,6 +5,11 @@ import {
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
 } from "../../../core/entities/constants/index.ts";
+import {
+  DEFAULT_LOCALE,
+  getMessages,
+  type SupportedLocale,
+} from "../../../core/entities/i18n/index.ts";
 import type {
   KanbanStatusValue,
   RiskLevelValue,
@@ -103,21 +108,23 @@ export class KanbanLogic implements IKanbanLogic {
   formatHumanIssueComments(
     comments: readonly IssueCommentInputDto[],
     maxTotalChars = 12_000,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): string {
-    const entries = comments
-      .filter((c) => {
-        const t = String(c.body ?? "").trim();
-        return (
-          Boolean(t) &&
-          !this.isBotLogin(c.user?.login, c.user?.type) &&
-          !this.isAutomatedSystemComment(t)
-        );
-      })
-      .map((c, i) => {
-        const raw = String(c.body ?? "").trim();
-        return `### コメント ${i + 1}: @${c.user?.login || "human"}${c.created_at ? ` (${c.created_at})` : ""}\n${raw.length > 4_000 ? `${raw.slice(0, 4_000)}\n...(長文のため省略)` : raw}`;
-      });
-    if (entries.length === 0) return "(補足コメントなし)";
+    const msg = getMessages(locale),
+      entries = comments
+        .filter((c) => {
+          const t = String(c.body ?? "").trim();
+          return (
+            Boolean(t) &&
+            !this.isBotLogin(c.user?.login, c.user?.type) &&
+            !this.isAutomatedSystemComment(t)
+          );
+        })
+        .map((c, i) => {
+          const raw = String(c.body ?? "").trim();
+          return `${msg.humanCommentHeading(i + 1, c.user?.login || "human", c.created_at)}\n${raw.length > 4_000 ? `${raw.slice(0, 4_000)}\n${msg.commentTruncatedSuffix}` : raw}`;
+        });
+    if (entries.length === 0) return msg.noSupplementalComments;
     const kept: string[] = [];
     let len = 0,
       omitted = 0;
@@ -137,7 +144,7 @@ export class KanbanLogic implements IKanbanLogic {
       len += sep + e.length;
     }
     return omitted > 0
-      ? `*(古いコメント ${omitted} 件は文字数上限のため省略されました)*\n\n${kept.join("\n\n")}`
+      ? `${msg.omittedOlderCommentsNotice(omitted)}\n\n${kept.join("\n\n")}`
       : kept.join("\n\n");
   }
 

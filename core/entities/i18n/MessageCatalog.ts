@@ -17,4 +17,25 @@ export interface MessageCatalog {
     parentIssueNumber: number | string,
     baseBranch: string,
   ) => string;
+  readonly allowedRiskCellSeparator: string;
+  readonly noAllowedRiskCells: string;
+  readonly gate1HumanDecisionLabelReason: (label: string) => string;
+  readonly gate1RiskOutsideAllowedMatrixReason: (
+    allowedCells: string,
+  ) => string;
+  readonly gate2VerdictEligibleHeader: (
+    impact: string,
+    severity: string,
+  ) => string;
+  readonly gate2VerdictWaitHeader: (impact: string, severity: string) => string;
+  readonly gate2NextStepEligible: string;
+  readonly gate2NextStepWait: string;
+  readonly humanCommentHeading: (
+    index: number | string,
+    author: string,
+    createdAt?: string | null,
+  ) => string;
+  readonly commentTruncatedSuffix: string;
+  readonly noSupplementalComments: string;
+  readonly omittedOlderCommentsNotice: (count: number | string) => string;
 }
