@@ -107,16 +107,16 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     if (config.guardrails.gate2.enabled === false) {
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, true);
       if (linkedIssue) {
-        await this.issuePresenter.postComment(
-          repo,
-          linkedIssue.issueNumber,
-          `✅ **AI Review Gate: Auto-Release Eligible（関門② 差分・リスク監査スキップ設定）**\n\nCI 品質検証を通過し PR #${prNum.getValue()} に \`auto-release:eligible\` を付与しました。`,
-        );
         await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
           status: KanbanStatus.InReview,
         });
+        await this.issuePresenter.postComment(
+          repo,
+          linkedIssue.issueNumber,
+          `✅ **AI Review Gate: Auto-Release Eligible（関門② 差分・リスク監査スキップ設定）**\n\nCI 品質検証を通過し PR #${prNum.getValue()} に \`auto-release:eligible\` を付与しました。`,
+        );
       }
       return ok(ErrorCode.Success, {
         outcome: "gate2_disabled_eligible",
@@ -159,6 +159,13 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       verdict.eligible,
     );
     if (linkedIssue) {
+      await this.kanbanPresenter.syncIssueLabels({
+        repository: repo,
+        issueNumber: linkedIssue.issueNumber,
+        status: verdict.nextStatus,
+        impact: verdict.impact,
+        severity: verdict.severity,
+      });
       await this.issuePresenter.postComment(
         repo,
         linkedIssue.issueNumber,
@@ -169,13 +176,6 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           aiReason: aiJudge.reason ?? "",
         }),
       );
-      await this.kanbanPresenter.syncIssueLabels({
-        repository: repo,
-        issueNumber: linkedIssue.issueNumber,
-        status: verdict.nextStatus,
-        impact: verdict.impact,
-        severity: verdict.severity,
-      });
     }
     return ok(ErrorCode.Success, { outcome: "evaluated", verdict });
   }

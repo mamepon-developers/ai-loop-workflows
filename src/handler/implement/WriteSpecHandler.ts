@@ -77,11 +77,8 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         status: elig.effectiveStatus,
       });
     }
-    await this.kanbanPresenter.syncIssueLabels({
-      repository: repo,
-      issueNumber: num,
-      status: KanbanStatus.Backlog,
-    });
+    // status:* ラベルは Claude 完了後（または catch 内）の 1 回に集約し、
+    // 本文未記載の段階で labeled イベント（spec-writer / kanban-sync）を誘発しない。
     try {
       const authorNotes = stripHtmlComments(issue.body).trim(),
         g = config.guardrails;
