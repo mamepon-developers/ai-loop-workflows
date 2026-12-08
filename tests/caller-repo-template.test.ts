@@ -132,6 +132,17 @@ describe("branch naming / PR template documentation", () => {
     assert.match(readme, /`Release`[^\n]*`Wait`[^\n]*上書き/);
   });
 
+  it("README defines the 3-tier workflow responsibility classification", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const heading of [
+      "GitHub Projects v2（カンバン）標準 Workflows でやるべき機能",
+      "GitHub Actions の決定論的コードでやるべき機能（Claude は使わない）",
+      "Claude（LLM）に実現させるべき機能",
+    ]) {
+      assert.ok(readme.includes(heading), `README should define ${heading}`);
+    }
+  });
+
   it("starter CLAUDE.md describes branch names via branches.* settings", () => {
     const claudeMd = readRepoFile(
       REPO_ROOT,

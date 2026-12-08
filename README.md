@@ -66,6 +66,61 @@ flowchart LR
 | **GitHub App（Bot）** | プロダクト側の Org | AI の操作を行う Bot アカウントです。ジョブごとに1時間だけ有効なトークンを発行します。PRやコミットは Bot 名義になるので、**人が自分で PRを Approve できます**（自分が作った PRは Approve できないため）。 |
 | **Anthropic（OIDC 認証）** | Anthropic Console | API キーを置かずに Claude を使うための仕組みです。GitHub Actions が発行する一時トークンを Anthropic 側で確認し、その場限りの認証情報を出します。API キーの管理やローテーションが要りません。 |
 
+### ワークフローの分類と責務分担
+
+このリポジトリでは、不要なランナー起動・カンバン二重更新・LLM トークン消費・推論ゆらぎを防ぐため、すべての処理を次の **3 つの層** に明確に分類して実装します。上位の層（標準機能 → 決定論的コード）で完結できる処理は下位の層（Claude）へ降ろしません。
+
+| 分類 | 選定基準（何を任せるか） | 実行基盤・コスト | 境界ルール（やらせないこと） |
+| :--- | :--- | :--- | :--- |
+| **1. GitHub Projects v2（カンバン）標準 Workflows でやるべき機能** | 設定ファイルやドメインルールに依存せず、GitHub 標準イベントだけで即時完結するカンバン登録と初期配置 | GitHub 標準機能（Actions ランナー起動ゼロ） | `Release` / `Done` / `Wait` などのドメイン固有ステータス遷移には関与させない（競合する標準項目は OFF） |
+| **2. GitHub Actions の決定論的コードでやるべき機能（Claude は使わない）** | 入力に対して結果が一意に決まるルール判定・ガードレール・状態遷移・Git / GitHub API 操作・コマンド実行 | GitHub Actions 上の TypeScript（LLM 呼び出し・CLI セットアップゼロ） | 決定論的にスキップ・`Wait` 退避・合格が確定する経路では Claude を起動しない |
+| **3. Claude（LLM）に実現させるべき機能** | コード読解・自然言語の解釈・設計／分割・コード生成／編集・意味的整合性の評価など、定型ルールで書けない推論と編集 | Claude Code CLI（必要な時点でのみ遅延起動） | 直接ラベルやカンバン・PR を操作させず、出力の検証と状態遷移は必ず決定論的コード側で行う |
+
+#### 1. GitHub Projects v2（カンバン）標準 Workflows でやるべき機能
+
+リポジトリ固有の設定（`.github/ai-loop.config.json`）やラベル体系を参照する必要がない、カンバンへの初期登録だけを担います。
+
+- **新規 Issue のカンバン自動追加**: `Auto-add to project`（フィルタ: `is:issue is:open`）でオープン時の Issue をカンバンへ登録する
+- **初期ステータス `Backlog` の付与**: `Item added to project`（`Status: Backlog`）で追加直後のカードを `Backlog` に置く
+- **OFF にする標準項目**: `Item closed` / `Pull request merged` / `Code review approved` / `Code changes requested` は **OFF** にします。単体・子 Issue の完了（`Release`）と親 `Project` の完了（`Done`）の区別や、エラー退避（`Wait`）の維持はドメインルールを伴うため、決定論的コード側に一本化します（[Step 3](#step-3-ラベルとカンバンの作成) を参照）。
+
+#### 2. GitHub Actions の決定論的コードでやるべき機能（Claude は使わない）
+
+同じ入力に対して常に同じ結果を返すべき制御・検査・外部 I/O を TypeScript（`router` / `handler` / `logic` / `presenter`）で担います。決定論的な条件だけで結果が確定する場合は Claude Code CLI のインストールも呼び出しも行いません。
+
+- **ラベル → カンバンの一方向同期（`kanban-sync.yml` / `SyncKanbanHandler`）**
+  - `status:*` / `impact:*` / `severity:*` の排他ラベル整理（最新ラベルのみ保持）
+  - Projects v2 GraphQL への書き込みの一本化（既存アイテム検索を優先し、アーカイブ解除または未登録時のみ追加したうえで Status / Impact / Severity を反映。他ステージの Handler はラベル更新のみを行う）
+  - Issue Close 時の完了ステータス振り分け（単体・子 Issue → `Release`、親 `Project` → `Done`）
+- **実行適格性・ガードレールの決定論的ゲート判定（`RiskLogic` / `DiffGuardrailLogic`）**
+  - 起動適格性チェック（`AI` ラベル有無、空本文・生成済みマーカー・`human-decision-required` ラベル有無、レビュー手直し回数上限 `maxReviewIterations` 判定）
+  - チェック①（実装前）のリスク表（`Impact × Severity`）照合と必須ラベル検査
+  - チェック②（PR 作成後）のハード制約検査（保護パス `protectedGlobs`、変更ファイル数 `maxChangedFiles`、変更行数 `maxChangedLines`、既存テスト削除禁止 `forbidTestDeletion`）およびハード違反時・AI 判定無効時の短絡評価
+- **環境構築・キャッシュ・品質ゲート実行（`ResolveCacheHandler` / `CacheLogic` / `ShellExecutor`）**
+  - パッケージマネージャ（`pnpm` / `yarn` / `npm`）および Claude Code CLI のキャッシュキー解決（CLI 本体のセットアップは `ClaudeRepositoryImpl` の実呼び出し直前まで遅延）
+  - `install` / `lint` / `typecheck` / `build` / `test` / `smokeTest` のコマンド実行と終了コード判定、AI 未編集ファイルに生じた既存フォーマッタ差分の巻き戻し
+- **Git / GitHub の定型操作と親 `Project` 進行管理（`Presenter` 層 / 各 `Handler`）**
+  - 作業ブランチ・統合ブランチの作成、コミット、Push、リベース試行、Squash Merge
+  - テンプレートを用いた Issue 本文・監査コメント・PR 本文の整形と作成／更新、受け入れ条件チェックボックスの反映、PR リンク挿入、レビュアー指定、`Wait` 退避処理
+  - 子 Issue の Sub-issues API 紐付け、全子 Issue の `Release` 到達検知による統合 PR 自動作成、スモークテスト通過後の `Release` Issue 完了クローズ、次期改善 Issue 起票のクォータ・起動条件（`discoverOnly` または完了 AI `Release` Issue あり）の判定
+
+#### 3. Claude（LLM）に実現させるべき機能
+
+コードベース全体の文脈理解、自然言語の要件・レビュー指摘の解釈、設計・コード編集、意味的な妥当性判断など、決定論的コードでは書けない **9 つの推論・編集タスク（`prompts/*.md`）** のみを担います。
+
+- **要件理解・仕様策定・タスク分割（読み取り専用ツール＋構造化 JSON 出力）**
+  - `project-decomposer.md`: 親 `Project` のコード調査と、ガードレール上限内に収まる自己完結した子 Issue 群への分割・人間担当タスクの切り分け
+  - `spec-writer.md`: 空本文 Issue・人間コメント・コード調査からの仕様書・受け入れ条件・初期 `Impact / Severity` の起草
+- **コード実装・レビュー修正・競合解消（ワークスペース編集エージェント）**
+  - `implementer.md`: 仕様書・`CLAUDE.md`・人間コメントに基づくコード実装と単体テスト追加
+  - `pr-reviser.md`: PR の `Request changes` 指摘（全体レビュー・インラインコメント）に基づくコード修正
+  - `conflict-resolver.md`: ベースブランチ更新時の Git リベース競合（保護パス以外）の解消
+- **意味的検証・要約・次期改善提案（読み取り専用ツール＋構造化 JSON 出力）**
+  - `acceptance-checker.md`: PR 作成前の実装差分とテスト結果が Issue の各受け入れ条件を実質的に満たしているかの検証（必須項目未達なら決定論的コード側で Push・PR 作成を止め `Wait` へ退避）
+  - `review-judge.md`: ハード制約を通過した実差分の意味的なリスク（`Impact / Severity`）再評価と、Issue 仕様からの逸脱有無の監査
+  - `revision-summarizer.md`: レビュー指摘に対して何をどう直したかの修正サマリーと各インラインスレッドへの返信文生成
+  - `issue-discoverer.md`: AI タスクのリリース完了後（または `discover_only` 手動実行時）の `focusAreas` 調査による、次の自律改善 Issue 候補の発見・提案
+
 ---
 
 ## 2. 基本の流れ
