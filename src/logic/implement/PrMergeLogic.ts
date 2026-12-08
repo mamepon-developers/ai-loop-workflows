@@ -359,9 +359,11 @@ export class PrMergeLogic implements IPrMergeLogic {
   >[0]): DiscoveryQuotaDecisionDto {
     if (loopConfig.enabled === false)
       return { shouldDiscover: false, reason: "Discovery disabled." };
-    const max = Number(
-      loopConfig.maxOpenAiBacklogIssues ?? DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
-    );
+    const raw: unknown = loopConfig.maxOpenAiBacklogIssues;
+    const max =
+      typeof raw === "number" && Number.isInteger(raw) && raw >= 0
+        ? raw
+        : DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES;
     return {
       shouldDiscover: openAiBacklogCount < max,
       reason: `${openAiBacklogCount}/${max}`,
