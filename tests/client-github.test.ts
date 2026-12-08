@@ -16,6 +16,7 @@ import {
 } from "../core/entities/vo/index.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
+import { GitHubProjectBoardApi } from "../src/client/implement/GitHubProjectBoardApi.ts";
 import { GitHubPullRequestApi } from "../src/client/implement/GitHubPullRequestApi.ts";
 
 type RecordedRestCall = { path: string; method: string; body?: unknown };
@@ -509,5 +510,94 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
         },
       },
     ]);
+  });
+});
+
+describe("Client layer — GitHubProjectBoardApi board resolution & field updates", () => {
+  it("resolveBoard falls back across repository -> user -> organization and updateSingleSelectField issues mutation", async () => {
+    const gql: Array<{ query: string; variables?: Record<string, unknown> }> =
+        [],
+      boardNode = (id: string, num: number) => ({
+        id,
+        number: num,
+        closed: false,
+        fields: {
+          nodes: [
+            {
+              id: "F_ST",
+              name: "Status",
+              options: [{ id: "O_RDY", name: "Ready" }],
+            },
+          ],
+        },
+      });
+    let hitAt: "repo" | "user" | "org" = "org";
+    const http: IGitHubHttpClient = {
+      async rest<T>(): Promise<T> {
+        throw new Error("unexpected rest");
+      },
+      async graphql<T>(
+        query: string,
+        variables?: Record<string, unknown>,
+      ): Promise<T> {
+        gql.push({ query, variables });
+        if (query.includes("repository("))
+          return {
+            repository: {
+              projectsV2: {
+                nodes: hitAt === "repo" ? [boardNode("PVT_repo", 3)] : [],
+              },
+            },
+          } as T;
+        if (query.includes("user(")) {
+          if (hitAt !== "user") throw new Error("not a user");
+          return { user: { projectV2: boardNode("PVT_user", 3) } } as T;
+        }
+        if (query.includes("organization("))
+          return {
+            organization: {
+              projectV2: hitAt === "org" ? boardNode("PVT_org", 3) : null,
+            },
+          } as T;
+        return {} as T;
+      },
+    };
+    const api = new GitHubProjectBoardApi(http),
+      repository = new RepositorySlug("acme/repo");
+
+    const orgBoard = await api.resolveBoard({
+      repository,
+      owner: "acme-org",
+      projectNumber: 3,
+    });
+    assert.equal(orgBoard?.id, "PVT_org");
+    assert.equal(orgBoard?.fields[0]?.options[0]?.id, "O_RDY");
+    assert.equal(gql.length, 3);
+    assert.match(gql[0].query, /repository\(/);
+    assert.match(gql[1].query, /user\(/);
+    assert.match(gql[2].query, /organization\(/);
+    assert.deepEqual(gql[2].variables, { o: "acme-org", num: 3 });
+
+    hitAt = "user";
+    assert.equal(
+      (await api.resolveBoard({ repository, projectNumber: 3 }))?.id,
+      "PVT_user",
+    );
+    hitAt = "repo";
+    assert.equal((await api.resolveBoard({ repository }))?.id, "PVT_repo");
+
+    await api.updateSingleSelectField({
+      boardId: "PVT_org",
+      itemId: "PVTI_1",
+      fieldId: "F_ST",
+      optionId: "O_RDY",
+    });
+    assert.match(gql.at(-1)?.query ?? "", /updateProjectV2ItemFieldValue/);
+    assert.deepEqual(gql.at(-1)?.variables, {
+      projectId: "PVT_org",
+      itemId: "PVTI_1",
+      fieldId: "F_ST",
+      optionId: "O_RDY",
+    });
   });
 });

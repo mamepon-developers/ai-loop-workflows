@@ -10,10 +10,7 @@ import {
   MAX_BOARD_ITEMS_PAGES,
   PROJECT_ITEM_RESEARCH_ATTEMPTS,
   PROJECT_ITEM_RESEARCH_BACKOFF_MS,
-  PROJECT_V2_FIELDS_QUERY_LIMIT,
-  REPO_PROJECTS_V2_QUERY_LIMIT,
 } from "../../../core/entities/constants/index.ts";
-import type { BoardConfigDto } from "../../../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../../../core/entities/utility/index.ts";
 import type {
   IssueNumber,
@@ -23,6 +20,7 @@ import type {
   RiskSeverity,
 } from "../../../core/entities/vo/index.ts";
 import { LabelName } from "../../../core/entities/vo/index.ts";
+import type { IClientBoardApi } from "../../client/interfaces/IClientBoardApi.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
@@ -31,22 +29,9 @@ import type {
   KanbanSyncRequestDto,
 } from "../interfaces/IKanbanPresenter.ts";
 
-type ProjectV2Node = {
-  id: string;
-  number: number;
-  closed?: boolean;
-  fields: {
-    nodes: Array<{
-      id?: string;
-      name?: string;
-      options?: Array<{ id: string; name: string }>;
-    } | null>;
-  };
-};
 const strOf = (l: LabelName | string): string =>
     l instanceof LabelName ? l.getValue() : String(l),
   normKey = (s: string): string => s.toLowerCase().replace(/[\s_-]+/g, "");
-const BOARD_FRAGMENT = `id number closed fields(first: ${PROJECT_V2_FIELDS_QUERY_LIMIT}) { nodes { ... on ProjectV2SingleSelectField { id name options { id name } } } }`;
 
 @injectable()
 export class KanbanPresenter implements IKanbanPresenter {
@@ -54,6 +39,8 @@ export class KanbanPresenter implements IKanbanPresenter {
     @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.ClientLabelApi)
     private readonly labelApi: IClientLabelApi,
+    @inject(DI_TYPES.ClientBoardApi)
+    private readonly boardApi: IClientBoardApi,
   ) {}
 
   /** 再検索バックオフ用の待機関数（テストでは差し替えて待機を省略できる）。 */
@@ -88,51 +75,6 @@ export class KanbanPresenter implements IKanbanPresenter {
         l.toLowerCase().startsWith(prefix) && l.toLowerCase() !== targetLower,
     ))
       await this.labelApi.removeLabel(repo, issueNumber, stale);
-  }
-
-  private async resolveBoard(
-    repo: string,
-    board: BoardConfigDto,
-    overrideNum?: number | null,
-  ): Promise<ProjectV2Node | null> {
-    const [repoOwner, repoName] = repo.split("/"),
-      target = overrideNum ?? board.projectNumber ?? null;
-    try {
-      const res = await this.http.graphql<{
-        repository?: { projectsV2?: { nodes?: Array<ProjectV2Node | null> } };
-      }>(
-        `query($o: String!, $n: String!) { repository(owner: $o, name: $n) { projectsV2(first: ${REPO_PROJECTS_V2_QUERY_LIMIT}) { nodes { ${BOARD_FRAGMENT} } } } }`,
-        { o: repoOwner, n: repoName },
-      );
-      const open = (res?.repository?.projectsV2?.nodes ?? []).filter(
-        (p): p is ProjectV2Node => Boolean(p && !p.closed),
-      );
-      if (target) {
-        const hit = open.find((p) => p.number === target);
-        if (hit) return hit;
-      } else if (open.length > 0) return open[0];
-    } catch {
-      /* fallback */
-    }
-    if (!target) return null;
-    const owner = board.owner || repoOwner,
-      u = await this.http
-        .graphql<{ user?: { projectV2?: ProjectV2Node } }>(
-          `query($o: String!, $num: Int!) { user(login: $o) { projectV2(number: $num) { ${BOARD_FRAGMENT} } } }`,
-          { o: owner, num: target },
-        )
-        .catch(() => null);
-    if (u?.user?.projectV2) return u.user.projectV2;
-    return (
-      (
-        await this.http.graphql<{
-          organization?: { projectV2?: ProjectV2Node };
-        }>(
-          `query($o: String!, $num: Int!) { organization(login: $o) { projectV2(number: $num) { ${BOARD_FRAGMENT} } } }`,
-          { o: owner, num: target },
-        )
-      )?.organization?.projectV2 ?? null
-    );
   }
 
   private async findProjectItemId(
@@ -295,8 +237,7 @@ export class KanbanPresenter implements IKanbanPresenter {
     impact,
     severity,
   }: KanbanSyncRequestDto): Promise<{ readonly projectItemId: string | null }> {
-    const slug = repository.getValue(),
-      issue = await this.fetchIssue(repository, issueNumber);
+    const issue = await this.fetchIssue(repository, issueNumber);
     await this.applyIssueLabels(
       repository,
       issueNumber,
@@ -305,7 +246,11 @@ export class KanbanPresenter implements IKanbanPresenter {
       impact,
       severity,
     );
-    const project = await this.resolveBoard(slug, board, projectNumberOverride);
+    const project = await this.boardApi.resolveBoard({
+      repository,
+      owner: board.owner,
+      projectNumber: projectNumberOverride ?? board.projectNumber ?? null,
+    });
     if (!project) return { projectItemId: null };
     const itemId = await this.ensureItemId(project.id, issue.nodeId);
     for (const [fieldName, optVal] of [
@@ -314,23 +259,18 @@ export class KanbanPresenter implements IKanbanPresenter {
       [board.fields.severity, severity ? severity.getValue() : ""],
     ] as const) {
       const field = optVal
-          ? project.fields.nodes.find(
-              (f) => f?.name && normKey(f.name) === normKey(fieldName),
-            )
+          ? project.fields.find((f) => normKey(f.name) === normKey(fieldName))
           : undefined,
-        option = field?.options?.find(
+        option = field?.options.find(
           (o) => normKey(o.name) === normKey(optVal),
         );
-      if (field?.id && option?.id)
-        await this.http.graphql(
-          `mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) { updateProjectV2ItemFieldValue(input: { projectId: $projectId, itemId: $itemId, fieldId: $fieldId, value: { singleSelectOptionId: $optionId } }) { projectV2Item { id } } }`,
-          {
-            projectId: project.id,
-            itemId,
-            fieldId: field.id,
-            optionId: option.id,
-          },
-        );
+      if (field && option)
+        await this.boardApi.updateSingleSelectField({
+          boardId: project.id,
+          itemId,
+          fieldId: field.id,
+          optionId: option.id,
+        });
     }
     return { projectItemId: itemId };
   }

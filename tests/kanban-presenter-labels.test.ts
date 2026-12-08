@@ -11,6 +11,7 @@ import {
   RiskSeverity,
 } from "../core/entities/vo/index.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
+import { GitHubProjectBoardApi } from "../src/client/implement/GitHubProjectBoardApi.ts";
 import { KanbanPresenter } from "../src/presenter/implement/KanbanPresenter.ts";
 
 const BOARD: BoardConfigDto = {
@@ -120,7 +121,11 @@ const count = (calls: string[], needle: string): number =>
   calls.filter((q) => q.includes(needle)).length;
 
 const buildKanbanPresenter = (http: IGitHubHttpClient): KanbanPresenter =>
-  new KanbanPresenter(http, new GitHubLabelApi(http));
+  new KanbanPresenter(
+    http,
+    new GitHubLabelApi(http),
+    new GitHubProjectBoardApi(http),
+  );
 
 describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => {
   it("syncIssueLabels updates exclusive labels via REST only and never calls GraphQL", async () => {

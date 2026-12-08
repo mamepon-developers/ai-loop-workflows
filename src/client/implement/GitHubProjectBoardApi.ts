@@ -1,0 +1,111 @@
+import { inject, injectable } from "inversify";
+import {
+  PROJECT_V2_FIELDS_QUERY_LIMIT,
+  REPO_PROJECTS_V2_QUERY_LIMIT,
+} from "../../../core/entities/constants/index.ts";
+import type {
+  ClientBoardDto,
+  ClientResolveBoardInputDto,
+  ClientUpdateSingleSelectFieldInputDto,
+} from "../../../core/entities/dto/index.ts";
+import type { IGitHubHttpClient } from "../../../core/entities/utility/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { IClientBoardApi } from "../interfaces/IClientBoardApi.ts";
+
+type ProjectV2Node = {
+  id: string;
+  number: number;
+  closed?: boolean;
+  fields: {
+    nodes: Array<{
+      id?: string;
+      name?: string;
+      options?: Array<{ id: string; name: string }>;
+    } | null>;
+  };
+};
+
+const BOARD_FRAGMENT = `id number closed fields(first: ${PROJECT_V2_FIELDS_QUERY_LIMIT}) { nodes { ... on ProjectV2SingleSelectField { id name options { id name } } } }`;
+
+const toBoardDto = (node: ProjectV2Node): ClientBoardDto => ({
+  id: node.id,
+  number: node.number,
+  fields: (node.fields?.nodes ?? [])
+    .filter((f): f is NonNullable<typeof f> & { id: string; name: string } =>
+      Boolean(f?.id && f?.name),
+    )
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      options: f.options ?? [],
+    })),
+});
+
+@injectable()
+export class GitHubProjectBoardApi implements IClientBoardApi {
+  constructor(
+    @inject(DI_TYPES.GitHubHttpClient)
+    private readonly http: IGitHubHttpClient,
+  ) {}
+
+  async resolveBoard({
+    repository,
+    owner: configuredOwner,
+    projectNumber,
+  }: ClientResolveBoardInputDto): Promise<ClientBoardDto | null> {
+    const [repoOwner, repoName] = repository.getValue().split("/"),
+      target = projectNumber ?? null;
+    try {
+      const res = await this.http.graphql<{
+        repository?: { projectsV2?: { nodes?: Array<ProjectV2Node | null> } };
+      }>(
+        `query($o: String!, $n: String!) { repository(owner: $o, name: $n) { projectsV2(first: ${REPO_PROJECTS_V2_QUERY_LIMIT}) { nodes { ${BOARD_FRAGMENT} } } } }`,
+        { o: repoOwner, n: repoName },
+      );
+      const open = (res?.repository?.projectsV2?.nodes ?? []).filter(
+        (p): p is ProjectV2Node => Boolean(p && !p.closed),
+      );
+      if (target) {
+        const hit = open.find((p) => p.number === target);
+        if (hit) return toBoardDto(hit);
+      } else if (open.length > 0) return toBoardDto(open[0]);
+    } catch {
+      /* fallback */
+    }
+    if (!target) return null;
+    const owner = configuredOwner || repoOwner,
+      u = await this.http
+        .graphql<{ user?: { projectV2?: ProjectV2Node } }>(
+          `query($o: String!, $num: Int!) { user(login: $o) { projectV2(number: $num) { ${BOARD_FRAGMENT} } } }`,
+          { o: owner, num: target },
+        )
+        .catch(() => null);
+    if (u?.user?.projectV2) return toBoardDto(u.user.projectV2);
+    const org = (
+      await this.http.graphql<{
+        organization?: { projectV2?: ProjectV2Node };
+      }>(
+        `query($o: String!, $num: Int!) { organization(login: $o) { projectV2(number: $num) { ${BOARD_FRAGMENT} } } }`,
+        { o: owner, num: target },
+      )
+    )?.organization?.projectV2;
+    return org ? toBoardDto(org) : null;
+  }
+
+  async updateSingleSelectField({
+    boardId,
+    itemId,
+    fieldId,
+    optionId,
+  }: ClientUpdateSingleSelectFieldInputDto): Promise<void> {
+    await this.http.graphql(
+      `mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) { updateProjectV2ItemFieldValue(input: { projectId: $projectId, itemId: $itemId, fieldId: $fieldId, value: { singleSelectOptionId: $optionId } }) { projectV2Item { id } } }`,
+      {
+        projectId: boardId,
+        itemId,
+        fieldId,
+        optionId,
+      },
+    );
+  }
+}
