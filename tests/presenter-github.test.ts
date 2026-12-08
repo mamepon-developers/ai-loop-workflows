@@ -301,6 +301,9 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         nodeId: "I_0",
         labels: [],
       }),
+      listEvents: async () => [],
+      listComments: async () => [],
+      listByLabels: async () => [],
       createComment: async (_repo, num, body) => {
         log.push(`comment:${num.getValue()}:${body.split("\n")[0]}`);
       },

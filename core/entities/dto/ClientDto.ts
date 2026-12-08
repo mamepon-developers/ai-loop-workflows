@@ -94,7 +94,35 @@ export type ClientAddBoardItemResultDto =
 export interface ClientIssueDto {
   readonly issueNumber: IssueNumber;
   readonly nodeId: string;
+  readonly state?: ClientItemStateDto;
+  readonly title?: string;
+  readonly body?: string;
   readonly labels: readonly string[];
+  readonly isPullRequest?: boolean;
+  readonly hasParent?: boolean;
+  readonly subIssueCount?: number;
+}
+
+export interface ClientIssueEventDto {
+  readonly id: number;
+  readonly event: string;
+  readonly created_at?: string;
+  readonly label?: { readonly name: string };
+}
+
+export interface ClientIssueCommentDto {
+  readonly body?: string | null;
+  readonly created_at?: string;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
+}
+
+export interface ClientListIssuesOptionsDto {
+  readonly state?: "open" | "closed" | "all";
+  readonly labels?: readonly (LabelName | string)[];
+  readonly limit?: number;
 }
 
 export interface ClientEventIssueDto {
