@@ -36,6 +36,6 @@ export const DI_TYPES = {
   PromoteReleaseHandler: Symbol.for("DI.PromoteReleaseHandler"),
   DeployAndDiscoverHandler: Symbol.for("DI.DeployAndDiscoverHandler"),
   ProcessEnv: Symbol.for("DI.ProcessEnv"),
-  GitHubContextLoader: Symbol.for("DI.GitHubContextLoader"),
+  WorkflowContextLoader: Symbol.for("DI.WorkflowContextLoader"),
   WorkflowRouter: Symbol.for("DI.WorkflowRouter"),
 } as const;

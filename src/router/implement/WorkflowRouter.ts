@@ -14,7 +14,7 @@ import type { IResolveCacheHandler } from "../../handler/interfaces/IResolveCach
 import type { IRevisePrHandler } from "../../handler/interfaces/IRevisePrHandler.ts";
 import type { ISyncKanbanHandler } from "../../handler/interfaces/ISyncKanbanHandler.ts";
 import type { IWriteSpecHandler } from "../../handler/interfaces/IWriteSpecHandler.ts";
-import type { IGitHubContextLoader } from "../interfaces/IGitHubContextLoader.ts";
+import type { IWorkflowContextLoader } from "../interfaces/IWorkflowContextLoader.ts";
 import type {
   IWorkflowRouter,
   WorkflowStageName,
@@ -23,8 +23,8 @@ import type {
 @injectable()
 export class WorkflowRouter implements IWorkflowRouter {
   constructor(
-    @inject(DI_TYPES.GitHubContextLoader)
-    private readonly loader: IGitHubContextLoader,
+    @inject(DI_TYPES.WorkflowContextLoader)
+    private readonly loader: IWorkflowContextLoader,
     @inject(DI_TYPES.SyncKanbanHandler)
     private readonly syncKanban: ISyncKanbanHandler,
     @inject(DI_TYPES.ResolveCacheHandler)

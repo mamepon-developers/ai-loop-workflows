@@ -714,7 +714,7 @@ describe("Client layer — GitHubActionsRunContext", () => {
         join(
           import.meta.dirname,
           "..",
-          "src/router/implement/GitHubContextLoader.ts",
+          "src/router/implement/WorkflowContextLoader.ts",
         ),
         "utf8",
       );
@@ -852,7 +852,7 @@ describe("Client layer — GitHubIssueApi read operations", () => {
       join(
         import.meta.dirname,
         "..",
-        "src/router/implement/GitHubContextLoader.ts",
+        "src/router/implement/WorkflowContextLoader.ts",
       ),
       "utf8",
     );
@@ -930,12 +930,12 @@ describe("Client layer — GitHubIssueApi read operations", () => {
 });
 
 describe("Client layer — GitHubPullRequestApi read operations & loader purity", () => {
-  it("get, listReviews, and listReviewComments issue expected REST paths and GitHubContextLoader is free of HTTP/GitHub strings", async () => {
+  it("get, listReviews, and listReviewComments issue expected REST paths and WorkflowContextLoader is free of HTTP/GitHub strings", async () => {
     const loaderSrc = readFileSync(
       join(
         import.meta.dirname,
         "..",
-        "src/router/implement/GitHubContextLoader.ts",
+        "src/router/implement/WorkflowContextLoader.ts",
       ),
       "utf8",
     );

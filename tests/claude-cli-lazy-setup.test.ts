@@ -21,7 +21,7 @@ import type {
 import { ClaudeRepositoryImpl } from "../src/repository/implement/ClaudeRepositoryImpl.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
-import type { IGitHubContextLoader } from "../src/router/interfaces/IGitHubContextLoader.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 
 const buildRepoContainer = (
   order: string[],
@@ -148,8 +148,8 @@ describe("Lazy Claude CLI setup (ClaudeRepositoryImpl + DI_TYPES.ClaudeCliSetup)
         .toConstantValue(() => {
           calls++;
         });
-      const loader = container.get<IGitHubContextLoader>(
-        DI_TYPES.GitHubContextLoader,
+      const loader = container.get<IWorkflowContextLoader>(
+        DI_TYPES.WorkflowContextLoader,
       );
       await loader.loadWriteSpecContext();
       await loader.loadPromoteReleaseContext();
