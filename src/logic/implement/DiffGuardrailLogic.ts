@@ -21,6 +21,26 @@ function resolveRenamedPath(path: string): string {
   return idx !== -1 ? path.slice(idx + 4) : path;
 }
 
+function resolveRenameSourcePath(path: string): string | null {
+  const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(path);
+  if (braced)
+    return `${braced[1]}${braced[2]}${braced[4]}`
+      .replace(/\/{2,}/g, "/")
+      .replace(/^\//, "");
+  const idx = path.indexOf(" => ");
+  return idx !== -1 ? path.slice(0, idx) : null;
+}
+
+function extractRenameSourcePaths(numstatOutput: string): (string | null)[] {
+  return String(numstatOutput ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) =>
+      resolveRenameSourcePath(line.split("\t").slice(2).join("\t")),
+    );
+}
+
 @injectable()
 export class DiffGuardrailLogic implements IDiffGuardrailLogic {
   globToRegExp(glob: string): RegExp {
@@ -124,13 +144,23 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
       violations.push(
         `Total changed lines (${totalLinesChanged}) exceeds gate2.maxChangedLines (${maxLines}).`,
       );
-    for (const f of files) {
+    const sourcePaths = extractRenameSourcePaths(numstatOutput);
+    files.forEach((f, i) => {
       const m = this.matchesAnyGlob(f.filePath, globs);
-      if (m.length > 0)
+      if (m.length > 0) {
         violations.push(
           `Protected path modified: \`${f.filePath}\` (matched: ${m.join(", ")})`,
         );
-    }
+        return;
+      }
+      const oldPath = sourcePaths[i];
+      if (!oldPath) return;
+      const om = this.matchesAnyGlob(oldPath, globs);
+      if (om.length > 0)
+        violations.push(
+          `Protected path modified: \`${oldPath}\` (renamed to \`${f.filePath}\`, matched: ${om.join(", ")})`,
+        );
+    });
     if ((guardrails.forbidTestDeletion ?? true) && rawDiffOutput)
       violations.push(...this.detectTestDeletions(rawDiffOutput));
     return {
