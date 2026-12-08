@@ -8,14 +8,16 @@ import type {
   RiskImpact,
   RiskSeverity,
 } from "../vo/index.ts";
+import type { ClientItemStateDto } from "./ClientDto.ts";
 
-export type GitHubItemStateDto = "open" | "closed";
+/** @deprecated Use `ClientItemStateDto` instead. */
+export type GitHubItemStateDto = ClientItemStateDto;
 
 /** Issue being processed by a workflow stage. */
 export interface IssueContextDto {
   readonly repository: RepositorySlug;
   readonly issueNumber: IssueNumber;
-  readonly state: GitHubItemStateDto;
+  readonly state: ClientItemStateDto;
   readonly title: string;
   readonly body: string;
   readonly labels: readonly LabelName[];

@@ -1,6 +1,6 @@
 import type {
   AiLoopConfigDto,
-  GitHubItemStateDto,
+  ClientItemStateDto,
   IssueContextDto,
   PullRequestContextDto,
 } from "../../../core/entities/dto/index.ts";
@@ -12,7 +12,7 @@ import type {
 } from "../../logic/interfaces/IPrMergeLogic.ts";
 export type RevisePrContextDto = {
   readonly pullRequest: PullRequestContextDto;
-  readonly prState: GitHubItemStateDto;
+  readonly prState: ClientItemStateDto;
   readonly linkedIssue: IssueContextDto | null;
   readonly linkedIssueComments?: readonly IssueCommentInputDto[];
   readonly config: AiLoopConfigDto;

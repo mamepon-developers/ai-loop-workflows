@@ -5,6 +5,8 @@ import { test } from "node:test";
 import * as coreConstants from "../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
+  ClientItemStateDto,
+  GitHubItemStateDto,
   IssueContextDto,
   ParentProjectHierarchyDto,
   PullRequestContextDto,
@@ -131,4 +133,42 @@ test("AiLoopConfigDto can wrap the caller-repo starter config with VO-typed fiel
     config.pullRequest.issue.titleTemplate,
     coreConstants.DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   );
+});
+
+test("ClientItemStateDto is exported from core/entities/dto and compatible with deprecated GitHubItemStateDto", () => {
+  const openClientState: ClientItemStateDto = "open";
+  const closedLegacyState: GitHubItemStateDto = "closed";
+  const asLegacy: GitHubItemStateDto = openClientState;
+  const asClient: ClientItemStateDto = closedLegacyState;
+  assert.equal(asLegacy, "open");
+  assert.equal(asClient, "closed");
+
+  const clientDtoSrc = readFileSync(
+    join(ROOT, "core", "entities", "dto", "ClientDto.ts"),
+    "utf8",
+  );
+  const workflowContextDtoSrc = readFileSync(
+    join(ROOT, "core", "entities", "dto", "WorkflowContextDto.ts"),
+    "utf8",
+  );
+  assert.match(clientDtoSrc, /export\s+type\s+ClientItemStateDto\b/);
+  assert.match(
+    workflowContextDtoSrc,
+    /@deprecated[\s\S]*export\s+type\s+GitHubItemStateDto\s*=\s*ClientItemStateDto/,
+  );
+
+  const collectTsFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) return collectTsFiles(fullPath);
+      return entry.name.endsWith(".ts") ? [fullPath] : [];
+    });
+
+  for (const file of collectTsFiles(join(ROOT, "src"))) {
+    assert.doesNotMatch(
+      readFileSync(file, "utf8"),
+      /\bGitHubItemStateDto\b/,
+      file,
+    );
+  }
 });
