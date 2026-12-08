@@ -121,6 +121,8 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
       !this.prMergeLogic.evaluateDiscoveryQuota({
         loopConfig: config.loop,
         openAiBacklogCount: ctx.openAiBacklogCount,
+        discoverOnly: Boolean(ctx.discoverOnly),
+        releasedCount: releasedIssueNumbers.length,
       }).shouldDiscover
     )
       return ok(ErrorCode.Success, {
