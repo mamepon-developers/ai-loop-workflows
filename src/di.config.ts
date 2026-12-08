@@ -1,5 +1,12 @@
 import "reflect-metadata";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter } from "node:path";
 import { Container } from "inversify";
+import {
+  CLAUDE_CLI_CACHE_DIR_SUFFIX,
+  CLAUDE_CODE_NPM_PACKAGE,
+} from "../core/entities/constants/index.ts";
 import type { LogicResult } from "../core/entities/errors/index.ts";
 import {
   GitHubHttpClient,
@@ -28,10 +35,12 @@ import { KanbanLogic } from "./logic/implement/KanbanLogic.ts";
 import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
 import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "./logic/implement/RiskLogic.ts";
+import type { ICacheLogic } from "./logic/interfaces/ICacheLogic.ts";
 import { ActionOutputPresenter } from "./presenter/implement/ActionOutputPresenter.ts";
 import { IssuePresenter } from "./presenter/implement/IssuePresenter.ts";
 import { KanbanPresenter } from "./presenter/implement/KanbanPresenter.ts";
 import { PullRequestPresenter } from "./presenter/implement/PullRequestPresenter.ts";
+import type { ClaudeCliSetupFn } from "./repository/dto/InternalClaudeInvocationDto.ts";
 import { ClaudeRepositoryImpl } from "./repository/implement/ClaudeRepositoryImpl.ts";
 import { OidcAuthProviderImpl } from "./repository/implement/OidcAuthProviderImpl.ts";
 import { GitHubContextLoader } from "./router/implement/GitHubContextLoader.ts";
@@ -40,6 +49,47 @@ import type {
   IWorkflowRouter,
   WorkflowStageName,
 } from "./router/interfaces/IWorkflowRouter.ts";
+
+/**
+ * Builds the lazy Claude Code CLI setup: detects `claude` on PATH, plans via
+ * `ICacheLogic.planClaudeCliInstall`, installs when needed and prepends the bin dir to `PATH`.
+ * The cache prefix honours `AI_LOOP_CLAUDE_CLI_PREFIX` (passed by `reusable-*.yml`) first, then the
+ * legacy `CLAUDE_CLI_CACHE_PREFIX`. `pathEnv` stays `process.env` because the OIDC auth env is built from it.
+ */
+export function createClaudeCliSetup(
+  cacheLogic: ICacheLogic,
+  shell: IShellExecutor,
+  env: NodeJS.ProcessEnv = process.env,
+  fileExists: (path: string) => boolean = existsSync,
+  pathEnv: NodeJS.ProcessEnv = process.env,
+): ClaudeCliSetupFn {
+  return () => {
+    const prefix = (
+      env.AI_LOOP_CLAUDE_CLI_PREFIX ??
+      env.CLAUDE_CLI_CACHE_PREFIX ??
+      `${homedir()}${CLAUDE_CLI_CACHE_DIR_SUFFIX}`
+    ).trim();
+    let claudeOnPath = false;
+    try {
+      claudeOnPath = Boolean(shell.capture("command -v claude"));
+    } catch {
+      claudeOnPath = false;
+    }
+    const plan = cacheLogic.planClaudeCliInstall({
+      claudeOnPath,
+      prefix,
+      cachedBinaryExists: Boolean(prefix && fileExists(`${prefix}/bin/claude`)),
+      packageName: CLAUDE_CODE_NPM_PACKAGE,
+    });
+    if (plan.action === "install") shell.run(plan.command);
+    if (
+      "binDir" in plan &&
+      plan.binDir &&
+      !(pathEnv.PATH ?? "").split(delimiter).includes(plan.binDir)
+    )
+      pathEnv.PATH = `${plan.binDir}${delimiter}${pathEnv.PATH ?? ""}`;
+  };
+}
 
 /** Composition Root: sole file binding interfaces (`DI_TYPES`) to `@injectable()` concrete implementations. */
 export function createContainer(
@@ -60,6 +110,16 @@ export function createContainer(
   container
     .bind<IShellExecutor>(DI_TYPES.ShellExecutor)
     .toDynamicValue(() => new ShellExecutor())
+    .inSingletonScope();
+  container
+    .bind<ClaudeCliSetupFn>(DI_TYPES.ClaudeCliSetup)
+    .toDynamicValue((ctx) =>
+      createClaudeCliSetup(
+        ctx.container.get<ICacheLogic>(DI_TYPES.CacheLogic),
+        ctx.container.get<IShellExecutor>(DI_TYPES.ShellExecutor),
+        env,
+      ),
+    )
     .inSingletonScope();
   container.bind<IGitHubHttpClient>(DI_TYPES.GitHubHttpClient).toConstantValue({
     rest: (p, i) => getHttp().rest(p, i),

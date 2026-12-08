@@ -98,4 +98,7 @@ export const HTTP_STATUS_FORBIDDEN = 403;
 export const MS_PER_SECOND = 1_000;
 export const MAX_GRAPHQL_ERROR_PREVIEW_CHARS = 500;
 export const COREPACK_NPM_PACKAGE = "corepack@latest";
+export const CLAUDE_CODE_NPM_PACKAGE = "@anthropic-ai/claude-code";
+/** Claude Code CLI のキャッシュ先（`$HOME` からの相対サフィックス）。 */
+export const CLAUDE_CLI_CACHE_DIR_SUFFIX = "/.cache/ai-loop/claude-cli";
 export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;

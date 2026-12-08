@@ -1,4 +1,5 @@
 import { injectable } from "inversify";
+import { CLAUDE_CLI_CACHE_DIR_SUFFIX } from "../../../core/entities/constants/index.ts";
 import type {
   CachePlanInputDto,
   ClaudeCliInstallPlanDto,
@@ -108,7 +109,7 @@ export class CacheLogic implements ICacheLogic {
   ): Readonly<Record<string, string>> {
     const base = {
       "claude-enabled": "true",
-      "claude-prefix": `${input.homeDir}/.cache/ai-loop/claude-cli`,
+      "claude-prefix": `${input.homeDir}${CLAUDE_CLI_CACHE_DIR_SUFFIX}`,
       "claude-key": `ai-loop-claude-cli-${input.platform}-${input.arch}-node${input.nodeMajor || "24"}-${this.formatIsoWeekBucket(input.date)}`,
     };
     const pm = this.resolvePackageManagerCache(

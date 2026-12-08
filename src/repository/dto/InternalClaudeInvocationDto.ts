@@ -25,6 +25,9 @@ export type ClaudeProcessRunnerFn = (
   options: ClaudeProcessRunOptionsDto,
 ) => Promise<ClaudeProcessResultDto>;
 
+/** Lazily prepares the Claude Code CLI (install / PATH) right before the first invocation. */
+export type ClaudeCliSetupFn = () => void;
+
 export interface ClaudeInvocationRequestDto {
   readonly prompt?: string;
   readonly promptFileName?: string;

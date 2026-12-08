@@ -182,31 +182,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       ? { name: `${slug}[bot]`, email: `${slug}[bot]@users.noreply.github.com` }
       : { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" };
   }
-  private ensureClaudeCli(): void {
-    const prefix = (
-      this.env.CLAUDE_CLI_CACHE_PREFIX ??
-      `${homedir()}/.cache/ai-loop/claude-cli`
-    ).trim();
-    let claudeOnPath = false;
-    try {
-      claudeOnPath = Boolean(this.shell.capture("command -v claude"));
-    } catch {
-      claudeOnPath = false;
-    }
-    const plan = this.cacheLogic.planClaudeCliInstall({
-      claudeOnPath,
-      prefix,
-      cachedBinaryExists: Boolean(prefix && existsSync(`${prefix}/bin/claude`)),
-      packageName: "@anthropic-ai/claude-code",
-    });
-    if (plan.action === "install") this.shell.run(plan.command);
-    if (
-      "binDir" in plan &&
-      plan.binDir &&
-      !(process.env.PATH ?? "").split(":").includes(plan.binDir)
-    )
-      process.env.PATH = `${plan.binDir}:${process.env.PATH ?? ""}`;
-  }
   private toIssueDto(
     repo: RepositorySlug,
     raw: {
@@ -518,7 +493,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     };
   }
   async loadDecomposeProjectContext(): Promise<DecomposeProjectContextDto> {
-    this.ensureClaudeCli();
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
@@ -552,7 +526,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     };
   }
   async loadWriteSpecContext(): Promise<WriteSpecContextDto> {
-    this.ensureClaudeCli();
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
@@ -614,7 +587,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     };
   }
   async loadImplementContext(): Promise<ImplementContextDto> {
-    this.ensureClaudeCli();
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
@@ -770,7 +742,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     };
   }
   async loadEvaluateGateContext(): Promise<EvaluateGateContextDto> {
-    this.ensureClaudeCli();
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
@@ -783,7 +754,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     };
   }
   async loadRevisePrContext(): Promise<RevisePrContextDto> {
-    this.ensureClaudeCli();
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
@@ -820,7 +790,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     };
   }
   async loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto> {
-    this.ensureClaudeCli();
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
@@ -854,7 +823,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     };
   }
   async loadDeployAndDiscoverContext(): Promise<DeployAndDiscoverContextDto> {
-    this.ensureClaudeCli();
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),

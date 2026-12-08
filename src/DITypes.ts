@@ -4,6 +4,7 @@ export const DI_TYPES = {
   GitHubHttpClient: Symbol.for("DI.GitHubHttpClient"),
   ShellExecutor: Symbol.for("DI.ShellExecutor"),
   ClaudeProcessRunner: Symbol.for("DI.ClaudeProcessRunner"),
+  ClaudeCliSetup: Symbol.for("DI.ClaudeCliSetup"),
   ActionOutputPath: Symbol.for("DI.ActionOutputPath"),
   ConfigLogic: Symbol.for("DI.ConfigLogic"),
   BranchLogic: Symbol.for("DI.BranchLogic"),
