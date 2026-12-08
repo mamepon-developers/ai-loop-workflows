@@ -26,3 +26,6 @@ export interface ClientLinkSubIssueInputDto {
   readonly childNodeId?: string;
   readonly childDatabaseId?: number;
 }
+
+/** Result of creating a remote branch from a base branch via `IClientPullRequestApi.createBranchFromBase`. */
+export type ClientBranchCreateResultDto = "created" | "exists";

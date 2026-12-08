@@ -18,6 +18,7 @@ import {
 } from "../core/entities/utility/index.ts";
 import { GitHubIssueApi } from "./client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "./client/implement/GitHubLabelApi.ts";
+import { GitHubPullRequestApi } from "./client/implement/GitHubPullRequestApi.ts";
 import { DI_TYPES } from "./DITypes.ts";
 import { AdvanceParentProjectHandler } from "./handler/implement/AdvanceParentProjectHandler.ts";
 import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
@@ -140,6 +141,7 @@ export function createContainer(
     [DI_TYPES.ClaudeRepository, ClaudeRepositoryImpl],
     [DI_TYPES.ClientLabelApi, GitHubLabelApi],
     [DI_TYPES.ClientIssueApi, GitHubIssueApi],
+    [DI_TYPES.ClientPullRequestApi, GitHubPullRequestApi],
     [DI_TYPES.KanbanPresenter, KanbanPresenter],
     [DI_TYPES.IssuePresenter, IssuePresenter],
     [DI_TYPES.PullRequestPresenter, PullRequestPresenter],
