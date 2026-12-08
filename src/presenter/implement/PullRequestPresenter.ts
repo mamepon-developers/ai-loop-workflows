@@ -5,6 +5,7 @@ import {
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
   LABEL_PREFIX_AUTO_RELEASE,
+  LINKED_ISSUE_REFERENCE_PATTERN,
 } from "../../../core/entities/constants/index.ts";
 import type {
   IGitHubHttpClient,
@@ -111,7 +112,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
   ): string {
     const num = issueNumber.getValue(),
       cur = String(body ?? ""),
-      m = cur.match(/\b(?:Closes|Fixes|Resolves|Refs|Issue)\s+#(\d+)\b/i);
+      m = cur.matchAll(LINKED_ISSUE_REFERENCE_PATTERN).next().value;
     if (m && Number(m[1]) === num) return cur;
     const rest = cur.replace(/^\s*\n/, "");
     return rest ? `${keyword} #${num}\n\n${rest}` : `${keyword} #${num}`;
