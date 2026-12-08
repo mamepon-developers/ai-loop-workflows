@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -14,7 +20,15 @@ const SCRIPT_PATH = join(
   "scripts",
   "setup-board.sh",
 );
+const SELF_SCRIPT_PATH = join(
+  import.meta.dirname,
+  "..",
+  ".github",
+  "scripts",
+  "setup-board.sh",
+);
 const script = readFileSync(SCRIPT_PATH, "utf8");
+const selfScript = readFileSync(SELF_SCRIPT_PATH, "utf8");
 
 function extractNodeHeredoc(source: string): string {
   const match = source.match(
@@ -103,6 +117,140 @@ describe("templates/caller-repo setup-board.sh board view creation", () => {
       const jsPath = join(dir, "board.mjs");
       writeFileSync(jsPath, extractNodeHeredoc(script));
       execFileSync(process.execPath, ["--check", jsPath]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps self-hosted .github/scripts/setup-board.sh synced with starter template", () => {
+    assert.equal(selfScript, script);
+  });
+
+  it("audits built-in workflows via --check-workflows (passes when valid, exits 1 with details when misconfigured)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "setup-board-audit-"));
+    try {
+      const mockGhPath = join(dir, "gh");
+      writeFileSync(
+        mockGhPath,
+        `#!/usr/bin/env node
+const fs = require("node:fs");
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const q = input.query || "";
+const workflows = JSON.parse(process.env.MOCK_WORKFLOWS_JSON || "[]");
+if (q.includes("repository(owner:")) {
+  process.stdout.write(JSON.stringify({
+    data: {
+      repository: {
+        id: "R_1",
+        owner: { id: "O_1", __typename: "Organization", login: "acme" },
+        projectsV2: { nodes: [{ id: "PVT_1", number: 1, title: "Acme Kanban", url: "https://github.com/orgs/acme/projects/1" }] }
+      }
+    }
+  }));
+} else if (q.includes("projectV2(number:")) {
+  process.stdout.write(JSON.stringify({
+    data: {
+      organization: {
+        projectV2: {
+          id: "PVT_1",
+          number: 1,
+          title: "Acme Kanban",
+          url: "https://github.com/orgs/acme/projects/1",
+          views: { nodes: [{ id: "V_1", name: "Kanban", layout: "BOARD_LAYOUT" }] },
+          fields: { nodes: [] }
+        }
+      }
+    }
+  }));
+} else if (q.includes("workflows(first:")) {
+  process.stdout.write(JSON.stringify({
+    data: { node: { workflows: { nodes: workflows } } }
+  }));
+} else {
+  process.exit(2);
+}
+`,
+      );
+      chmodSync(mockGhPath, 0o755);
+
+      const baseEnv = {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH ?? ""}`,
+      };
+
+      const passRun = spawnSync(
+        "bash",
+        [SCRIPT_PATH, "--check-workflows", "acme/app", "1"],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            ...baseEnv,
+            MOCK_WORKFLOWS_JSON: JSON.stringify([
+              { number: 1, name: "Auto-add to project", enabled: true },
+              {
+                number: 2,
+                name: "Auto-add sub-issues to project",
+                enabled: true,
+              },
+              { number: 3, name: "Item added to project", enabled: true },
+              { number: 4, name: "Item closed", enabled: false },
+              { number: 5, name: "Pull request merged", enabled: false },
+              { number: 6, name: "Auto-close issue", enabled: false },
+              {
+                number: 7,
+                name: "Pull request linked to issue",
+                enabled: false,
+              },
+            ]),
+          },
+        },
+      );
+      assert.equal(passRun.status, 0, passRun.stderr);
+      assert.match(passRun.stdout, /Built-in workflows check passed/);
+
+      const failRun = spawnSync(
+        "bash",
+        [SCRIPT_PATH, "--check-workflows", "acme/app", "1"],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            ...baseEnv,
+            MOCK_WORKFLOWS_JSON: JSON.stringify([
+              {
+                number: 2,
+                name: "Auto-add sub-issues to project",
+                enabled: true,
+              },
+              { number: 3, name: "Item added to project", enabled: false },
+              { number: 6, name: "Auto-close issue", enabled: true },
+              {
+                number: 7,
+                name: "Pull request linked to issue",
+                enabled: true,
+              },
+            ]),
+          },
+        },
+      );
+      assert.equal(failRun.status, 1);
+      assert.match(
+        failRun.stderr,
+        /Turn ON : "Auto-add to project" \(not configured/,
+      );
+      assert.match(
+        failRun.stderr,
+        /Turn ON : "Item added to project" \(currently OFF/,
+      );
+      assert.match(
+        failRun.stderr,
+        /Turn OFF: "Auto-close issue" \(currently ON/,
+      );
+      assert.match(
+        failRun.stderr,
+        /Turn OFF: "Pull request linked to issue" \(currently ON/,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

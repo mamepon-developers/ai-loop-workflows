@@ -66,6 +66,12 @@ describe("templates/caller-repo starter spec-writer.yml", () => {
     "workflows",
     "spec-writer.yml",
   );
+  const selfWorkflow = readRepoFile(
+    REPO_ROOT,
+    ".github",
+    "workflows",
+    "spec-writer.yml",
+  );
 
   it("triggers only on labeled events without opened", () => {
     assert.match(workflow, /types:\s*\[labeled\]/);
@@ -76,6 +82,12 @@ describe("templates/caller-repo starter spec-writer.yml", () => {
       /!contains\(github\.event\.issue\.body \|\| '', '<!-- ai-spec-generated -->'\)/,
     );
     assert.match(workflow, /github\.event\.label\.name == 'AI'/);
+  });
+
+  it("self-hosted .github/workflows/spec-writer.yml omits opened and matches starter trigger", () => {
+    assert.match(selfWorkflow, /types:\s*\[labeled\]/);
+    assert.doesNotMatch(selfWorkflow, /\bopened\b/);
+    assert.equal(selfWorkflow, workflow);
   });
 });
 
@@ -118,6 +130,31 @@ describe("branch naming / PR template documentation", () => {
     assert.match(readme, /\| `Item closed` \| \*\*OFF\*\* \|/);
     assert.match(readme, /Projects v2 標準の Workflows[^\n]*\*\*OFF\*\*/);
     assert.match(readme, /`Release`[^\n]*`Wait`[^\n]*上書き/);
+  });
+
+  it("README defines the 3-tier workflow responsibility classification", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const heading of [
+      "GitHub Projects v2（カンバン）標準 Workflows でやるべき機能",
+      "GitHub Actions の決定論的コードでやるべき機能（Claude は使わない）",
+      "Claude（LLM）に実現させるべき機能",
+    ]) {
+      assert.ok(readme.includes(heading), `README should define ${heading}`);
+    }
+  });
+
+  it("README documents scriptable vs non-scriptable Projects v2 settings and API limits", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const expected of [
+      "--check-workflows",
+      "ProjectV2Workflow",
+      "`Pull request linked to issue`",
+      "`Auto-close issue`",
+      "`Item reopened`",
+      "`Auto-add sub-issues to project`",
+    ]) {
+      assert.ok(readme.includes(expected), `README should mention ${expected}`);
+    }
   });
 
   it("starter CLAUDE.md describes branch names via branches.* settings", () => {
