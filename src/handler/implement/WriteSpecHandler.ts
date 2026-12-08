@@ -77,12 +77,8 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         status: elig.effectiveStatus,
       });
     }
-    await this.kanbanPresenter.syncIssueKanban({
-      repository: repo,
-      issueNumber: num,
-      board: config.board,
-      status: KanbanStatus.Backlog,
-    });
+    // status:* ラベルは Claude 完了後（または catch 内）の 1 回に集約し、
+    // 本文未記載の段階で labeled イベント（spec-writer / kanban-sync）を誘発しない。
     try {
       const authorNotes = stripHtmlComments(issue.body).trim(),
         g = config.guardrails;
@@ -151,10 +147,9 @@ export class WriteSpecHandler implements IWriteSpecHandler {
           num,
           `⚠️ **人間の判断が必要です（Status: \`Backlog\`）**: タイトルのみの Issue のため本文は変更せず、Status は **\`Backlog\`** のまま \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを付与しました。\n\n**確認事項**: ${String(spec.decision_reason ?? "").trim() || "仕様確定にあたり設計判断・要件の確認が必要です。"}\n\n- 初期 Impact: **${impact.getValue()}** / 初期 Severity: **${severity.getValue()}**`,
         );
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: num,
-          board: config.board,
           status: targetStatus,
           impact,
           severity,
@@ -190,10 +185,9 @@ export class WriteSpecHandler implements IWriteSpecHandler {
           `- Impact: ${impact.getValue()} / Severity: ${severity.getValue()}`,
       });
       await this.issuePresenter.updateIssueBody(repo, num, updatedBody);
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,
-        board: config.board,
         status: targetStatus,
         impact,
         severity,
@@ -214,10 +208,9 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         .addLabels(repo, num, [LABEL_HUMAN_DECISION_REQUIRED])
         .catch(() => {});
       await this.kanbanPresenter
-        .syncIssueKanban({
+        .syncIssueLabels({
           repository: repo,
           issueNumber: num,
-          board: config.board,
           status: KanbanStatus.Backlog,
         })
         .catch(() => {});

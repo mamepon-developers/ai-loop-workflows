@@ -89,10 +89,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         integrationBranch: null,
       });
     }
-    await this.kanbanPresenter.syncIssueKanban({
+    await this.kanbanPresenter.syncIssueLabels({
       repository: repo,
       issueNumber: num,
-      board: config.board,
       status: KanbanStatus.Project,
     });
     const createdChildNumbers: IssueNumber[] = [];
@@ -131,10 +130,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         ? out.tasks.filter((t) => Boolean(String(t?.title ?? "").trim()))
         : [];
       if (out.needs_human_decision === true || rawTasks.length === 0) {
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: num,
-          board: config.board,
           status: KanbanStatus.Wait,
         });
         await this.issuePresenter.postWaitComment(
@@ -221,10 +219,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           await this.issuePresenter.addLabels(repo, child.issueNumber, [
             config.aiLabel,
           ]);
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: child.issueNumber,
-          board: config.board,
           status: norm.initialStatus,
           impact: norm.impact,
           severity: norm.severity,
@@ -268,10 +265,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           ? `\n\n> ℹ️ 作成済みの子 Issue: ${createdChildNumbers.map((n) => `#${n.getValue()}`).join(", ")}`
           : "";
       await this.kanbanPresenter
-        .syncIssueKanban({
+        .syncIssueLabels({
           repository: repo,
           issueNumber: num,
-          board: config.board,
           status: KanbanStatus.Wait,
         })
         .catch(() => {});
