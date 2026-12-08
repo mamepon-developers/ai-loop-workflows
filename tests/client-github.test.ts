@@ -373,4 +373,76 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
       (err: unknown) => err instanceof GitHubHttpError && err.status === 500,
     );
   });
+
+  it("findOpenByHead, create, and update issue expected REST paths and map 422 conflict", async () => {
+    const calls: RecordedRestCall[] = [],
+      prRow = { number: 270, html_url: "https://github.com/org/repo/pull/270" };
+    let openPrs: Array<{ number: number; html_url?: string }> = [],
+      createMode: "ok" | "conflict" | "other422" = "ok";
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+        const method = init.method ?? "GET",
+          body = init.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ path, method, body });
+        if (method === "GET" && path.includes("/pulls?")) return openPrs as T;
+        if (method === "POST" && path === "/repos/org/repo/pulls") {
+          if (createMode === "conflict")
+            throw new GitHubHttpError("A pull request already exists", 422);
+          if (createMode === "other422")
+            throw new GitHubHttpError("Validation Failed: invalid base", 422);
+          return prRow as T;
+        }
+        return (method === "PATCH" ? prRow : {}) as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubPullRequestApi(http),
+      repo = new RepositorySlug("org/repo"),
+      head = new BranchName("feature/issue-270"),
+      base = new BranchName("feature/base-issue-261"),
+      input = {
+        headBranch: head,
+        baseBranch: base,
+        title: "feat: #270",
+        body: "Refs #270",
+      };
+
+    assert.equal(await api.findOpenByHead(repo, head, base), null);
+    openPrs = [prRow];
+    assert.equal(
+      (await api.findOpenByHead(repo, head))?.pullRequestNumber.getValue(),
+      270,
+    );
+    const created = await api.create(repo, input);
+    assert.equal(
+      created.kind === "created" &&
+        created.pullRequest.pullRequestNumber.getValue() === 270,
+      true,
+    );
+    createMode = "conflict";
+    assert.equal((await api.create(repo, input)).kind, "conflict");
+    createMode = "other422";
+    await assert.rejects(
+      api.create(repo, input),
+      (err: unknown) => err instanceof GitHubHttpError && err.status === 422,
+    );
+    const updated = await api.update(repo, new PullRequestNumber(270), {
+      title: "feat: updated",
+      body: "updated body",
+    });
+    assert.equal(updated.pullRequestNumber.getValue(), 270);
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.path}`),
+      [
+        "GET /repos/org/repo/pulls?state=open&head=org%3Afeature%2Fissue-270&base=feature%2Fbase-issue-261",
+        "GET /repos/org/repo/pulls?state=open&head=org%3Afeature%2Fissue-270",
+        "POST /repos/org/repo/pulls",
+        "POST /repos/org/repo/pulls",
+        "POST /repos/org/repo/pulls",
+        "PATCH /repos/org/repo/pulls/270",
+      ],
+    );
+  });
 });

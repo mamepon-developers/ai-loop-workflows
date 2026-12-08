@@ -29,6 +29,7 @@ import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
 import { GitHubPullRequestApi } from "../src/client/implement/GitHubPullRequestApi.ts";
 import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
+import type { IClientPullRequestApi } from "../src/client/interfaces/IClientPullRequestApi.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ActionOutputPresenter } from "../src/presenter/implement/ActionOutputPresenter.ts";
 import { IssuePresenter } from "../src/presenter/implement/IssuePresenter.ts";
@@ -345,6 +346,91 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       "addLabels:201:human-decision-required",
       "comment:201:⚠️ **人間の判断が必要なため `Wait` へ移動しました**",
       "close:201",
+    ]);
+  });
+
+  it("controls createOrUpdatePullRequest (update existing, create new, re-search on conflict) via fake IClientPullRequestApi without GitHubHttpError", async () => {
+    const prPresenterSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src/presenter/implement/PullRequestPresenter.ts",
+      ),
+      "utf8",
+    );
+    assert.doesNotMatch(prPresenterSrc, /\bGitHubHttpError\b/);
+
+    const ref = (n: number) => ({
+      pullRequestNumber: new PullRequestNumber(n),
+      htmlUrl: `https://example.test/pull/${n}`,
+    });
+    const log: string[] = [];
+    let lookupQueue: Array<ReturnType<typeof ref> | null> = [],
+      createResult: Awaited<ReturnType<IClientPullRequestApi["create"]>> = {
+        kind: "created",
+        pullRequest: ref(301),
+      };
+    const fakePrApi: IClientPullRequestApi = {
+      branchExists: async () => false,
+      createBranchFromBase: async () => "created",
+      findOpenByHead: async (_repo, head, base) => {
+        log.push(`find:${head.getValue()}->${base?.getValue() ?? ""}`);
+        return lookupQueue.shift() ?? null;
+      },
+      create: async (_repo, input) => {
+        log.push(`create:${input.title}`);
+        return createResult;
+      },
+      update: async (_repo, num, input) => {
+        log.push(`update:${num.getValue()}:${input.title}`);
+        return ref(num.getValue());
+      },
+    };
+    const pres = new PullRequestPresenter(
+        {} as IGitHubHttpClient,
+        new TemplateRenderer(),
+        new ShellExecutor({ runFn: () => {} }),
+        {} as IKanbanPresenter,
+        fakePrApi,
+      ),
+      repo = new RepositorySlug("org/repo"),
+      head = new BranchName("feature/issue-270"),
+      base = new BranchName("feature/base-issue-261");
+
+    const call = (title: string) =>
+      pres.createOrUpdatePullRequest(repo, {
+        headBranch: head,
+        baseBranch: base,
+        title,
+        body: title,
+      });
+    lookupQueue = [ref(300)];
+    const updated = await call("updated");
+    assert.equal(
+      updated.created === false && updated.pullRequestNumber.getValue() === 300,
+      true,
+    );
+    lookupQueue = [null];
+    const created = await call("new");
+    assert.equal(
+      created.created === true && created.pullRequestNumber.getValue() === 301,
+      true,
+    );
+    lookupQueue = [null, ref(302)];
+    createResult = { kind: "conflict" };
+    const raced = await call("raced");
+    assert.equal(
+      raced.created === false && raced.pullRequestNumber.getValue() === 302,
+      true,
+    );
+    assert.deepEqual(log, [
+      "find:feature/issue-270->feature/base-issue-261",
+      "update:300:updated",
+      "find:feature/issue-270->feature/base-issue-261",
+      "create:new",
+      "find:feature/issue-270->feature/base-issue-261",
+      "create:raced",
+      "find:feature/issue-270->feature/base-issue-261",
     ]);
   });
 });
