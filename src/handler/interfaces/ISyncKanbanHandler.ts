@@ -16,6 +16,8 @@ export interface SyncKanbanContextDto {
   readonly hasParent?: boolean;
   readonly subIssueCount?: number;
   readonly parentAdvanceContext?: AdvanceParentProjectContextDto | null;
+  /** Lazily resolves the parent Project context after the Kanban sync (only when reaching Release). */
+  readonly loadParentAdvanceContext?: () => Promise<AdvanceParentProjectContextDto | null>;
 }
 
 export interface SyncKanbanResultDto {
