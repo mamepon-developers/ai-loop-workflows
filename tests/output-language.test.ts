@@ -58,6 +58,23 @@ describe("output language ({{OUTPUT_LANGUAGE}}) wiring", () => {
     }
   });
 
+  it("specifies {{OUTPUT_LANGUAGE}} on the decision_reason instruction line", () => {
+    for (const file of ["spec-writer.md", "project-decomposer.md"]) {
+      const instructionLine = readRepoFile(`prompts/${file}`)
+        .split("\n")
+        .find(
+          (line) =>
+            line.includes("needs_human_decision: true") &&
+            line.includes("`decision_reason`"),
+        );
+      assert.ok(instructionLine, file);
+      assert.ok(instructionLine.includes("{{OUTPUT_LANGUAGE}}"), file);
+
+      const rendered = renderPrompt(file, { OUTPUT_LANGUAGE: "English" });
+      assert.ok(!rendered.includes("{{OUTPUT_LANGUAGE}}"), file);
+    }
+  });
+
   for (const stage of LANGUAGE_STAGES) {
     it(`${stage} passes OUTPUT_LANGUAGE: config.language to renderPrompt`, () => {
       assert.ok(

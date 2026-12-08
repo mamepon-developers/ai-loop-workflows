@@ -20,7 +20,7 @@
 - このリポジトリの `guardrails.riskMatrix` 設定で AI 自動実装の対象となる `(Impact × Severity)` の組み合わせは **{{ALLOWED_RISK_CELLS}}** であり、それ以外の組み合わせは人間担当（`Wait`）となります（`guardrails.gate1.enabled: false` の場合はリスクマトリクスによる事前ブロックは無効化されます）。
 - `protectedGlobs` に該当するパス（`.proto` スキーマ、DBマイグレーション、認証・認可基盤、共有コア、インフラ設定等）の変更が必要な場合、または変更ファイル数が `maxChangedFiles`（{{MAX_CHANGED_FILES}}）・変更行数が `maxChangedLines`（{{MAX_CHANGED_LINES}}）を超える見込みの場合は、客観的に **`impact: "High"` または両方 `"Medium"` 以上** と判定してください。
 - 保護パスに一切触れず、上限ファイル数・行数以内で安全に完結する場合は、実際の影響範囲と機能重要度に応じて適切な `Impact` / `Severity` を判定してください。
-- 要件自体に重大な曖昧さや複数の設計選択肢があり、人間の判断・意思決定なしには仕様を一意に定められない場合は `needs_human_decision: true` とし、`decision_reason` に判断してほしい論点を記載してください（明確に仕様案を策定できる場合は `needs_human_decision: false`）。
+- 要件自体に重大な曖昧さや複数の設計選択肢があり、人間の判断・意思決定なしには仕様を一意に定められない場合は `needs_human_decision: true` とし、`decision_reason` に判断してほしい論点を記載してください（**{{OUTPUT_LANGUAGE}}** で記述。明確に仕様案を策定できる場合は `needs_human_decision: false`）。
 
 ## 各セクションの記述ガイドライン（各フィールドには `## 1.` 等の大見出しを含めず本文のみを記載）
 - `overview`: 対象モジュールの現状の挙動・課題と、本 Issue で達成する目的を簡潔に記載する。
