@@ -872,7 +872,7 @@ pnpm test                          # 単体テスト (node --import tsx --test)
 bash .github/scripts/smoke-test.sh # スモークテスト一括実行
 ```
 
-Push / Pull Request 時には CI ワークフロー（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）が Lint・型チェック・単体テストを自動実行します。
+Push / Pull Request 時には 3 つの CI ワークフロー（[`.github/workflows/lint.yml`](./.github/workflows/lint.yml)、[`.github/workflows/typecheck.yml`](./.github/workflows/typecheck.yml)、[`.github/workflows/test.yml`](./.github/workflows/test.yml)）が Lint・型チェック・単体テストをそれぞれ並列で自動実行します。
 
 ---
 

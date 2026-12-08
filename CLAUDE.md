@@ -10,7 +10,7 @@ pnpm typecheck  # 型チェック (tsc --noEmit)
 pnpm test       # 単体テスト実行 (node --import tsx --test tests/*.test.ts)
 ```
 
-Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/ci.yml` の CI ワークフローで検査されます。Claude 側の品質ゲートでは `commands.lint` を `""` とし、Lint は実行しません。
+Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/lint.yml` の CI ワークフローで検査されます。Claude 側の品質ゲートでは `commands.lint` を `""` とし、Lint は実行しません。
 
 ## 2. ディレクトリ構成とアーキテクチャ規約（6レイヤー + VO/DTO + InversifyJS DI）
 - **`core/`（ルート直下の独立基盤 — どこからでも参照可能、`src/` への依存は完全禁止）**:
