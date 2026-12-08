@@ -6,11 +6,13 @@
 本リポジトリは Node.js 24 + `tsx`（`--import tsx`）および InversifyJS（`inversify` + `reflect-metadata`）を採用しており、ビルド成果物生成ステップはありません。コード変更後は必ずルートディレクトリで以下の品質ゲートを実行し、すべてエラーゼロで通過させてください。
 
 ```bash
-pnpm typecheck  # 型チェック (tsc --noEmit)
-pnpm test       # 単体テスト実行 (node --import tsx --test tests/*.test.ts)
+pnpm lint        # Biome による自動整形・自動修正 (biome check --write . && biome format --write .)
+pnpm lint:check  # Biome による Lint / フォーマット検査 (biome check .)
+pnpm typecheck   # 型チェック (tsc --noEmit)
+pnpm test        # 単体テスト実行 (node --import tsx --test tests/*.test.ts)
 ```
 
-Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/ci.yml` の CI ワークフローで検査されます。Claude 側の品質ゲートでは `commands.lint` を `""` とし、Lint は実行しません。
+Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/ci.yml` の CI ワークフローでも検査されます。PR 作成前のフォーマット落ちを防ぐため、コード変更後は必ず `pnpm lint` で自動整形したうえで `pnpm lint:check` がエラーゼロで通ることを確認してください（AI 自動実装の品質ゲートでも `.github/ai-loop.config.json` の `commands.lint` に `pnpm lint:check` を設定して実行します）。
 
 ## 2. ディレクトリ構成とアーキテクチャ規約（6レイヤー + VO/DTO + InversifyJS DI）
 - **`core/`（ルート直下の独立基盤 — どこからでも参照可能、`src/` への依存は完全禁止）**:
