@@ -253,7 +253,7 @@ block-beta
     space:2 CLAUDE[("Claude Code CLI / Anthropic OIDC")] space:2
 
     WF --> STAGES
-    STAGES -- "createContainer()" --> DI
+    STAGES -- "runWorkflowStage(stage)" --> DI
     DI -- "interfaces/I*.ts と implement/*.ts を結合" --> ROUTER
     ROUTER --> HANDLER
     HANDLER --> LOGIC
@@ -274,6 +274,7 @@ sequenceDiagram
     participant Caller as 呼び出し側 spec-writer.yml
     participant Reusable as reusable-spec-writer.yml
     participant Stage as src/stages/write-spec.ts
+    participant DI as src/di.config.ts
     participant Router as WorkflowRouter
     participant Loader as GitHubContextLoader
     participant Handler as WriteSpecHandler
@@ -285,8 +286,8 @@ sequenceDiagram
 
     Caller->>Reusable: uses (workflow_call)
     Reusable->>Stage: tsx src/stages/write-spec.ts
-    Stage->>Stage: createContainer(process.env)
-    Stage->>Router: run("write-spec")
+    Stage->>DI: runWorkflowStage("write-spec")
+    DI->>Router: createContainer() & run("write-spec")
     Router->>Loader: loadWriteSpecContext()
     Loader->>GH: Issue / ラベル / イベント / カンバン状態を取得
     Loader-->>Router: WriteSpecContextDto
@@ -307,7 +308,7 @@ sequenceDiagram
     Handler->>Presenter: syncIssueKanban(targetStatus, impact, severity)
     Presenter->>GH: Status / Impact / Severity 更新
     Handler-->>Router: LogicResult
-    Router-->>Stage: LogicResult (失敗時は exit 1)
+    Router-->>DI: LogicResult (失敗時はログ出力・exit 1)
 ```
 
 ### 5.3 ディレクトリツリー
@@ -340,7 +341,7 @@ ai-loop-workflows/
 │
 ├── src/                               # InversifyJS DI によるレイヤードエンジン実装
 │   ├── DITypes.ts                     # DI サービス識別子（Symbol.for）
-│   ├── di.config.ts                   # Composition Root（createContainer: 全 I* と具象 implement/* の結合）
+│   ├── di.config.ts                   # Composition Root（createContainer / runWorkflowStage: 全 I* と具象 implement/* の結合と起動）
 │   ├── router/                        # 起動受付層（GitHub 環境変数/API → VO 入り DTO 構築 → Handler ディスパッチ）
 │   │   ├── interfaces/                # IGitHubContextLoader, IWorkflowRouter
 │   │   └── implement/                 # GitHubContextLoader, WorkflowRouter
@@ -357,7 +358,7 @@ ai-loop-workflows/
 │   ├── logic/                         # 純粋ドメイン判定層（外部 I/O 非依存）
 │   │   ├── interfaces/                # IConfigLogic, IBranchLogic, ICacheLogic, IDiffGuardrailLogic, IRiskLogic, IKanbanLogic, IProjectLogic, IPrMergeLogic
 │   │   └── implement/                 # 設定正規化・ブランチ命名・キャッシュ計画・差分ガードレール・リスクGate・カンバン・Project・PRマージ判定
-│   └── stages/                        # Reusable Workflows から呼ばれる薄い DI Router 起動シム（全 10 本）
+│   └── stages/                        # Reusable Workflows から呼ばれる薄い起動シム（di.config.ts の runWorkflowStage に委譲・全 10 本）
 │       └── {sync-kanban,reconcile-kanban,decompose-project,write-spec,implement,evaluate-gate,revise-pr,promote-release,deploy-and-discover,resolve-cache}.ts
 │
 ├── prompts/                           # Claude Code へのプロンプト（9本）

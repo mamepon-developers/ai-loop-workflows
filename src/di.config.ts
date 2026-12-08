@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import { Container } from "inversify";
+import type { LogicResult } from "../core/entities/errors/index.ts";
 import {
   GitHubHttpClient,
   type IGitHubHttpClient,
@@ -36,6 +37,10 @@ import { ClaudeRepositoryImpl } from "./repository/implement/ClaudeRepositoryImp
 import { OidcAuthProviderImpl } from "./repository/implement/OidcAuthProviderImpl.ts";
 import { GitHubContextLoader } from "./router/implement/GitHubContextLoader.ts";
 import { WorkflowRouter } from "./router/implement/WorkflowRouter.ts";
+import type {
+  IWorkflowRouter,
+  WorkflowStageName,
+} from "./router/interfaces/IWorkflowRouter.ts";
 
 /** Composition Root: sole file binding interfaces (`DI_TYPES`) to `@injectable()` concrete implementations. */
 export function createContainer(
@@ -95,4 +100,34 @@ export function createContainer(
       .to(impl as never)
       .inSingletonScope();
   return container;
+}
+
+export type RunWorkflowStageOptions = {
+  env?: NodeJS.ProcessEnv;
+  container?: Container;
+  logError?: (message: string) => void;
+  exitFn?: (code: number) => void;
+};
+
+/**
+ * Composition Root entrypoint for executing a named workflow stage.
+ * Resolves `IWorkflowRouter` from the DI container, dispatches `stage`,
+ * and logs + exits with status `1` on failure.
+ */
+export async function runWorkflowStage(
+  stage: WorkflowStageName,
+  options: RunWorkflowStageOptions = {},
+): Promise<LogicResult<unknown>> {
+  const container =
+    options.container ?? createContainer(options.env ?? process.env);
+  const res = await container
+    .get<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
+    .run(stage);
+  if (!res.success) {
+    (options.logError ?? console.error)(
+      `[${stage}] ${res.message ?? res.code}`,
+    );
+    (options.exitFn ?? process.exit)(1);
+  }
+  return res;
 }
