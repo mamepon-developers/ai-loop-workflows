@@ -296,6 +296,11 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       listLabels: async () => [],
     });
     c.bind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+      getIssue: async (_repo, num) => ({
+        issueNumber: num,
+        nodeId: "I_0",
+        labels: [],
+      }),
       createComment: async (_repo, num, body) => {
         log.push(`comment:${num.getValue()}:${body.split("\n")[0]}`);
       },

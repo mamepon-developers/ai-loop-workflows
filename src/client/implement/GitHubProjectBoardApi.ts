@@ -1,9 +1,12 @@
 import { inject, injectable } from "inversify";
 import {
+  GITHUB_MAX_PER_PAGE,
+  MAX_BOARD_ITEMS_PAGES,
   PROJECT_V2_FIELDS_QUERY_LIMIT,
   REPO_PROJECTS_V2_QUERY_LIMIT,
 } from "../../../core/entities/constants/index.ts";
 import type {
+  ClientAddBoardItemResultDto,
   ClientBoardDto,
   ClientResolveBoardInputDto,
   ClientUpdateSingleSelectFieldInputDto,
@@ -90,6 +93,72 @@ export class GitHubProjectBoardApi implements IClientBoardApi {
       )
     )?.organization?.projectV2;
     return org ? toBoardDto(org) : null;
+  }
+
+  async findItemId(boardId: string, contentId: string): Promise<string | null> {
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_BOARD_ITEMS_PAGES; page++) {
+      const q: {
+        node?: {
+          projectItems?: {
+            pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+            nodes?: Array<{
+              id?: string;
+              isArchived?: boolean;
+              project?: { id?: string } | null;
+            } | null>;
+          };
+        } | null;
+      } = await this.http.graphql(
+        `query($c: ID!, $cur: String) { node(id: $c) { ... on Issue { projectItems(first: ${GITHUB_MAX_PER_PAGE}, after: $cur, includeArchived: true) { pageInfo { hasNextPage endCursor } nodes { id isArchived project { id } } } } } }`,
+        { c: contentId, cur: cursor },
+      );
+      const hit = (q?.node?.projectItems?.nodes ?? []).find(
+        (n) => Boolean(n?.id) && n?.project?.id === boardId,
+      );
+      if (hit?.id) {
+        if (hit.isArchived)
+          await this.http
+            .graphql(
+              `mutation($projectId: ID!, $itemId: ID!) { unarchiveProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) { item { id } } }`,
+              { projectId: boardId, itemId: hit.id },
+            )
+            .catch((err) =>
+              console.warn(
+                `[GitHubProjectBoardApi] unarchiveProjectV2Item failed (project=${boardId}, item=${hit.id}): ${String(err)}`,
+              ),
+            );
+        return hit.id;
+      }
+      if (
+        !q?.node?.projectItems?.pageInfo?.hasNextPage ||
+        !q.node.projectItems.pageInfo.endCursor
+      )
+        break;
+      cursor = q.node.projectItems.pageInfo.endCursor;
+    }
+    return null;
+  }
+
+  async addItem(
+    boardId: string,
+    contentId: string,
+  ): Promise<ClientAddBoardItemResultDto> {
+    try {
+      const itemId = (
+        await this.http.graphql<{
+          addProjectV2ItemById: { item: { id: string } };
+        }>(
+          `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: { projectId: $p, contentId: $c }) { item { id } } }`,
+          { p: boardId, c: contentId },
+        )
+      ).addProjectV2ItemById.item.id;
+      return { kind: "added", itemId };
+    } catch (err) {
+      if (/already exists/i.test(String(err)))
+        return { kind: "conflict", error: err };
+      throw err;
+    }
   }
 
   async updateSingleSelectField({

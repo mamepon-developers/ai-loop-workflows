@@ -1,6 +1,7 @@
 import type {
   ClientCreatedIssueDto,
   ClientCreateIssueInputDto,
+  ClientIssueDto,
   ClientLinkSubIssueInputDto,
 } from "../../../core/entities/dto/index.ts";
 import type {
@@ -9,6 +10,10 @@ import type {
 } from "../../../core/entities/vo/index.ts";
 
 export interface IClientIssueApi {
+  getIssue(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+  ): Promise<ClientIssueDto>;
   createComment(
     repository: RepositorySlug,
     issueNumber: IssueNumber,

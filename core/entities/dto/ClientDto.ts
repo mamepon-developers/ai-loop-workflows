@@ -86,3 +86,13 @@ export interface ClientUpdateSingleSelectFieldInputDto {
   readonly fieldId: string;
   readonly optionId: string;
 }
+
+export type ClientAddBoardItemResultDto =
+  | { readonly kind: "added"; readonly itemId: string }
+  | { readonly kind: "conflict"; readonly error?: unknown };
+
+export interface ClientIssueDto {
+  readonly issueNumber: IssueNumber;
+  readonly nodeId: string;
+  readonly labels: readonly string[];
+}

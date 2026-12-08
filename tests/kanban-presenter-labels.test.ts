@@ -1,5 +1,7 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { BoardConfigDto } from "../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
@@ -10,8 +12,12 @@ import {
   RiskImpact,
   RiskSeverity,
 } from "../core/entities/vo/index.ts";
+import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
 import { GitHubProjectBoardApi } from "../src/client/implement/GitHubProjectBoardApi.ts";
+import type { IClientBoardApi } from "../src/client/interfaces/IClientBoardApi.ts";
+import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
 import { KanbanPresenter } from "../src/presenter/implement/KanbanPresenter.ts";
 
 const BOARD: BoardConfigDto = {
@@ -122,9 +128,9 @@ const count = (calls: string[], needle: string): number =>
 
 const buildKanbanPresenter = (http: IGitHubHttpClient): KanbanPresenter =>
   new KanbanPresenter(
-    http,
     new GitHubLabelApi(http),
     new GitHubProjectBoardApi(http),
+    new GitHubIssueApi(http),
   );
 
 describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => {
@@ -272,5 +278,79 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
     assert.equal(sleeps.length, 1);
     assert.ok(sleeps[0] > 0);
     assert.equal(count(gqlCalls, "updateProjectV2ItemFieldValue"), 1);
+  });
+
+  it("completes syncIssueKanban without IGitHubHttpClient using fake IClientBoardApi, IClientIssueApi, and IClientLabelApi", async () => {
+    const src = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src/presenter/implement/KanbanPresenter.ts",
+      ),
+      "utf8",
+    );
+    for (const forbidden of [
+      "/repos/",
+      "graphql",
+      "GITHUB_",
+      "IGitHubHttpClient",
+      "GitHubHttp",
+      "process.env",
+    ])
+      assert.equal(src.includes(forbidden), false, forbidden);
+
+    const log: string[] = [];
+    const labelApi: IClientLabelApi = {
+      ensureLabel: async (_r, l) => {
+        log.push(`ensure:${String(l)}`);
+      },
+      addLabels: async (_r, _n, ls) => {
+        log.push(`add:${ls.join(",")}`);
+      },
+      setLabels: async () => {},
+      removeLabel: async (_r, _n, l) => {
+        log.push(`rm:${String(l)}`);
+      },
+      listLabels: async () => [],
+    };
+    const issueApi = {
+      getIssue: async (_r: RepositorySlug, num: IssueNumber) => ({
+        issueNumber: num,
+        nodeId: "I_273",
+        labels: ["AI", "status:backlog"],
+      }),
+    } as unknown as IClientIssueApi;
+    const boardApi: IClientBoardApi = {
+      resolveBoard: async () => ({
+        id: "PVT_273",
+        number: 1,
+        fields: [
+          {
+            id: "F_ST",
+            name: "Status",
+            options: [{ id: "O_RDY", name: "Ready" }],
+          },
+        ],
+      }),
+      findItemId: async () => null,
+      addItem: async () => ({ kind: "added", itemId: "PVTI_273" }),
+      updateSingleSelectField: async (u) => {
+        log.push(`field:${u.itemId}:${u.fieldId}=${u.optionId}`);
+      },
+    };
+    const presenter = new KanbanPresenter(labelApi, boardApi, issueApi);
+    const res = await presenter.syncIssueKanban({
+      repository: new RepositorySlug("org/repo"),
+      issueNumber: new IssueNumber(273),
+      board: BOARD,
+      status: KanbanStatus.Ready,
+    });
+    assert.equal(res.projectItemId, "PVTI_273");
+    assert.deepEqual(log, [
+      "ensure:status:ready",
+      "add:status:ready",
+      "rm:status:backlog",
+      "field:PVTI_273:F_ST=O_RDY",
+    ]);
   });
 });
