@@ -96,3 +96,37 @@ export interface ClientIssueDto {
   readonly nodeId: string;
   readonly labels: readonly string[];
 }
+
+export interface ClientEventIssueDto {
+  readonly number: number;
+  readonly node_id?: string;
+  readonly id?: number;
+  readonly title?: string;
+  readonly body?: string | null;
+  readonly state?: string;
+  readonly pull_request?: unknown;
+  readonly parent_issue_url?: string | null;
+  readonly sub_issues_summary?: { readonly total?: number };
+  readonly labels?: ReadonlyArray<{ readonly name?: string } | string>;
+}
+
+export interface ClientEventPullRequestDto {
+  readonly number: number;
+  readonly state?: string;
+  readonly title?: string;
+  readonly body?: string | null;
+  readonly mergeable?: boolean | null;
+  readonly mergeable_state?: string | null;
+  readonly head: { readonly ref: string };
+  readonly base: { readonly ref: string };
+  readonly labels?: ReadonlyArray<{ readonly name?: string } | string>;
+}
+
+export interface ClientEventPayloadDto {
+  readonly action?: string;
+  readonly label?: { readonly name?: string };
+  readonly issue?: ClientEventIssueDto;
+  readonly pull_request?: ClientEventPullRequestDto;
+  readonly repository?: { readonly default_branch?: string };
+  readonly head_commit?: { readonly message?: string };
+}

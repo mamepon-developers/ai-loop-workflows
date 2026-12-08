@@ -62,6 +62,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.ClientIssueApi,
       DI_TYPES.ClientPullRequestApi,
       DI_TYPES.ClientBoardApi,
+      DI_TYPES.ClientRunContext,
       DI_TYPES.IssuePresenter,
       DI_TYPES.PullRequestPresenter,
       DI_TYPES.KanbanPresenter,
