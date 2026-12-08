@@ -66,6 +66,12 @@ describe("templates/caller-repo starter spec-writer.yml", () => {
     "workflows",
     "spec-writer.yml",
   );
+  const selfWorkflow = readRepoFile(
+    REPO_ROOT,
+    ".github",
+    "workflows",
+    "spec-writer.yml",
+  );
 
   it("triggers only on labeled events without opened", () => {
     assert.match(workflow, /types:\s*\[labeled\]/);
@@ -76,6 +82,12 @@ describe("templates/caller-repo starter spec-writer.yml", () => {
       /!contains\(github\.event\.issue\.body \|\| '', '<!-- ai-spec-generated -->'\)/,
     );
     assert.match(workflow, /github\.event\.label\.name == 'AI'/);
+  });
+
+  it("self-hosted .github/workflows/spec-writer.yml omits opened and matches starter trigger", () => {
+    assert.match(selfWorkflow, /types:\s*\[labeled\]/);
+    assert.doesNotMatch(selfWorkflow, /\bopened\b/);
+    assert.equal(selfWorkflow, workflow);
   });
 });
 
