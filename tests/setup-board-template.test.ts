@@ -73,6 +73,29 @@ describe("templates/caller-repo setup-board.sh board view creation", () => {
     assert.match(script, /Status: Backlog/);
   });
 
+  it("final message lists built-in workflows to turn ON and OFF with the reason", () => {
+    const successIdx = script.indexOf("Board configured successfully");
+    assert.ok(successIdx > 0);
+    const finalMessage = script.slice(successIdx);
+    for (const name of [
+      '"Auto-add to project"',
+      '"Item added to project"',
+      "Status: Backlog",
+      '"Item closed"',
+      '"Pull request merged"',
+      '"Code review approved"',
+      '"Code changes requested"',
+    ]) {
+      assert.ok(
+        finalMessage.includes(name),
+        `final message should mention ${name}`,
+      );
+    }
+    assert.match(finalMessage, /disable \(turn OFF\)/);
+    assert.match(finalMessage, /"Release"/);
+    assert.match(finalMessage, /"Wait"/);
+  });
+
   it("has valid bash syntax and valid embedded JavaScript", () => {
     execFileSync("bash", ["-n", SCRIPT_PATH]);
     const dir = mkdtempSync(join(tmpdir(), "setup-board-"));

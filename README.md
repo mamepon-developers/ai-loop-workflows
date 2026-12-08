@@ -195,6 +195,7 @@ Issueには **Impact（システムへの影響の大きさ）** と **Severity�
 - **ラベル → カンバンの一方向で自動同期する**
   - ステータスは `status:*` ラベルだけで変更します（ラベルが唯一の正です）。誰がいつ変えたかが Issueの履歴に残るためです。
   - カンバン（GitHub Projects v2）は表示専用で、ラベル変更・Issue Close 時に `kanban-sync.yml` がラベル → カンバンの一方向でのみ反映します（カンバン側の状態を読み取ったり、カード移動をラベルへ逆同期したりはしません）。
+  - Projects v2 標準の Workflows（`Item closed` / `Pull request merged` / `Code review approved` / `Code changes requested`）は **OFF** にしてください。ON のままだとカンバンのステータスを独自に書き換え、AI ループが設定した `Release`（単体・子 Issue の完了）や `Wait`（エラー時の退避）が上書きされます。ON にするのは `Auto-add to project` と `Item added to project`（Status: Backlog）の2つだけです（[Step 3](#step-3-ラベルとカンバンの作成) を参照）。
   - `status:*` ラベルが2つ付いた場合は、後から付けた方だけを残します。`impact:*` / `severity:*` も同じです。
   - Issueを Close すると、子 Issue・親のない通常 Issueは `status:release`（`Release`）に、`Project`（親 Issue）は `status:done`（`Done`）に移ります。
   - `Project` にある親 Issueの子 Issueがすべて `Release` になると、統合ブランチ（既定: `ai/project-<N>`）があれば統合 PRが作られ、人がその統合 PRをマージした時点で親 Issueが `Done` に移ります。統合ブランチがなければ、親 Issueは即 `Done` に移ります。
@@ -468,6 +469,17 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
   1. 右上の **`...` メニュー > Workflows** を開き、新規作成した Issue が自動でカンバンの `Backlog` に入るよう次の2つのビルトイン Workflow を有効化する（**必須**）
      - **Auto-add to project**: 対象リポジトリを選び、フィルタ `is:issue is:open` で **Save and turn on workflow**
      - **Item added to project**: **Set value** で `Status: Backlog` を選び **Save and turn on workflow**
+
+     同じ画面で、次のビルトイン Workflow は **OFF にしてください（必須）**。ON のままだと、AI ループがラベル同期で設定した `Release`（Issue Close 時）や `Wait`（エラー時）のステータスが上書きされます。
+
+     | ビルトイン Workflow | 設定 | 理由 |
+     | :--- | :---: | :--- |
+     | `Auto-add to project` | **ON** | 新規 Issue をカンバンに自動追加する |
+     | `Item added to project`（Status: Backlog） | **ON** | 追加された Issue を `Backlog` に置く |
+     | `Item closed` | **OFF** | 既定で ON。Close 時に `Done` へ移し、`Release` を上書きする |
+     | `Pull request merged` | **OFF** | マージ時に `Done` へ移し、`Release` を上書きする |
+     | `Code review approved` | **OFF** | レビュー承認時にステータスを変え、`Wait` などを上書きする |
+     | `Code changes requested` | **OFF** | 変更要求時にステータスを変え、`Wait` などを上書きする |
   2. `Kanban`（Board）ビューを開く（自動作成できなかった場合は **Board**（Column: `Status`）のビューを追加する）
   3. **Fields** で **`Labels`・`Impact`・`Severity`** を ON にして **Save**
 
