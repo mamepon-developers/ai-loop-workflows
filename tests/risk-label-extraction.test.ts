@@ -44,8 +44,10 @@ describe("extractRiskFromLabels boundaries", () => {
     let count = 0;
     for (const i of RISK_LEVEL_VALUES) {
       for (const s of RISK_LEVEL_VALUES) {
-        const expected: { impact: RiskLevelValue; severity: RiskLevelValue } =
-          { impact: i, severity: s };
+        const expected: { impact: RiskLevelValue; severity: RiskLevelValue } = {
+          impact: i,
+          severity: s,
+        };
         assert.deepEqual(
           extract([`impact:${i.toLowerCase()}`, `severity:${s.toLowerCase()}`]),
           expected,
@@ -138,10 +140,13 @@ describe("extractRiskFromLabels boundaries", () => {
   });
 
   it("LabelName VO と文字列の混在入力を受け付ける", () => {
-    assert.deepEqual(extract([new LabelName("Impact:Medium"), "severity:low"]), {
-      impact: "Medium",
-      severity: "Low",
-    });
+    assert.deepEqual(
+      extract([new LabelName("Impact:Medium"), "severity:low"]),
+      {
+        impact: "Medium",
+        severity: "Low",
+      },
+    );
   });
 
   it("戻り値は RiskImpact / RiskSeverity のインスタンスで静的インスタンスと等価", () => {
