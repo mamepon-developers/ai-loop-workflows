@@ -661,20 +661,42 @@ gh secret list   --repo "$TARGET_REPO"
 
 ## 7. 設定リファレンス
 
-`.github/ai-loop.config.json` の設定例です（[`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) と同じ内容。`<...>` は自分の値に置き換えてください）。デフォルト値（キーを省略したときの値）は下の表の「型（デフォルト）」を見てください。
+`.github/ai-loop.config.json` の設定一覧です（`<...>` は自分の値に置き換えてください。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます）。
 
-```json
+> [!NOTE]
+> 実際の `.github/ai-loop.config.json` は標準 JSON のため、コメント（`// ...`）は書けません。そのまま使えるコメントなしのひな形は [`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) にあります。
+
+```jsonc
 {
+  // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
+
+  // string (default: "Japanese") — Claude が生成する Issue / PR の文章の言語（例: "English"）
   "language": "Japanese",
+
+  // object (任意) — 通常は GitHub Actions Variables で渡すため不要。Variables が使えない場合の代替設定
+  // "anthropic": {
+  //   "oidc": {
+  //     "federationRuleId": "",
+  //     "organizationId": "",
+  //     "serviceAccountId": "",
+  //     "workspaceId": "",
+  //     "audience": "https://api.anthropic.com"
+  //   }
+  // },
+
   "board": {
+    // string (default: "") — カンバンを持つ Org 名（またはユーザー名）。空文字ならリポジトリのオーナー
     "owner": "<product-org>",
+    // number | null (default: null) — カンバン番号（URL の .../projects/<N>）。null ならリンク済みカンバンを自動検出
     "projectNumber": 1,
+    // object — カンバンのフィールド名（setup-board.sh で作成した名前と合わせる）
     "fields": {
       "status": "Status",
       "impact": "Impact",
       "severity": "Severity"
     },
+    // object — カンバンのステータス選択肢名（setup-board.sh で作成した名前と合わせる）
     "statuses": {
       "project": "Project",
       "backlog": "Backlog",
@@ -686,36 +708,54 @@ gh secret list   --repo "$TARGET_REPO"
       "done": "Done"
     }
   },
+
+  // string (default: "24") — lint / test などを実行する Node.js のバージョン
   "nodeVersion": "24",
+
+  // string (default: "pnpm@10.11.0") — 使うパッケージマネージャ（例: "pnpm@10.11.0", "yarn@4.5.0", "npm"）
+  // "npm" / "npm@..." 指定時は Corepack をスキップして Node.js 同梱の npm を使用（commands.install: "npm ci" 推奨）
   "packageManager": "pnpm@10.11.0",
+
+  // object (各キー string) — 実装・チェック時に上から順で実行。空文字 "" にするとそのステップをスキップ
   "commands": {
-    "install": "pnpm install --frozen-lockfile",
-    "lint": "pnpm lint",
-    "typecheck": "pnpm typecheck",
-    "build": "pnpm build",
-    "test": "pnpm test",
-    "smokeTest": "bash .github/scripts/smoke-test.sh"
+    "install": "pnpm install --frozen-lockfile", // default: "pnpm install --frozen-lockfile"
+    "lint": "pnpm lint",                         // default: "pnpm lint"
+    "typecheck": "pnpm typecheck",               // default: "pnpm typecheck"
+    "build": "pnpm build",                       // default: "pnpm build"
+    "test": "pnpm test",                         // default: "pnpm test"
+    "smokeTest": "bash .github/scripts/smoke-test.sh" // default: ""（リリース後に実行。空文字ならスキップ）
   },
+
   "guardrails": {
+    // object — リスク表。Impact（行）× Severity（列）ごとに true: AI 実行可 / false: Wait へ（一部だけの指定も可）
     "riskMatrix": {
       "Low": { "Low": true, "Medium": true, "High": false },
       "Medium": { "Low": true, "Medium": false, "High": false },
       "High": { "Low": false, "Medium": false, "High": false }
     },
+    // チェック①（実装開始前のリスク表チェック）
     "gate1": {
-      "enabled": true,
-      "requireRiskLabels": true,
-      "maxChangedLines": 400
+      "enabled": true,            // boolean (default: true) — チェック①を使うか
+      "requireRiskLabels": true,  // boolean (default: true) — Impact / Severity ラベル未付与の Issue を Wait に移すか
+      "maxChangedLines": 400      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
     },
+    // チェック②（PR 作成後の実差分チェック）
     "gate2": {
-      "enabled": true,
-      "checkRiskMatrix": true,
-      "checkSpecAlignment": true,
-      "maxChangedLines": 500
+      "enabled": true,            // boolean (default: true) — チェック②を使うか
+      "checkRiskMatrix": true,    // boolean (default: true) — 差分から AI が再評価した Impact × Severity でもリスク表を判定するか
+      "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
+      "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
     },
+    // number | null (default: 12) — 1 PR で変更できるファイル数上限（null / 0 で無制限）
     "maxChangedFiles": 12,
+    // number | null (default: 400) — 互換用の旧キー（gate2 / gate1 の maxChangedLines 未指定時のフォールバック。不正値は未指定扱い）
+    // "maxChangedLines": 400,
+    // number (default: 3) — Request changes による自動手直しの上限回数（1 以上の整数。超えたら Wait へ）
     "maxReviewIterations": 3,
+    // boolean (default: true) — Approve 時に競合があれば自動でリベース・競合解消するか（false または解消不可なら Wait へ）
     "autoRebaseOnConflict": true,
+    // string[] (default: [".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"])
+    // AI に変更させないルート相対パスパターン（1つでも変更されたら Wait へ）
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
@@ -725,68 +765,41 @@ gh secret list   --repo "$TARGET_REPO"
       "pnpm-lock.yaml",
       "package-lock.json"
     ],
+    // boolean (default: true) — 既存テストの削除（テストファイル削除・it() / test() 数の減少）を禁止するか
     "forbidTestDeletion": true
   },
+
+  // string[] (default: []) — PR 作成時にレビュアーに指定する GitHub ユーザー名
   "reviewers": ["<your-github-username>"],
+
   "loop": {
-    "enabled": true,
-    "maxOpenAiBacklogIssues": 2,
-    "focusAreas": ["src"]
+    "enabled": true,              // boolean (default: true) — リリース後に次の改善案を探して Issue を起票するか
+    "maxOpenAiBacklogIssues": 2,  // number (default: 2) — AI が起票した未着手 Issue の上限数（作りすぎ防止）
+    "focusAreas": ["src"]         // string[] (default: []) — 改善案を優先探索するディレクトリ（空なら保護パスを除く全体）
   },
+
   "branches": {
-    "projectBase": "ai/project-{{ISSUE_NUMBER}}",
-    "issue": "ai/issue-{{ISSUE_NUMBER}}",
-    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"
+    "projectBase": "ai/project-{{ISSUE_NUMBER}}", // string (default: "ai/project-{{ISSUE_NUMBER}}") — 親 Project の統合ブランチ名
+    "issue": "ai/issue-{{ISSUE_NUMBER}}",         // string (default: "ai/issue-{{ISSUE_NUMBER}}") — 単体 Issue の作業ブランチ名
+    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"     // string (default: branches.issue と同じ) — 子 Issue の作業ブランチ名
   },
+
   "pullRequest": {
     "issue": {
+      // string (default: "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})") — Issue の実装 PR のタイトル
       "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+      // string (default: "") — Issue の実装 PR 本文のカスタムテンプレート（ルート相対パス。"" なら内蔵テンプレート）
       "bodyTemplatePath": ""
     },
     "projectIntegration": {
+      // string (default: "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ") — 統合 PR のタイトル
       "titleTemplate": "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ",
+      // string (default: "") — 統合 PR 本文のカスタムテンプレート（ルート相対パス。"" なら内蔵テンプレート）
       "bodyTemplatePath": ""
     }
   }
 }
 ```
-
-| キー | 型（デフォルト） | 説明 |
-| :--- | :--- | :--- |
-| `aiLabel` | `string`（`"AI"`） | AI に任せる Issueに付けるラベル名 |
-| `language` | `string`（`"Japanese"`） | Claude が生成する Issue/PR の文章の言語（例: `"English"`） |
-| `anthropic.oidc.*` | `object`（任意） | `federationRuleId` / `organizationId` / `serviceAccountId` / `workspaceId` / `audience`。通常は Variables で渡すので不要。Variables がないときの代わりとして使えます |
-| `board.owner` | `string`（`""`） | カンバンを持つOrg名（またはユーザー名）。空ならリポジトリのオーナー |
-| `board.projectNumber` | `number \| null`（`null`） | カンバンの番号（URL の `.../projects/<N>`）。`null` ならリポジトリにリンクされたカンバンを自動で探す |
-| `board.fields` / `statuses` | `object` | カンバンの項目名とステータス名（`setup-board.sh` で作ったものと合わせる） |
-| `nodeVersion` | `string`（`"24"`） | lint / test などを実行する Node.js のバージョン |
-| `packageManager` | `string`（`"pnpm@10.11.0"`） | 使うパッケージマネージャ（例: `"pnpm@10.11.0"`, `"yarn@4.5.0"`, `"npm"`）。`"npm"` / `"npm@..."` のときは Corepack をスキップして Node.js 同梱の `npm` をそのまま使います（`package-lock.json` をコミットし `commands.install: "npm ci"` にするのを推奨） |
-| `commands.*` | `string` | `install` / `lint` / `typecheck` / `build` / `test` は実装・チェック時に順番に実行（`""` 空文字ならスキップ。デフォルトは `"pnpm install --frozen-lockfile"` / `"pnpm lint"` / `"pnpm typecheck"` / `"pnpm build"` / `"pnpm test"`）。`smokeTest` はリリース後に実行（デフォルト `""`。未指定ならスキップ） |
-| `guardrails.riskMatrix` | `object` | リスク表。Impact（行）× Severity（列）ごとに `true`: AI に任せる / `false`: `Wait` へ。一部だけ書いても OK |
-| `guardrails.gate1.enabled` | `boolean`（`true`） | チェック①（実装前のリスク表チェック）を使うか |
-| `guardrails.gate1.requireRiskLabels` | `boolean`（`true`） | Impact / Severity ラベルがない Issueを `Wait` に移すか |
-| `guardrails.gate1.maxChangedLines` | `number \| null`（`gate2` の値） | 関門①（仕様書作成・Project 分割時の見積もり）の変更行数上限。`null` か `0` で無制限。常に `gate2.maxChangedLines` 以下に切り詰められます（`gate2` に上限がある場合は無制限にできません） |
-| `guardrails.gate2.enabled` | `boolean`（`true`） | チェック②（PR作成後の差分チェック）を使うか |
-| `guardrails.gate2.checkRiskMatrix` | `boolean`（`true`） | 差分を見て AI が付け直した Impact × Severity でもリスク表を判定するか |
-| `guardrails.gate2.checkSpecAlignment` | `boolean`（`true`） | Issueの仕様からずれていないかを確認するか |
-| `guardrails.gate2.maxChangedLines` | `number \| null`（`400`） | 関門②（PR作成後の実差分）の変更行数（追加 + 削除）上限。`null` か `0` で無制限。未指定なら旧キー `guardrails.maxChangedLines` を使います |
-| `guardrails.maxChangedFiles` | `number \| null`（`12`） | 1 PRで変更できるファイル数の上限。`null` か `0` で無制限 |
-| `guardrails.maxChangedLines` | `number \| null`（`400`） | 互換用の旧キー。`gate2.maxChangedLines`（および `gate1.maxChangedLines`）が未指定のときのフォールバックとして使われます。`null` か `0` で無制限。0 以上の整数（数値文字列も可）以外の不正値（負数・小数・非数値）は未指定扱い（`gate1` / `gate2` の `maxChangedLines` も同様） |
-| `guardrails.maxReviewIterations` | `number`（`3`） | Request changes による自動修正の上限回数。超えたら `Wait` へ。1 以上の整数（数値文字列も可）。不正値（0・負数・小数・非数値）はデフォルト `3` にフォールバック |
-| `guardrails.autoRebaseOnConflict` | `boolean`（`true`） | Approve 時に競合があれば自動でリベース・競合解消するか。`false` または解消できないときは `Wait` へ |
-| `guardrails.protectedGlobs` | `string[]`（`[".github/**", "**/Dockerfile", "package.json", "pnpm-lock.yaml", "package-lock.json"]`） | AI に変更させないファイルのパターン（ルート相対。たとえば `".github/**"` はルートの `.github/` だけを守り、`templates/caller-repo/.github/**` は妨げません）。1つでも変更されたら `Wait` へ |
-| `guardrails.forbidTestDeletion` | `boolean`（`true`） | 既存テストの削除（ファイル削除・`it()` / `test()` の減少）を禁止するか |
-| `reviewers` | `string[]`（`[]`） | PRを作ったときにレビュアーに指定する GitHub ユーザー名 |
-| `loop.enabled` | `boolean`（`true`） | リリース後に次の改善案を探して Issueを起票するか |
-| `loop.maxOpenAiBacklogIssues` | `number`（`2`） | AI が起票した未着手の Issueの上限数（作りすぎ防止） |
-| `loop.focusAreas` | `string[]`（`[]`） | 改善案を探すときに優先して見るディレクトリ。空ならリポジトリ全体（保護パスを除く）を対象にする |
-| `branches.projectBase` | `string`（`"ai/project-{{ISSUE_NUMBER}}"`） | 親 `Project` の統合ブランチ名のパターン |
-| `branches.issue` | `string`（`"ai/issue-{{ISSUE_NUMBER}}"`） | 親のない単体 Issue の作業ブランチ名のパターン |
-| `branches.childIssue` | `string`（`branches.issue` と同じ） | 統合ブランチ向けに PR を作る子 Issue の作業ブランチ名のパターン |
-| `pullRequest.issue.titleTemplate` | `string`（`"feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})"`） | Issue の実装 PR のタイトル |
-| `pullRequest.issue.bodyTemplatePath` | `string`（`""`） | Issue の実装 PR 本文のカスタムテンプレート（リポジトリルートからの相対パス）。`""` なら内蔵テンプレート |
-| `pullRequest.projectIntegration.titleTemplate` | `string`（`"Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ"`） | 統合 PR のタイトル |
-| `pullRequest.projectIntegration.bodyTemplatePath` | `string`（`""`） | 統合 PR 本文のカスタムテンプレート（リポジトリルートからの相対パス）。`""` なら内蔵テンプレート |
 
 ### ブランチ命名と PR テンプレート
 
@@ -802,7 +815,7 @@ gh secret list   --repo "$TARGET_REPO"
 | `{{SUB_ISSUE_LIST}}` | 統合ブランチに取り込まれた子 Issue の一覧（`- #<番号> <タイトル>`、番号順） | 統合 PR 本文 |
 | `{{BASE_BRANCH_NOTE}}` | 子 Issue の PR が統合ブランチ向けのときの補足（親 Project 番号つき）。それ以外は空 | Issue の実装 PR 本文 |
 
-`branches.*` は `{{ISSUE_NUMBER}}` をちょうど1回含み、展開後に有効な Git ブランチ名になる必要があります。条件を満たさない値は既定値に戻ります（`childIssue` は `branches.issue` の値に戻ります）。
+`branches.*`（`branches.projectBase` / `branches.issue` / `branches.childIssue`）は `{{ISSUE_NUMBER}}` をちょうど1回含み、展開後に有効な Git ブランチ名になる必要があります。条件を満たさない値は既定値に戻ります（`childIssue` は `branches.issue` の値に戻ります）。また PR のタイトルと本文は `pullRequest.issue.titleTemplate` / `pullRequest.issue.bodyTemplatePath` および `pullRequest.projectIntegration.titleTemplate` / `pullRequest.projectIntegration.bodyTemplatePath` でカスタマイズできます。
 
 #### 設定例: `feature/` 系のブランチ名にする
 
