@@ -305,4 +305,9 @@ function ensureBoardView() {
 ensureBoardView();
 
 console.log(`Board configured successfully: ${project.url} (projectNumber: ${project.number})`);
+console.log(
+  `  Next step: Open ${project.url} → "..." (top-right) → "Workflows", and enable:\n` +
+    `    1. "Auto-add to project" (repository: ${repoOwner}/${repoName}, filter: is:issue is:open)\n` +
+    `    2. "Item added to project" (Set value → Status: Backlog)`,
+);
 EOF

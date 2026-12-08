@@ -242,56 +242,51 @@ export class RiskLogic implements IRiskLogic {
         issueEvents,
       ),
       effectiveStatus = labelStatus;
+    if (
+      String(eventAction ?? "")
+        .trim()
+        .toLowerCase() !== "labeled"
+    ) {
+      return {
+        eligible: false,
+        effectiveStatus,
+        syncProjectBoard: false,
+        reason: "Spec generation runs only on labeled events.",
+      };
+    }
+    if (this.hasHumanDecisionRequiredLabel(currentLabels))
+      return {
+        eligible: false,
+        effectiveStatus,
+        syncProjectBoard: false,
+        reason: `Carries "${LABEL_HUMAN_DECISION_REQUIRED}"; skipping labeled spec generation.`,
+      };
     const isProject =
         !hasParent &&
         (labelStatus?.equals(KanbanStatus.Project) ||
           labelStatus?.equals(KanbanStatus.Done) ||
           subIssueCount > 0),
-      hasMarker = String(issueBody ?? "").includes(SPEC_GENERATED_MARKER);
-    if (
-      String(eventAction ?? "")
+      hasMarker = String(issueBody ?? "").includes(SPEC_GENERATED_MARKER),
+      isUnsetOrBacklog =
+        effectiveStatus === null ||
+        effectiveStatus.equals(KanbanStatus.Backlog);
+    const ok =
+      String(issueState ?? "")
         .trim()
-        .toLowerCase() === "labeled"
-    ) {
-      if (this.hasHumanDecisionRequiredLabel(currentLabels))
-        return {
-          eligible: false,
-          effectiveStatus,
-          syncProjectBoard: false,
-          reason: `Carries "${LABEL_HUMAN_DECISION_REQUIRED}"; skipping labeled spec generation.`,
-        };
-      const ok =
-        String(issueState ?? "")
-          .trim()
-          .toLowerCase() === "open" &&
-        this.hasLabel(currentLabels, aiLabel) &&
-        !isProject &&
-        !hasParent &&
-        !hasMarker &&
-        Boolean(effectiveStatus?.equals(KanbanStatus.Backlog)) &&
-        this.isIssueBodyEmptyOrCommentsOnly(issueBody);
-      return {
-        eligible: ok,
-        effectiveStatus,
-        syncProjectBoard: false,
-        reason: ok
-          ? "Eligible labeled Backlog Issue."
-          : "Ineligible for labeled spec generation.",
-      };
-    }
-    return isProject
-      ? {
-          eligible: false,
-          effectiveStatus,
-          syncProjectBoard: true,
-          reason: "Project parent issue.",
-        }
-      : {
-          eligible: !hasParent && !hasMarker,
-          effectiveStatus,
-          syncProjectBoard: false,
-          reason:
-            !hasParent && !hasMarker ? "Eligible." : "Child or already marked.",
-        };
+        .toLowerCase() === "open" &&
+      this.hasLabel(currentLabels, aiLabel) &&
+      !isProject &&
+      !hasParent &&
+      !hasMarker &&
+      isUnsetOrBacklog &&
+      this.isIssueBodyEmptyOrCommentsOnly(issueBody);
+    return {
+      eligible: ok,
+      effectiveStatus,
+      syncProjectBoard: false,
+      reason: ok
+        ? "Eligible labeled Backlog Issue."
+        : "Ineligible for labeled spec generation.",
+    };
   }
 }

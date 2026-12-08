@@ -559,13 +559,13 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       num = new IssueNumber(
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
-      eventAction = (this.env.STAGE_EVENT_ACTION || ev?.action || "opened")
+      eventAction = (this.env.STAGE_EVENT_ACTION || ev?.action || "labeled")
         .trim()
         .toLowerCase(),
       triggerLabel = ev?.label?.name ?? "";
     const [{ dto, raw, events, fromEvent }, issueComments] = await Promise.all([
       this.resolveTriggerIssue(repo, num, ev, triggerLabel),
-      eventAction === "opened" && ev?.issue?.number === num.getValue()
+      eventAction !== "labeled"
         ? Promise.resolve<IssueCommentInputDto[]>([])
         : this.fetchIssueComments(repo, num),
     ]);

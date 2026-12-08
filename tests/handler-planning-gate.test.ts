@@ -231,6 +231,29 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       impact: null,
       severity: null,
     };
+    const syncedBeforeSpec = synced.length;
+    const openedSkipped = await writer.handle({
+      issue: { ...blankIssue, labels: [] },
+      config,
+      eventAction: "opened",
+    });
+    assert.equal(
+      openedSkipped.success &&
+        openedSkipped.data?.outcome === "skipped" &&
+        synced.length === syncedBeforeSpec,
+      true,
+    );
+    const projectOpenedSkipped = await writer.handle({
+      issue: projIssue,
+      config,
+      eventAction: "opened",
+    });
+    assert.equal(
+      projectOpenedSkipped.success &&
+        projectOpenedSkipped.data?.outcome === "skipped" &&
+        synced.length === syncedBeforeSpec,
+      true,
+    );
     nextJson = {
       impact: "Low",
       severity: "Medium",
@@ -238,9 +261,9 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       decision_reason: "Need details",
     };
     const specDeferred = await writer.handle({
-      issue: blankIssue,
+      issue: { ...blankIssue, labels: [new LabelName("AI")], status: null },
       config,
-      eventAction: "opened",
+      eventAction: "labeled",
     });
     assert.equal(
       specDeferred.success &&
@@ -255,9 +278,15 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       overview: "Clean spec",
     };
     const specWritten = await writer.handle({
-      issue: { ...blankIssue, body: "Initial memo" },
+      issue: { ...blankIssue, body: "" },
       config,
-      eventAction: "opened",
+      eventAction: "labeled",
+      issueComments: [
+        {
+          body: "Initial memo via comment",
+          user: { login: "alice", type: "User" },
+        },
+      ],
     });
     assert.equal(specWritten.success && specWritten.data?.outcome, "written");
 
