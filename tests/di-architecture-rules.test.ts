@@ -18,7 +18,7 @@ import {
 import { KanbanStatus } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer, runWorkflowStage } from "../src/di.config.ts";
-import type { IGitHubContextLoader } from "../src/router/interfaces/IGitHubContextLoader.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   type IWorkflowRouter,
   WORKFLOW_STAGES,
@@ -77,7 +77,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.RevisePrHandler,
       DI_TYPES.PromoteReleaseHandler,
       DI_TYPES.DeployAndDiscoverHandler,
-      DI_TYPES.GitHubContextLoader,
+      DI_TYPES.WorkflowContextLoader,
       DI_TYPES.WorkflowRouter,
     ] as const;
     for (const token of tokens) {
@@ -92,7 +92,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     const container = createContainer({}),
       dispatched: string[] = [];
     container
-      .rebind<IGitHubContextLoader>(DI_TYPES.GitHubContextLoader)
+      .rebind<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .toConstantValue({
         loadSyncKanbanContext: async () => ({ tag: "sync-kanban" }) as never,
         loadResolveCacheContext: async () =>
@@ -189,7 +189,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       }
   });
 
-  it("uses GITHUB_EVENT_PATH in GitHubContextLoader to skip redundant Issue / PR / default_branch API calls", async () => {
+  it("uses GITHUB_EVENT_PATH in WorkflowContextLoader to skip redundant Issue / PR / default_branch API calls", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ai-loop-event-"));
     try {
       const eventPath = join(dir, "event.json");
@@ -263,8 +263,8 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         }),
       );
 
-      const loader = container.get<IGitHubContextLoader>(
-        DI_TYPES.GitHubContextLoader,
+      const loader = container.get<IWorkflowContextLoader>(
+        DI_TYPES.WorkflowContextLoader,
       );
       const syncCtx = await loader.loadSyncKanbanContext();
       assert.equal(syncCtx.issue.status?.equals(KanbanStatus.Ready), true);
@@ -388,6 +388,100 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         new RegExp(`await\\s+runWorkflowStage\\("${stageName}"\\)`),
         `Stage ${file} must delegate to runWorkflowStage("${stageName}")`,
       );
+    }
+  });
+
+  it("keeps src/router/** and src/presenter/** completely free of GitHub-specific strings and process.env", () => {
+    const srcRoot = resolve(import.meta.dirname, "..", "src");
+    for (const layer of ["router", "presenter"] as const) {
+      for (const file of collectTsFiles(join(srcRoot, layer))) {
+        const src = readFileSync(file, "utf8");
+        for (const forbidden of [
+          "/repos/",
+          "graphql",
+          "GITHUB_",
+          "GitHubHttp",
+          "process.env",
+        ]) {
+          assert.equal(
+            src.includes(forbidden),
+            false,
+            `${layer} file ${file} must not contain "${forbidden}"`,
+          );
+        }
+      }
+    }
+  });
+
+  it("restricts GitHubHttpClient / IGitHubHttpClient / GitHubHttpError imports to src/client/implement/** and src/di.config.ts", () => {
+    const repoRoot = resolve(import.meta.dirname, ".."),
+      utilityDir = join(repoRoot, "core", "entities", "utility"),
+      clientImplDir = join(repoRoot, "src", "client", "implement"),
+      diConfigFile = join(repoRoot, "src", "di.config.ts");
+    const candidates = [
+      ...collectTsFiles(join(repoRoot, "core")),
+      ...collectTsFiles(join(repoRoot, "src")),
+    ];
+    for (const file of candidates) {
+      if (
+        file.startsWith(`${utilityDir}/`) ||
+        file.startsWith(`${clientImplDir}/`) ||
+        file === diConfigFile
+      )
+        continue;
+      const src = readFileSync(file, "utf8");
+      for (const spec of extractImports(src)) {
+        assert.doesNotMatch(
+          spec,
+          /GitHubHttpClient\.ts$/,
+          `Direct GitHubHttpClient.ts import forbidden in ${file}`,
+        );
+      }
+      assert.doesNotMatch(
+        src,
+        /\bimport\b[\s\S]*?\b(?:GitHubHttpClient|IGitHubHttpClient|GitHubHttpError)\b[\s\S]*?\bfrom\b/,
+        `GitHubHttpClient symbol import forbidden in ${file}`,
+      );
+    }
+  });
+
+  it("enforces client layer naming and interface purity (IClient* interfaces without GitHub imports, GitHub* concrete classes)", () => {
+    const clientRoot = resolve(import.meta.dirname, "..", "src", "client"),
+      ifaceFiles = readdirSync(join(clientRoot, "interfaces")).filter((f) =>
+        f.endsWith(".ts"),
+      ),
+      implFiles = readdirSync(join(clientRoot, "implement")).filter((f) =>
+        f.endsWith(".ts"),
+      );
+    assert.ok(ifaceFiles.length >= 5);
+    assert.ok(implFiles.length >= 5);
+    for (const f of ifaceFiles) {
+      assert.match(f, /^IClient[A-Za-z]+\.ts$/, f);
+      const src = readFileSync(join(clientRoot, "interfaces", f), "utf8");
+      assert.doesNotMatch(src, /\bGitHub[A-Za-z0-9_]*\b/, f);
+    }
+    for (const f of implFiles) {
+      assert.match(f, /^GitHub[A-Za-z]+\.ts$/, f);
+      const className = f.replace(/\.ts$/, ""),
+        src = readFileSync(join(clientRoot, "implement", f), "utf8");
+      assert.match(src, new RegExp(`export\\s+class\\s+${className}\\b`), f);
+    }
+  });
+
+  it("resolves all DI_TYPES.Client* tokens and DI_TYPES.WorkflowContextLoader as singletons", () => {
+    const container = createContainer({});
+    for (const token of [
+      DI_TYPES.ClientIssueApi,
+      DI_TYPES.ClientPullRequestApi,
+      DI_TYPES.ClientLabelApi,
+      DI_TYPES.ClientBoardApi,
+      DI_TYPES.ClientRunContext,
+      DI_TYPES.WorkflowContextLoader,
+    ] as const) {
+      const first = container.get<unknown>(token),
+        second = container.get<unknown>(token);
+      assert.ok(first, `Expected instance for ${String(token)}`);
+      assert.equal(first, second, `Expected singleton for ${String(token)}`);
     }
   });
 });

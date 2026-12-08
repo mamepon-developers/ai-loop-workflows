@@ -57,7 +57,7 @@ import type {
 } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
-import type { IGitHubContextLoader } from "../interfaces/IGitHubContextLoader.ts";
+import type { IWorkflowContextLoader } from "../interfaces/IWorkflowContextLoader.ts";
 
 const LOCKFILES = [
   "pnpm-lock.yaml",
@@ -93,7 +93,7 @@ const needsEventsForDisambiguation = (
 };
 
 @injectable()
-export class GitHubContextLoader implements IGitHubContextLoader {
+export class WorkflowContextLoader implements IWorkflowContextLoader {
   private readonly env: NodeJS.ProcessEnv;
   constructor(
     @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,

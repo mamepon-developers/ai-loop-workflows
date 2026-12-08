@@ -48,7 +48,7 @@ import { PullRequestPresenter } from "./presenter/implement/PullRequestPresenter
 import type { ClaudeCliSetupFn } from "./repository/dto/InternalClaudeInvocationDto.ts";
 import { ClaudeRepositoryImpl } from "./repository/implement/ClaudeRepositoryImpl.ts";
 import { OidcAuthProviderImpl } from "./repository/implement/OidcAuthProviderImpl.ts";
-import { GitHubContextLoader } from "./router/implement/GitHubContextLoader.ts";
+import { WorkflowContextLoader } from "./router/implement/WorkflowContextLoader.ts";
 import { WorkflowRouter } from "./router/implement/WorkflowRouter.ts";
 import type {
   IWorkflowRouter,
@@ -160,7 +160,7 @@ export function createContainer(
     [DI_TYPES.RevisePrHandler, RevisePrHandler],
     [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
     [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
-    [DI_TYPES.GitHubContextLoader, GitHubContextLoader],
+    [DI_TYPES.WorkflowContextLoader, WorkflowContextLoader],
     [DI_TYPES.WorkflowRouter, WorkflowRouter],
   ] as const)
     container
