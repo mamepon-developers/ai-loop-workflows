@@ -143,6 +143,20 @@ describe("branch naming / PR template documentation", () => {
     }
   });
 
+  it("README documents scriptable vs non-scriptable Projects v2 settings and API limits", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const expected of [
+      "--check-workflows",
+      "ProjectV2Workflow",
+      "`Pull request linked to issue`",
+      "`Auto-close issue`",
+      "`Item reopened`",
+      "`Auto-add sub-issues to project`",
+    ]) {
+      assert.ok(readme.includes(expected), `README should mention ${expected}`);
+    }
+  });
+
   it("starter CLAUDE.md describes branch names via branches.* settings", () => {
     const claudeMd = readRepoFile(
       REPO_ROOT,
