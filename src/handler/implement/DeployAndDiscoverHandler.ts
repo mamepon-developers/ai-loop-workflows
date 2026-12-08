@@ -76,10 +76,9 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
             target.issueNumber,
             "🚀 **Release デプロイ＆疎通ヘルスチェック検証に成功しました**: **`Release`** に到達したため、本 Issue を完了クローズしました。",
           );
-          await this.kanbanPresenter.syncIssueKanban({
+          await this.kanbanPresenter.syncIssueLabels({
             repository: repo,
             issueNumber: target.issueNumber,
-            board: config.board,
             status: KanbanStatus.Release,
           });
           await this.issuePresenter.closeIssue(repo, target.issueNumber);
@@ -98,10 +97,9 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
       } catch (err) {
         for (const target of ctx.releaseTargets) {
           await this.kanbanPresenter
-            .syncIssueKanban({
+            .syncIssueLabels({
               repository: repo,
               issueNumber: target.issueNumber,
-              board: config.board,
               status: KanbanStatus.Wait,
             })
             .catch(() => {});

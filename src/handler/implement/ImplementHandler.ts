@@ -74,10 +74,9 @@ export class ImplementHandler implements IImplementHandler {
         baseBranch: null,
       });
     if (!gate1.eligible) {
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,
-        board: config.board,
         status: gate1.nextStatusOnReject ?? KanbanStatus.Wait,
       });
       await this.issuePresenter.postWaitComment(repo, num, gate1.reason);
@@ -102,10 +101,9 @@ export class ImplementHandler implements IImplementHandler {
         hasParentProject: baseDec.isProjectBranch,
         branches: config.branches,
       });
-    await this.kanbanPresenter.syncIssueKanban({
+    await this.kanbanPresenter.syncIssueLabels({
       repository: repo,
       issueNumber: num,
-      board: config.board,
       status: KanbanStatus.InProgress,
     });
     try {
@@ -348,10 +346,9 @@ export class ImplementHandler implements IImplementHandler {
       );
       if (nextBody !== currentBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,
-        board: config.board,
         status: KanbanStatus.InReview,
       });
       return ok(ErrorCode.Success, {
@@ -363,10 +360,9 @@ export class ImplementHandler implements IImplementHandler {
       });
     } catch (err) {
       await this.kanbanPresenter
-        .syncIssueKanban({
+        .syncIssueLabels({
           repository: repo,
           issueNumber: num,
-          board: config.board,
           status: KanbanStatus.Wait,
         })
         .catch(() => {});

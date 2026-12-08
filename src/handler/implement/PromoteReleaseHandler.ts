@@ -59,10 +59,9 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       false,
     );
     if (ctx.linkedIssue) {
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: ctx.pullRequest.repository,
         issueNumber: ctx.linkedIssue.issueNumber,
-        board: ctx.config.board,
         status: KanbanStatus.Wait,
       });
       await this.issuePresenter.postWaitComment(
@@ -87,10 +86,9 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     let explicitlyClosedIssue = false,
       advancedParent = false;
     if (linkedIssue) {
-      await this.kanbanPresenter.syncIssueKanban({
+      await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: linkedIssue.issueNumber,
-        board: config.board,
         status: KanbanStatus.Release,
       });
       if (
@@ -138,10 +136,9 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     });
     if (!promo.shouldPromote) {
       if (promo.escalateToWait && linkedIssue)
-        await this.kanbanPresenter.syncIssueKanban({
+        await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
-          board: config.board,
           status: KanbanStatus.Wait,
         });
       return ok(ErrorCode.Success, {
