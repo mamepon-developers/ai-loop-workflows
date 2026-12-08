@@ -205,4 +205,69 @@ describe("Lazy Claude CLI setup (ClaudeRepositoryImpl + DI_TYPES.ClaudeCliSetup)
     );
     assert.equal(typeof setup, "function");
   });
+
+  it("prefers AI_LOOP_CLAUDE_CLI_PREFIX (set by reusable-*.yml) over CLAUDE_CLI_CACHE_PREFIX", () => {
+    const run = (env: NodeJS.ProcessEnv) => {
+      const pathEnv: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
+      const shell = new ShellExecutor({ runFn: () => {}, captureFn: () => "" });
+      createClaudeCliSetup(new CacheLogic(), shell, env, () => true, pathEnv)();
+      return pathEnv.PATH;
+    };
+    const legacy = { CLAUDE_CLI_CACHE_PREFIX: "/legacy/cli" };
+    assert.equal(run(legacy), "/legacy/cli/bin:/usr/bin");
+    assert.equal(
+      run({ ...legacy, AI_LOOP_CLAUDE_CLI_PREFIX: "/wf/cli" }),
+      "/wf/cli/bin:/usr/bin",
+    );
+  });
+
+  it("runs the real createContainer setup once end-to-end through IClaudeRepository.runJson", async () => {
+    const container = createContainer({});
+    const shellCmds: string[] = [];
+    container.rebind(DI_TYPES.ShellExecutor).toConstantValue(
+      new ShellExecutor({
+        runFn: (cmd) => {
+          shellCmds.push(cmd);
+        },
+        captureFn: (cmd) => {
+          shellCmds.push(cmd);
+          return "/usr/bin/claude";
+        },
+      }),
+    );
+    container
+      .rebind<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider)
+      .toConstantValue({
+        resolveAuth: () => ({ mode: "api-key", apiKey: "k" }),
+        prepareAuthEnv: async () => ({ env: {}, cleanup: () => {} }),
+      } as unknown as IOidcAuthProvider);
+    const runner: ClaudeProcessRunnerFn = async () => ({
+      code: 0,
+      stdout: '{"ok":true}',
+      stderr: "",
+    });
+    container
+      .bind<ClaudeProcessRunnerFn>(DI_TYPES.ClaudeProcessRunner)
+      .toConstantValue(runner);
+    const repo = container.get<IClaudeRepository>(DI_TYPES.ClaudeRepository);
+    assert.deepEqual(shellCmds, []);
+    assert.deepEqual(await repo.runJson({ prompt: "a" }), { ok: true });
+    assert.deepEqual(await repo.runJson({ prompt: "b" }), { ok: true });
+    assert.deepEqual(shellCmds, ["command -v claude"]);
+  });
+
+  it("retries the setup on the next call when it throws (cliReady is not set)", async () => {
+    const order: string[] = [];
+    let calls = 0;
+    const repo = buildRepoContainer(order, () => {
+      calls++;
+      if (calls === 1) throw new Error("npm install failed");
+    }).get<IClaudeRepository>(DI_TYPES.ClaudeRepository);
+
+    await assert.rejects(repo.runJson({ prompt: "a" }), /npm install failed/);
+    assert.deepEqual(order, []);
+    assert.deepEqual(await repo.runJson({ prompt: "b" }), { ok: true });
+    assert.deepEqual(await repo.runJson({ prompt: "c" }), { ok: true });
+    assert.equal(calls, 2);
+  });
 });

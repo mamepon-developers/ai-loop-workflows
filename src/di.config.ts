@@ -1,7 +1,12 @@
 import "reflect-metadata";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { delimiter } from "node:path";
 import { Container } from "inversify";
+import {
+  CLAUDE_CLI_CACHE_DIR_SUFFIX,
+  CLAUDE_CODE_NPM_PACKAGE,
+} from "../core/entities/constants/index.ts";
 import type { LogicResult } from "../core/entities/errors/index.ts";
 import {
   GitHubHttpClient,
@@ -48,6 +53,8 @@ import type {
 /**
  * Builds the lazy Claude Code CLI setup: detects `claude` on PATH, plans via
  * `ICacheLogic.planClaudeCliInstall`, installs when needed and prepends the bin dir to `PATH`.
+ * The cache prefix honours `AI_LOOP_CLAUDE_CLI_PREFIX` (passed by `reusable-*.yml`) first, then the
+ * legacy `CLAUDE_CLI_CACHE_PREFIX`. `pathEnv` stays `process.env` because the OIDC auth env is built from it.
  */
 export function createClaudeCliSetup(
   cacheLogic: ICacheLogic,
@@ -58,7 +65,9 @@ export function createClaudeCliSetup(
 ): ClaudeCliSetupFn {
   return () => {
     const prefix = (
-      env.CLAUDE_CLI_CACHE_PREFIX ?? `${homedir()}/.cache/ai-loop/claude-cli`
+      env.AI_LOOP_CLAUDE_CLI_PREFIX ??
+      env.CLAUDE_CLI_CACHE_PREFIX ??
+      `${homedir()}${CLAUDE_CLI_CACHE_DIR_SUFFIX}`
     ).trim();
     let claudeOnPath = false;
     try {
@@ -70,15 +79,15 @@ export function createClaudeCliSetup(
       claudeOnPath,
       prefix,
       cachedBinaryExists: Boolean(prefix && fileExists(`${prefix}/bin/claude`)),
-      packageName: "@anthropic-ai/claude-code",
+      packageName: CLAUDE_CODE_NPM_PACKAGE,
     });
     if (plan.action === "install") shell.run(plan.command);
     if (
       "binDir" in plan &&
       plan.binDir &&
-      !(pathEnv.PATH ?? "").split(":").includes(plan.binDir)
+      !(pathEnv.PATH ?? "").split(delimiter).includes(plan.binDir)
     )
-      pathEnv.PATH = `${plan.binDir}:${pathEnv.PATH ?? ""}`;
+      pathEnv.PATH = `${plan.binDir}${delimiter}${pathEnv.PATH ?? ""}`;
   };
 }
 
