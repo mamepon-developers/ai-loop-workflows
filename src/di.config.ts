@@ -16,6 +16,7 @@ import {
   ShellExecutor,
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
+import { GitHubLabelApi } from "./client/implement/GitHubLabelApi.ts";
 import { DI_TYPES } from "./DITypes.ts";
 import { AdvanceParentProjectHandler } from "./handler/implement/AdvanceParentProjectHandler.ts";
 import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
@@ -136,6 +137,7 @@ export function createContainer(
     [DI_TYPES.PrMergeLogic, PrMergeLogic],
     [DI_TYPES.OidcAuthProvider, OidcAuthProviderImpl],
     [DI_TYPES.ClaudeRepository, ClaudeRepositoryImpl],
+    [DI_TYPES.ClientLabelApi, GitHubLabelApi],
     [DI_TYPES.KanbanPresenter, KanbanPresenter],
     [DI_TYPES.IssuePresenter, IssuePresenter],
     [DI_TYPES.PullRequestPresenter, PullRequestPresenter],

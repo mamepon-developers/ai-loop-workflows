@@ -16,6 +16,7 @@ export const DI_TYPES = {
   PrMergeLogic: Symbol.for("DI.PrMergeLogic"),
   OidcAuthProvider: Symbol.for("DI.OidcAuthProvider"),
   ClaudeRepository: Symbol.for("DI.ClaudeRepository"),
+  ClientLabelApi: Symbol.for("DI.ClientLabelApi"),
   IssuePresenter: Symbol.for("DI.IssuePresenter"),
   PullRequestPresenter: Symbol.for("DI.PullRequestPresenter"),
   KanbanPresenter: Symbol.for("DI.KanbanPresenter"),

@@ -58,6 +58,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.PrMergeLogic,
       DI_TYPES.OidcAuthProvider,
       DI_TYPES.ClaudeRepository,
+      DI_TYPES.ClientLabelApi,
       DI_TYPES.IssuePresenter,
       DI_TYPES.PullRequestPresenter,
       DI_TYPES.KanbanPresenter,
@@ -157,7 +158,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         );
         assert.doesNotMatch(
           spec,
-          /\/(?:router|handler|presenter|repository|stages|policies|types)\//,
+          /\/(?:router|handler|presenter|repository|client|stages|policies|types)\//,
           `Cross-layer import forbidden in logic: ${file} -> ${spec}`,
         );
       }
@@ -166,6 +167,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       "handler",
       "presenter",
       "repository",
+      "client",
     ] as const)
       for (const file of collectTsFiles(join(srcRoot, layer))) {
         for (const spec of extractImports(readFileSync(file, "utf8"))) {

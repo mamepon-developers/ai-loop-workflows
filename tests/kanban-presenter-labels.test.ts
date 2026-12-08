@@ -10,6 +10,7 @@ import {
   RiskImpact,
   RiskSeverity,
 } from "../core/entities/vo/index.ts";
+import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
 import { KanbanPresenter } from "../src/presenter/implement/KanbanPresenter.ts";
 
 const BOARD: BoardConfigDto = {
@@ -118,10 +119,13 @@ const createMockHttp = (opts: {
 const count = (calls: string[], needle: string): number =>
   calls.filter((q) => q.includes(needle)).length;
 
+const buildKanbanPresenter = (http: IGitHubHttpClient): KanbanPresenter =>
+  new KanbanPresenter(http, new GitHubLabelApi(http));
+
 describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => {
   it("syncIssueLabels updates exclusive labels via REST only and never calls GraphQL", async () => {
     const { http, restCalls, gqlCalls } = createMockHttp({});
-    await new KanbanPresenter(http).syncIssueLabels({
+    await buildKanbanPresenter(http).syncIssueLabels({
       repository: new RepositorySlug("org/repo"),
       issueNumber: new IssueNumber(10),
       status: KanbanStatus.Ready,
@@ -152,7 +156,7 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
         { id: "PVTI_existing", isArchived: false, projectId: "PVT_1" },
       ],
     });
-    const res = await new KanbanPresenter(http).syncIssueKanban({
+    const res = await buildKanbanPresenter(http).syncIssueKanban({
       repository: new RepositorySlug("org/repo"),
       issueNumber: new IssueNumber(10),
       board: BOARD,
@@ -172,7 +176,7 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
         { id: "PVTI_archived", isArchived: true, projectId: "PVT_1" },
       ],
     });
-    const res = await new KanbanPresenter(http).syncIssueKanban({
+    const res = await buildKanbanPresenter(http).syncIssueKanban({
       repository: new RepositorySlug("org/repo"),
       issueNumber: new IssueNumber(10),
       board: BOARD,
@@ -190,7 +194,7 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
         { id: "PVTI_other", isArchived: false, projectId: "PVT_other" },
       ],
     });
-    const res = await new KanbanPresenter(http).syncIssueKanban({
+    const res = await buildKanbanPresenter(http).syncIssueKanban({
       repository: new RepositorySlug("org/repo"),
       issueNumber: new IssueNumber(10),
       board: BOARD,
@@ -207,7 +211,7 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
 
   it("syncIssueLabels skips the issue fetch entirely when no status/impact/severity is given", async () => {
     const { http, restCalls, gqlCalls } = createMockHttp({});
-    await new KanbanPresenter(http).syncIssueLabels({
+    await buildKanbanPresenter(http).syncIssueLabels({
       repository: new RepositorySlug("org/repo"),
       issueNumber: new IssueNumber(10),
     });
@@ -218,7 +222,7 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
 
   it("does not call ensureLabel (GET /labels/:name) for labels already attached to the issue", async () => {
     const { http, restCalls } = createMockHttp({});
-    await new KanbanPresenter(http).syncIssueLabels({
+    await buildKanbanPresenter(http).syncIssueLabels({
       repository: new RepositorySlug("org/repo"),
       issueNumber: new IssueNumber(10),
       status: KanbanStatus.Ready,
@@ -245,7 +249,7 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
         [{ id: "PVTI_lagged", isArchived: false, projectId: "PVT_1" }],
       ],
     });
-    const presenter = new KanbanPresenter(http),
+    const presenter = buildKanbanPresenter(http),
       sleeps: number[] = [];
     presenter.sleep = async (ms) => {
       sleeps.push(ms);

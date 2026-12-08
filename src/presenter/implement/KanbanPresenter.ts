@@ -23,6 +23,7 @@ import type {
   RiskSeverity,
 } from "../../../core/entities/vo/index.ts";
 import { LabelName } from "../../../core/entities/vo/index.ts";
+import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
   IKanbanPresenter,
@@ -51,6 +52,8 @@ const BOARD_FRAGMENT = `id number closed fields(first: ${PROJECT_V2_FIELDS_QUERY
 export class KanbanPresenter implements IKanbanPresenter {
   constructor(
     @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
+    @inject(DI_TYPES.ClientLabelApi)
+    private readonly labelApi: IClientLabelApi,
   ) {}
 
   /** 再検索バックオフ用の待機関数（テストでは差し替えて待機を省略できる）。 */
@@ -61,24 +64,10 @@ export class KanbanPresenter implements IKanbanPresenter {
     repository: RepositorySlug,
     label: LabelName | string,
   ): Promise<void> {
-    const repo = repository.getValue(),
-      name = strOf(label).trim();
-    try {
-      await this.http.rest(`/repos/${repo}/labels/${encodeURIComponent(name)}`);
-    } catch {
-      const color = LABEL_COLORS[name] ?? DEFAULT_FALLBACK_LABEL_COLOR,
-        description = LABEL_DESCRIPTIONS[name];
-      await this.http
-        .rest(`/repos/${repo}/labels`, {
-          method: "POST",
-          body: JSON.stringify({
-            name,
-            color,
-            ...(description ? { description } : {}),
-          }),
-        })
-        .catch(() => {});
-    }
+    const name = strOf(label).trim(),
+      color = LABEL_COLORS[name] ?? DEFAULT_FALLBACK_LABEL_COLOR,
+      description = LABEL_DESCRIPTIONS[name];
+    await this.labelApi.ensureLabel(repository, name, { color, description });
   }
 
   private async applyExclusiveLabel(
@@ -88,27 +77,17 @@ export class KanbanPresenter implements IKanbanPresenter {
     prefix: string,
     target: string,
   ): Promise<void> {
-    const slug = repo.getValue(),
-      num = issueNumber.getValue(),
-      targetLower = target.toLowerCase();
+    const targetLower = target.toLowerCase();
     if (!current.some((l) => l.toLowerCase() === targetLower)) {
       // 既に Issue に付与済みならラベルの存在は確定しているため ensureLabel を省略する。
       await this.ensureLabel(repo, target);
-      await this.http.rest(`/repos/${slug}/issues/${num}/labels`, {
-        method: "POST",
-        body: JSON.stringify({ labels: [target] }),
-      });
+      await this.labelApi.addLabels(repo, issueNumber, [target]);
     }
     for (const stale of current.filter(
       (l) =>
         l.toLowerCase().startsWith(prefix) && l.toLowerCase() !== targetLower,
     ))
-      await this.http
-        .rest(
-          `/repos/${slug}/issues/${num}/labels/${encodeURIComponent(stale)}`,
-          { method: "DELETE" },
-        )
-        .catch(() => {});
+      await this.labelApi.removeLabel(repo, issueNumber, stale);
   }
 
   private async resolveBoard(

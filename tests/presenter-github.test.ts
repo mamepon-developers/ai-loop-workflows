@@ -24,6 +24,7 @@ import {
   RiskImpact,
   RiskSeverity,
 } from "../core/entities/vo/index.ts";
+import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ActionOutputPresenter } from "../src/presenter/implement/ActionOutputPresenter.ts";
 import { IssuePresenter } from "../src/presenter/implement/IssuePresenter.ts";
@@ -138,6 +139,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       }),
     );
     for (const [t, impl] of [
+      [DI_TYPES.ClientLabelApi, GitHubLabelApi],
       [DI_TYPES.KanbanPresenter, KanbanPresenter],
       [DI_TYPES.IssuePresenter, IssuePresenter],
       [DI_TYPES.PullRequestPresenter, PullRequestPresenter],
