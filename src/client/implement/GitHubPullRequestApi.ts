@@ -1,9 +1,13 @@
 import { inject, injectable } from "inversify";
+import { GITHUB_MAX_PER_PAGE } from "../../../core/entities/constants/index.ts";
 import type {
   ClientBranchCreateResultDto,
   ClientCreatePullRequestInputDto,
   ClientCreatePullRequestResultDto,
+  ClientPullRequestDto,
   ClientPullRequestRefDto,
+  ClientPullRequestReviewDto,
+  ClientReviewCommentDto,
   ClientUpdatePullRequestInputDto,
 } from "../../../core/entities/dto/index.ts";
 import {
@@ -11,7 +15,7 @@ import {
   type IGitHubHttpClient,
 } from "../../../core/entities/utility/index.ts";
 import {
-  type BranchName,
+  BranchName,
   PullRequestNumber,
   type RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
@@ -95,6 +99,60 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
       pullRequestNumber: new PullRequestNumber(prs[0].number),
       htmlUrl: prs[0].html_url ?? "",
     };
+  }
+
+  async get(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientPullRequestDto> {
+    const raw = await this.http.rest<{
+      number?: number;
+      state?: string;
+      title?: string;
+      body?: string | null;
+      mergeable?: boolean | null;
+      mergeable_state?: string | null;
+      head: { ref: string };
+      base: { ref: string };
+      labels?: ReadonlyArray<{ readonly name?: string } | string>;
+    }>(`/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}`);
+    return {
+      pullRequestNumber: new PullRequestNumber(
+        raw.number ?? pullRequestNumber.getValue(),
+      ),
+      state:
+        String(raw.state ?? "open").toLowerCase() === "closed"
+          ? "closed"
+          : "open",
+      title: raw.title ?? "",
+      body: raw.body ?? "",
+      headBranch: new BranchName(raw.head.ref),
+      baseBranch: new BranchName(raw.base.ref),
+      labels: (raw.labels ?? [])
+        .map((l) => (typeof l === "string" ? l : (l?.name ?? "")))
+        .map((s) => s.trim())
+        .filter(Boolean),
+      mergeable: raw.mergeable ?? null,
+      mergeableState: raw.mergeable_state ?? null,
+    };
+  }
+
+  async listReviews(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientPullRequestReviewDto[]> {
+    return this.http.rest<ClientPullRequestReviewDto[]>(
+      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
+    );
+  }
+
+  async listReviewComments(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientReviewCommentDto[]> {
+    return this.http.rest<ClientReviewCommentDto[]>(
+      `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
+    );
   }
 
   async create(

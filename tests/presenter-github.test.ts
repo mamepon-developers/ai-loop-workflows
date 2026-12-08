@@ -392,6 +392,11 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         log.push(`find:${head.getValue()}->${base?.getValue() ?? ""}`);
         return lookupQueue.shift() ?? null;
       },
+      get: async () => {
+        throw new Error("unexpected get");
+      },
+      listReviews: async () => [],
+      listReviewComments: async () => [],
       create: async (_repo, input) => {
         log.push(`create:${input.title}`);
         return createResult;
@@ -512,6 +517,11 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       branchExists: async () => false,
       createBranchFromBase: async () => "exists",
       findOpenByHead: async () => null,
+      get: async () => {
+        throw new Error("unexpected get");
+      },
+      listReviews: async () => [],
+      listReviewComments: async () => [],
       create: async () => ({
         kind: "created",
         pullRequest: {

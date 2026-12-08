@@ -5,7 +5,6 @@ import { inject, injectable, optional } from "inversify";
 import {
   AI_BACKLOG_ISSUES_QUERY_LIMIT,
   DEFAULT_CONFIG_PATH,
-  GITHUB_MAX_PER_PAGE,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
@@ -19,13 +18,11 @@ import type {
   ClientEventPayloadDto,
   ClientIssueDto,
   ClientItemStateDto,
+  ClientPullRequestDto,
   IssueContextDto,
   PullRequestContextDto,
 } from "../../../core/entities/dto/index.ts";
-import type {
-  IGitHubHttpClient,
-  IShellExecutor,
-} from "../../../core/entities/utility/index.ts";
+import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
 import {
   BranchName,
   IssueNumber,
@@ -34,6 +31,7 @@ import {
   type RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
+import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
 import type { IClientRunContext } from "../../client/interfaces/IClientRunContext.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { AdvanceParentProjectContextDto } from "../../handler/interfaces/IAdvanceParentProjectHandler.ts";
@@ -57,25 +55,10 @@ import type {
   IssueCommentInputDto,
   IssueEventInputDto,
 } from "../../logic/interfaces/IKanbanLogic.ts";
-import type {
-  IPrMergeLogic,
-  PullRequestInlineCommentInputDto,
-  PullRequestReviewInputDto,
-} from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
 import type { IGitHubContextLoader } from "../interfaces/IGitHubContextLoader.ts";
 
-type RawPullRequest = {
-  number: number;
-  state?: string;
-  title?: string;
-  body?: string | null;
-  mergeable?: boolean | null;
-  mergeable_state?: string | null;
-  head: { ref: string };
-  base: { ref: string };
-  labels?: ReadonlyArray<{ readonly name?: string } | string>;
-};
 const LOCKFILES = [
   "pnpm-lock.yaml",
   "yarn.lock",
@@ -119,12 +102,13 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
     @inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic,
     @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
-    @inject(DI_TYPES.GitHubHttpClient) private readonly http: IGitHubHttpClient,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
     @inject(DI_TYPES.ClientRunContext)
     private readonly runContext: IClientRunContext,
     @inject(DI_TYPES.ClientIssueApi)
     private readonly issueApi: IClientIssueApi,
+    @inject(DI_TYPES.ClientPullRequestApi)
+    private readonly prApi: IClientPullRequestApi,
     @inject(DI_TYPES.ProcessEnv) @optional() env?: NodeJS.ProcessEnv,
   ) {
     this.env = env ?? {};
@@ -192,14 +176,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     repo: RepositorySlug,
     branch: BranchName,
   ): Promise<boolean> {
-    try {
-      const r = await this.http.rest<{ object?: { sha?: string } }>(
-        `/repos/${repo.getValue()}/git/ref/heads/${branch.getValue().split("/").map(encodeURIComponent).join("/")}`,
-      );
-      return Boolean(r?.object?.sha);
-    } catch {
-      return false;
-    }
+    return this.prApi.branchExists(repo, branch).catch(() => false);
   }
   private async fetchIssue(
     repo: RepositorySlug,
@@ -327,14 +304,11 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         h.parent.issueNumber,
       ),
       exists = await this.fetchBranchExists(repo, intBranch);
-    const slug = repo.getValue(),
-      prs = exists
-        ? await this.http
-            .rest<Array<{ number: number }>>(
-              `/repos/${slug}/pulls?${new URLSearchParams({ state: "open", head: `${slug.split("/")[0]}:${intBranch.getValue()}`, base: defBranch.getValue() }).toString()}`,
-            )
-            .catch(() => [])
-        : [];
+    const existingPr = exists
+      ? await this.prApi
+          .findOpenByHead(repo, intBranch, defBranch)
+          .catch(() => null)
+      : null;
     const parentLabels = h.parent.labels.map((l) => l.getValue()),
       parentEvents = needsEventsForDisambiguation(parentLabels)
         ? await this.fetchIssueEvents(repo, h.parent.issueNumber).catch(
@@ -351,9 +325,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         integrationBranch: exists ? intBranch : null,
       },
       parentEvents,
-      existingIntegrationPrNumber: prs[0]?.number
-        ? new PullRequestNumber(prs[0].number)
-        : null,
+      existingIntegrationPrNumber: existingPr?.pullRequestNumber ?? null,
     };
   }
   async loadResolveCacheContext(): Promise<ResolveCacheContextDto> {
@@ -523,7 +495,6 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       num = new IssueNumber(
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
-      slug = repo.getValue(),
       triggerLabel = ev?.label?.name ?? "";
     const [{ dto, raw, fromEvent }, comments, defaultBranch] =
       await Promise.all([
@@ -552,19 +523,13 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     const detectReviewResume: NonNullable<
       ImplementContextDto["detectReviewResume"]
     > = async (workingBranch) => {
-      const prs = await this.http.rest<Array<{ number: number }>>(
-        `/repos/${slug}/pulls?${new URLSearchParams({ state: "open", head: `${slug.split("/")[0]}:${workingBranch.getValue()}` }).toString()}`,
-      );
-      const prVal = prs[0]?.number;
-      if (!prVal) return null;
+      const openPr = await this.prApi.findOpenByHead(repo, workingBranch);
+      if (!openPr) return null;
+      const prNum = openPr.pullRequestNumber;
       const [reviews, inlineComments, prComments] = await Promise.all([
-        this.http.rest<PullRequestReviewInputDto[]>(
-          `/repos/${slug}/pulls/${prVal}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
-        ),
-        this.http.rest<PullRequestInlineCommentInputDto[]>(
-          `/repos/${slug}/pulls/${prVal}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
-        ),
-        this.fetchIssueComments(repo, new IssueNumber(prVal)),
+        this.prApi.listReviews(repo, prNum),
+        this.prApi.listReviewComments(repo, prNum),
+        this.fetchIssueComments(repo, new IssueNumber(prNum.getValue())),
       ]);
       const targetReview = this.prMergeLogic.selectPendingRevisionReview({
         reviews,
@@ -577,7 +542,7 @@ export class GitHubContextLoader implements IGitHubContextLoader {
           !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
       ).length;
       return {
-        pullRequestNumber: new PullRequestNumber(prVal),
+        pullRequestNumber: prNum,
         targetReview,
         inlineComments,
         reviewFeedbackMarkdown: this.prMergeLogic.formatReviewFeedback({
@@ -629,28 +594,36 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         evPr !== null &&
         (!opts.requireMergeable ||
           (evPr.mergeable !== null && evPr.mergeable !== undefined));
-    const raw = canUseEventPr
-      ? evPr
-      : await this.http.rest<RawPullRequest>(
-          `/repos/${repo.getValue()}/pulls/${prNum.getValue()}`,
-        );
+    const raw: ClientPullRequestDto = canUseEventPr
+      ? {
+          pullRequestNumber: prNum,
+          state: toState(evPr.state),
+          title: evPr.title ?? "",
+          body: evPr.body ?? "",
+          headBranch: new BranchName(evPr.head.ref),
+          baseBranch: new BranchName(evPr.base.ref),
+          labels: extractNames(evPr.labels),
+          mergeable: evPr.mergeable ?? null,
+          mergeableState: evPr.mergeable_state ?? null,
+        }
+      : await this.prApi.get(repo, prNum);
     const linkedNum = this.prMergeLogic.extractLinkedIssueNumber(raw.body),
       pr: PullRequestContextDto = {
         repository: repo,
         pullRequestNumber: prNum,
         linkedIssueNumber: linkedNum,
-        headBranch: new BranchName(raw.head.ref),
-        baseBranch: new BranchName(raw.base.ref),
-        title: raw.title ?? "",
-        body: raw.body ?? "",
-        labels: extractNames(raw.labels).map((l) => new LabelName(l)),
+        headBranch: raw.headBranch,
+        baseBranch: raw.baseBranch,
+        title: raw.title,
+        body: raw.body,
+        labels: raw.labels.map((l) => new LabelName(l)),
       };
     if (!linkedNum)
       return {
         pr,
-        prState: toState(raw.state),
-        mergeable: raw.mergeable ?? null,
-        mergeableState: raw.mergeable_state ?? null,
+        prState: raw.state,
+        mergeable: raw.mergeable,
+        mergeableState: raw.mergeableState,
         linkedIssue: null,
         linkedIssueComments: [],
       };
@@ -662,9 +635,9 @@ export class GitHubContextLoader implements IGitHubContextLoader {
     ]);
     return {
       pr,
-      prState: toState(raw.state),
-      mergeable: raw.mergeable ?? null,
-      mergeableState: raw.mergeable_state ?? null,
+      prState: raw.state,
+      mergeable: raw.mergeable,
+      mergeableState: raw.mergeableState,
       linkedIssue: iss.dto,
       linkedIssueComments,
     };
@@ -686,21 +659,10 @@ export class GitHubContextLoader implements IGitHubContextLoader {
       config = this.loadConfig(),
       ev = this.readEventPayload(),
       b = await this.resolvePrBundle(repo, ev),
-      slug = repo.getValue(),
-      prVal = b.pr.pullRequestNumber.getValue();
+      prNum = b.pr.pullRequestNumber;
     const [reviews, inlineComments] = await Promise.all([
-      this.http.rest<
-        Array<PullRequestReviewInputDto & { html_url?: string | null }>
-      >(
-        `/repos/${slug}/pulls/${prVal}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
-      ),
-      this.http.rest<
-        Array<
-          PullRequestInlineCommentInputDto & { in_reply_to_id?: number | null }
-        >
-      >(
-        `/repos/${slug}/pulls/${prVal}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
-      ),
+      this.prApi.listReviews(repo, prNum),
+      this.prApi.listReviewComments(repo, prNum),
     ]);
     return {
       pullRequest: b.pr,

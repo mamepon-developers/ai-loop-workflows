@@ -928,3 +928,68 @@ describe("Client layer — GitHubIssueApi read operations", () => {
     });
   });
 });
+
+describe("Client layer — GitHubPullRequestApi read operations & loader purity", () => {
+  it("get, listReviews, and listReviewComments issue expected REST paths and GitHubContextLoader is free of HTTP/GitHub strings", async () => {
+    const loaderSrc = readFileSync(
+      join(
+        import.meta.dirname,
+        "..",
+        "src/router/implement/GitHubContextLoader.ts",
+      ),
+      "utf8",
+    );
+    for (const forbidden of [
+      "/repos/",
+      "graphql",
+      "GITHUB_",
+      "IGitHubHttpClient",
+      "GitHubHttp",
+      "process.env",
+    ])
+      assert.equal(loaderSrc.includes(forbidden), false, forbidden);
+
+    const paths: string[] = [];
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string): Promise<T> {
+        paths.push(path);
+        if (path === "/repos/org/repo/pulls/277")
+          return {
+            number: 277,
+            state: "OPEN",
+            title: "PR read API",
+            body: "Refs #277",
+            mergeable: true,
+            mergeable_state: "clean",
+            head: { ref: "feature/issue-277" },
+            base: { ref: "feature/base-issue-261" },
+            labels: [{ name: "AI" }],
+          } as T;
+        if (path.includes("/reviews?"))
+          return [{ id: 11, state: "APPROVED" }] as T;
+        if (path.includes("/comments?"))
+          return [{ id: 22, path: "src/a.ts", body: "nit" }] as T;
+        return [] as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubPullRequestApi(http),
+      repo = new RepositorySlug("org/repo"),
+      prNum = new PullRequestNumber(277);
+
+    const pr = await api.get(repo, prNum);
+    assert.equal(pr.state, "open");
+    assert.equal(pr.headBranch.getValue(), "feature/issue-277");
+    assert.equal(pr.mergeable, true);
+    assert.deepEqual(pr.labels, ["AI"]);
+    assert.equal((await api.listReviews(repo, prNum))[0]?.id, 11);
+    assert.equal((await api.listReviewComments(repo, prNum))[0]?.id, 22);
+    assert.deepEqual(paths, [
+      "/repos/org/repo/pulls/277",
+      "/repos/org/repo/pulls/277/reviews?per_page=100",
+      "/repos/org/repo/pulls/277/comments?per_page=100",
+    ]);
+  });
+});

@@ -131,6 +131,45 @@ export interface ClientIssueHierarchyDto {
   readonly parentSubIssues: readonly ClientIssueDto[];
 }
 
+export interface ClientPullRequestDto {
+  readonly pullRequestNumber: PullRequestNumber;
+  readonly state: ClientItemStateDto;
+  readonly title: string;
+  readonly body: string;
+  readonly headBranch: BranchName;
+  readonly baseBranch: BranchName;
+  readonly labels: readonly string[];
+  readonly mergeable: boolean | null;
+  readonly mergeableState: string | null;
+}
+
+export interface ClientPullRequestReviewDto {
+  readonly id: number;
+  readonly state?: string | null;
+  readonly body?: string | null;
+  readonly submitted_at?: string | null;
+  readonly html_url?: string | null;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
+}
+
+export interface ClientReviewCommentDto {
+  readonly id: number;
+  readonly pull_request_review_id?: number | null;
+  readonly in_reply_to_id?: number | null;
+  readonly path: string;
+  readonly line?: number | null;
+  readonly original_line?: number | null;
+  readonly diff_hunk?: string | null;
+  readonly body: string;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
+}
+
 export interface ClientEventIssueDto {
   readonly number: number;
   readonly node_id?: string;
