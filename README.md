@@ -78,49 +78,56 @@ flowchart LR
 
 #### 1. GitHub Projects v2（カンバン）標準 Workflows でやるべき機能
 
-リポジトリ固有の設定（`.github/ai-loop.config.json`）やラベル体系を参照する必要がない、カンバンへの初期登録だけを担います。
+リポジトリ固有の設定（`.github/ai-loop.config.json`）やラベル体系を参照する必要がない、カンバンへの初期登録と初期ステータス配置だけを担います。
 
-- **新規 Issue のカンバン自動追加（ON 必須）**: `Auto-add to project`（フィルタ: `is:issue is:open`）でオープン時の Issue をカンバンへ登録する（`Auto-add sub-issues to project` も任意で ON 可）
-- **初期ステータス `Backlog` の付与（ON 必須）**: `Item added to project`（`Status: Backlog`）で追加直後のカードを `Backlog` に置く
-- **OFF にする標準項目（OFF 必須）**: `Item closed` / `Pull request merged` / `Pull request linked to issue` / `Auto-close issue` / `Code review approved` / `Code changes requested` / `Item reopened` は **OFF** にします。単体・子 Issue の完了（`Release`）と親 `Project` の完了（`Done`）の区別、エラー退避（`Wait`）の維持、スモークテスト通過後の Issue クローズはドメインルールを伴うため、決定論的コード側に一本化します。
+| トリガー | ビルトイン Workflow 名 | 設定 | 処理内容・責務（OFF の場合は無効化理由） |
+| :--- | :--- | :---: | :--- |
+| リポジトリで新規 Issue が Open されたとき<br/>（フィルタ: `is:issue is:open`） | **`Auto-add to project`** | **ON（必須）** | 新規オープン時の Issue を Projects v2 カンバンへ自動登録する（Actions ランナー起動ゼロ）。 |
+| 親 Issue に子 Issue（Sub-issue）が追加されたとき | **`Auto-add sub-issues to project`** | **任意（ON 可）** | 子 Issue（Sub-issues）をカンバンへ自動追加する（ステータスを上書きしないため競合しない）。 |
+| カンバンにアイテム（Issue）が追加されたとき | **`Item added to project`** | **ON（必須）** | 追加直後のカードの初期フィールド値を `Status: Backlog` に設定する。 |
+| Issue / PR がクローズされたとき | `Item closed` | **OFF（必須）** | 自動で `Done` へ移してしまい、単体・子 Issue の完了状態（`Release`）を上書きするため無効化。 |
+| PR がマージされたとき | `Pull request merged` | **OFF（必須）** | マージ時に `Done` へ移してしまい、`Release` を上書きするため無効化。 |
+| PR が Issue にリンクされたとき | `Pull request linked to issue` | **OFF（必須）** | リンク時にステータスを書き換え、`Wait` やラベル同期結果を上書きするため無効化。 |
+| カンバン上の Status が変更されたとき | `Auto-close issue` | **OFF（必須）** | スモークテスト通過前に Issue を自動クローズしてしまうため無効化。 |
+| PR レビューが Approve されたとき | `Code review approved` | **OFF（必須）** | 承認時にステータスを書き換え、`Wait` などを上書きするため無効化。 |
+| PR レビューで Request changes されたとき | `Code changes requested` | **OFF（必須）** | 変更要求時にステータスを書き換え、`Wait` などを上書きするため無効化。 |
+| Issue が再オープンされたとき | `Item reopened` | **OFF（必須）** | 再オープン時にステータスを書き換え、ラベル正本の状態を上書きするため無効化。 |
+
 - **スクリプト化できる範囲と GitHub API の制限**: `setup-board.sh` はカンバン作成・リポジトリ連携・8ステータス＆Impact/Severity フィールド設定・`Kanban`（Board）ビュー作成と、**ビルトイン Workflows の現在の ON / OFF 状態の読み取り監査（`--check-workflows`）** までを自動化します。一方、GitHub の GraphQL / REST API にはビルトイン Workflows を有効化・無効化したりフィルタ条件・セット値を変更したりする書き込み API が存在しないため、**ON / OFF の切り替えと条件設定自体は Web UI での手動操作が必要**です（詳細は [Step 3](#step-3-ラベルとカンバンの作成) を参照）。
 
 #### 2. GitHub Actions の決定論的コードでやるべき機能（Claude は使わない）
 
-同じ入力に対して常に同じ結果を返すべき制御・検査・外部 I/O を TypeScript（`router` / `handler` / `logic` / `presenter`）で担います。決定論的な条件だけで結果が確定する場合は Claude Code CLI のインストールも呼び出しも行いません。
+同じ入力に対して常に同じ結果を返すべき制御・検査・外部 I/O を TypeScript（`router` / `handler` / `logic` / `presenter`）で担います。決定論的な条件だけで結果が確定する場合は Claude Code CLI のインストールも呼び出しも行いません（全 Reusable Workflow 共通で、先頭の `ResolveCacheHandler` / `CacheLogic` がパッケージマネージャと Claude CLI のキャッシュキー解決のみを担います）。
 
-- **ラベル → カンバンの一方向同期（`kanban-sync.yml` / `SyncKanbanHandler`）**
-  - `status:*` / `impact:*` / `severity:*` の排他ラベル整理（最新ラベルのみ保持）
-  - Projects v2 GraphQL への書き込みの一本化（既存アイテム検索を優先し、アーカイブ解除または未登録時のみ追加したうえで Status / Impact / Severity を反映。他ステージの Handler はラベル更新のみを行う）
-  - Issue Close 時の完了ステータス振り分け（単体・子 Issue → `Release`、親 `Project` → `Done`）
-- **実行適格性・ガードレールの決定論的ゲート判定（`RiskLogic` / `DiffGuardrailLogic`）**
-  - 起動適格性チェック（`AI` ラベル有無、空本文・生成済みマーカー・`human-decision-required` ラベル有無、レビュー手直し回数上限 `maxReviewIterations` 判定）
-  - チェック①（実装前）のリスク表（`Impact × Severity`）照合と必須ラベル検査
-  - チェック②（PR 作成後）のハード制約検査（保護パス `protectedGlobs`、変更ファイル数 `maxChangedFiles`、変更行数 `maxChangedLines`、既存テスト削除禁止 `forbidTestDeletion`）およびハード違反時・AI 判定無効時の短絡評価
-- **環境構築・キャッシュ・品質ゲート実行（`ResolveCacheHandler` / `CacheLogic` / `ShellExecutor`）**
-  - パッケージマネージャ（`pnpm` / `yarn` / `npm`）および Claude Code CLI のキャッシュキー解決（CLI 本体のセットアップは `ClaudeRepositoryImpl` の実呼び出し直前まで遅延）
-  - `install` / `lint` / `typecheck` / `build` / `test` / `smokeTest` のコマンド実行と終了コード判定、AI 未編集ファイルに生じた既存フォーマッタ差分の巻き戻し
-- **Git / GitHub の定型操作と親 `Project` 進行管理（`Presenter` 層 / 各 `Handler`）**
-  - 作業ブランチ・統合ブランチの作成、コミット、Push、リベース試行、Squash Merge
-  - テンプレートを用いた Issue 本文・監査コメント・PR 本文の整形と作成／更新、受け入れ条件チェックボックスの反映、PR リンク挿入、レビュアー指定、`Wait` 退避処理
-  - 子 Issue の Sub-issues API 紐付け、全子 Issue の `Release` 到達検知による統合 PR 自動作成、スモークテスト通過後の `Release` Issue 完了クローズ、次期改善 Issue 起票のクォータ・起動条件（`discoverOnly` または完了 AI `Release` Issue あり）の判定
+| トリガー（イベント・発火条件） | ワークフロー（`reusable-*.yml` / Handler） | 決定論的コードで行う内容（Claude 不使用領域） |
+| :--- | :--- | :--- |
+| **`issues: [labeled]`**<br/>`status:*` / `impact:*` / `severity:*` ラベル付与時 | **`kanban-sync.yml`**<br/>（`reusable-kanban-sync.yml` / `SyncKanbanHandler`・`AdvanceParentProjectHandler`） | ・同種プレフィックスの排他ラベル整理（最新ラベル1つのみ保持）<br/>・Projects v2 GraphQL への書き込み一本化（既存アイテム検索 → アーカイブ解除または未登録時のみ追加 → `Status` / `Impact` / `Severity` 反映）<br/>・子 Issue が `status:release` に到達し全子 Issue が `Release` 揃いになった場合、親 `Project` の統合 PR を自動作成 |
+| **`issues: [closed]`**<br/>Issue クローズ時 | **`kanban-sync.yml`**<br/>（`reusable-kanban-sync.yml` / `SyncKanbanHandler`・`AdvanceParentProjectHandler`） | ・完了ステータスの振り分けとカンバン同期（単体・子 Issue → `status:release` / `Release`、親 `Project` Issue → `status:done` / `Done`）<br/>・子 Issue Close により全子 Issue が `Release` 到達となった場合、親 `Project` の統合 PR を自動作成 |
+| **`issues: [opened, labeled]`**<br/>`status:project` と `AI` ラベルの両方が揃ったとき | **`project-decomposer.yml`**<br/>（`reusable-project-decomposer.yml` / `DecomposeProjectHandler`） | ・未分割・起動適格性チェック<br/>・ベースブランチから統合ブランチ（既定: `ai/project-<N>`、`branches.projectBase` で変更可）を作成・Push<br/>・*(Claude 分割後)* 子 Issue 一括作成・ラベル付与、Sub-issues API での親子紐付け、親 Issue 本文への分割一覧＆「統合 PR: 未作成」追記（要人間判断時は `status:wait` + `human-decision-required` で退避） |
+| **`issues: [labeled]`**<br/>仕様未生成（`<!-- ai-spec-generated -->` なし）の Issue に `AI` 付与、または `AI` 付きに `status:backlog` 付与時 | **`spec-writer.yml`**<br/>（`reusable-spec-writer.yml` / `WriteSpecHandler`） | ・適格性判定（本文が空／HTML コメントのみ、かつステータス未設定／`status:backlog` かを検査。人間が仕様記入済みなら上書きせず終了）<br/>・*(Claude 起草後)* 最新 Issue 再取得による競合防止、テンプレート整形での本文更新、`status:backlog` と正規化済み `impact:*` / `severity:*` 付与（要判断時も `Wait` へは移さず `Backlog` のまま `human-decision-required` 付与） |
+| **`issues: [labeled]`**<br/>`AI` と `status:ready` ラベルの両方が揃ったとき | **`implementer.yml`**<br/>（`reusable-implementer.yml` / `ImplementHandler`） | ・**チェック①（Gate 1 / `RiskLogic`）**: `human-decision-required` 残存確認・必須リスクラベル検査・リスク表（`Impact × Severity`）照合（不可なら Claude 未起動で `Wait` 退避）<br/>・`status:inprogress` 更新、作業ブランチ（既定: `ai/issue-<N>`、`branches.*` で変更可。子 Issue は統合ブランチ起点、`Wait` 再開時は既存 PR ブランチ引継ぎ）準備、既存フォーマッタ差分の事前記録<br/>・*(Claude 実装後)* AI 未編集ファイルのフォーマッタ差分巻き戻し、品質ゲート（`install` / `lint` / `typecheck` / `build` / `test`）実行、コミット<br/>・*(受け入れ条件検証後)* 必須項目未達なら Push・PR 作成を止め `Wait` 退避。達成時は Push、受け入れ条件チェックボックス＆PR リンク反映、PR 作成（`AI` 付与・`reviewers` 指定）、`status:inreview` 更新 |
+| **`pull_request: [opened, synchronize]`**<br/>`AI` ラベル付き、または `ai/issue-*` ブランチの PR 作成・更新時（`AI` ラベルのない統合 PR は対象外） | **`review-gate.yml`**<br/>（`reusable-review-gate.yml` / `EvaluateGateHandler`） | ・**チェック② ハード制約検査（Gate 2 / `DiffGuardrailLogic`）**: 保護パス `protectedGlobs`・変更ファイル数 `maxChangedFiles`・変更行数 `maxChangedLines`・既存テスト削除禁止 `forbidTestDeletion` を検査（ハード違反時や AI 意味監査無効時は Claude 未起動で短絡評価）<br/>・監査結果コメントを Issue に投稿し、合格なら PR に `auto-release:eligible` 付与、不合格なら `auto-release:blocked` 付与＋Issue を `status:wait` へ退避 |
+| **`pull_request_review: [submitted]`**<br/>人間（非 Bot）が AI PR に `changes_requested` を送信したとき | **`revise-pr.yml`**<br/>（`reusable-revise-pr.yml` / `RevisePrHandler`） | ・手直し反復回数上限（`maxReviewIterations`）判定（超過時は Claude 未起動で `Wait` 退避）<br/>・`status:inprogress` 更新、PR ブランチ取得、既存フォーマッタ差分の事前記録<br/>・*(Claude 修正後)* 未編集ファイルの差分巻き戻し、品質ゲート実行、コミット＆Push<br/>・*(サマリー生成後)* PR への修正サマリー投稿、インラインスレッド返信、`reviewers` への再レビュー依頼、`status:inreview` 更新 |
+| **`pull_request_review: [submitted]`**<br/>AI PR が `approved` されたとき | **`approve-release.yml`**<br/>（`reusable-approve-release.yml` / `PromoteReleaseHandler`・`AdvanceParentProjectHandler`） | ・マージ適格性（`auto-release:eligible` 等）と競合状態の判定<br/>・競合なしなら直接 Squash Merge。ベースブランチ進行時は自動 `git rebase` を試行し、クリーンに成功すれば Claude 不使用で品質ゲート＆チェック②ハード制約を再検証して Push → Squash Merge（保護パス競合時は Claude 未起動で `Wait` 退避）<br/>・`status:release` 更新、統合ブランチ向け子 Issue の明示的 Close、全子 Issue の `Release` 到達検知による親 `Project` 統合 PR 自動作成＆レビュアー指定 |
+| **`push`（デフォルトブランチ）**<br/>または **`workflow_dispatch`**（`discover_only` 指定可） | **`deploy-and-loop.yml`**<br/>（`reusable-deploy-and-loop.yml` / `DeployAndDiscoverHandler`・`AdvanceParentProjectHandler`） | ・（通常実行時）`commands.smokeTest` および任意 SSH デプロイを実行。通過で対象 `Release` Issue を完了コメント付き Close＆親 `Project` 進行判定、失敗で `Wait` 退避<br/>・次期改善 Issue 起票のクォータ・起動条件（`loop.enabled`・未着手上限 `maxOpenAiBacklogIssues`・`discover_only` または完了 AI `Release` Issue あり）の判定<br/>・*(Claude 提案後)* 空本文＋`AI`・`ai-discovered` ラベル付きで新規 Issue 起票 |
+
+> ※ このリポジトリ（`ai-loop-workflows`）自身には、上記 8 本に加えて `push` / `pull_request` トリガーで並列実行される CI ワークフロー 3 本（`lint.yml` / `typecheck.yml` / `test.yml`）も配置されています。
 
 #### 3. Claude（LLM）に実現させるべき機能
 
-コードベース全体の文脈理解、自然言語の要件・レビュー指摘の解釈、設計・コード編集、意味的な妥当性判断など、決定論的コードでは書けない **9 つの推論・編集タスク（`prompts/*.md`）** のみを担います。
+コードベース全体の文脈理解、自然言語の要件・レビュー指摘の解釈、設計・コード編集、意味的な妥当性判断など、決定論的コードでは書けない **9 つの推論・編集タスク（`prompts/*.md`）** のみを担います（必要な時点でのみ `ClaudeRepositoryImpl` が CLI を遅延セットアップ・起動します）。
 
-- **要件理解・仕様策定・タスク分割（読み取り専用ツール＋構造化 JSON 出力）**
-  - `project-decomposer.md`: 親 `Project` のコード調査と、ガードレール上限内に収まる自己完結した子 Issue 群への分割・人間担当タスクの切り分け
-  - `spec-writer.md`: 空本文 Issue・人間コメント・コード調査からの仕様書・受け入れ条件・初期 `Impact / Severity` の起草
-- **コード実装・レビュー修正・競合解消（ワークスペース編集エージェント）**
-  - `implementer.md`: 仕様書・`CLAUDE.md`・人間コメントに基づくコード実装と単体テスト追加
-  - `pr-reviser.md`: PR の `Request changes` 指摘（全体レビュー・インラインコメント）に基づくコード修正
-  - `conflict-resolver.md`: ベースブランチ更新時の Git リベース競合（保護パス以外）の解消
-- **意味的検証・要約・次期改善提案（読み取り専用ツール＋構造化 JSON 出力）**
-  - `acceptance-checker.md`: PR 作成前の実装差分とテスト結果が Issue の各受け入れ条件を実質的に満たしているかの検証（必須項目未達なら決定論的コード側で Push・PR 作成を止め `Wait` へ退避）
-  - `review-judge.md`: ハード制約を通過した実差分の意味的なリスク（`Impact / Severity`）再評価と、Issue 仕様からの逸脱有無の監査
-  - `revision-summarizer.md`: レビュー指摘に対して何をどう直したかの修正サマリーと各インラインスレッドへの返信文生成
-  - `issue-discoverer.md`: AI タスクのリリース完了後（または `discover_only` 手動実行時）の `focusAreas` 調査による、次の自律改善 Issue 候補の発見・提案
+| トリガー（呼び出し元ワークフローと起動条件） | プロンプト定義（`prompts/*.md`） | 権限・出力形式 | Claude が行う推論・編集内容 |
+| :--- | :--- | :--- | :--- |
+| **`project-decomposer.yml`**<br/>`status:project` + `AI` 付与時（未分割・適格性チェック通過後） | **`project-decomposer.md`** | 読み取り専用ツール<br/>＋ 構造化 JSON | 親 `Project` のコード調査を行い、ガードレール行数上限内で自己完結できる子 Issue 群へ分割・設計し、AI 担当タスクと人間担当・要判断事項を切り分ける。 |
+| **`spec-writer.yml`**<br/>空本文の Backlog Issue への `AI` ラベル付与時（適格性チェック通過後） | **`spec-writer.md`** | 読み取り専用ツール<br/>＋ 構造化 JSON | 空本文 Issue のタイトル・人間コメント・関連コード調査から、仕様書・受け入れ条件チェックリスト・初期 `Impact / Severity` を起草する。 |
+| **`implementer.yml`**<br/>`AI` + `status:ready` 付与後、チェック①（Gate 1: リスク表・要判断ラベル検査）を通過したとき | **`implementer.md`** | ワークスペース編集エージェント | 仕様書・`CLAUDE.md`・人間コメント（`Wait` 再開時の未対応レビュー指摘を含む）に基づくコード実装と単体テスト追加を行う。 |
+| **`implementer.yml`**<br/>実装＆全品質ゲート通過後、Push・PR 作成前に未チェックの受け入れ条件があるとき | **`acceptance-checker.md`** | 読み取り専用ツール<br/>＋ 構造化 JSON | PR 作成前の実装差分（`git diff`）とテスト結果が Issue の各受け入れ条件を実質的に満たしているかを検証する（必須項目未達なら決定論的コード側で Push・PR 作成を止め `Wait` へ退避）。 |
+| **`review-gate.yml`**<br/>AI PR 作成・更新時、チェック②ハード制約をすべて通過し `checkRiskMatrix` または `checkSpecAlignment` が有効なとき | **`review-judge.md`** | 読み取り専用ツール<br/>＋ 構造化 JSON | ハード制約を通過した実差分の意味的なリスク（`Impact / Severity`）再評価と、Issue 仕様からの逸脱有無の監査を行う。 |
+| **`revise-pr.yml`**<br/>人間による PR `Request changes` 送信時、手直し回数が `maxReviewIterations` 以内のとき | **`pr-reviser.md`** | ワークスペース編集エージェント | PR の `Request changes` 指摘（全体レビュー・インラインコメント）と Issue 仕様に基づき、コードを修正しテストを更新する。 |
+| **`revise-pr.yml`**（修正＆品質ゲート通過・Push 直後）<br/>または **`implementer.yml`**（レビュー手直し中の `Wait` から再開し Push した直後） | **`revision-summarizer.md`** | 読み取り専用ツール<br/>＋ 構造化 JSON | レビュー指摘に対して何をどう直したかの全体修正サマリーと、各インラインスレッドへの返信文を生成する。 |
+| **`approve-release.yml`**<br/>PR `Approve` 後の自動 `git rebase` で競合が発生し、競合ファイルに保護パスが含まれないとき | **`conflict-resolver.md`** | ワークスペース編集エージェント | ベースブランチ更新時の Git リベース競合（保護パス以外）について、両変更の意図を整合させてコンフリクトを解消する。 |
+| **`deploy-and-loop.yml`**<br/>AI タスクのリリース完了後（または `discover_only: true` 手動実行時）で、起票クォータ内のとき | **`issue-discoverer.md`** | 読み取り専用ツール<br/>＋ 構造化 JSON | `focusAreas` のコードと直近 Issue を調査し、重複しない次の自律改善 Issue 候補（タイトル）を1件発見・提案する。 |
 
 ---
 
