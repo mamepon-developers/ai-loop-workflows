@@ -460,36 +460,27 @@ export class GitHubContextLoader implements IGitHubContextLoader {
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
       eventAction = this.env.STAGE_EVENT_ACTION || ev?.action || "labeled",
-      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "",
-      isClosed = eventAction.trim().toLowerCase() === "closed";
-    const { dto, raw, events, fromEvent } = await this.resolveTriggerIssue(
+      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
+    const { dto, raw, events } = await this.resolveTriggerIssue(
       repo,
       num,
       ev,
       triggerLabel,
     );
-    const mayHaveParent = fromEvent ? Boolean(raw.parent_issue_url) : true,
-      parentAdvanceContext =
-        isClosed && mayHaveParent
-          ? await this.buildParentAdvanceContext(
-              repo,
-              config,
-              num,
-              undefined,
-              ev,
-            )
-          : null;
+    // Only an explicit `null` means "no parent"; a missing field (undefined) must still be explored.
+    const mayHaveParent = raw.parent_issue_url !== null;
     return {
       issue: dto,
       config,
       eventAction,
       triggerLabel,
       issueEvents: events,
-      hasParent:
-        Boolean(parentAdvanceContext?.hierarchy) ||
-        Boolean(raw.parent_issue_url),
+      hasParent: Boolean(raw.parent_issue_url),
       subIssueCount: raw.sub_issues_summary?.total ?? 0,
-      parentAdvanceContext,
+      // Resolved lazily after the Kanban sync so the hierarchy reflects the updated labels.
+      loadParentAdvanceContext: mayHaveParent
+        ? () => this.buildParentAdvanceContext(repo, config, num, undefined, ev)
+        : undefined,
     };
   }
   async loadDecomposeProjectContext(): Promise<DecomposeProjectContextDto> {
