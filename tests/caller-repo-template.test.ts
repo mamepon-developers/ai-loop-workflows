@@ -281,3 +281,74 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
     }
   });
 });
+
+describe("kanban-sync concurrency (#423)", () => {
+  const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
+  const callerWorkflow = readRepoFile(selfWorkflowsDir, "kanban-sync.yml");
+  const starterWorkflow = readRepoFile(
+    CALLER_GITHUB_DIR,
+    "workflows",
+    "kanban-sync.yml",
+  );
+  const reusableWorkflow = readRepoFile(
+    selfWorkflowsDir,
+    "reusable-kanban-sync.yml",
+  );
+  const activeLines = (yml: string): string[] =>
+    yml
+      .split("\n")
+      .map((l) => l.replace(/\r$/, ""))
+      .filter((l) => !/^\s*#/.test(l));
+
+  it("keeps the self-hosted and starter kanban-sync.yml identical", () => {
+    assert.equal(callerWorkflow, starterWorkflow);
+  });
+
+  it("does not declare concurrency in the caller kanban-sync.yml so skipped non-target label runs cannot cancel an in-flight sync", () => {
+    for (const yml of [callerWorkflow, starterWorkflow]) {
+      const lines = activeLines(yml);
+      assert.equal(
+        lines.some((l) => /^\s*concurrency:/.test(l)),
+        false,
+        "caller workflow must not declare workflow- or job-level concurrency",
+      );
+      assert.equal(
+        lines.some((l) => /cancel-in-progress:/.test(l)),
+        false,
+      );
+    }
+  });
+
+  it("still filters the caller job to status:/impact:/severity: labels and closed events", () => {
+    for (const label of ["status:", "impact:", "severity:"])
+      assert.ok(
+        callerWorkflow.includes(
+          `startsWith(github.event.label.name, '${label}')`,
+        ),
+        `caller job if: should include ${label}`,
+      );
+    assert.ok(callerWorkflow.includes("github.event.action == 'closed'"));
+  });
+
+  it("collapses consecutive target-label syncs per Issue via job-level concurrency in reusable-kanban-sync.yml", () => {
+    const lines = activeLines(reusableWorkflow);
+    const jobsIdx = lines.findIndex((l) => /^jobs:\s*$/.test(l));
+    assert.ok(jobsIdx >= 0, "jobs: section exists");
+    assert.equal(
+      lines.slice(0, jobsIdx).some((l) => /^concurrency:/.test(l)),
+      false,
+      "reusable workflow must not declare workflow-level concurrency",
+    );
+    const jobLines = lines.slice(jobsIdx);
+    const syncIdx = jobLines.findIndex((l) => /^ {2}sync-kanban:\s*$/.test(l));
+    assert.ok(syncIdx >= 0, "sync-kanban job exists");
+    const stepsIdx = jobLines.findIndex(
+      (l, i) => i > syncIdx && /^ {4}steps:\s*$/.test(l),
+    );
+    const jobHeader = jobLines.slice(syncIdx, stepsIdx).join("\n");
+    assert.match(
+      jobHeader,
+      /^ {4}concurrency:\n {6}group: kanban-sync-\$\{\{ github\.repository \}\}-issue-\$\{\{ inputs\.issue-number \}\}\n {6}cancel-in-progress: true$/m,
+    );
+  });
+});

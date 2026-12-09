@@ -50,6 +50,11 @@ jobs:
     name: "Label -> Kanban Sync"
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # 同一 Issue への対象ラベル連続付与は最新の同期ジョブへ集約する。
+    # 呼び出し元（kanban-sync.yml）では concurrency を宣言しないこと（同一グループ重複による自己キャンセル防止）。
+    concurrency:
+      group: kanban-sync-${{ github.repository }}-issue-${{ inputs.issue-number }}
+      cancel-in-progress: true
     steps:
       - name: Generate GitHub App Installation Token
         id: app-token
