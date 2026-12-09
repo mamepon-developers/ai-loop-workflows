@@ -187,16 +187,38 @@ flowchart LR
 
 ### ステータスごとの詳細
 
-| ステータス | 動かす人 | きっかけ | 何が起きるか（ワークフロー） |
-| :--- | :---: | :--- | :--- |
-| **`Project`** | 👤🤖 | `status:project` を付ける（＋ `AI`） | 複数の子 Issue を束ねる親単位です。`AI` を付けるとガードレール内で `InReview` まで進める粒度の複数子 Issue（Sub-issues）と統合ブランチ `ai/project-<N>` を自動作成し（`project-decomposer.yml`）、全子 Issue が `Release` になると統合 PR が作られます。 |
-| **`Backlog`** | 👤🤖 | 本文未記載の Issue への `AI` ラベル付与 | Issue 作成時は Projects v2 標準 Workflows で `Backlog` に自動追加されます。本文が空（または HTML コメントのみ）の Issue に `AI` を付けると仕様・受け入れ条件・Impact / Severity を追記します（`spec-writer.yml`。記入済みなら上書きしません）。要判断時も `Backlog` のまま `human-decision-required` とコメント／バナーで通知します。 |
-| **`Ready`** | 👤 | `AI` + `status:ready` を付ける | `AI` 付き Issue のみ実装を開始します（`implementer.yml`）。開始前に `human-decision-required` の残存とリスク表を検査し、不適格なら `Wait` へ退避します。`AI` がなければカンバン同期のみ行います。 |
-| **`InProgress`** | 🤖 | 実装開始 / Request changes | 実装またはレビュー指摘の修正と、`lint` / `typecheck` / `build` / `test` を実行します（`implementer.yml` / `revise-pr.yml`）。 |
-| **`InReview`** | 🤖 | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件更新、差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けます（`review-gate.yml`）。 |
-| **`Release`** | 🤖👤 | PR を Approve / 子・単体 Issue の Close | **子 Issue および単体 Issue の完了状態**です。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズします（`deploy-and-loop.yml`）。 |
-| **`Wait`** | 🤖 | 問題発生 / `status:wait` を付ける | 人間の判断待ち状態です。理由を Issue にコメントして停止します（下記ケース参照）。 |
-| **`Done`** | 🤖👤 | 統合 PR のマージ / Project の Close | **Project（親 Issue）の完了状態**です。人が統合 PR をレビューしてマージするか、親 Issue を Close すると `Done` に移ります。 |
+GitHub Projects v2 上のカンバンは、左から順に以下の 8 カラムで構成されます。
+
+```mermaid
+kanban
+  col_project["🟠 Project"]
+    c_project["親Projectの傘Issue／AI付与で子Issue群へ自動分割"]@{ ticket: "status:project", assigned: "👤🤖" }
+  col_backlog["⚪ Backlog"]
+    c_backlog["仕様調査・バックログ／空本文からAIが仕様を起草"]@{ ticket: "status:backlog", assigned: "👤🤖" }
+  col_ready["🔵 Ready"]
+    c_ready["人間が仕様を承認済み／AI付きIssueの実装を起動"]@{ ticket: "status:ready", assigned: "👤" }
+  col_inprogress["🟢 InProgress"]
+    c_inprogress["AIによるコード実装・レビュー修正・品質ゲート実行中"]@{ ticket: "status:inprogress", assigned: "🤖" }
+  col_inreview["🟡 InReview"]
+    c_inreview["PR作成済み／AI差分チェックと人間のレビュー待ち"]@{ ticket: "status:inreview", assigned: "🤖👤" }
+  col_release["🟣 Release"]
+    c_release["Approve後に自動マージ／単体・子Issueの完了状態"]@{ ticket: "status:release", assigned: "🤖👤" }
+  col_wait["🔴 Wait"]
+    c_wait["要判断またはエラー発生／人間の回答・解消待ち"]@{ ticket: "status:wait", assigned: "🤖👤" }
+  col_done["🩷 Done"]
+    c_done["統合PRマージ完了／親Projectの完了状態"]@{ ticket: "status:done", assigned: "🤖👤" }
+```
+
+各ステータス（カラム）の役割と起動するワークフローは次のとおりです。
+
+- **🟠 `Project`（`status:project` / 動かす人: 👤🤖）**: 複数の子 Issue を束ねる親単位です。`status:project` と `AI` を付けると、ガードレール内で `InReview` まで進める粒度の複数子 Issue（Sub-issues）と統合ブランチ `ai/project-<N>` を自動作成し（`project-decomposer.yml`）、全子 Issue が `Release` に到達すると統合 PR が作られます。
+- **⚪ `Backlog`（`status:backlog` / 動かす人: 👤🤖）**: Issue 作成時は Projects v2 標準 Workflows で `Backlog` に自動追加されます。本文が空（または HTML コメントのみ）の Issue に `AI` を付けると仕様・受け入れ条件・Impact / Severity を追記します（`spec-writer.yml`。記入済みなら上書きしません）。要判断時も `Backlog` のまま `human-decision-required` とコメント／バナーで通知します。
+- **🔵 `Ready`（`status:ready` / 動かす人: 👤）**: 仕様確認後に人が `AI` + `status:ready` を付けると、`AI` 付き Issue のみ実装を開始します（`implementer.yml`）。開始前に `human-decision-required` の残存とリスク表を検査し、不適格なら `Wait` へ退避します（`AI` がなければカンバン同期のみ行います）。
+- **🟢 `InProgress`（`status:inprogress` / 動かす人: 🤖）**: 実装開始または PR への `Request changes` をきっかけに遷移し、コード実装・レビュー指摘の修正と `lint` / `typecheck` / `build` / `test` の品質ゲートを実行します（`implementer.yml` / `revise-pr.yml`）。
+- **🟡 `InReview`（`status:inreview` / 動かす人: 🤖👤）**: PR 作成・更新時に遷移し、レビュアー指定・受け入れ条件更新・差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けて人間のレビュー（Approve / Request changes）を待ちます（`review-gate.yml`）。
+- **🟣 `Release`（`status:release` / 動かす人: 🤖👤）**: **子 Issue および単体 Issue の完了状態**です。人が PR を Approve（または子・単体 Issue を Close）すると遷移し、Squash Merge（`approve-release.yml`）後のスモークテスト通過で完了クローズと次 Issue 起票を行います（`deploy-and-loop.yml`）。
+- **🔴 `Wait`（`status:wait` / 動かす人: 🤖👤）**: 問題発生時（または手動での `status:wait` 付与時）に遷移する**人間の判断待ち状態**です。AI は作業を止めて理由を Issue にコメントし、人がコメントで回答して `status:ready` を付け直すと再開します。
+- **🩷 `Done`（`status:done` / 動かす人: 🤖👤）**: **Project（親 Issue）の完了状態**です。全子 Issue の `Release` 到達後に作られる統合 PR を人がレビューしてマージするか、親 Issue を Close すると `Done` に移ります。
 
 `Wait` に遷移する主なケース（`Backlog` の Issue は `Wait` へ移さず、`Ready` 以降でのみ遷移します）:
 
