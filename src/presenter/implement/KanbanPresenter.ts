@@ -49,11 +49,16 @@ export class KanbanPresenter implements IKanbanPresenter {
   async ensureLabel(
     repository: RepositorySlug,
     label: LabelName | string,
+    options?: { readonly target?: "issue" | "pull_request" },
   ): Promise<void> {
     const name = strOf(label).trim(),
       color = LABEL_COLORS[name] ?? DEFAULT_FALLBACK_LABEL_COLOR,
       description = LABEL_DESCRIPTIONS[name];
-    await this.labelApi.ensureLabel(repository, name, { color, description });
+    await this.labelApi.ensureLabel(repository, name, {
+      color,
+      description,
+      ...(options?.target ? { target: options.target } : {}),
+    });
   }
 
   private async applyExclusiveLabel(
