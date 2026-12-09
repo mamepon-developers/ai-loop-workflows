@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
   getMessages,
@@ -90,6 +91,10 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         promptFileName: "spec-writer.md",
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.SPEC_WRITER,
+        model:
+          config.anthropic?.models?.specWriter ??
+          CLAUDE_DEFAULT_MODELS.specWriter,
+        effort: config.anthropic?.efforts?.specWriter,
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,
