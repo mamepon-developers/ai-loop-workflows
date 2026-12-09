@@ -797,3 +797,63 @@ describe("normalizeConfig anthropic.models and anthropic.efforts (#379)", () => 
     assert.deepEqual(config.anthropic.efforts, { implementer: "high" });
   });
 });
+
+describe("ConfigLogic.buildPromptConfig (#382)", () => {
+  it("keeps only aiLabel, language, commands, guardrails, and loop.focusAreas while excluding unused sections", async () => {
+    const { createContainer } = await import("../src/di.config.ts");
+    const { DI_TYPES } = await import("../src/DITypes.ts");
+    const configLogic = createContainer({}).get<
+      import("../src/logic/interfaces/IConfigLogic.ts").IConfigLogic
+    >(DI_TYPES.ConfigLogic);
+
+    const config = configLogic.normalizeConfig({
+      aiLabel: "MyAI",
+      language: "English",
+      board: { owner: "org", projectNumber: 7 },
+      anthropic: {
+        oidc: { federationRuleId: "fdrl_secret", organizationId: "org_secret" },
+        models: { implementer: "opus" },
+      },
+      reviewers: ["alice"],
+      loop: {
+        enabled: true,
+        maxOpenAiBacklogIssues: 4,
+        focusAreas: ["core", "src"],
+      },
+    });
+
+    const promptCfg = configLogic.buildPromptConfig(config);
+    assert.deepEqual(Object.keys(promptCfg).sort(), [
+      "aiLabel",
+      "commands",
+      "guardrails",
+      "language",
+      "loop",
+    ]);
+    assert.equal(promptCfg.aiLabel, "MyAI");
+    assert.equal(promptCfg.language, "English");
+    assert.deepEqual(promptCfg.commands, config.commands);
+    assert.deepEqual(promptCfg.guardrails, config.guardrails);
+    assert.deepEqual(promptCfg.loop, { focusAreas: ["core", "src"] });
+
+    const serialized = JSON.stringify(promptCfg);
+    const parsed = JSON.parse(serialized) as Record<string, unknown>;
+    for (const excluded of [
+      "board",
+      "anthropic",
+      "branches",
+      "pullRequest",
+      "reviewers",
+      "nodeVersion",
+      "packageManager",
+      "locale",
+    ]) {
+      assert.equal(excluded in parsed, false, `${excluded} must be excluded`);
+    }
+    assert.ok(
+      serialized.length <
+        JSON.stringify({ ...config, aiLabel: config.aiLabel.getValue() })
+          .length,
+    );
+  });
+});
