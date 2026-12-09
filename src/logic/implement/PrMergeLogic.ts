@@ -320,14 +320,21 @@ export class PrMergeLogic implements IPrMergeLogic {
         escalateToWait: false,
         reason: "Skipped.",
       };
-    const ok =
-      !this.riskLogic.hasLabel(prLabels, LABEL_AUTO_RELEASE_BLOCKED) &&
-      this.riskLogic.hasLabel(prLabels, LABEL_AUTO_RELEASE_ELIGIBLE);
+    const blocked = this.riskLogic.hasLabel(
+        prLabels,
+        LABEL_AUTO_RELEASE_BLOCKED,
+      ),
+      eligible = this.riskLogic.hasLabel(prLabels, LABEL_AUTO_RELEASE_ELIGIBLE),
+      ok = !blocked && eligible;
     return {
       issueNumber,
       shouldPromote: ok,
       escalateToWait: !ok,
-      reason: ok ? "Eligible for auto-release." : "Escalating to Wait.",
+      reason: ok
+        ? "Eligible for auto-release."
+        : blocked
+          ? `Label \`${LABEL_AUTO_RELEASE_BLOCKED}\` is set on the PR.`
+          : `Label \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` is missing on the PR (Gate 2 may not have completed or re-run after the latest push).`,
     };
   }
   evaluateMergeConflictAction(
