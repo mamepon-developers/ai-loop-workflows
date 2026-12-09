@@ -131,7 +131,8 @@ export class ConfigLogic implements IConfigLogic {
         : legRaw.valid
           ? legRaw.value
           : DEFAULT_MAX_CHANGED_LINES,
-      g1Raw = parseMaxLines(g1.maxChangedLines);
+      g1Raw = parseMaxLines(g1.maxChangedLines),
+      filesRaw = parseMaxLines(s.maxChangedFiles);
     const rawG1 = g1Raw.valid ? g1Raw.value : g2Max,
       g1Max =
         g2Max !== null && (rawG1 === null || rawG1 > g2Max) ? g2Max : rawG1;
@@ -148,7 +149,9 @@ export class ConfigLogic implements IConfigLogic {
         checkSpecAlignment: bool(g2.checkSpecAlignment, true),
         maxChangedLines: g2Max,
       },
-      maxChangedFiles: numOrNull(s.maxChangedFiles, DEFAULT_MAX_CHANGED_FILES),
+      maxChangedFiles: filesRaw.valid
+        ? filesRaw.value
+        : DEFAULT_MAX_CHANGED_FILES,
       maxChangedLines: g2Max,
       maxReviewIterations: this.normalizeMaxReviewIterations(
         s.maxReviewIterations,
