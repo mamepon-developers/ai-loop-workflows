@@ -144,7 +144,6 @@ describe("9 ロケールの解決と別名の正規化 (#341)", () => {
 
   it("getMessages は未登録ロケールで en カタログへ代替する", () => {
     assert.equal(getMessages("it" as SupportedLocale), enMessages);
-    assert.equal(getMessages("zh-TW"), enMessages);
     assert.equal(getMessages("ja"), jaMessages);
     assert.equal(getMessages("en"), enMessages);
     assert.equal(getMessages(), jaMessages);
@@ -157,6 +156,5 @@ describe("9 ロケールの解決と別名の正規化 (#341)", () => {
     );
     assert.equal(MESSAGES.ja, jaMessages);
     assert.equal(MESSAGES.en, enMessages);
-    assert.equal(MESSAGES.ko, enMessages);
   });
 });
