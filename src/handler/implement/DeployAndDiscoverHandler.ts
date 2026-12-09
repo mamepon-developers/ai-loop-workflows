@@ -15,6 +15,7 @@ import {
 import {
   type IShellExecutor,
   shellQuote,
+  withPrivateTempFiles,
 } from "../../../core/entities/utility/index.ts";
 import {
   type IssueNumber,
@@ -58,8 +59,9 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
     let advancedParentCount = 0;
     if (!ctx.discoverOnly) {
       try {
+        // smoke test / build は AI がマージしたコードを実行するため、トークン・デプロイ鍵を除去した環境で実行する。
         if (config.commands.smokeTest.trim())
-          this.shell.run(config.commands.smokeTest, { cwd: ctx.cwd });
+          this.shell.runUntrusted(config.commands.smokeTest, { cwd: ctx.cwd });
         else {
           this.shell.setupPackageManager(
             {
@@ -69,13 +71,28 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
             { cwd: ctx.cwd },
           );
           if (config.commands.build.trim())
-            this.shell.run(config.commands.build, { cwd: ctx.cwd });
+            this.shell.runUntrusted(config.commands.build, { cwd: ctx.cwd });
         }
-        if (ctx.sshDeploy)
-          this.shell.run(
-            `ssh -i ${shellQuote(ctx.sshDeploy.keyPath)} -o StrictHostKeyChecking=accept-new ${shellQuote(`${ctx.sshDeploy.user || "ubuntu"}@${ctx.sshDeploy.host}`)} ${shellQuote(ctx.sshDeploy.command)}`,
-            { cwd: ctx.cwd },
+        if (ctx.sshDeploy) {
+          const ssh = ctx.sshDeploy;
+          if (!ssh.knownHosts)
+            console.warn(
+              "::warning::DEPLOY_SSH_KNOWN_HOSTS is not set; the deploy host key is not verified (StrictHostKeyChecking=accept-new). Register the host key to prevent MITM.",
+            );
+          // 鍵ファイルは ssh 実行中だけ存在させ、後続の AI 実行（issue-discoverer 等）から読めないようにする。
+          withPrivateTempFiles(
+            { key: ssh.privateKey, known_hosts: ssh.knownHosts },
+            (paths) => {
+              const hostKeyOpts = paths.known_hosts
+                ? `-o StrictHostKeyChecking=yes -o UserKnownHostsFile=${shellQuote(paths.known_hosts)}`
+                : "-o StrictHostKeyChecking=accept-new";
+              this.shell.run(
+                `ssh -i ${shellQuote(paths.key ?? "")} -o IdentitiesOnly=yes -o BatchMode=yes ${hostKeyOpts} ${shellQuote(`${ssh.user || "ubuntu"}@${ssh.host}`)} ${shellQuote(ssh.command)}`,
+                { cwd: ctx.cwd },
+              );
+            },
           );
+        }
         for (const target of ctx.releaseTargets) {
           await this.issuePresenter.postComment(
             repo,

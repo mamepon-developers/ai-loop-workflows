@@ -1,13 +1,15 @@
 import {
   chmodSync,
   lstatSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   SENSITIVE_ENV_KEYS,
@@ -158,4 +160,32 @@ export function warnRestoredGitPaths(label: string, paths: string[]): void {
   console.warn(
     `::warning::[${label}] Restored tampered git config/hooks after untrusted execution: ${paths.join(", ")}`,
   );
+}
+
+/**
+ * 秘密鍵などの機微なファイルを専用の一時ディレクトリ（0700 / 各ファイル 0600）に書き出して `fn` を実行し、
+ * 終了後（例外時も）に必ず削除する。後続の AI 実行（Read ツール等）から鍵ファイルを読まれないようにする。
+ */
+export function withPrivateTempFiles<K extends string, T>(
+  files: Readonly<Partial<Record<K, string>>>,
+  fn: (paths: Readonly<Partial<Record<K, string>>>) => T,
+  baseDir: string = process.env.RUNNER_TEMP || tmpdir(),
+): T {
+  const dir = mkdtempSync(join(baseDir, "toheros-secret-"));
+  try {
+    chmodSync(dir, 0o700);
+    const paths: Partial<Record<K, string>> = {};
+    for (const key of Object.keys(files) as K[]) {
+      const content = files[key];
+      if (content === undefined) continue;
+      const p = join(dir, key);
+      writeFileSync(p, content.endsWith("\n") ? content : `${content}\n`, {
+        mode: 0o600,
+      });
+      paths[key] = p;
+    }
+    return fn(paths);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

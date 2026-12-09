@@ -431,6 +431,9 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 - **短命トークンと OIDC による認証セキュリティ**: GitHub 側は GitHub App のジョブ単位トークン（有効期限1時間・Bot 名義）で権限を最小化し、Anthropic 側は Workload Identity Federation（OIDC）で長期 API キーの保管を不要にしています。
 - **外部ユーザー入力の遮断**: Issue / PR のコメントやレビューのうち、AI のプロンプトに渡すのは `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のもの（と Bot）だけです。`revise-pr` / `approve-release` も、これらのユーザーのレビューでのみ起動します（ワークフローの `if:` とエンジン側の二重チェック）。
 - **AI 実行環境からのシークレット隔離**: Claude Code と品質ゲート（AI が書いたコードを実行するコマンド）には `GH_TOKEN` / `PROJECT_PAT` / OIDC 発行用トークン / デプロイ用シークレット等を渡しません。checkout は `persist-credentials: false` で、git の認証はエンジン本体が持つ `GH_TOKEN` から実行時にだけ解決します。実行後は Git 設定・フックの改ざんを元に戻します。
+- **トークンの最小権限化**: GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests / Organization Projects）だけで発行します。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。
+- **デプロイ時の秘密情報の扱い**: smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。
+- **エンジン参照の固定**: スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。
 - **保護領域とガードレール設定の改ざん防止**: `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `ai-loop.config.json` を読み込みます（取得できない場合は安全側の既定値）。
 
 > [!WARNING]
@@ -658,6 +661,9 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 > - デフォルトブランチが `develop` 以外（`main` など）の場合は、`deploy-and-loop.yml` の `on.push.branches: [develop]` を書き換えてください。
 > - このリポジトリを fork して使う場合は、各ワークフローの `uses:` と `orchestrator-repo:` を書き換えてください。
 
+> [!IMPORTANT]
+> スターターワークフローは、エンジンを **リリースタグ（例: `v2.1.0`）で固定** して呼び出します（`uses: ...@v2.1.0` と `orchestrator-ref: "v2.1.0"`）。可変ブランチ（`develop`）を参照すると、エンジン側の変更が導入先のシークレット付きで即座に実行されてしまうためです。より厳密にするなら、タグの代わりに **コミット SHA（40桁）** で固定してください。更新するときは、`uses:` の `@ref` と `orchestrator-ref` を必ず同じ値に揃えてください。`orchestrator-ref` が可変ブランチだと、ワークフローのログに警告が出ます。
+
 ### Step 2. プロダクト用の設定（3ファイル）
 
 - **`.github/ai-loop.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: `board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
@@ -792,6 +798,8 @@ AI 操作用の Bot アカウントを、**プロダクト側の Organization** 
    - **Repository permissions**: `Contents: Read and write`（push・リベース・マージ）、`Issues: Read and write`（仕様追記・チェックリスト・コメント・ラベル・Sub-issues）、`Pull requests: Read and write`（PR 作成・レビュー取得・レビュアー指定・マージ）、`Metadata: Read-only`（自動選択）
    - **Organization permissions**: `Projects: Read and write`（カンバン更新）
    - **Where can this GitHub App be installed?**: `Only on this account`
+   - `Workflows` 権限は **付与しないでください**（AI が `.github/workflows/**` を push できないようにするため）。
+   - ワークフローが発行するトークンは、呼び出し元リポジトリだけに限定（`repositories:`）され、上記の4権限だけを要求します。カンバンを使わず App に `Projects` 権限を付けない場合は、各 Reusable Workflow の入力 `gh-app-organization-projects-permission` に `""` を渡してください。
 3. 作成後に次の3つを実施します。
    - 画面上部の **App ID**（数字）を控える
    - **Private keys > Generate a private key** で `.pem` ファイルをダウンロードして保管する
@@ -841,6 +849,7 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | `ANTHROPIC_ORGANIZATION_ID` | ✅ | Step 5 の Organization ID（UUID） |
 | `ANTHROPIC_SERVICE_ACCOUNT_ID` | ✅ | Step 5 の Service Account ID（`svac_...`） |
 | `ANTHROPIC_WORKSPACE_ID` | ✅ | Step 5 の Workspace ID（`wrkspc_...`） |
+| `DEPLOY_ENVIRONMENT` | 任意 | デプロイジョブを実行する GitHub Environment 名。Environment 側で **Required reviewers** やブランチ制限を設定すると、デプロイ前に人間の承認を必須にできます |
 
 #### Secrets（`Secrets` タブ）
 
@@ -848,7 +857,8 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | :--- | :---: | :--- |
 | `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイも実行したい場合 |
-| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT（`repo` + `project`）を使う場合 |
+| `DEPLOY_SSH_KNOWN_HOSTS` | 任意（SSH デプロイ時は推奨） | デプロイ先のホスト鍵（`ssh-keyscan -H <host>` の出力などを確認したもの）。設定するとホスト鍵を厳密に検証します（未設定時は初回接続を信頼する `accept-new` になり、警告が出ます） |
+| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT（`repo` + `project`）を使う場合。可能なら **Fine-grained PAT** で対象リポジトリだけに限定してください |
 | `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要） |
 
 <details>

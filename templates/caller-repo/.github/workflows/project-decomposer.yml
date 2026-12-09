@@ -12,6 +12,9 @@ permissions:
   id-token: write
   contents: read
 
+# セキュリティ: エンジンは可変ブランチ（develop）ではなくリリースタグで固定する。
+# develop が汚染されても導入先のシークレット付きで即座に実行されないようにするため。
+# 更新時は uses: の @ref と orchestrator-ref を同じタグ（またはコミット SHA）に揃えて変更する。
 jobs:
   call-project-decomposer:
     if: >-
@@ -27,11 +30,11 @@ jobs:
           (github.event.label.name == 'status:project' && contains(github.event.issue.labels.*.name, 'AI'))
         )
       )
-    uses: mamepon-developers/toheros/.github/workflows/reusable-project-decomposer.yml@develop
+    uses: mamepon-developers/toheros/.github/workflows/reusable-project-decomposer.yml@v2.1.0
     with:
       issue-number: ${{ github.event.issue.number }}
       orchestrator-repo: "mamepon-developers/toheros"
-      orchestrator-ref: "develop"
+      orchestrator-ref: "v2.1.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}

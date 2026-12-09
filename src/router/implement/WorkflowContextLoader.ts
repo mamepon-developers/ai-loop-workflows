@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { inject, injectable, optional } from "inversify";
 import {
@@ -845,12 +845,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       this.env.DEPLOY_SSH_KEY &&
       this.env.DEPLOY_SSH_COMMAND
     ) {
-      const keyPath = `${this.env.RUNNER_TEMP || "/tmp"}/deploy_ssh_key`;
-      writeFileSync(keyPath, this.env.DEPLOY_SSH_KEY, { mode: 0o600 });
       sshDeploy = {
         host: this.env.DEPLOY_SSH_HOST,
         user: this.env.DEPLOY_SSH_USER || "ubuntu",
-        keyPath,
+        privateKey: this.env.DEPLOY_SSH_KEY,
+        knownHosts: this.env.DEPLOY_SSH_KNOWN_HOSTS?.trim() || undefined,
         command: this.env.DEPLOY_SSH_COMMAND,
       };
     }

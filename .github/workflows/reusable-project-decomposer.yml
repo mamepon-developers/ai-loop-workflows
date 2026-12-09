@@ -27,6 +27,11 @@ on:
         required: false
         type: string
         default: ""
+      gh-app-organization-projects-permission:
+        description: "Organization Projects permission requested for the App token (write / read). Empty = not requested (no Kanban board)"
+        required: false
+        type: string
+        default: "write"
       anthropic-federation-rule-id:
         description: "Anthropic OIDC Workload Identity Federation Rule ID (fdrl_...)"
         required: false
@@ -80,6 +85,13 @@ jobs:
           app-id: ${{ inputs.gh-app-id }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          # セキュリティ: トークンを呼び出し元リポジトリだけに限定し、必要な権限だけを要求する
+          # （workflows / administration 等は要求しない）。
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-organization-projects: ${{ inputs.gh-app-organization-projects-permission }}
 
       - name: Checkout Caller Repository
         uses: actions/checkout@v4
@@ -106,18 +118,24 @@ jobs:
           ORCHESTRATOR_REF: ${{ inputs.orchestrator-ref }}
           FALLBACK_PAT: ${{ secrets.PROJECT_PAT }}
         run: |
-          if ! git clone --depth 1 --branch "${ORCHESTRATOR_REF}" \
-            "https://github.com/${ORCHESTRATOR_REPO}.git" \
-            "${RUNNER_TEMP}/ai-loop-engine"; then
-            if [ -n "${FALLBACK_PAT}" ]; then
-              rm -rf "${RUNNER_TEMP}/ai-loop-engine"
-              git clone --depth 1 --branch "${ORCHESTRATOR_REF}" \
-                "https://x-access-token:${FALLBACK_PAT}@github.com/${ORCHESTRATOR_REPO}.git" \
-                "${RUNNER_TEMP}/ai-loop-engine"
-            else
-              exit 1
-            fi
+          DEST="${RUNNER_TEMP}/ai-loop-engine"
+          # セキュリティ: 可変ブランチ参照はエンジンが書き換わると即座に反映されるため警告する。
+          if [[ ! "${ORCHESTRATOR_REF}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+.*|[0-9a-f]{40})$ ]]; then
+            echo "::warning::orchestrator-ref '${ORCHESTRATOR_REF}' is a mutable ref. Pin it to a release tag (vX.Y.Z) or a full commit SHA."
           fi
+          fetch_engine() {
+            rm -rf "${DEST}"
+            git init -q "${DEST}"
+            # PAT は URL に埋め込まず（.git/config に残さず）、このコマンド限りの credential helper で渡す。
+            git -C "${DEST}" -c credential.helper= ${1:+-c "credential.helper=$1"} \
+              fetch -q --depth 1 "https://github.com/${ORCHESTRATOR_REPO}.git" "${ORCHESTRATOR_REF}" &&
+              git -C "${DEST}" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          }
+          if ! fetch_engine ""; then
+            if [ -z "${FALLBACK_PAT}" ]; then exit 1; fi
+            fetch_engine '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=${FALLBACK_PAT}"; }; f'
+          fi
+          echo "AI Loop Engine: ${ORCHESTRATOR_REPO}@${ORCHESTRATOR_REF} ($(git -C "${DEST}" rev-parse HEAD))"
 
       - name: Install AI Loop Engine Dependencies
         env:
