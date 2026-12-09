@@ -8,6 +8,7 @@ import type {
 export type ClientLabelDefinitionOptions = {
   readonly color: string;
   readonly description?: string;
+  readonly target?: "issue" | "pull_request";
 };
 
 export interface IClientLabelApi {

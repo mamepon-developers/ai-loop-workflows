@@ -50,6 +50,8 @@ function buildReleaseHarness(
   });
   bind(DI_TYPES.ClientPullRequestApi, {
     findOpenByHead: async () => null,
+    createComment: async (_r: unknown, p: vo.PullRequestNumber, body: string) =>
+      void comments.push({ num: p.getValue(), body }),
     requestReviewers: noop,
     replyToReviewComment: noop,
     squashMerge: async () => {

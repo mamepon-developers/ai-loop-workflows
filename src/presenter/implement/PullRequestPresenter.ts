@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  buildLinkedIssueReferencePattern,
   DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
   DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN,
@@ -22,6 +23,7 @@ import { shellQuote } from "../../../core/entities/utility/index.ts";
 import type {
   BranchName,
   IssueNumber,
+  LabelName,
   PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
@@ -150,13 +152,18 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     body: string,
     issueNumber: IssueNumber,
     keyword: "Refs" | "Closes" = "Refs",
+    issueKeyPrefix?: string,
   ): string {
     const num = issueNumber.getValue(),
       cur = String(body ?? ""),
-      m = cur.matchAll(LINKED_ISSUE_REFERENCE_PATTERN).next().value;
+      pattern = issueKeyPrefix
+        ? buildLinkedIssueReferencePattern(issueKeyPrefix)
+        : LINKED_ISSUE_REFERENCE_PATTERN,
+      ref = issueKeyPrefix ? `${issueKeyPrefix}-${num}` : `#${num}`,
+      m = cur.matchAll(pattern).next().value;
     if (m && Number(m[1]) === num) return cur;
     const rest = cur.replace(/^\s*\n/, "");
-    return rest ? `${keyword} #${num}\n\n${rest}` : `${keyword} #${num}`;
+    return rest ? `${keyword} ${ref}\n\n${rest}` : `${keyword} ${ref}`;
   }
   renderIssuePr(
     {
@@ -168,6 +175,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       template,
       repoRoot,
       locale: inputLocale,
+      issueKeyPrefix,
     }: Parameters<IPullRequestPresenter["renderIssuePr"]>[0],
     locale?: SupportedLocale,
   ): {
@@ -209,6 +217,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
         ),
         issueNumber,
         "Refs",
+        issueKeyPrefix,
       ),
     };
   }
@@ -223,6 +232,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       template,
       repoRoot,
       locale: inputLocale,
+      issueKeyPrefix,
     }: ProjectIntegrationPrRenderInputDto,
     locale?: SupportedLocale,
   ): {
@@ -272,6 +282,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
         ),
         parentIssueNumber,
         "Closes",
+        issueKeyPrefix,
       ),
     };
   }
@@ -360,6 +371,24 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     if (unique.length > 0)
       await this.prApi.requestReviewers(repository, pullRequestNumber, unique);
   }
+  async postComment(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    body: string,
+  ): Promise<void> {
+    await this.prApi.createComment(repository, pullRequestNumber, body);
+  }
+  async addLabels(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    labels: readonly (LabelName | string)[],
+  ): Promise<void> {
+    for (const label of labels)
+      await this.kanbanPresenter.ensureLabel(repository, label, {
+        target: "pull_request",
+      });
+    await this.labelApi.addLabels(repository, pullRequestNumber, labels);
+  }
   async setAutoReleaseGateLabel(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
@@ -368,10 +397,12 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     await this.kanbanPresenter.ensureLabel(
       repository,
       LABEL_AUTO_RELEASE_ELIGIBLE,
+      { target: "pull_request" },
     );
     await this.kanbanPresenter.ensureLabel(
       repository,
       LABEL_AUTO_RELEASE_BLOCKED,
+      { target: "pull_request" },
     );
     const current = await this.labelApi.listLabels(
         repository,

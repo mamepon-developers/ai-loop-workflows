@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  buildLinkedIssueReferencePattern,
   DEFAULT_AI_LABEL,
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
   DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
@@ -41,9 +42,14 @@ export class PrMergeLogic implements IPrMergeLogic {
     @inject(DI_TYPES.DiffGuardrailLogic)
     private readonly diffGuardrailLogic: IDiffGuardrailLogic,
   ) {}
-  extractLinkedIssueNumber(text?: string | null): IssueNumber | null {
+  extractLinkedIssueNumber(
+    text?: string | null,
+    issueKeyPrefix?: string,
+  ): IssueNumber | null {
     for (const m of String(text ?? "").matchAll(
-      LINKED_ISSUE_REFERENCE_PATTERN,
+      issueKeyPrefix
+        ? buildLinkedIssueReferencePattern(issueKeyPrefix)
+        : LINKED_ISSUE_REFERENCE_PATTERN,
     )) {
       const vo = new IssueNumber(Number(m[1]));
       if (vo.isValid()) return vo;

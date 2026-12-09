@@ -405,7 +405,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       num = new IssueNumber(
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
-      triggerLabel = ev?.label?.name ?? "";
+      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
     const [{ dto, raw, events, fromEvent }, comments, defaultBranch] =
       await Promise.all([
         this.resolveTriggerIssue(repo, num, ev, triggerLabel),
@@ -439,7 +439,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       eventAction = (this.env.STAGE_EVENT_ACTION || ev?.action || "labeled")
         .trim()
         .toLowerCase(),
-      triggerLabel = ev?.label?.name ?? "";
+      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
     const [{ dto, raw, events, fromEvent }, issueComments] = await Promise.all([
       this.resolveTriggerIssue(repo, num, ev, triggerLabel),
       eventAction !== "labeled"
@@ -495,7 +495,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       num = new IssueNumber(
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
-      triggerLabel = ev?.label?.name ?? "";
+      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
     const [{ dto, raw, fromEvent }, comments, defaultBranch] =
       await Promise.all([
         this.resolveTriggerIssue(repo, num, ev, triggerLabel),
@@ -529,7 +529,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       const [reviews, inlineComments, prComments] = await Promise.all([
         this.prApi.listReviews(repo, prNum),
         this.prApi.listReviewComments(repo, prNum),
-        this.fetchIssueComments(repo, new IssueNumber(prNum.getValue())),
+        this.prApi.listComments(repo, prNum),
       ]);
       const targetReview = this.prMergeLogic.selectPendingRevisionReview({
         reviews,
@@ -571,6 +571,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   private async resolvePrBundle(
     repo: RepositorySlug,
     ev: ClientEventPayloadDto | null,
+    issueKeyPrefix: string,
     opts: {
       readonly requireMergeable?: boolean;
       readonly includeLinkedComments?: boolean;
@@ -607,7 +608,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           mergeableState: evPr.mergeable_state ?? null,
         }
       : await this.prApi.get(repo, prNum);
-    const linkedNum = this.prMergeLogic.extractLinkedIssueNumber(raw.body),
+    const linkedNum = this.prMergeLogic.extractLinkedIssueNumber(
+        raw.body,
+        issueKeyPrefix,
+      ),
       pr: PullRequestContextDto = {
         repository: repo,
         pullRequestNumber: prNum,
@@ -646,7 +650,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
-      b = await this.resolvePrBundle(repo, ev);
+      b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix);
     return {
       pullRequest: b.pr,
       linkedIssue: b.linkedIssue,
@@ -658,7 +662,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const repo = this.repo(),
       config = this.loadConfig(),
       ev = this.readEventPayload(),
-      b = await this.resolvePrBundle(repo, ev),
+      b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix),
       prNum = b.pr.pullRequestNumber;
     const [reviews, inlineComments] = await Promise.all([
       this.prApi.listReviews(repo, prNum),
@@ -684,7 +688,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       config = this.loadConfig(),
       ev = this.readEventPayload(),
       [b, defaultBranch] = await Promise.all([
-        this.resolvePrBundle(repo, ev, {
+        this.resolvePrBundle(repo, ev, config.issueKeyPrefix, {
           requireMergeable: true,
           includeLinkedComments: false,
         }),
@@ -730,7 +734,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         const commitMsg =
             ev?.head_commit?.message ||
             this.shell.capture("git log -1 --pretty=%B"),
-          m = commitMsg.match(/#(\d+)/);
+          m = commitMsg.match(
+            config.issueKeyPrefix
+              ? new RegExp(`\\b${config.issueKeyPrefix}-(\\d+)\\b`, "i")
+              : /#(\d+)/,
+          );
         if (m) {
           try {
             const cand = await this.fetchIssue(

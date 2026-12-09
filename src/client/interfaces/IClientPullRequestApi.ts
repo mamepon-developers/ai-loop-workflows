@@ -2,6 +2,7 @@ import type {
   ClientBranchCreateResultDto,
   ClientCreatePullRequestInputDto,
   ClientCreatePullRequestResultDto,
+  ClientIssueCommentDto,
   ClientPullRequestDto,
   ClientPullRequestRefDto,
   ClientPullRequestReviewDto,
@@ -41,6 +42,15 @@ export interface IClientPullRequestApi {
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<ClientReviewCommentDto[]>;
+  listComments(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientIssueCommentDto[]>;
+  createComment(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    body: string,
+  ): Promise<void>;
   create(
     repository: RepositorySlug,
     input: ClientCreatePullRequestInputDto,

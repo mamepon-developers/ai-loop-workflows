@@ -42,6 +42,7 @@ function buildHarness(failGate = false, cleanStatus = false) {
   });
   bind(DI_TYPES.ClientPullRequestApi, {
     findOpenByHead: async () => null,
+    createComment: noop,
     requestReviewers: noop,
     replyToReviewComment: noop,
     squashMerge: noop,

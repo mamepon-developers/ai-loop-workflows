@@ -4,6 +4,7 @@ import type {
   ClientBranchCreateResultDto,
   ClientCreatePullRequestInputDto,
   ClientCreatePullRequestResultDto,
+  ClientIssueCommentDto,
   ClientPullRequestDto,
   ClientPullRequestRefDto,
   ClientPullRequestReviewDto,
@@ -152,6 +153,26 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
   ): Promise<ClientReviewCommentDto[]> {
     return this.http.rest<ClientReviewCommentDto[]>(
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
+    );
+  }
+
+  async listComments(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientIssueCommentDto[]> {
+    return this.http.rest<ClientIssueCommentDto[]>(
+      `/repos/${repository.getValue()}/issues/${pullRequestNumber.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
+    );
+  }
+
+  async createComment(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    body: string,
+  ): Promise<void> {
+    await this.http.rest(
+      `/repos/${repository.getValue()}/issues/${pullRequestNumber.getValue()}/comments`,
+      { method: "POST", body: JSON.stringify({ body }) },
     );
   }
 

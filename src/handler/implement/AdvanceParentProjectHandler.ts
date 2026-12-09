@@ -112,6 +112,7 @@ export class AdvanceParentProjectHandler
       template: ctx.config.pullRequest.projectIntegration,
       repoRoot: ctx.repoRoot,
       locale,
+      issueKeyPrefix: ctx.config.issueKeyPrefix,
     });
     const pr = await this.prPresenter.createOrUpdatePullRequest(
       ctx.repository,
