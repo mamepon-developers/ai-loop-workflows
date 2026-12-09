@@ -930,7 +930,9 @@ gh secret list   --repo "$TARGET_REPO"
   //   },
   //   "efforts": {
   //     "implementer": ""
-  //   }
+  //   },
+  //   // number | object (default: null = 上限なし) — 1 回の Claude CLI 実行あたりの課金上限（--max-budget-usd, USD）。数値は全ロール共通、オブジェクトはロール別。0 以下・不正値は上限なし
+  //   "maxBudgetUsd": { "implementer": 5, "reviewJudge": 1 }
   // },
 
   "board": {
