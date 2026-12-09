@@ -217,7 +217,7 @@ export class ConfigLogic implements IConfigLogic {
         bodyTemplatePath: this.normalizeTemplatePath(rec(v).bodyTemplatePath),
       }),
       defaultProjectTitle =
-        locale === "en"
+        locale !== "ja"
           ? DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN
           : DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE;
     return {
