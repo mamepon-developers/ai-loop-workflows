@@ -2,8 +2,10 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
+  CLAUDE_MAX_TURNS_TOOLLESS,
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
+  CLAUDE_TOOLS_NONE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
 import {
@@ -276,8 +278,8 @@ export class ImplementHandler implements IImplementHandler {
         const sumOut = await this.claudeRepo
           .runJson<SummaryJson>({
             promptFileName: "revision-summarizer.md",
-            allowedTools: CLAUDE_TOOLS_JUDGE,
-            maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
+            tools: CLAUDE_TOOLS_NONE,
+            maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
             model:
               config.anthropic?.models?.revisionSummarizer ??
               CLAUDE_DEFAULT_MODELS.revisionSummarizer,

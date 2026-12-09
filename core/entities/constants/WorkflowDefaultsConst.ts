@@ -54,6 +54,7 @@ export const DEFAULT_PROTECTED_GLOBS: readonly string[] = [
 ];
 
 export const CLAUDE_TOOLS_READONLY = "Read,Glob,Grep";
+export const CLAUDE_TOOLS_NONE = "";
 export const CLAUDE_TOOLS_JUDGE = "Read,Grep";
 export const CLAUDE_TOOLS_AGENT_WRITE =
   "Read,Write,Edit,MultiEdit,Glob,Grep,Bash";
@@ -70,6 +71,9 @@ export const CLAUDE_MAX_TURNS = {
   REVIEW_JUDGE: 8,
   ISSUE_DISCOVERER: 12,
 } as const;
+
+/** ツール無効（差分埋め込み済み）ステージの最大ターン数。 */
+export const CLAUDE_MAX_TURNS_TOOLLESS = 1;
 
 export const CLAUDE_DEFAULT_MODELS = {
   specWriter: "sonnet",

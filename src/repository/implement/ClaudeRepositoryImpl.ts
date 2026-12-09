@@ -179,11 +179,23 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     return extra;
   }
 
+  /** `--tools`（利用可能ツール）と `--allowedTools`（自動承認）の引数を組み立てる。`tools: ""` の場合は `--allowedTools` を付与しない。 */
+  private buildToolArgs(
+    req: ClaudeInvocationRequestDto,
+    defaultAllowed: string,
+  ): string[] {
+    if (req.tools === "") return ["--tools", ""];
+    const allowed = req.allowedTools ?? req.tools ?? defaultAllowed;
+    const args: string[] = [];
+    if (req.tools !== undefined) args.push("--tools", req.tools);
+    args.push("--allowedTools", allowed);
+    return args;
+  }
+
   async runJson<T = Record<string, unknown>>(
     req: ClaudeInvocationRequestDto,
   ): Promise<T> {
     const prompt = this.resolvePromptText(req);
-    const allowedTools = req.allowedTools ?? CLAUDE_TOOLS_READONLY;
     const maxTurns = req.maxTurns ?? CLAUDE_MAX_TURNS.DEFAULT_JSON;
     const cwd = req.cwd ?? process.cwd();
     this.ensureCliReady();
@@ -194,8 +206,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
         [
           "-p",
           prompt,
-          "--allowedTools",
-          allowedTools,
+          ...this.buildToolArgs(req, CLAUDE_TOOLS_READONLY),
           "--max-turns",
           String(maxTurns),
           ...this.buildModelEffortArgs(req),
@@ -216,7 +227,6 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
 
   async runAgent(req: ClaudeInvocationRequestDto): Promise<void> {
     const prompt = this.resolvePromptText(req);
-    const allowedTools = req.allowedTools ?? CLAUDE_TOOLS_AGENT_WRITE;
     const maxTurns = req.maxTurns ?? CLAUDE_MAX_TURNS.IMPLEMENTER;
     const cwd = req.cwd ?? process.cwd();
     this.ensureCliReady();
@@ -227,8 +237,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
         [
           "-p",
           prompt,
-          "--allowedTools",
-          allowedTools,
+          ...this.buildToolArgs(req, CLAUDE_TOOLS_AGENT_WRITE),
           "--max-turns",
           String(maxTurns),
           ...this.buildModelEffortArgs(req),
