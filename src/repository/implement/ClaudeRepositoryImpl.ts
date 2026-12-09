@@ -106,7 +106,40 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     return direct;
   }
 
-  extractJson<T = Record<string, unknown>>(rawStdout: string): T {
+  /** 結果エンベロープのコスト・トークン情報を 1 行の `[claude-usage]` サマリとして出力する（欠落時は存在する項目のみ、全欠落時は無出力）。 */
+  private logUsage(envelope: Record<string, unknown>, label: string): void {
+    try {
+      const parts: string[] = [`prompt=${label}`];
+      const num = (v: unknown): v is number =>
+        typeof v === "number" && Number.isFinite(v);
+      if (num(envelope.total_cost_usd))
+        parts.push(`total_cost_usd=${envelope.total_cost_usd}`);
+      if (num(envelope.num_turns))
+        parts.push(`num_turns=${envelope.num_turns}`);
+      if (num(envelope.duration_ms))
+        parts.push(`duration_ms=${envelope.duration_ms}`);
+      const usage = envelope.usage;
+      if (isPlainObject(usage)) {
+        for (const key of [
+          "input_tokens",
+          "output_tokens",
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+        ]) {
+          const v = usage[key];
+          if (num(v)) parts.push(`${key}=${v}`);
+        }
+      }
+      if (parts.length > 1) console.log(`[claude-usage] ${parts.join(" ")}`);
+    } catch {
+      // 観測ログの失敗は本処理に影響させない
+    }
+  }
+
+  extractJson<T = Record<string, unknown>>(
+    rawStdout: string,
+    usageLabel = "unknown",
+  ): T {
     const trimmed = String(rawStdout ?? "").trim();
     if (!trimmed) throw new Error("Claude Code returned empty output.");
 
@@ -120,6 +153,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
 
     const envelope = findResultEnvelope(outer);
     if (envelope) {
+      this.logUsage(envelope, usageLabel);
       const subtype =
         typeof envelope.subtype === "string" ? envelope.subtype : "unknown";
       if (envelope.is_error === true) {
@@ -219,7 +253,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
         throw new Error(
           `Claude Code CLI failed (exit ${res.code}): ${res.stderr || res.stdout}`,
         );
-      return this.extractJson<T>(res.stdout);
+      return this.extractJson<T>(res.stdout, req.promptFileName ?? "inline");
     } finally {
       auth.cleanup();
     }
