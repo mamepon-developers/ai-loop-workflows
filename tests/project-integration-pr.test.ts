@@ -375,4 +375,48 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
       ),
     );
   });
+
+  it("places the created PR link at the top of the parent body (opened_integration_pr)", async () => {
+    const parentBody = `${PARENT_BODY}\n\n---\n\n## 分割された子 Issue（Sub-issues）\n${formatProjectIntegrationPrLine()}\n1. #125 統合 PR 作成`;
+    const { gh, calls } = createMockClient({ parentBody });
+    await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
+    assert.ok(findCreatePrCall(calls), "integration PR is created");
+    const patch = calls.find(
+      (c) =>
+        c.method === "PATCH" &&
+        c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+    );
+    const body = (patch?.body as { body: string }) ?? { body: "" };
+    const line = formatProjectIntegrationPrLine({
+      number: 900,
+      html_url: "https://github.com/org/repo/pull/900",
+    });
+    assert.ok(patch, "parent body is updated");
+    assert.equal(body.body.split("\n")[0], line);
+    assert.equal(body.body.split(line).length - 1, 1);
+    assert.ok(!body.body.includes("未作成"));
+    assert.match(body.body, /1\. #125 統合 PR 作成/);
+  });
+
+  it("places the existing PR link at the top of the parent body (already_open)", async () => {
+    const parentBody = `${PARENT_BODY}\n\n${formatProjectIntegrationPrLine()}`;
+    const { gh, calls } = createMockClient({ parentBody, openPrNumber: 900 });
+    await gh.completeParentProjectIfAllSubIssuesReleased(REPO, CHILD, board);
+    assert.equal(findCreatePrCall(calls), undefined);
+    const patch = calls.find(
+      (c) =>
+        c.method === "PATCH" &&
+        c.url === `${API}/repos/${REPO}/issues/${PARENT}`,
+    );
+    const body = (patch?.body as { body: string }) ?? { body: "" };
+    assert.ok(patch, "parent body is healed");
+    assert.equal(
+      body.body.split("\n")[0],
+      formatProjectIntegrationPrLine({ number: 900 }),
+    );
+    assert.ok(
+      body.body.includes("ブランチ命名と PR テンプレートを設定駆動にする。"),
+    );
+    assert.ok(!body.body.includes("未作成"));
+  });
 });

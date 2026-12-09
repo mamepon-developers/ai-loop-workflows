@@ -126,6 +126,12 @@ describe("Project handlers i18n (#311)", () => {
     assert.match(h.bodies[0].body, /\*\*Parent Project\*\*: #264/);
     assert.match(h.bodies[1].body, /Human-handled task/);
     assert.match(h.bodies[2].body, /## Decomposed Sub-issues/);
+    assert.ok(
+      h.bodies[2].body.startsWith(
+        `${h.issuePres.formatProjectIntegrationPrLine(null, "en")}\n\n`,
+      ),
+      "pending integration PR line is placed at the top of the parent body",
+    );
     assert.match(h.comments[0], /Project Task Decomposition Complete/);
 
     const hErr = buildProjectHarness(

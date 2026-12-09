@@ -178,30 +178,42 @@ export class IssuePresenter implements IIssuePresenter {
     pr?: { readonly number: number; readonly htmlUrl?: string | null } | null,
     locale: SupportedLocale = DEFAULT_LOCALE,
   ): string {
+    // 統合 PR 行は Issue を開いた直後に目に入るよう、常に本文の先頭へ配置する。
+    // 既存のマーカー行（旧形式で本文下部にあるものを含む）は除去してから先頭へ再挿入するため、
+    // 何度 upsert しても行は 1 行だけになる（冪等）。フェンス内・引用内のマーカー行は対象外。
     const line = this.formatProjectIntegrationPrLine(pr, locale),
       cur = String(body ?? ""),
-      lines = cur.split("\n");
+      eol = cur.includes("\r\n") ? "\r\n" : "\n",
+      kept: string[] = [];
     let inFence = false,
-      replaced = false;
-    lines.forEach((raw, i) => {
+      dropNextBlank = false;
+    for (const raw of cur.split("\n")) {
       const l = raw.replace(/\r$/, "");
       if (FENCE_RE.test(l)) {
         inFence = !inFence;
-        return;
+        kept.push(raw);
+        dropNextBlank = false;
+        continue;
       }
       if (
         !inFence &&
         !/^\s*>/.test(l) &&
         l.trimEnd().endsWith(PROJECT_INTEGRATION_PR_LINE_MARKER)
       ) {
-        lines[i] = raw.endsWith("\r") ? `${line}\r` : line;
-        replaced = true;
+        // 除去した行の前後が空行なら空行が二重にならないよう後ろ側を詰める。
+        const prev = kept[kept.length - 1];
+        dropNextBlank = prev === undefined || prev.trim() === "";
+        continue;
       }
-    });
-    if (replaced) return lines.join("\n");
-    const eol = cur.includes("\r\n") ? "\r\n" : "\n",
-      trimmed = cur.replace(/\s+$/, "");
-    return trimmed ? `${trimmed}${eol}${eol}${line}${eol}` : `${line}${eol}`;
+      if (dropNextBlank && l.trim() === "") {
+        dropNextBlank = false;
+        continue;
+      }
+      dropNextBlank = false;
+      kept.push(raw);
+    }
+    const rest = kept.join("\n").replace(/^\s+/, "").replace(/\s+$/, "");
+    return rest ? `${line}${eol}${eol}${rest}${eol}` : `${line}${eol}`;
   }
   async postComment(
     repository: RepositorySlug,

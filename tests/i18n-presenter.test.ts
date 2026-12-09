@@ -130,5 +130,13 @@ describe("IssuePresenter and PullRequestPresenter i18n (ja / en)", () => {
     assert.ok(enBody.includes(PROJECT_INTEGRATION_PR_LINE_MARKER));
     assert.match(enBody, /Integration PR: #350/);
     assert.equal(enBody.includes("統合 PR:"), false);
+    assert.ok(enBody.startsWith("Integration PR: #350"));
+    assert.ok(
+      iss
+        .upsertProjectIntegrationPrLine("Top\n", { number: 351 }, "ja")
+        .startsWith(
+          `統合 PR: #351 ${PROJECT_INTEGRATION_PR_LINE_MARKER}\n\nTop`,
+        ),
+    );
   });
 });
