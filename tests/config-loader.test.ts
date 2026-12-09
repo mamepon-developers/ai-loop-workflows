@@ -891,3 +891,13 @@ describe("normalizeConfig anthropic.maxBudgetUsd", () => {
     }
   });
 });
+
+describe("normalizeConfig loop.discoverOnPush", () => {
+  it("省略時は true、false 指定時は false に正規化する", () => {
+    assert.equal(normalizeConfig({}).loop.discoverOnPush, true);
+    assert.equal(
+      normalizeConfig({ loop: { discoverOnPush: false } }).loop.discoverOnPush,
+      false,
+    );
+  });
+});
