@@ -10,6 +10,7 @@ import {
 import type { MessageCatalog } from "./MessageCatalog.ts";
 import { enMessages } from "./messages/en.ts";
 import { esMessages } from "./messages/es.ts";
+import { frMessages } from "./messages/fr.ts";
 import { jaMessages } from "./messages/ja.ts";
 import { zhCNMessages } from "./messages/zh-CN.ts";
 import { SECTION_HEADINGS, type SectionHeadingSet } from "./SectionHeadings.ts";
@@ -18,6 +19,7 @@ export {
   DEFAULT_LOCALE,
   enMessages,
   esMessages,
+  frMessages,
   isSupportedLocale,
   jaMessages,
   localeToLanguageName,
@@ -37,6 +39,7 @@ const LOCALE_CATALOGS: Partial<Record<SupportedLocale, MessageCatalog>> = {
   en: enMessages,
   "zh-CN": zhCNMessages,
   es: esMessages,
+  fr: frMessages,
 };
 
 export function getMessages(
