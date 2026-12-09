@@ -792,7 +792,8 @@ gh secret list   --repo "$TARGET_REPO"
 
   // 非推奨の互換キー "locale"（例: "locale": "ja"）は引き続き受け付け、有効な値なら language から導出した表示ロケールより優先する
 
-  // object (任意) — 通常は GitHub Actions Variables で渡すため不要。Variables が使えない場合の代替設定
+  // object (任意) — OIDC 設定（通常は GitHub Actions Variables で渡す）および役割別の Claude モデル・推論強度の任意オーバーライド
+  // models 未指定または空文字の役割キーは既定値（specWriter / projectDecomposer / implementer / prReviser / conflictResolver / reviewJudge = "sonnet"、acceptanceChecker / revisionSummarizer / issueDiscoverer = "haiku"）にフォールバックし、efforts は指定された役割のみ --effort を付与する
   // "anthropic": {
   //   "oidc": {
   //     "federationRuleId": "",
@@ -800,6 +801,20 @@ gh secret list   --repo "$TARGET_REPO"
   //     "serviceAccountId": "",
   //     "workspaceId": "",
   //     "audience": "https://api.anthropic.com"
+  //   },
+  //   "models": {
+  //     "specWriter": "sonnet",
+  //     "projectDecomposer": "sonnet",
+  //     "implementer": "sonnet",
+  //     "prReviser": "sonnet",
+  //     "conflictResolver": "sonnet",
+  //     "reviewJudge": "sonnet",
+  //     "acceptanceChecker": "haiku",
+  //     "revisionSummarizer": "haiku",
+  //     "issueDiscoverer": "haiku"
+  //   },
+  //   "efforts": {
+  //     "implementer": "high"
   //   }
   // },
 
