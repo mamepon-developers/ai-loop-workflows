@@ -18,6 +18,7 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
@@ -42,6 +43,7 @@ type SummaryJson = { summary?: string; replies?: unknown };
 @injectable()
 export class ImplementHandler implements IImplementHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic,
     @inject(DI_TYPES.ProjectLogic) private readonly projectLogic: IProjectLogic,
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
@@ -63,8 +65,7 @@ export class ImplementHandler implements IImplementHandler {
       locale = config.locale,
       m = getMessages(locale),
       repo = issue.repository,
-      num = issue.issueNumber,
-      aiLabel = config.aiLabel.getValue();
+      num = issue.issueNumber;
     const gate1 = this.riskLogic.evaluateGate1({
       labels: issue.labels,
       aiLabel: config.aiLabel,
@@ -173,7 +174,9 @@ export class ImplementHandler implements IImplementHandler {
           ISSUE_BODY: issue.body,
           HUMAN_COMMENTS: humanComments,
           REVIEW_FEEDBACK_SECTION: reviewSection,
-          REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
+          REPO_CONFIG_JSON: JSON.stringify(
+            this.configLogic.buildPromptConfig(config),
+          ),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,

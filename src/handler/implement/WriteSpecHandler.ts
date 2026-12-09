@@ -10,6 +10,7 @@ import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -46,6 +47,7 @@ const stripHtmlComments = (t?: string | null): string =>
 @injectable()
 export class WriteSpecHandler implements IWriteSpecHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic,
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
     @inject(DI_TYPES.ClaudeRepository)
@@ -104,7 +106,9 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             undefined,
             locale,
           ),
-          REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
+          REPO_CONFIG_JSON: JSON.stringify(
+            this.configLogic.buildPromptConfig(config),
+          ),
           OUTPUT_LANGUAGE: config.language,
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
             g.riskMatrix,

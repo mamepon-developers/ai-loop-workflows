@@ -18,6 +18,7 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -35,6 +36,7 @@ type SummaryJson = { summary?: string; replies?: unknown };
 @injectable()
 export class RevisePrHandler implements IRevisePrHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
     @inject(DI_TYPES.ClaudeRepository)
@@ -54,8 +56,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       locale = config.locale,
       m = getMessages(locale),
       repo = pr.repository,
-      prNum = pr.pullRequestNumber,
-      aiLabel = config.aiLabel.getValue();
+      prNum = pr.pullRequestNumber;
     const dec = this.prMergeLogic.evaluateReviewRevision({
       prState: ctx.prState,
       prLabels: pr.labels,
@@ -139,7 +140,9 @@ export class RevisePrHandler implements IRevisePrHandler {
               cwd: ctx.cwd,
             })
             .slice(0, 35_000),
-          REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
+          REPO_CONFIG_JSON: JSON.stringify(
+            this.configLogic.buildPromptConfig(config),
+          ),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,

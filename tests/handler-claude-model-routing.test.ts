@@ -270,6 +270,27 @@ describe("Handler Claude model and effort routing (#381)", () => {
         ["issue-discoverer.md", "haiku", undefined],
       ],
     );
+
+    const expectedRepoConfigJson = JSON.stringify(
+      h.c.get<IConfigLogic>(DI_TYPES.ConfigLogic).buildPromptConfig(config),
+    );
+    const repoConfigPrompts = [
+      "spec-writer.md",
+      "project-decomposer.md",
+      "implementer.md",
+      "pr-reviser.md",
+      "conflict-resolver.md",
+      "issue-discoverer.md",
+    ];
+    for (const promptName of repoConfigPrompts) {
+      const call = h.calls.find((r) => r.promptFileName === promptName);
+      assert.ok(call, promptName);
+      assert.equal(
+        call.variables?.REPO_CONFIG_JSON,
+        expectedRepoConfigJson,
+        promptName,
+      );
+    }
   });
 
   it("applies anthropic.models / efforts overrides and falls back safely on partial mock configs", async () => {
