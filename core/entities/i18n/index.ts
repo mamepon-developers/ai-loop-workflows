@@ -13,6 +13,7 @@ import { enMessages } from "./messages/en.ts";
 import { esMessages } from "./messages/es.ts";
 import { frMessages } from "./messages/fr.ts";
 import { jaMessages } from "./messages/ja.ts";
+import { koMessages } from "./messages/ko.ts";
 import { zhCNMessages } from "./messages/zh-CN.ts";
 import { zhTWMessages } from "./messages/zh-TW.ts";
 import { SECTION_HEADINGS, type SectionHeadingSet } from "./SectionHeadings.ts";
@@ -25,6 +26,7 @@ export {
   frMessages,
   isSupportedLocale,
   jaMessages,
+  koMessages,
   localeToLanguageName,
   type MessageCatalog,
   parseLocaleAlias,
@@ -46,6 +48,7 @@ const LOCALE_CATALOGS: Partial<Record<SupportedLocale, MessageCatalog>> = {
   "zh-TW": zhTWMessages,
   es: esMessages,
   fr: frMessages,
+  ko: koMessages,
 };
 
 export function getMessages(

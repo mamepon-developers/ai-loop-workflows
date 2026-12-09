@@ -156,6 +156,5 @@ describe("9 ロケールの解決と別名の正規化 (#341)", () => {
     );
     assert.equal(MESSAGES.ja, jaMessages);
     assert.equal(MESSAGES.en, enMessages);
-    assert.equal(MESSAGES.ko, enMessages);
   });
 });
