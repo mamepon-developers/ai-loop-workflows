@@ -243,6 +243,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
               ...config,
               aiLabel: config.aiLabel.getValue(),
             }),
+            OUTPUT_LANGUAGE: config.language,
           },
         });
         const readFn =
