@@ -482,4 +482,77 @@ describe("detectTestDeletions", () => {
       "Existing test cases removed in t/b.spec.jsx (removed: 1, added: 0)",
     ]);
   });
+
+  const renameDiff = (
+    from: string,
+    to: string,
+    similarity: number,
+    hunk = "",
+  ) =>
+    `diff --git a/${from} b/${to}\nsimilarity index ${similarity}%\nrename from ${from}\nrename to ${to}\n${
+      hunk
+        ? `index 1111111..2222222 100644\n--- a/${from}\n+++ b/${to}\n@@ -1,3 +1,2 @@\n${hunk}`
+        : ""
+    }`;
+
+  it("テストファイルを非テスト名へリネームした場合（similarity 100%）を削除違反として報告する", () => {
+    assert.deepEqual(
+      detectTestDeletions(
+        "diff --git a/t/a.test.ts b/t/a.ts\nsimilarity index 100%\nrename from t/a.test.ts\nrename to t/a.ts\n",
+      ),
+      ["Deleted test file: t/a.test.ts (renamed to t/a.ts)"],
+    );
+  });
+
+  it("類似度100%未満のテスト→非テストのリネームは削除違反1件のみを報告する", () => {
+    const diff = renameDiff(
+      "t/b.spec.js",
+      "src/b.js",
+      80,
+      '-it("x", () => {});\n',
+    );
+    assert.deepEqual(detectTestDeletions(diff), [
+      "Deleted test file: t/b.spec.js (renamed to src/b.js)",
+    ]);
+  });
+
+  it("テスト→テストのリネーム（hunk なし）は違反を報告しない", () => {
+    assert.deepEqual(
+      detectTestDeletions(renameDiff("t/a.test.ts", "t/b.test.ts", 100)),
+      [],
+    );
+  });
+
+  it("テスト→テストのリネームでテストケースが減った場合は変更後パスで報告する", () => {
+    const diff = renameDiff(
+      "t/a.test.ts",
+      "t/b.test.ts",
+      90,
+      '-it("x", () => {});\n',
+    );
+    assert.deepEqual(detectTestDeletions(diff), [
+      "Existing test cases removed in t/b.test.ts (removed: 1, added: 0)",
+    ]);
+  });
+
+  it("非テスト→テストのリネームは違反を報告しない", () => {
+    assert.deepEqual(
+      detectTestDeletions(renameDiff("src/a.ts", "t/a.test.ts", 100)),
+      [],
+    );
+  });
+
+  it("evaluate() 経由でテスト→非テストのリネームを与えると passed が false になる", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput: "0\t0\tt/{a.test.ts => a.ts}",
+      rawDiffOutput: renameDiff("t/a.test.ts", "t/a.ts", 100),
+      config: {},
+    });
+    assert.equal(res.passed, false);
+    assert.ok(
+      res.violations.includes(
+        "Deleted test file: t/a.test.ts (renamed to t/a.ts)",
+      ),
+    );
+  });
 });

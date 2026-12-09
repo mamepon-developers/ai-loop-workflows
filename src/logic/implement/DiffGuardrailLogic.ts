@@ -31,6 +31,10 @@ function resolveRenameSourcePath(path: string): string | null {
   return idx !== -1 ? path.slice(0, idx) : null;
 }
 
+function isTestFilePath(path: string): boolean {
+  return /\.(test|spec)\.[cm]?[jt]sx?$/.test(path);
+}
+
 function extractRenameSourcePaths(numstatOutput: string): (string | null)[] {
   return String(numstatOutput ?? "")
     .split("\n")
@@ -89,9 +93,22 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
     for (const block of String(rawDiffOutput ?? "")
       .split(/^diff --git /m)
       .slice(1)) {
+      const header = (block.split("\n")[0] ?? "").match(/a\/(.+?) b\/(.+)/);
+      const oldPath =
+        block.match(/^rename from (.+)$/m)?.[1] ?? header?.[1] ?? "";
       const filePath =
-        (block.split("\n")[0] ?? "").match(/a\/(.+?) b\/(.+)/)?.[2] ?? "";
-      if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(filePath)) continue;
+        block.match(/^rename to (.+)$/m)?.[1] ?? header?.[2] ?? "";
+      if (
+        oldPath !== filePath &&
+        isTestFilePath(oldPath) &&
+        !isTestFilePath(filePath)
+      ) {
+        violations.push(
+          `Deleted test file: ${oldPath} (renamed to ${filePath})`,
+        );
+        continue;
+      }
+      if (!isTestFilePath(filePath)) continue;
       if (/^deleted file mode /m.test(block)) {
         violations.push(`Deleted test file: ${filePath}`);
         continue;
