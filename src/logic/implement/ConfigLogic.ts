@@ -334,4 +334,17 @@ export class ConfigLogic implements IConfigLogic {
       pullRequest: this.normalizePullRequest(rec(s.pullRequest), locale),
     };
   }
+
+  buildPromptRepoConfigJson(config: AiLoopConfigDto): string {
+    const aiLabel =
+      typeof config.aiLabel === "string"
+        ? config.aiLabel
+        : config.aiLabel.getValue();
+    return JSON.stringify({
+      aiLabel,
+      language: config.language,
+      commands: config.commands,
+      guardrails: config.guardrails,
+    });
+  }
 }
