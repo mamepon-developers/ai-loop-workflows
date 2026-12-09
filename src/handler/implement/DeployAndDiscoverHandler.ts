@@ -145,6 +145,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
         config.anthropic?.models?.issueDiscoverer ??
         CLAUDE_DEFAULT_MODELS.issueDiscoverer,
       effort: config.anthropic?.efforts?.issueDiscoverer,
+      maxBudgetUsd: config.anthropic?.maxBudgetUsd?.issueDiscoverer,
       oidcConfig: config.anthropic.oidc,
       cwd: ctx.cwd,
       variables: {

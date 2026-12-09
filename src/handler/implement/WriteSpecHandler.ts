@@ -97,6 +97,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
           config.anthropic?.models?.specWriter ??
           CLAUDE_DEFAULT_MODELS.specWriter,
         effort: config.anthropic?.efforts?.specWriter,
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.specWriter,
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,

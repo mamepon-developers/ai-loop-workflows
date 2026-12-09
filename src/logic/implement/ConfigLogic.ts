@@ -22,6 +22,7 @@ import {
 import type {
   AiLoopConfigDto,
   AnthropicEffortsConfigDto,
+  AnthropicMaxBudgetUsdConfigDto,
   AnthropicModelsConfigDto,
   BranchPatternsDto,
   GuardrailsConfigDto,
@@ -71,6 +72,11 @@ const parseIntOpt = (v: unknown): number | undefined => {
   return Number.isInteger(n) ? n : undefined;
 };
 // 正の整数（または正の整数を表す数値文字列）のみ受け付け、それ以外は null（自動検出）にフォールバックする
+const positiveNumberOrNull = (v: unknown): number | null => {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
+};
+
 const positiveIntOrNull = (v: unknown): number | null => {
   const n = parseIntOpt(v);
   return n !== undefined && n >= 1 ? n : null;
@@ -264,6 +270,18 @@ export class ConfigLogic implements IConfigLogic {
     return out;
   }
 
+  /** 数値（全ロール共通）またはロール別オブジェクトを正規化する。不正値・0以下は null。 */
+  private normalizeAnthropicMaxBudgetUsd(
+    raw: unknown,
+  ): AnthropicMaxBudgetUsdConfigDto {
+    const out = {} as Record<ClaudeRoleKey, number | null>;
+    const perRole = typeof raw === "object" && raw !== null ? rec(raw) : null;
+    for (const role of CLAUDE_ROLE_KEYS) {
+      out[role] = positiveNumberOrNull(perRole ? perRole[role] : raw);
+    }
+    return out;
+  }
+
   normalizeConfig(
     raw: Readonly<Record<string, unknown>> = {},
   ): AiLoopConfigDto {
@@ -293,6 +311,7 @@ export class ConfigLogic implements IConfigLogic {
         },
         models: this.normalizeAnthropicModels(rec(anth.models)),
         efforts: this.normalizeAnthropicEfforts(rec(anth.efforts)),
+        maxBudgetUsd: this.normalizeAnthropicMaxBudgetUsd(anth.maxBudgetUsd),
       },
       board: {
         owner: str(b.owner, ""),

@@ -127,6 +127,10 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
           typeof envelope.result === "string"
             ? envelope.result.slice(0, MAX_PREVIEW_CHARS)
             : "";
+        if (subtype === "error_max_budget_usd")
+          throw new Error(
+            `Claude Code exceeded the session budget limit (--max-budget-usd, subtype: ${subtype}): ${preview}`,
+          );
         throw new Error(
           `Claude Code reported an error (subtype: ${subtype}): ${preview}`,
         );
@@ -169,6 +173,9 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     if (model) extra.push("--model", model);
     const effort = req.effort?.trim();
     if (effort) extra.push("--effort", effort);
+    const budget = req.maxBudgetUsd;
+    if (typeof budget === "number" && Number.isFinite(budget) && budget > 0)
+      extra.push("--max-budget-usd", String(budget));
     return extra;
   }
 

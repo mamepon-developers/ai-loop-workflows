@@ -166,6 +166,7 @@ export class ImplementHandler implements IImplementHandler {
           config.anthropic?.models?.implementer ??
           CLAUDE_DEFAULT_MODELS.implementer,
         effort: config.anthropic?.efforts?.implementer,
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.implementer,
         oidcConfig: config.anthropic.oidc,
         cwd: ctx.cwd,
         variables: {
@@ -218,6 +219,7 @@ export class ImplementHandler implements IImplementHandler {
             config.anthropic?.models?.acceptanceChecker ??
             CLAUDE_DEFAULT_MODELS.acceptanceChecker,
           effort: config.anthropic?.efforts?.acceptanceChecker,
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.acceptanceChecker,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {
@@ -280,6 +282,7 @@ export class ImplementHandler implements IImplementHandler {
               config.anthropic?.models?.revisionSummarizer ??
               CLAUDE_DEFAULT_MODELS.revisionSummarizer,
             effort: config.anthropic?.efforts?.revisionSummarizer,
+            maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
             oidcConfig: config.anthropic.oidc,
             cwd: ctx.cwd,
             variables: {

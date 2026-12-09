@@ -120,6 +120,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           config.anthropic?.models?.prReviser ??
           CLAUDE_DEFAULT_MODELS.prReviser,
         effort: config.anthropic?.efforts?.prReviser,
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.prReviser,
         oidcConfig: config.anthropic.oidc,
         cwd: ctx.cwd,
         variables: {
@@ -202,6 +203,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             config.anthropic?.models?.revisionSummarizer ??
             CLAUDE_DEFAULT_MODELS.revisionSummarizer,
           effort: config.anthropic?.efforts?.revisionSummarizer,
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {

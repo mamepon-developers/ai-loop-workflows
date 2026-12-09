@@ -151,6 +151,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
             config.anthropic?.models?.reviewJudge ??
             CLAUDE_DEFAULT_MODELS.reviewJudge,
           effort: config.anthropic?.efforts?.reviewJudge,
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.reviewJudge,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {
