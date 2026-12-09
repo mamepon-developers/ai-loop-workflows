@@ -276,17 +276,21 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         PROJECT_DECOMPOSED_MARKER,
         msg.decomposedSubIssuesHeading,
         `${branchNote}\n`,
-        `${this.issuePresenter.formatProjectIntegrationPrLine(null, locale)}\n`,
         summary ? `${summary}\n` : "",
         ...lines,
         ...this.renderCriticalPath(graph, refOf, msg),
       ]
         .filter(Boolean)
         .join("\n");
+      // 統合 PR 行（作成前は「未作成」）は本文の先頭に置き、PR 作成後に同じ位置で置換される。
+      const integrationPrLine =
+        this.issuePresenter.formatProjectIntegrationPrLine(null, locale);
       await this.issuePresenter.updateIssueBody(
         repo,
         num,
-        baseBody ? `${baseBody}\n\n---\n\n${section}\n` : `${section}\n`,
+        baseBody
+          ? `${integrationPrLine}\n\n${baseBody}\n\n---\n\n${section}\n`
+          : `${integrationPrLine}\n\n${section}\n`,
       );
       await this.issuePresenter.postComment(
         repo,

@@ -284,7 +284,7 @@ describe("project integration PR line", () => {
     );
   });
 
-  it("replaces the placeholder line in place and is idempotent", () => {
+  it("moves the placeholder line to the top of the body and is idempotent", () => {
     const body = [
       "## 分割された子 Issue（Sub-issues）",
       "統合ブランチ: `ai/project-1`",
@@ -293,34 +293,75 @@ describe("project integration PR line", () => {
       "",
       "1. #2 child",
     ].join("\n");
-    const once = upsertProjectIntegrationPrLine(
-      body,
-      formatProjectIntegrationPrLine(PR),
-    );
+    const line = formatProjectIntegrationPrLine(PR);
+    const once = upsertProjectIntegrationPrLine(body, line);
     assert.equal(
       once,
-      body.replace(
-        formatProjectIntegrationPrLine(),
-        formatProjectIntegrationPrLine(PR),
-      ),
+      [
+        line,
+        "",
+        "## 分割された子 Issue（Sub-issues）",
+        "統合ブランチ: `ai/project-1`",
+        "",
+        "1. #2 child",
+        "",
+      ].join("\n"),
     );
     assert.ok(!once.includes("未作成"));
-    assert.equal(
-      upsertProjectIntegrationPrLine(once, formatProjectIntegrationPrLine(PR)),
-      once,
-    );
+    assert.equal(upsertProjectIntegrationPrLine(once, line), once);
   });
 
-  it("appends the line when the marker is absent or the body is empty", () => {
+  it("prepends the line when the marker is absent or the body is empty", () => {
     const line = formatProjectIntegrationPrLine(PR);
     assert.equal(
       upsertProjectIntegrationPrLine("legacy body\n\n", line),
-      `legacy body\n\n${line}\n`,
+      `${line}\n\nlegacy body\n`,
     );
     assert.equal(upsertProjectIntegrationPrLine(null, line), `${line}\n`);
   });
 
-  it("preserves CRLF line endings when replacing or appending the line", () => {
+  it("replaces only the PR number and URL when the line is already at the top", () => {
+    const line = formatProjectIntegrationPrLine(PR);
+    const top = `${formatProjectIntegrationPrLine({ number: 1, html_url: "https://github.com/org/repo/pull/1" })}\n\nbody\n`;
+    const result = upsertProjectIntegrationPrLine(top, line);
+    assert.equal(result, `${line}\n\nbody\n`);
+    assert.equal(
+      result.split(PROJECT_INTEGRATION_PR_LINE_MARKER).length - 1,
+      1,
+      "the line is not duplicated",
+    );
+  });
+
+  it("moves a legacy marker line at the bottom of the body to the top", () => {
+    const line = formatProjectIntegrationPrLine(PR);
+    const legacy = [
+      "## 1. 概要・目的",
+      "goal",
+      "",
+      "---",
+      "",
+      "## 分割された子 Issue（Sub-issues）",
+      formatProjectIntegrationPrLine(),
+      "1. #2 child",
+      "",
+      formatProjectIntegrationPrLine({ number: 5 }),
+    ].join("\n");
+    const result = upsertProjectIntegrationPrLine(legacy, line);
+    assert.ok(result.startsWith(`${line}\n\n## 1. 概要・目的\n`));
+    assert.equal(
+      result.split(PROJECT_INTEGRATION_PR_LINE_MARKER).length - 1,
+      1,
+      "only one integration PR line remains",
+    );
+    assert.ok(!result.includes("未作成"));
+    assert.ok(!result.includes("#5"));
+    assert.match(
+      result,
+      /## 分割された子 Issue（Sub-issues）\n1\. #2 child\n$/,
+    );
+  });
+
+  it("preserves CRLF line endings when moving or prepending the line", () => {
     const line = formatProjectIntegrationPrLine(PR);
     const crlfBody = [
       "## 分割",
@@ -329,11 +370,11 @@ describe("project integration PR line", () => {
     ].join("\r\n");
     assert.equal(
       upsertProjectIntegrationPrLine(crlfBody, line),
-      ["## 分割", line, "1. #2 child"].join("\r\n"),
+      `${line}\r\n\r\n${["## 分割", "1. #2 child"].join("\r\n")}\r\n`,
     );
     assert.equal(
       upsertProjectIntegrationPrLine("legacy\r\nbody\r\n", line),
-      `legacy\r\nbody\r\n\r\n${line}\r\n`,
+      `${line}\r\n\r\nlegacy\r\nbody\r\n`,
     );
   });
 
@@ -347,9 +388,11 @@ describe("project integration PR line", () => {
     ].join("\n");
     const line = formatProjectIntegrationPrLine(PR);
     const result = upsertProjectIntegrationPrLine(quoted, line).split("\n");
-    assert.equal(result[1], formatProjectIntegrationPrLine());
-    assert.equal(result[3], `> ${formatProjectIntegrationPrLine()}`);
-    assert.equal(result[4], line);
+    assert.equal(result[0], line);
+    assert.equal(result[1], "");
+    assert.equal(result[3], formatProjectIntegrationPrLine());
+    assert.equal(result[5], `> ${formatProjectIntegrationPrLine()}`);
+    assert.equal(result.filter((l) => l === line).length, 1);
   });
 
   it("reports whether the integration PR line is still pending", () => {

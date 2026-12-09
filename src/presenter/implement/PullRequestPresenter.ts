@@ -8,6 +8,7 @@ import {
   LABEL_AUTO_RELEASE_ELIGIBLE,
   LABEL_PREFIX_AUTO_RELEASE,
   LINKED_ISSUE_REFERENCE_PATTERN,
+  PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import {
   DEFAULT_LOCALE,
@@ -80,6 +81,10 @@ export function extractOverview(
 ): string {
   const cleaned = String(body ?? "")
       .replace(/\r\n?/g, "\n")
+      // 親 Issue 先頭の統合 PR 行は概要ではないため、統合 PR 本文へ転記しない。
+      .split("\n")
+      .filter((l) => !l.trimEnd().endsWith(PROJECT_INTEGRATION_PR_LINE_MARKER))
+      .join("\n")
       .replace(/<!--[\s\S]*?-->/g, ""),
     lines = cleaned.split("\n"),
     h = lines.findIndex((l) => OVERVIEW_HEADING_RE.test(l.trim()));

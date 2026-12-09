@@ -152,11 +152,23 @@ export class AdvanceParentProjectHandler
         pr.pullRequestNumber,
         ctx.config.reviewers,
       );
-    const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
-      parent.body,
-      { number: pr.pullRequestNumber.getValue(), htmlUrl: pr.htmlUrl },
-      locale,
-    );
+    const createdPr = {
+        number: pr.pullRequestNumber.getValue(),
+        htmlUrl: pr.htmlUrl,
+      },
+      // 同じ PR 行が既に記録済みなら、本文を書き換えない（不要な PATCH を避ける）。
+      alreadyRecorded =
+        parent.body.includes(PROJECT_INTEGRATION_PR_LINE_MARKER) &&
+        parent.body.includes(
+          this.issuePresenter.formatProjectIntegrationPrLine(createdPr, locale),
+        ),
+      nextBody = alreadyRecorded
+        ? parent.body
+        : this.issuePresenter.upsertProjectIntegrationPrLine(
+            parent.body,
+            createdPr,
+            locale,
+          );
     if (nextBody !== parent.body)
       await this.issuePresenter.updateIssueBody(
         ctx.repository,
