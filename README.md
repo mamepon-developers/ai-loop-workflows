@@ -907,6 +907,10 @@ gh secret list   --repo "$TARGET_REPO"
   // 自由記述の言語名（例: "Italian"）はそのまま {{OUTPUT_LANGUAGE}} に渡り、表示ロケールは en になる
   "language": "ja",
 
+  // string (default: "") — 外部チケット管理（Jira 等）併用時のキー接頭辞（例: "PROJ"）。末尾の "-" と前後空白は除去され、英字始まりの英数字・_ 以外は "" 扱い
+  // 空文字なら従来どおり PR 本文は `Refs #123` / `Closes #123`。指定時は `Refs PROJ-123` / `Closes PROJ-123` を出力・抽出し、コミットメッセージのフォールバック抽出も PROJ-123 のみを対象にする（Squash Merge 末尾の `(#45)` は誤抽出しない）
+  // "issueKeyPrefix": "PROJ",
+
   // 非推奨の互換キー "locale"（例: "locale": "ja"）は引き続き受け付け、有効な値なら language から導出した表示ロケールより優先する
 
   // object (任意) — OIDC 設定（通常は GitHub Actions Variables で渡す）および役割別の Claude モデル・推論強度の任意オーバーライド

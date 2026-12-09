@@ -98,6 +98,8 @@ export interface PullRequestTemplatesDto {
 export interface AiLoopConfigDto {
   readonly aiLabel: LabelName;
   readonly language: string;
+  /** 外部チケットキー接頭辞（例: `PROJ`）。空文字は従来の `#123` 形式。 */
+  readonly issueKeyPrefix: string;
   readonly locale: DisplayLocaleValue;
   readonly anthropic: AnthropicConfigDto;
   readonly board: BoardConfigDto;
