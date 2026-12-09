@@ -25,11 +25,7 @@ import {
 } from "../core/entities/vo/index.ts";
 
 test("RepositorySlug validates owner/repo format", () => {
-  for (const v of [
-    "owner/repo",
-    "mamepon-developers/ai-loop-workflows",
-    "a/b.c_d-e",
-  ]) {
+  for (const v of ["owner/repo", "mamepon-developers/toheros", "a/b.c_d-e"]) {
     assert.equal(new RepositorySlug(v).isValid(), true, v);
   }
   for (const v of [

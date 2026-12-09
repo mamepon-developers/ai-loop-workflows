@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
@@ -216,5 +216,68 @@ describe("branch naming / PR template documentation", () => {
       ),
     );
     assert.ok(readme.includes("bodyTemplatePath"));
+  });
+});
+
+describe("repository slug consistency (mamepon-developers/toheros)", () => {
+  const legacyRepoName = ["ai", "loop", "workflows"].join("-");
+
+  it("points all 8 starter and self-hosted caller workflows to mamepon-developers/toheros in sync", () => {
+    const callerWorkflowsDir = join(CALLER_GITHUB_DIR, "workflows");
+    const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
+    const callerFiles = readdirSync(callerWorkflowsDir)
+      .filter((f) => f.endsWith(".yml"))
+      .sort();
+    assert.equal(callerFiles.length, 8);
+
+    for (const file of callerFiles) {
+      const starterContent = readFileSync(
+        join(callerWorkflowsDir, file),
+        "utf8",
+      );
+      const selfContent = readFileSync(join(selfWorkflowsDir, file), "utf8");
+      assert.equal(
+        selfContent,
+        starterContent,
+        `self-hosted ${file} should match starter template`,
+      );
+      assert.match(
+        starterContent,
+        /uses:\s+mamepon-developers\/toheros\/\.github\/workflows\/reusable-[a-z-]+\.yml@develop/,
+        `${file} should call mamepon-developers/toheros reusable workflow`,
+      );
+      assert.match(
+        starterContent,
+        /orchestrator-repo:\s+"mamepon-developers\/toheros"/,
+        `${file} should set orchestrator-repo to mamepon-developers/toheros`,
+      );
+      assert.equal(
+        starterContent.includes(legacyRepoName),
+        false,
+        `${file} must not reference legacy repository name`,
+      );
+    }
+  });
+
+  it("defaults orchestrator-repo to mamepon-developers/toheros across all 8 reusable-*.yml workflows", () => {
+    const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
+    const reusableFiles = readdirSync(selfWorkflowsDir)
+      .filter((f) => f.startsWith("reusable-") && f.endsWith(".yml"))
+      .sort();
+    assert.equal(reusableFiles.length, 8);
+
+    for (const file of reusableFiles) {
+      const content = readFileSync(join(selfWorkflowsDir, file), "utf8");
+      assert.match(
+        content,
+        /default:\s+"mamepon-developers\/toheros"/,
+        `${file} should default orchestrator-repo to mamepon-developers/toheros`,
+      );
+      assert.equal(
+        content.includes(legacyRepoName),
+        false,
+        `${file} must not reference legacy repository name`,
+      );
+    }
   });
 });

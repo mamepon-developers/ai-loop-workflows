@@ -17,7 +17,7 @@ import type { IRevisePrHandler } from "../src/handler/interfaces/IRevisePrHandle
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const REPO = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows");
+const REPO = new vo.RepositorySlug("mamepon-developers/toheros");
 const noop = async () => {};
 
 function buildReleaseHarness(

@@ -60,7 +60,7 @@ test("core labels and guardrail defaults match expected workflow thresholds (19 
 
 test("context and decision DTOs are built from value objects", () => {
   const issue: IssueContextDto = {
-    repository: new RepositorySlug("mamepon-developers/ai-loop-workflows"),
+    repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(155),
     state: "open",
     title: "constants and DTOs",

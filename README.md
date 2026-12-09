@@ -51,7 +51,7 @@ flowchart LR
     end
 
     subgraph EngineOrg["WorkflowOrg"]
-        Engine["⚙️ ai-loop-workflows (Public)"]
+        Engine["⚙️ Toheros (Public)"]
     end
 
     subgraph Anthropic["Anthropic"]
@@ -121,7 +121,7 @@ flowchart LR
 | **`push`（デフォルトブランチ）**<br/>または **`workflow_dispatch`**（`discover_only` 指定可） | **`deploy-and-loop.yml`**<br/>（`reusable-deploy-and-loop.yml` / `DeployAndDiscoverHandler`・`AdvanceParentProjectHandler`） | ・（通常実行時）`commands.smokeTest` および任意 SSH デプロイを実行。通過で対象 `Release` Issue を完了 Close＆親 `Project` 進行判定、失敗で `Wait` 退避<br/>・次期改善 Issue 起票の起動条件（`loop.enabled`・未着手上限 `maxOpenAiBacklogIssues`）判定と、*(Claude 提案後)* 空本文＋`AI`・`ai-discovered` ラベル付き新規 Issue 起票 |
 
 > [!NOTE]
-> このリポジトリ（`ai-loop-workflows`）自身には、上記 8 本に加えて `push` / `pull_request` トリガーで並列実行される CI ワークフロー 3 本（`lint.yml` / `typecheck.yml` / `test.yml`）も配置されています。
+> このリポジトリ（`toheros`）自身には、上記 8 本に加えて `push` / `pull_request` トリガーで並列実行される CI ワークフロー 3 本（`lint.yml` / `typecheck.yml` / `test.yml`）も配置されています。
 
 #### 3. Claude（LLM）に実現させるべき機能
 
@@ -438,7 +438,7 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 ### ディレクトリツリー
 
 ```text
-ai-loop-workflows/
+toheros/
 ├── .github/
 │   ├── ai-loop.config.json            # このリポジトリ自身のドッグフーディング設定
 │   ├── scripts/                       # このリポジトリ自身のラベル・カンバン・スモークテスト
@@ -628,7 +628,7 @@ sequenceDiagram
 2. このリポジトリの [`templates/caller-repo/`](./templates/caller-repo) をプロダクトのリポジトリへコピーし、スクリプトに実行権限を付与します。
 
 ```bash
-cp -R path/to/ai-loop-workflows/templates/caller-repo/. /path/to/your-product-repo/
+cp -R path/to/toheros/templates/caller-repo/. /path/to/your-product-repo/
 chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 ```
 
@@ -1139,7 +1139,7 @@ Issue / PR 本文テンプレート、エンジンが投稿する進行・保留
 
 ## 8. このリポジトリの開発
 
-このリポジトリ（`mamepon-developers/ai-loop-workflows`）自身も、自分自身のワークフローとカンバンで自律運用（ドッグフーディング）しています。実運用設定の例として [`.github/ai-loop.config.json`](./.github/ai-loop.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます。
+このリポジトリ（`mamepon-developers/toheros`）自身も、自分自身のワークフローとカンバンで自律運用（ドッグフーディング）しています。実運用設定の例として [`.github/ai-loop.config.json`](./.github/ai-loop.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます。
 
 ```bash
 pnpm install --frozen-lockfile                        # 依存パッケージのインストール

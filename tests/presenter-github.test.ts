@@ -158,7 +158,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         .to(impl as never)
         .inSingletonScope();
 
-    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows"),
+    const repo = new RepositorySlug("mamepon-developers/toheros"),
       issueNum = new IssueNumber(160);
     const syncRes = await c
       .get<IKanbanPresenter>(DI_TYPES.KanbanPresenter)

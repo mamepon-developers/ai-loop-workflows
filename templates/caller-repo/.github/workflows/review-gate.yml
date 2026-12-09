@@ -13,10 +13,10 @@ jobs:
     # AI ラベル付き PR（カスタムブランチ名を含む）または既定の ai/issue-* ブランチの PR が対象。
     # AI ラベルのない Project 統合 PR は対象外（人間がレビュー・マージ）。
     if: contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.head_ref, 'ai/issue-')
-    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-review-gate.yml@develop
+    uses: mamepon-developers/toheros/.github/workflows/reusable-review-gate.yml@develop
     with:
       pr-number: ${{ github.event.pull_request.number }}
-      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
+      orchestrator-repo: "mamepon-developers/toheros"
       orchestrator-ref: "develop"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}

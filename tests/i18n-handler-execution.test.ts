@@ -11,7 +11,7 @@ import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 
-const REPO = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows"),
+const REPO = new vo.RepositorySlug("mamepon-developers/toheros"),
   noop = async () => {};
 type AnyH = { handle(x: unknown): Promise<{ success: boolean }> };
 

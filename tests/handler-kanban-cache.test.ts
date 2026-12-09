@@ -153,7 +153,7 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
       DI_TYPES.ActionOutputPresenter,
     ).toConstantValue(mockOutPres);
 
-    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+    const repo = new RepositorySlug("mamepon-developers/toheros");
     const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
       branches: {
         projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",

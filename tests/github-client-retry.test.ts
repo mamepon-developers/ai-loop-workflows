@@ -117,7 +117,7 @@ describe("github-client exponential backoff retry", () => {
       },
     });
 
-    const issue = await gh.getIssue("mamepon-developers/ai-loop-workflows", 21);
+    const issue = await gh.getIssue("mamepon-developers/toheros", 21);
     assert.equal(issue.number, 21);
     assert.equal(calls, 3);
     assert.deepEqual(sleeps, [100, 200]);

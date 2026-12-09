@@ -1,6 +1,6 @@
-# CLAUDE.md — `ai-loop-workflows` Engineering Guidelines
+# CLAUDE.md — `Toheros` (`mamepon-developers/toheros`) Engineering Guidelines
 
-このドキュメントは、Claude Code が本リポジトリ（`ai-loop-workflows` 自身）で自律調査・Project タスク分割・自動実装・差分監査を行う際のプロジェクト規約を定義します。
+このドキュメントは、Claude Code が本リポジトリ（`toheros` 自身）で自律調査・Project タスク分割・自動実装・差分監査を行う際のプロジェクト規約を定義します。
 
 ## 1. 必須品質ゲートコマンド
 本リポジトリは Node.js 24 + `tsx`（`--import tsx`）および InversifyJS（`inversify` + `reflect-metadata`）を採用しており、ビルド成果物生成ステップはありません。コード変更後は必ずルートディレクトリで以下の品質ゲートを実行し、すべてエラーゼロで通過させてください。

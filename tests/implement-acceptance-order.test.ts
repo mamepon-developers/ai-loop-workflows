@@ -146,7 +146,7 @@ const runImplement = async (scenario: Scenario) => {
     mockPr,
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
-  const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+  const repo = new RepositorySlug("mamepon-developers/toheros");
   const config = c
     .get<IConfigLogic>(DI_TYPES.ConfigLogic)
     .normalizeConfig({ reviewers: ["alice"] });

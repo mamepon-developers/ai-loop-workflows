@@ -115,7 +115,7 @@ describe("Lazy Claude CLI setup (ClaudeRepositoryImpl + DI_TYPES.ClaudeCliSetup)
         }),
       );
       const container = createContainer({
-        GITHUB_REPOSITORY: "mamepon-developers/ai-loop-workflows",
+        GITHUB_REPOSITORY: "mamepon-developers/toheros",
         GITHUB_EVENT_PATH: eventPath,
         STAGE_ISSUE_NUMBER: "242",
         STAGE_PR_NUMBER: "300",

@@ -194,7 +194,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       DI_TYPES.PullRequestPresenter,
     ).toConstantValue(mockPr);
     c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
-    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+    const repo = new RepositorySlug("mamepon-developers/toheros");
     const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
       branches: {
         projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
@@ -463,6 +463,6 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
         ["revision-summarizer.md", "sonnet", "low"],
       ],
     );
-    assert.equal(repo.getValue(), "mamepon-developers/ai-loop-workflows");
+    assert.equal(repo.getValue(), "mamepon-developers/toheros");
   });
 });

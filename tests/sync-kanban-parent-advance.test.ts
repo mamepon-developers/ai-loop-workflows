@@ -40,7 +40,7 @@ import type {
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 
-const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+const repo = new RepositorySlug("mamepon-developers/toheros");
 
 function issue(
   num: number,
@@ -228,7 +228,7 @@ describe("WorkflowContextLoader.loadSyncKanbanContext lazy parent context (#257)
       );
       const gqlQueries: string[] = [];
       const container = createContainer({
-        GITHUB_REPOSITORY: "mamepon-developers/ai-loop-workflows",
+        GITHUB_REPOSITORY: "mamepon-developers/toheros",
         GITHUB_EVENT_PATH: eventPath,
         STAGE_ISSUE_NUMBER: "246",
         STAGE_EVENT_ACTION: "labeled",

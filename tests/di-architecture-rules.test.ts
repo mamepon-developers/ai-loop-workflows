@@ -229,7 +229,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       const restPaths: string[] = [],
         gqlQueries: string[] = [];
       const container = createContainer({
-        GITHUB_REPOSITORY: "mamepon-developers/ai-loop-workflows",
+        GITHUB_REPOSITORY: "mamepon-developers/toheros",
         GITHUB_EVENT_PATH: eventPath,
         STAGE_ISSUE_NUMBER: "233",
         STAGE_PR_NUMBER: "235",
@@ -277,7 +277,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       assert.equal(promoCtx.defaultBranch.getValue(), "develop");
       assert.equal(promoCtx.linkedIssue?.issueNumber.getValue(), 233);
       assert.deepEqual(restPaths, [
-        "/repos/mamepon-developers/ai-loop-workflows/issues/233",
+        "/repos/mamepon-developers/toheros/issues/233",
       ]);
       assert.deepEqual(gqlQueries, []);
     } finally {

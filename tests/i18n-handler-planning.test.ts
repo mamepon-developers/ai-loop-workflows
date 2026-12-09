@@ -11,7 +11,7 @@ import type { IDeployAndDiscoverHandler } from "../src/handler/interfaces/IDeplo
 import type { IWriteSpecHandler } from "../src/handler/interfaces/IWriteSpecHandler.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 
-const REPO = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows");
+const REPO = new vo.RepositorySlug("mamepon-developers/toheros");
 
 function buildHarness(
   claudeOut: unknown,

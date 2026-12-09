@@ -18,11 +18,11 @@ jobs:
       (github.event.review.state == 'changes_requested' || github.event.review.state == 'CHANGES_REQUESTED') &&
       !endsWith(github.event.review.user.login, '[bot]') &&
       (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
-    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-revise-pr.yml@develop
+    uses: mamepon-developers/toheros/.github/workflows/reusable-revise-pr.yml@develop
     with:
       pr-number: ${{ github.event.pull_request.number }}
       review-id: ${{ github.event.review.id }}
-      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
+      orchestrator-repo: "mamepon-developers/toheros"
       orchestrator-ref: "develop"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}

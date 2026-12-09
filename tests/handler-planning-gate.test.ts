@@ -161,7 +161,7 @@ const createHarness = (startIssueNum: number) => {
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
 
-  const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+  const repo = new RepositorySlug("mamepon-developers/toheros");
   const projIssue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(152),
@@ -310,7 +310,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     ).toConstantValue(mockPr);
     c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
 
-    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows"),
+    const repo = new RepositorySlug("mamepon-developers/toheros"),
       config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
         branches: { projectBase: "feature/base-issue-{{ISSUE_NUMBER}}" },
       });

@@ -221,7 +221,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       }),
     );
 
-    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+    const repo = new RepositorySlug("mamepon-developers/toheros");
     const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
       guardrails: {
         gate1: { maxChangedLines: 250 },

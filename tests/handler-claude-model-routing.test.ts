@@ -37,7 +37,7 @@ import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepo
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
 
 describe("Handler Claude model and effort routing (#381)", () => {
-  const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+  const repo = new RepositorySlug("mamepon-developers/toheros");
   const baseBranch = new BranchName("develop");
 
   const createRoutingHarness = () => {
