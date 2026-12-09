@@ -785,11 +785,12 @@ gh secret list   --repo "$TARGET_REPO"
   // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
 
-  // string (default: "Japanese") — Claude の自然文出力言語（{{OUTPUT_LANGUAGE}}）とエンジン定型文の表示ロケールを決める設定（Japanese / ja / 日本語 → ja、それ以外 → en）
-  "language": "Japanese",
+  // string (default: "ja") — 統合キー。Claude の自然文出力言語（{{OUTPUT_LANGUAGE}}）とエンジン定型文・内蔵テンプレートの表示ロケールを 1 キーで決める
+  // 9 ロケール（ja / en / zh-CN / zh-TW / es / fr / de / ko / pt）と別名を受け付け、{{OUTPUT_LANGUAGE}} には自然言語名（例: "ja" → "Japanese"）が渡る
+  // 自由記述の言語名（例: "Italian"）はそのまま {{OUTPUT_LANGUAGE}} に渡り、表示ロケールは en になる
+  "language": "ja",
 
-  // "ja" | "en" (任意 / default: language から導出、両方未指定時は "ja") — エンジン定型文・内蔵テンプレートの表示ロケール
-  "locale": "ja",
+  // 非推奨の互換キー "locale"（例: "locale": "ja"）は引き続き受け付け、有効な値なら language から導出した表示ロケールより優先する
 
   // object (任意) — 通常は GitHub Actions Variables で渡すため不要。Variables が使えない場合の代替設定
   // "anthropic": {
@@ -979,19 +980,33 @@ gh secret list   --repo "$TARGET_REPO"
 
 ### 多言語化（i18n: `language` と `locale`）
 
-ユーザーとの接点（Issue / PR 本文テンプレート、エンジンが投稿する進行・保留・監査コメント、および Claude の応答言語）は、`.github/ai-loop.config.json` の `language` と `locale` で制御できます。
+ユーザーとの接点（Issue / PR 本文テンプレート、エンジンが投稿する進行・保留・監査コメント、および Claude の応答言語）は、`.github/ai-loop.config.json` の統合キー `language` だけで制御できます（スターター設定は `"language": "ja"` の 1 キーです）。
 
-- **対応ロケール**: `ja`（日本語）および `en`（英語）の 2 ロケールに対応しています。
-- **`locale` 未指定時の導出規則と既定値**:
-  - 明示的に `"locale": "ja"` または `"locale": "en"` を指定した場合はその値が最優先されます（不正な値は無視され `language` からの導出へフォールバックします）。
-  - `locale` を省略した場合は `language` から自動導出されます（`Japanese` / `日本語` / `ja` / `ja-JP` は `ja`、`English` / `en` / `en-US` を含むそれ以外の言語指定は `en`）。
-  - `locale`・`language` の両方を省略した場合の既定値は `ja`（`language: "Japanese"`, `locale: "ja"`）です。また、`locale: "en"` かつ `pullRequest.projectIntegration.titleTemplate` 未指定時は英語の既定統合 PR タイトルが使われます。
-- **Claude の応答言語**: 全 9 種のプロンプト（仕様作成・Project 分割・実装・検収・関門②監査・手直し・手直し要約・競合解消・次タスク探索）に `{{OUTPUT_LANGUAGE}}` として `language` の値が渡され、Claude の自然文応答は `language` に従います（JSON キー名や既存コードの識別子・コメント言語は変更しません）。
+- **統合キー `language`（既定値 `"ja"`）**: Claude の出力言語（`{{OUTPUT_LANGUAGE}}`）と、エンジン定型文・内蔵テンプレートの表示ロケールの両方を決めます。`language`・`locale` の両方を省略した場合は `language: "Japanese"`（`{{OUTPUT_LANGUAGE}}`）、表示ロケール `ja` になります。
+- **対応ロケール（9 ロケール）と主な別名**: 大文字小文字・前後の空白・`_` / `-` の違いは無視されます。
+
+  | 正規値 | `{{OUTPUT_LANGUAGE}}` | 主な別名 |
+  | :--- | :--- | :--- |
+  | `ja` | `Japanese` | `ja-JP`, `Japanese`, `日本語` |
+  | `en` | `English` | `en-US`, `en-GB`, `English` |
+  | `zh-CN` | `Simplified Chinese` | `zh`, `zh-Hans`, `Chinese`, `Simplified Chinese`, `简体中文`, `中文` |
+  | `zh-TW` | `Traditional Chinese` | `zh-Hant`, `zh-HK`, `zh-MO`, `Traditional Chinese`, `繁體中文` |
+  | `es` | `Spanish` | `es-ES`, `es-MX`, `Spanish`, `Español` |
+  | `fr` | `French` | `fr-FR`, `fr-CA`, `French`, `Français` |
+  | `de` | `German` | `de-DE`, `German`, `Deutsch` |
+  | `ko` | `Korean` | `ko-KR`, `Korean`, `한국어` |
+  | `pt` | `Portuguese` | `pt-BR`, `pt-PT`, `Portuguese`, `Português` |
+
+- **自由記述の言語名**: 上記のいずれにも解決できない言語名（例: `"language": "Italian"`）は原文のまま `{{OUTPUT_LANGUAGE}}` に渡り、Claude はその言語で応答します。表示ロケール（定型文・内蔵テンプレート）は `en` になります。
+- **非推奨の互換キー `locale`**: 旧設定の `"locale": "ja"` のような指定は引き続き受け付けます。有効な値（上記の正規値・別名）であれば `language` から導出した表示ロケールより優先され、不正な値は無視されます。新規の設定では `locale` を書かず `language` だけを指定してください。
+- **統合 PR タイトル**: 表示ロケールが `ja` 以外で `pullRequest.projectIntegration.titleTemplate` が未指定の場合は、英語の既定統合 PR タイトルが使われます。
+- **Claude の応答言語**: 全 9 種のプロンプト（仕様作成・Project 分割・実装・検収・関門②監査・手直し・手直し要約・競合解消・次タスク探索）に `{{OUTPUT_LANGUAGE}}` として正規化後の `language` の値が渡され、Claude の自然文応答はその言語に従います（JSON キー名や既存コードの識別子・コメント言語は変更しません）。
 - **ロケール別テンプレートの配置**: 内蔵のロケール別 Markdown テンプレートは `templates/locales/<locale>/**`（英語版は `templates/locales/en/github/**` および `templates/github/en/**`）に配置されています。英語で運用する導入先リポジトリ向けの手動仕様書 Issue テンプレートも `templates/caller-repo/.github/ISSUE_TEMPLATE/task-spec.en.md`（および `templates/locales/en/caller-repo/.github/ISSUE_TEMPLATE/task-spec.md`）に用意しているため、必要に応じて導入先の `.github/ISSUE_TEMPLATE/` に配置して利用できます。
-- **本文テンプレートの解決優先順位**:
+- **本文テンプレートの解決優先順位（代替順: 指定ロケール → en → ja）**:
   1. `pullRequest.*.bodyTemplatePath` で指定された導入先リポジトリ内のカスタムテンプレート（ロケールに関係なく最優先）
-  2. ロケール別内蔵テンプレート（`templates/locales/<locale>/**` / `templates/github/en/**`）
-  3. 既定の日本語内蔵テンプレート（`templates/github/**`）
+  2. 指定ロケールの内蔵テンプレート（`templates/locales/<locale>/**` / `templates/github/<locale>/**`）
+  3. 指定ロケールのテンプレートがない場合は英語（`en`）の内蔵テンプレート（`templates/locales/en/**` / `templates/github/en/**`）
+  4. 既定の日本語（`ja`）内蔵テンプレート（`templates/github/**`）
 
 ---
 
