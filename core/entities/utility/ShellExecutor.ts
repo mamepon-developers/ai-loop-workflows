@@ -24,6 +24,11 @@ export type PackageManagerSetupInput = {
 export interface IShellExecutor {
   run(command: string, options?: ShellOptions): void;
   capture(command: string, options?: ShellOptions): string;
+  /**
+   * AI が生成・変更したコードを実行し得るコマンド（smoke test / build 等）を、機微な環境変数を除去した
+   * 環境で実行し、終了後に Git 設定・フックの改ざんを元に戻す。
+   */
+  runUntrusted(command: string, options?: { cwd?: string }): void;
   setupPackageManager(
     input: PackageManagerSetupInput,
     options?: { cwd?: string },
@@ -111,6 +116,14 @@ export class ShellExecutor implements IShellExecutor {
   }
   capture(command: string, options?: ShellOptions): string {
     return this.captureFn(command, options);
+  }
+  runUntrusted(command: string, { cwd }: { cwd?: string } = {}): void {
+    const guard = snapshotGitConfig(cwd ?? process.cwd());
+    try {
+      this.runFn(command, { cwd, env: sanitizeEnvForUntrusted(process.env) });
+    } finally {
+      warnRestoredGitPaths("shell", guard.restore());
+    }
   }
   setupPackageManager(
     input: PackageManagerSetupInput,

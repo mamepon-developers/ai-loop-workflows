@@ -241,10 +241,23 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
         starterContent,
         `self-hosted ${file} should match starter template`,
       );
-      assert.match(
-        starterContent,
-        /uses:\s+mamepon-developers\/toheros\/\.github\/workflows\/reusable-[a-z-]+\.yml@develop/,
+      const usesRef = starterContent.match(
+        /uses:\s+mamepon-developers\/toheros\/\.github\/workflows\/reusable-[a-z-]+\.yml@(\S+)/,
+      )?.[1];
+      assert.ok(
+        usesRef,
         `${file} should call mamepon-developers/toheros reusable workflow`,
+      );
+      // セキュリティ: 可変ブランチではなくリリースタグ（vX.Y.Z）またはコミット SHA で固定する
+      assert.match(
+        usesRef,
+        /^(?:v\d+\.\d+\.\d+|[0-9a-f]{40})$/,
+        `${file} must pin the reusable workflow to a release tag or commit SHA (got ${usesRef})`,
+      );
+      assert.equal(
+        starterContent.match(/orchestrator-ref:\s+"([^"]+)"/)?.[1],
+        usesRef,
+        `${file} orchestrator-ref must match the pinned reusable workflow ref`,
       );
       assert.match(
         starterContent,

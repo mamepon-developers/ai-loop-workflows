@@ -57,7 +57,12 @@
       "**/Dockerfile",
       "package.json",
       "pnpm-lock.yaml",
-      "package-lock.json"
+      "package-lock.json",
+      "templates/caller-repo/.github/workflows/**",
+      "core/entities/utility/ShellExecutor.ts",
+      "core/entities/utility/UntrustedExecution.ts",
+      "src/repository/**",
+      "src/router/implement/WorkflowRouter.ts"
     ],
     "forbidTestDeletion": true
   },

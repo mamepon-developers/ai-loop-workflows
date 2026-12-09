@@ -34,4 +34,5 @@ export {
   sanitizeEnvForUntrusted,
   snapshotGitConfig,
   warnRestoredGitPaths,
+  withPrivateTempFiles,
 } from "./UntrustedExecution.ts";

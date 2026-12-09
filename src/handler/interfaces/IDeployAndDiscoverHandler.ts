@@ -8,7 +8,10 @@ import type { AdvanceParentProjectContextDto } from "./IAdvanceParentProjectHand
 export type SshDeployConfigDto = {
   readonly host: string;
   readonly user?: string;
-  readonly keyPath: string;
+  /** 秘密鍵の内容。ssh 実行直前に一時ファイルへ書き出し、実行後すぐ削除する。 */
+  readonly privateKey: string;
+  /** `known_hosts` 形式のホスト鍵。指定時は `StrictHostKeyChecking=yes` で検証する。 */
+  readonly knownHosts?: string;
   readonly command: string;
 };
 export type ReleaseTargetInputDto = {
