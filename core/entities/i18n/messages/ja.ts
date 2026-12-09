@@ -108,6 +108,10 @@ export const jaMessages: MessageCatalog = {
     `> **親 Project**: #${p}（推奨着手順: Step ${s}/${tot}）\n\n`,
   humanHandledBadge: "👤 人間対応",
   decomposedSubIssuesHeading: "## 分割された子 Issue（Sub-issues）",
+  decomposeCriticalPathHeading: "### クリティカルパス",
+  decomposeCriticalPathLine: (path, steps): string =>
+    `${path}（${steps} ステップ）`,
+  decomposeDependsOnNote: (refs): string => ` ／ 前提: ${refs}`,
   decomposedCompleteComment: (cnt, note, sum, list): string =>
     `🗂️ **Project タスク分割完了（子 Issue ${cnt} 件を作成）**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
   decomposePartialChildrenNote: (refs): string =>

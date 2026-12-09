@@ -32,7 +32,7 @@
 5. **統合ブランチ前提の積み上げ順序**
    - 分割後、親 Project 用の統合ブランチ `ai/project-<親Issue番号>`（既定値。導入先リポジトリの設定 `branches.projectBase` によって名前が変わります）が作成され、各子 Issue の PR はデフォルトブランチではなくこの統合ブランチ向けに作られ、推奨順序どおり統合ブランチ上へ順に積み上がります。最後に統合 PR を人間がまとめてレビュー・マージします。
    - 各子 Issue は、それより前の順序の子 Issue がマージ済みの統合ブランチを前提にしてよいが、後続の子 Issue の変更に依存してはいけません。各 PR が単体で品質ゲートを通過し、統合ブランチを常に動作可能な状態に保つ粒度・順序にしてください。
-   - 依存関係が分かるよう、`overview` に前提となる先行の子 Issue（推奨順序）を明記してください。
+   - 依存関係が分かるよう、`overview` に前提となる先行の子 Issue（推奨順序）を明記し、同じ内容を `depends_on` にも構造化して出力してください（親 Issue にクリティカルパスとして表示されます）。
 6. **要件の重大な曖昧さがある場合の判断**
    - 親 Project Issue 自体の要件に重大な曖昧さや複数のアーキテクチャ選択肢があり、人間の意思決定なしには安全にタスク分割できない場合は `needs_human_decision: true` とし、`decision_reason` に確認したい論点を記載してください（**{{OUTPUT_LANGUAGE}}** で記述。`tasks` は空配列 `[]`）。明確に分割できる場合は `needs_human_decision: false` としてください。
 
@@ -46,6 +46,7 @@
 - `acceptance_criteria`: 必ず **`- [ ] ...` 形式の Markdown チェックリスト** で検収条件・テストケース・品質ゲート通過条件を列挙する
 - `test_plan`: 実行すべきテストコマンドと合格基準
 - `risk_rationale`: 見積もり変更ファイル数・行数（上限との比較）、保護パス非接触の確認、および `Impact` / `Severity` の判定根拠
+- `depends_on`: この子 Issue の前提となる先行タスクの推奨順序番号（`tasks` 配列内の 1 始まりの番号で、自分より前のみ）の配列。前提が無い場合は `[]`（例: 2 番目と 3 番目のタスクを前提とする場合は `[2, 3]`）
 
 ## 出力言語
 - `decision_reason` / `decomposition_summary` / 各タスクの `title` / `overview` / `investigation` / `acceptance_criteria` / `test_plan` / `risk_rationale` の文章は **{{OUTPUT_LANGUAGE}}** で書くこと。
@@ -67,7 +68,8 @@
       "investigation": "...",
       "acceptance_criteria": "- [ ] ...\n- [ ] ...",
       "test_plan": "- ...",
-      "risk_rationale": "- ..."
+      "risk_rationale": "- ...",
+      "depends_on": []
     }
   ]
 }

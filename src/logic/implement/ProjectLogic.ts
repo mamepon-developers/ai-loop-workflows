@@ -18,6 +18,7 @@ import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
 import type {
+  ChildTaskDependencyGraphDto,
   ImplementationBaseBranchDecisionDto,
   IProjectLogic,
   ParentProjectCompletionDecisionDto,
@@ -106,6 +107,40 @@ export class ProjectLogic implements IProjectLogic {
       specMarkdown: String(task.spec_markdown ?? ""),
       initialStatus: KanbanStatus.Backlog,
     };
+  }
+  resolveChildTaskDependencyGraph(
+    tasks: readonly RawChildTaskInputDto[],
+  ): ChildTaskDependencyGraphDto {
+    const n = tasks.length;
+    if (n === 0) return { dependencies: [], criticalPath: [] };
+    // 旧形式（全タスクで depends_on が配列でない）は推奨順序どおりの直列チェーンとみなす
+    const legacy = tasks.every((t) => !Array.isArray(t?.depends_on));
+    const dependencies = tasks.map((t, idx): number[] => {
+      if (legacy) return idx > 0 ? [idx - 1] : [];
+      const deps = new Set<number>();
+      for (const v of Array.isArray(t?.depends_on) ? t.depends_on : []) {
+        const s = String(v ?? "").trim();
+        if (!/^\d+$/.test(s)) continue;
+        const d = Number(s) - 1;
+        if (d >= 0 && d < idx) deps.add(d);
+      }
+      return [...deps].sort((a, b) => a - b);
+    });
+    // インデックス順がトポロジカル順のため、後ろから「i から始まる最長パス長」を DP で求める。
+    // 同じ長さでは小さい番号を優先して辞書順最小のパスを選ぶ。
+    const length = new Array<number>(n).fill(1),
+      next = new Array<number>(n).fill(-1);
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = i + 1; j < n; j++)
+        if (dependencies[j].includes(i) && length[j] + 1 > length[i]) {
+          length[i] = length[j] + 1;
+          next[i] = j;
+        }
+    let start = 0;
+    for (let i = 1; i < n; i++) if (length[i] > length[start]) start = i;
+    const criticalPath: number[] = [];
+    for (let i = start; i >= 0; i = next[i]) criticalPath.push(i);
+    return { dependencies, criticalPath };
   }
   buildProjectBaseBranch(
     parentIssueNumber: IssueNumber,

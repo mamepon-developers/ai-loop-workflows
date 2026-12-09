@@ -92,6 +92,12 @@ export interface MessageCatalog {
   ) => string;
   readonly humanHandledBadge: string;
   readonly decomposedSubIssuesHeading: string;
+  readonly decomposeCriticalPathHeading: string;
+  readonly decomposeCriticalPathLine: (
+    path: string,
+    steps: number | string,
+  ) => string;
+  readonly decomposeDependsOnNote: (refs: string) => string;
   readonly decomposedCompleteComment: (
     cnt: number | string,
     note: string,
