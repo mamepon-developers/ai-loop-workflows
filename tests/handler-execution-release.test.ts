@@ -111,6 +111,8 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       requestReviewers: async () => {},
       setAutoReleaseGateLabel: async () => {},
       clearAutoReleaseGateLabels: async () => {},
+      postComment: async () => {},
+      addLabels: async () => {},
       renderIssuePr: () => ({ title: "feat: #163", body: "Refs #163" }),
       renderProjectIntegrationPr: (inp: {
         template?: { titleTemplate?: string };

@@ -198,7 +198,9 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       requestReviewers: async () => {},
       setAutoReleaseGateLabel: async () => {},
       clearAutoReleaseGateLabels: async () => {},
-      postComment: async () => {},
+      postComment: async (_r, _num, body) => {
+        prCommentsPosted.push(body);
+      },
       addLabels: async () => {},
       createOrUpdatePullRequest: async () => ({
         pullRequestNumber: new PullRequestNumber(55),
