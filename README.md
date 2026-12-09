@@ -431,7 +431,7 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 - **短命トークンと OIDC による認証セキュリティ**: GitHub 側は GitHub App のジョブ単位トークン（有効期限1時間・Bot 名義）で権限を最小化し、Anthropic 側は Workload Identity Federation（OIDC）で長期 API キーの保管を不要にしています。
 - **外部ユーザー入力の遮断**: Issue / PR のコメントやレビューのうち、AI のプロンプトに渡すのは `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のもの（と Bot）だけです。`revise-pr` / `approve-release` も、これらのユーザーのレビューでのみ起動します（ワークフローの `if:` とエンジン側の二重チェック）。
 - **AI 実行環境からのシークレット隔離**: Claude Code と品質ゲート（AI が書いたコードを実行するコマンド）には `GH_TOKEN` / `PROJECT_PAT` / OIDC 発行用トークン / デプロイ用シークレット等を渡しません。checkout は `persist-credentials: false` で、git の認証はエンジン本体が持つ `GH_TOKEN` から実行時にだけ解決します。実行後は Git 設定・フックの改ざんを元に戻します。
-- **トークンの最小権限化**: GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests / Organization Projects）だけで発行します。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。
+- **トークンの最小権限化**: GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests、およびカンバン利用時のみ Organization Projects）だけで発行します。App のインストールも `Only select repositories` で対象リポジトリに限定します（[Step 4](#step-4-github-appbotの準備)）。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。
 - **デプロイ時の秘密情報の扱い**: smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。
 - **エンジン参照の固定**: スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。
 - **保護領域とガードレール設定の改ざん防止**: `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `ai-loop.config.json` を読み込みます（取得できない場合は安全側の既定値）。
@@ -794,16 +794,25 @@ AI 操作用の Bot アカウントを、**プロダクト側の Organization** 
    - **GitHub App name**: 一意な任意の名前（例: `<product>-ai-loop`。PR には `<product>-ai-loop[bot]` と表示されます）
    - **Homepage URL**: `https://github.com/<product-org>/<product-repo>`
    - **Webhook**: **`Active` のチェックを外す**（イベントは GitHub Actions で受け取るため不要）
-2. 権限（Permissions）とインストール範囲を次のように設定して作成します。
-   - **Repository permissions**: `Contents: Read and write`（push・リベース・マージ）、`Issues: Read and write`（仕様追記・チェックリスト・コメント・ラベル・Sub-issues）、`Pull requests: Read and write`（PR 作成・レビュー取得・レビュアー指定・マージ）、`Metadata: Read-only`（自動選択）
-   - **Organization permissions**: `Projects: Read and write`（カンバン更新）
+2. 権限（Permissions）を最小権限で設定して作成します。必要なのは次の表の権限だけです。
+
+   | 区分 | 権限 | 用途 |
+   | :--- | :--- | :--- |
+   | Repository permissions（必須） | `Contents: Read and write` | ブランチの push・リベース・マージ |
+   | Repository permissions（必須） | `Issues: Read and write` | 仕様追記・チェックリスト・コメント・ラベル・Sub-issues |
+   | Repository permissions（必須） | `Pull requests: Read and write` | PR 作成・レビュー取得・レビュアー指定・マージ |
+   | Repository permissions（必須） | `Metadata: Read-only` | 自動選択される（変更不要） |
+   | Organization permissions（任意） | `Projects: Read and write` | **Organization のカンバンを使う場合のみ**。カンバン更新に使用 |
+
    - **Where can this GitHub App be installed?**: `Only on this account`
-   - `Workflows` 権限は **付与しないでください**（AI が `.github/workflows/**` を push できないようにするため）。
-   - ワークフローが発行するトークンは、呼び出し元リポジトリだけに限定（`repositories:`）され、上記の4権限だけを要求します。カンバンを使わず App に `Projects` 権限を付けない場合は、各 Reusable Workflow の入力 `gh-app-organization-projects-permission` に `""` を渡してください。
+   - **付与しない権限**: `Workflows`（AI が `.github/workflows/**` を push できないようにするため）、`Administration` / `Actions` / `Secrets` / `Members` などその他の Repository・Organization 権限、および User permissions / Account permissions はすべて **付与しないでください**。
+   - **Subscribe to events**: 何も選択しません（Webhook は無効のため不要）。
+   - カンバンを使わず App に `Projects` 権限を付けない場合は、各 Reusable Workflow の入力 `gh-app-organization-projects-permission` に `""` を渡してください。
+   - ワークフローが発行するトークンは、呼び出し元リポジトリだけに限定（`repositories:`）されます。`spec-writer` と `kanban-sync` は `contents: read` で動作しますが、他のワークフローが `contents: write` を要求するため、App 自体には上記の和集合の権限が必要です。
 3. 作成後に次の3つを実施します。
    - 画面上部の **App ID**（数字）を控える
-   - **Private keys > Generate a private key** で `.pem` ファイルをダウンロードして保管する
-   - 左メニュー **Install App** から Org にインストールする（全リポジトリまたは対象リポジトリを選択）
+   - **Private keys > Generate a private key** で `.pem` ファイルを **1つだけ** ダウンロードして保管する
+   - 左メニュー **Install App** から Org にインストールし、**`Only select repositories`** で対象リポジトリのみを選択する（`All repositories` は選ばない）
 
 ### Step 5. Anthropic の認証設定（API キーなし）
 
