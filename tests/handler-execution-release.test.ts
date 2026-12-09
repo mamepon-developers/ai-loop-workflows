@@ -72,11 +72,16 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
     const integrationPrTitles: string[] = [],
       closedIssues: number[] = [],
       agentPrompts: string[] = [],
+      claudeCalls: Array<Parameters<IClaudeRepository["runJson"]>[0]> = [],
       replies: string[] = [];
     const mockClaude: IClaudeRepository = {
       extractJson: <T>(s: string) => JSON.parse(s) as T,
-      runJson: async <T>() => nextJson as T,
+      runJson: async <T>(req: Parameters<IClaudeRepository["runJson"]>[0]) => {
+        claudeCalls.push(req);
+        return nextJson as T;
+      },
       runAgent: async (req) => {
+        claudeCalls.push(req);
         agentPrompts.push(req.promptFileName ?? "");
       },
     };
@@ -344,7 +349,18 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       "CustomIntegrate {{ISSUE_NUMBER}}:#152",
       "CustomIntegrate {{ISSUE_NUMBER}}:#152",
     ]);
-    return { labelSyncs, kanbanSyncPhases };
+    const expectedRepoConfigJson = c
+      .get<IConfigLogic>(DI_TYPES.ConfigLogic)
+      .buildPromptRepoConfigJson(config);
+    return {
+      labelSyncs,
+      kanbanSyncPhases,
+      claudeCalls,
+      expectedRepoConfigJson,
+      container: c,
+      repo,
+      child,
+    };
   };
   it("executes Implement, RevisePr, PromoteRelease, and DeployAndDiscover consistently applying AdvanceParentProjectHandler", async () => {
     await runExecutionReleaseFlow();
@@ -360,5 +376,93 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       "promote:#163:release",
       "deploy:#163:release",
     ]);
+  });
+
+  it("passes role-specific default models (sonnet / haiku), efforts, and slim REPO_CONFIG_JSON across execution and release handlers (#377)", async () => {
+    const { claudeCalls, expectedRepoConfigJson, container, repo, child } =
+      await runExecutionReleaseFlow();
+
+    assert.deepEqual(
+      claudeCalls.map((r) => [r.promptFileName, r.model, r.effort]),
+      [
+        ["implementer.md", "sonnet", ""],
+        ["acceptance-checker.md", "haiku", ""],
+        ["pr-reviser.md", "sonnet", ""],
+        ["revision-summarizer.md", "haiku", ""],
+        ["conflict-resolver.md", "sonnet", ""],
+        ["issue-discoverer.md", "haiku", ""],
+      ],
+    );
+
+    const repoConfigPrompts = new Set([
+      "implementer.md",
+      "pr-reviser.md",
+      "conflict-resolver.md",
+      "issue-discoverer.md",
+    ]);
+    for (const call of claudeCalls) {
+      if (!repoConfigPrompts.has(call.promptFileName ?? "")) continue;
+      const rawJson = String(call.variables?.REPO_CONFIG_JSON ?? "");
+      assert.equal(rawJson, expectedRepoConfigJson, call.promptFileName);
+      const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+      for (const excluded of [
+        "board",
+        "anthropic",
+        "branches",
+        "pullRequest",
+      ]) {
+        assert.equal(
+          excluded in parsed,
+          false,
+          `${call.promptFileName}:${excluded}`,
+        );
+      }
+    }
+
+    // Verify ImplementHandler resume path passes revisionSummarizer model/effort and custom overrides
+    const customConfig = container
+      .get<IConfigLogic>(DI_TYPES.ConfigLogic)
+      .normalizeConfig({
+        anthropic: {
+          models: {
+            implementer: "opus",
+            acceptanceChecker: "sonnet",
+            revisionSummarizer: "sonnet",
+          },
+          efforts: {
+            implementer: "high",
+            revisionSummarizer: "low",
+          },
+        },
+      });
+    const beforeCount = claudeCalls.length;
+    await container.get<IImplementHandler>(DI_TYPES.ImplementHandler).handle({
+      issue: child,
+      config: customConfig,
+      defaultBranch: new BranchName("develop"),
+      detectReviewResume: async () => ({
+        pullRequestNumber: new PullRequestNumber(199),
+        targetReview: {
+          id: 9,
+          state: "CHANGES_REQUESTED",
+          body: "Fix edge case",
+          user: { login: "alice" },
+        },
+        inlineComments: [],
+        reviewFeedbackMarkdown: "Fix edge case",
+        iteration: 1,
+      }),
+    });
+    assert.deepEqual(
+      claudeCalls
+        .slice(beforeCount)
+        .map((r) => [r.promptFileName, r.model, r.effort]),
+      [
+        ["implementer.md", "opus", "high"],
+        ["acceptance-checker.md", "sonnet", ""],
+        ["revision-summarizer.md", "sonnet", "low"],
+      ],
+    );
+    assert.equal(repo.getValue(), "mamepon-developers/ai-loop-workflows");
   });
 });
