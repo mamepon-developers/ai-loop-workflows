@@ -15,11 +15,12 @@ const REPO = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows"),
   noop = async () => {};
 type AnyH = { handle(x: unknown): Promise<{ success: boolean }> };
 
-function buildHarness(failGate = false) {
+function buildHarness(failGate = false, cleanStatus = false) {
   const c = createContainer({}),
     comments: string[] = [],
     prBodies: string[] = [],
     gateLabels: boolean[] = [],
+    promptVars: Record<string, unknown>[] = [],
     bind = (t: symbol, v: unknown) => c.rebind(t).toConstantValue(v);
   bind(DI_TYPES.KanbanPresenter, {
     ensureLabel: noop,
@@ -57,13 +58,20 @@ function buildHarness(failGate = false) {
   });
   bind(DI_TYPES.ClaudeRepository, {
     extractJson: <T>(s: string) => JSON.parse(s) as T,
-    runJson: async () => ({
-      impact: "Low",
-      severity: "Low",
-      spec_aligned: true,
-      reason: "OK",
-    }),
-    runAgent: noop,
+    runJson: async (inp: { variables?: Record<string, unknown> }) => {
+      promptVars.push(inp.variables ?? {});
+      return {
+        impact: "Low",
+        severity: "Low",
+        spec_aligned: true,
+        reason: "OK",
+        verified_indices: [0],
+        unmet_required_indices: [],
+      };
+    },
+    runAgent: async (inp: { variables?: Record<string, unknown> }) => {
+      promptVars.push(inp.variables ?? {});
+    },
   });
   bind(
     DI_TYPES.ShellExecutor,
@@ -71,7 +79,8 @@ function buildHarness(failGate = false) {
       runFn: (cmd) => {
         if (failGate && cmd.includes("test")) throw new Error("ci fail");
       },
-      captureFn: (cmd) => (cmd.includes("status") ? "M src/a.ts" : ""),
+      captureFn: (cmd) =>
+        !cleanStatus && cmd.includes("status") ? "M src/a.ts" : "",
     }),
   );
   const run = (t: symbol, ctx: unknown) => c.get<AnyH>(t).handle(ctx);
@@ -79,6 +88,7 @@ function buildHarness(failGate = false) {
     comments,
     prBodies,
     gateLabels,
+    promptVars,
     cfg: c.get<IConfigLogic>(DI_TYPES.ConfigLogic),
     run,
   };
@@ -176,5 +186,93 @@ describe("Execution handlers i18n", () => {
     });
     assert.match(h.prBodies.at(-1) ?? "", /Sub-issues integrated into/);
     assert.match(h.comments.at(-1) ?? "", /Integration PR Created/);
+  });
+
+  it("localizes Implement failure/resume/checklist and EvaluateGate disabled/hard-violation comments with language: English (#312)", async () => {
+    const dev = new vo.BranchName("develop"),
+      lbl = (s: string) => new vo.LabelName(s),
+      hFail = buildHarness(false, true),
+      enCfg = hFail.cfg.normalizeConfig({ language: "English" }),
+      issue: IssueContextDto = {
+        repository: REPO,
+        issueNumber: new vo.IssueNumber(312),
+        state: "open",
+        title: "Gate2 & Implement i18n",
+        body: "## 3. Acceptance Criteria\n- [ ] Passes check",
+        labels: [lbl("AI"), lbl("impact:low"), lbl("severity:low")],
+        status: vo.KanbanStatus.Ready,
+        impact: vo.RiskImpact.Low,
+        severity: vo.RiskSeverity.Low,
+      };
+    const failRes = await hFail.run(DI_TYPES.ImplementHandler, {
+      issue,
+      defaultBranch: dev,
+      config: enCfg,
+      runUrl: "https://e/run/312",
+    });
+    assert.equal(failRes.success, false);
+    assert.match(
+      hFail.comments[0],
+      /Moved to `Wait`[\s\S]*https:\/\/e\/run\/312/,
+    );
+
+    const hResume = buildHarness();
+    const resOk = await hResume.run(DI_TYPES.ImplementHandler, {
+      issue,
+      defaultBranch: dev,
+      config: enCfg,
+      detectReviewResume: async () => ({
+        pullRequestNumber: new vo.PullRequestNumber(412),
+        iteration: 1,
+        targetReview: { id: 10, user: { login: "rev" } },
+        reviewFeedbackMarkdown: "",
+        inlineComments: [],
+      }),
+    });
+    assert.equal(resOk.success, true);
+    assert.match(
+      String(hResume.promptVars[0]?.REVIEW_FEEDBACK_SECTION ?? ""),
+      /\(no feedback body\)[\s\S]*\(no diff\)/,
+    );
+    assert.equal(
+      hResume.promptVars[1]?.QUALITY_GATES_STATUS,
+      "All quality gates passed",
+    );
+
+    const pr: PullRequestContextDto = {
+      repository: REPO,
+      pullRequestNumber: new vo.PullRequestNumber(412),
+      linkedIssueNumber: issue.issueNumber,
+      headBranch: new vo.BranchName("feature/issue-312"),
+      baseBranch: dev,
+      title: "feat",
+      body: "Refs #312",
+      labels: [lbl("AI")],
+    };
+    const hGate = buildHarness();
+    await hGate.run(DI_TYPES.EvaluateGateHandler, {
+      pullRequest: pr,
+      linkedIssue: issue,
+      config: {
+        ...enCfg,
+        guardrails: {
+          ...enCfg.guardrails,
+          gate2: { ...enCfg.guardrails.gate2, enabled: false },
+        },
+      },
+      numstatOutput: "1\t0\tsrc/a.ts",
+      rawDiffOutput: "+ok",
+    });
+    assert.match(hGate.comments[0], /`auto-release:eligible`/);
+
+    await hGate.run(DI_TYPES.EvaluateGateHandler, {
+      pullRequest: pr,
+      linkedIssue: issue,
+      config: enCfg,
+      numstatOutput: "1\t0\t.github/workflows/ci.yml",
+      rawDiffOutput: "+bad",
+    });
+    assert.match(hGate.comments[1], /Wait/);
+    assert.match(hGate.comments[1], /Skipped AI judgment/);
   });
 });
