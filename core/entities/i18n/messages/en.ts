@@ -110,6 +110,10 @@ export const enMessages: MessageCatalog = {
     `> **Parent Project**: #${p} (Recommended order: Step ${s}/${tot})\n\n`,
   humanHandledBadge: "👤 Human",
   decomposedSubIssuesHeading: "## Decomposed Sub-issues",
+  decomposeCriticalPathHeading: "### Critical Path",
+  decomposeCriticalPathLine: (path, steps): string =>
+    `${path} (${steps} step(s))`,
+  decomposeDependsOnNote: (refs): string => ` / Depends on: ${refs}`,
   decomposedCompleteComment: (cnt, note, sum, list): string =>
     `🗂️ **Project Task Decomposition Complete (created ${cnt} sub-issue(s))**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
   decomposePartialChildrenNote: (refs): string =>

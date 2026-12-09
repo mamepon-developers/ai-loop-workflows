@@ -17,6 +17,12 @@ export type RawChildTaskInputDto = {
   readonly severity?: string | null;
   readonly ai_eligible?: boolean | null;
   readonly spec_markdown?: string | null;
+  readonly depends_on?: readonly (number | string)[] | null;
+};
+/** 子タスク間の依存グラフ（いずれも 0 始まりのインデックス）。 */
+export type ChildTaskDependencyGraphDto = {
+  readonly dependencies: readonly (readonly number[])[];
+  readonly criticalPath: readonly number[];
 };
 export type ProjectDecompositionEligibilityDto = {
   readonly eligible: boolean;
@@ -69,6 +75,9 @@ export interface IProjectLogic {
     task: RawChildTaskInputDto,
     riskMatrix?: RiskMatrixDto,
   ): ProjectChildTaskDto & { readonly initialStatus: KanbanStatus };
+  resolveChildTaskDependencyGraph(
+    tasks: readonly RawChildTaskInputDto[],
+  ): ChildTaskDependencyGraphDto;
   buildProjectBaseBranch(
     parentIssueNumber: IssueNumber,
     pattern?: string,

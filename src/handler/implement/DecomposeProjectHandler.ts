@@ -12,6 +12,7 @@ import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type {
+  ChildTaskDependencyGraphDto,
   IProjectLogic,
   RawChildTaskInputDto,
 } from "../../logic/interfaces/IProjectLogic.ts";
@@ -135,6 +136,8 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
       const rawTasks = Array.isArray(out.tasks)
         ? out.tasks.filter((t) => Boolean(String(t?.title ?? "").trim()))
         : [];
+      // depends_on の番号はフィルタ後の rawTasks の順序（1 始まり）を基準に解釈する
+      const graph = this.projectLogic.resolveChildTaskDependencyGraph(rawTasks);
       if (out.needs_human_decision === true || rawTasks.length === 0) {
         await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
@@ -229,6 +232,8 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         });
         created.push({ child, item });
       }
+      const refOf = (i: number): string =>
+        `#${created[i].child.issueNumber.getValue()}`;
       const lines: string[] = [];
       for (const {
         child,
@@ -250,8 +255,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           impact: norm.impact,
           severity: norm.severity,
         });
+        const deps = graph.dependencies[idx] ?? [];
         lines.push(
-          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title} — ${norm.aiEligible ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)`,
+          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title} — ${norm.aiEligible ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)${deps.length > 0 ? msg.decomposeDependsOnNote(deps.map(refOf).join(", ")) : ""}`,
         );
       }
       const baseBody = (
@@ -265,6 +271,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         `${this.issuePresenter.formatProjectIntegrationPrLine(null, locale)}\n`,
         summary ? `${summary}\n` : "",
         ...lines,
+        ...this.renderCriticalPath(graph, refOf, msg),
       ]
         .filter(Boolean)
         .join("\n");
@@ -315,5 +322,35 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         err instanceof Error ? err.message : String(err),
       );
     }
+  }
+
+  /** 子 Issue 一覧の後に置くクリティカルパス見出し・行・Mermaid 依存グラフを生成する。 */
+  private renderCriticalPath(
+    graph: ChildTaskDependencyGraphDto,
+    refOf: (i: number) => string,
+    msg: ReturnType<typeof getMessages>,
+  ): string[] {
+    const path = graph.criticalPath;
+    if (path.length === 0) return [];
+    const node = (i: number): string => `T${i + 1}["${refOf(i)}"]`;
+    const mermaid = [
+      "\n```mermaid",
+      "flowchart LR",
+      ...graph.dependencies.flatMap((deps, i) =>
+        deps.length > 0
+          ? deps.map((d) => `  ${node(d)} --> ${node(i)}`)
+          : graph.dependencies.some((ds) => ds.includes(i))
+            ? []
+            : [`  ${node(i)}`],
+      ),
+      "  classDef critical stroke:#d73a49,stroke-width:3px",
+      `  class ${path.map((i) => `T${i + 1}`).join(",")} critical`,
+      "```",
+    ];
+    return [
+      `\n${msg.decomposeCriticalPathHeading}`,
+      msg.decomposeCriticalPathLine(path.map(refOf).join(" → "), path.length),
+      ...mermaid,
+    ];
   }
 }
