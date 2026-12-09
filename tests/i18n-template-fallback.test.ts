@@ -37,12 +37,12 @@ function withTempTemplates(
 }
 
 describe("TemplateRenderer の代替順（指定ロケール → en → ja）", () => {
-  it("fr 用テンプレートがなければ英語テンプレートを、ja では日本語の既定テンプレートを返す", () => {
+  it("it 用テンプレートがなければ英語テンプレートを、ja では日本語の既定テンプレートを返す", () => {
     const r = new TemplateRenderer(),
       spec = "github/issue/spec-body.md",
-      fr = r.renderLocalizedMarkdownTemplate(spec, "fr");
-    assert.ok(fr.includes("## 1. Overview"));
-    assert.equal(fr, r.renderLocalizedMarkdownTemplate(spec, "en"));
+      itMd = r.renderLocalizedMarkdownTemplate(spec, "it");
+    assert.ok(itMd.includes("## 1. Overview"));
+    assert.equal(itMd, r.renderLocalizedMarkdownTemplate(spec, "en"));
     assert.equal(
       r.renderLocalizedMarkdownTemplate(spec, "ja"),
       r.renderMarkdownTemplate(spec),
