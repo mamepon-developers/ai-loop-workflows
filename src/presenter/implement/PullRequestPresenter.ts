@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  buildLinkedIssueReferencePattern,
   DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE,
   DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN,
@@ -151,13 +152,18 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     body: string,
     issueNumber: IssueNumber,
     keyword: "Refs" | "Closes" = "Refs",
+    issueKeyPrefix?: string,
   ): string {
     const num = issueNumber.getValue(),
       cur = String(body ?? ""),
-      m = cur.matchAll(LINKED_ISSUE_REFERENCE_PATTERN).next().value;
+      pattern = issueKeyPrefix
+        ? buildLinkedIssueReferencePattern(issueKeyPrefix)
+        : LINKED_ISSUE_REFERENCE_PATTERN,
+      ref = issueKeyPrefix ? `${issueKeyPrefix}-${num}` : `#${num}`,
+      m = cur.matchAll(pattern).next().value;
     if (m && Number(m[1]) === num) return cur;
     const rest = cur.replace(/^\s*\n/, "");
-    return rest ? `${keyword} #${num}\n\n${rest}` : `${keyword} #${num}`;
+    return rest ? `${keyword} ${ref}\n\n${rest}` : `${keyword} ${ref}`;
   }
   renderIssuePr(
     {
@@ -169,6 +175,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       template,
       repoRoot,
       locale: inputLocale,
+      issueKeyPrefix,
     }: Parameters<IPullRequestPresenter["renderIssuePr"]>[0],
     locale?: SupportedLocale,
   ): {
@@ -210,6 +217,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
         ),
         issueNumber,
         "Refs",
+        issueKeyPrefix,
       ),
     };
   }
@@ -224,6 +232,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       template,
       repoRoot,
       locale: inputLocale,
+      issueKeyPrefix,
     }: ProjectIntegrationPrRenderInputDto,
     locale?: SupportedLocale,
   ): {
@@ -273,6 +282,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
         ),
         parentIssueNumber,
         "Closes",
+        issueKeyPrefix,
       ),
     };
   }

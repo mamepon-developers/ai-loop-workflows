@@ -352,6 +352,7 @@ export class ImplementHandler implements IImplementHandler {
         template: config.pullRequest.issue,
         repoRoot: ctx.repoRoot,
         locale,
+        issueKeyPrefix: config.issueKeyPrefix,
       });
       const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
         headBranch: workingBranch,

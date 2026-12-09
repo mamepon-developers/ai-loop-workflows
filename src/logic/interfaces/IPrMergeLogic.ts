@@ -55,7 +55,10 @@ export type DiscoveryQuotaDecisionDto = {
   readonly reason: string;
 };
 export interface IPrMergeLogic {
-  extractLinkedIssueNumber(text?: string | null): IssueNumber | null;
+  extractLinkedIssueNumber(
+    text?: string | null,
+    issueKeyPrefix?: string,
+  ): IssueNumber | null;
   selectRevisionReplyTargetComments(
     inlineComments?: readonly PullRequestInlineCommentInputDto[],
     targetReviewId?: number | null,

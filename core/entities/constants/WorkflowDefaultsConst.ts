@@ -40,6 +40,19 @@ export const PROJECT_INTEGRATION_PR_LINE_MARKER =
 export const LINKED_ISSUE_REFERENCE_PATTERN =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs|issue)\s*:?\s+#(\d+)\b/gi;
 
+/** `issueKeyPrefix`（例: `PROJ`）指定時に `Refs PROJ-123` 形式を抽出する正規表現を生成する。未指定時は従来の `#123` 形式。 */
+export const buildLinkedIssueReferencePattern = (
+  issueKeyPrefix?: string | null,
+): RegExp => {
+  const prefix = String(issueKeyPrefix ?? "").trim();
+  if (!prefix) return new RegExp(LINKED_ISSUE_REFERENCE_PATTERN.source, "gi");
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(
+    `\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs|issue)\\s*:?\\s+${escaped}-(\\d+)\\b`,
+    "gi",
+  );
+};
+
 export const DEFAULT_MAX_CHANGED_FILES = 12;
 export const DEFAULT_MAX_CHANGED_LINES = 400;
 export const DEFAULT_MAX_REVIEW_ITERATIONS = 3;

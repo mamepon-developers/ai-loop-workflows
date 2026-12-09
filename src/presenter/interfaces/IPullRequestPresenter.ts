@@ -25,6 +25,7 @@ export type ProjectIntegrationPrRenderInputDto = {
   readonly template?: Partial<PullRequestTemplateDto>;
   readonly repoRoot?: string;
   readonly locale?: SupportedLocale;
+  readonly issueKeyPrefix?: string;
 };
 export interface IPullRequestPresenter {
   renderTitle(
@@ -41,6 +42,7 @@ export interface IPullRequestPresenter {
     body: string,
     issueNumber: IssueNumber,
     keyword?: "Refs" | "Closes",
+    issueKeyPrefix?: string,
   ): string;
   renderIssuePr(
     input: {
@@ -52,6 +54,7 @@ export interface IPullRequestPresenter {
       readonly template?: Partial<PullRequestTemplateDto>;
       readonly repoRoot?: string;
       readonly locale?: SupportedLocale;
+      readonly issueKeyPrefix?: string;
     },
     locale?: SupportedLocale,
   ): { readonly title: string; readonly body: string };

@@ -300,6 +300,12 @@ export class ConfigLogic implements IConfigLogic {
     return out;
   }
 
+  normalizeIssueKeyPrefix(raw: unknown): string {
+    if (typeof raw !== "string") return "";
+    const v = raw.trim().replace(/-+$/, "");
+    return /^[A-Za-z][A-Za-z0-9_]*$/.test(v) ? v : "";
+  }
+
   normalizeConfig(
     raw: Readonly<Record<string, unknown>> = {},
   ): AiLoopConfigDto {
@@ -318,6 +324,7 @@ export class ConfigLogic implements IConfigLogic {
     return {
       aiLabel: new LabelName(trimmed(s.aiLabel, DEFAULT_AI_LABEL)),
       language,
+      issueKeyPrefix: this.normalizeIssueKeyPrefix(s.issueKeyPrefix),
       locale,
       anthropic: {
         oidc: {

@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { LINKED_ISSUE_REFERENCE_PATTERN } from "../core/entities/constants/index.ts";
+import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
+import { IssueNumber } from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
+import type { IPrMergeLogic } from "../src/logic/interfaces/IPrMergeLogic.ts";
+import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   ensureLinkedIssueReference,
   extractLinkedIssueNumber,
@@ -90,5 +101,121 @@ describe("ensureLinkedIssueReference stays aligned with extractLinkedIssueNumber
       ensureLinkedIssueReference("Closes: #72", 72, "Refs"),
       "Closes: #72",
     );
+  });
+});
+
+describe("issueKeyPrefix（外部チケットキー）", () => {
+  const logic = (): IPrMergeLogic =>
+    createContainer({}).get<IPrMergeLogic>(DI_TYPES.PrMergeLogic);
+  const presenter = (): IPullRequestPresenter =>
+    createContainer({}).get<IPullRequestPresenter>(
+      DI_TYPES.PullRequestPresenter,
+    );
+
+  it("ConfigLogic が issueKeyPrefix を正規化する", () => {
+    const c = createContainer({}).get<IConfigLogic>(DI_TYPES.ConfigLogic);
+    const f = (v?: unknown) =>
+      c.normalizeConfig(v === undefined ? {} : { issueKeyPrefix: v })
+        .issueKeyPrefix;
+    assert.equal(f(), "");
+    assert.equal(f("PROJ"), "PROJ");
+    assert.equal(f(" PROJ- "), "PROJ");
+    assert.equal(f("proj_1-"), "proj_1");
+    for (const bad of ["1PROJ", "PR OJ", "#", "PROJ!", 5, null])
+      assert.equal(f(bad), "", String(bad));
+    assert.deepEqual(
+      Object.keys(
+        JSON.parse(c.buildPromptRepoConfigJson(c.normalizeConfig({}))),
+      ).sort(),
+      ["aiLabel", "commands", "guardrails", "language"],
+    );
+  });
+
+  it("extractLinkedIssueNumber は prefix 指定時に PROJ-n のみ抽出する", () => {
+    const l = logic();
+    assert.equal(
+      l.extractLinkedIssueNumber("Refs PROJ-123", "PROJ")?.getValue(),
+      123,
+    );
+    assert.equal(
+      l.extractLinkedIssueNumber("closes: proj-45", "PROJ")?.getValue(),
+      45,
+    );
+    assert.equal(l.extractLinkedIssueNumber("Refs #45", "PROJ"), null);
+    assert.equal(l.extractLinkedIssueNumber("Refs PROJ-0", "PROJ"), null);
+    assert.equal(
+      l
+        .extractLinkedIssueNumber("Refs PROJ-0\nFixes PROJ-7", "PROJ")
+        ?.getValue(),
+      7,
+    );
+    assert.equal(l.extractLinkedIssueNumber("Refs #9", "")?.getValue(), 9);
+    assert.equal(l.extractLinkedIssueNumber("Refs #9")?.getValue(), 9);
+  });
+
+  it("ensureLinkedIssueReference は prefix 指定時に PROJ-n を先頭へ保証する", () => {
+    const p = presenter(),
+      n = new IssueNumber(123);
+    assert.equal(p.ensureLinkedIssueReference("body", n), "Refs #123\n\nbody");
+    assert.equal(
+      p.ensureLinkedIssueReference("body", n, "Closes", "PROJ"),
+      "Closes PROJ-123\n\nbody",
+    );
+    assert.equal(
+      p.ensureLinkedIssueReference("Refs PROJ-123\nx", n, "Refs", "PROJ"),
+      "Refs PROJ-123\nx",
+    );
+    assert.equal(
+      p.ensureLinkedIssueReference("Refs #123", n, "Refs", "PROJ"),
+      "Refs PROJ-123\n\nRefs #123",
+    );
+  });
+
+  it("loadDeployAndDiscoverContext のコミットメッセージ抽出が prefix に従う", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ai-loop-prefix-"));
+    const run = async (prefix: string, message: string) => {
+      const eventPath = join(dir, "event.json"),
+        configPath = join(dir, "config.json");
+      writeFileSync(eventPath, JSON.stringify({ head_commit: { message } }));
+      writeFileSync(configPath, JSON.stringify({ issueKeyPrefix: prefix }));
+      const fetched: string[] = [];
+      const container = createContainer({
+        GITHUB_REPOSITORY: "mamepon-developers/toheros",
+        GITHUB_EVENT_PATH: eventPath,
+        STAGE_CONFIG_PATH: configPath,
+      });
+      container
+        .rebind<IGitHubHttpClient>(DI_TYPES.GitHubHttpClient)
+        .toConstantValue({
+          async rest<T>(path: string): Promise<T> {
+            const m = path.match(/\/issues\/(\d+)(?:\?|$)/);
+            if (m) {
+              fetched.push(m[1]);
+              return {
+                number: Number(m[1]),
+                state: "open",
+                title: "t",
+                body: "",
+                labels: [],
+              } as T;
+            }
+            return [] as T;
+          },
+          async graphql<T>(): Promise<T> {
+            return {} as T;
+          },
+        });
+      await container
+        .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
+        .loadDeployAndDiscoverContext();
+      return fetched;
+    };
+    try {
+      assert.deepEqual(await run("PROJ", "feat: task (#45)"), []);
+      assert.deepEqual(await run("PROJ", "feat: PROJ-12 task (#45)"), ["12"]);
+      assert.deepEqual(await run("", "feat: task (#45)"), ["45"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
