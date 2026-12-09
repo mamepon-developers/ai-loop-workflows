@@ -5,7 +5,11 @@ import {
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_READONLY,
 } from "../../../core/entities/constants/index.ts";
-import type { ITemplateRenderer } from "../../../core/entities/utility/index.ts";
+import {
+  type ITemplateRenderer,
+  snapshotGitConfig,
+  warnRestoredGitPaths,
+} from "../../../core/entities/utility/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
   ClaudeCliSetupFn,
@@ -265,6 +269,9 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     const cwd = req.cwd ?? process.cwd();
     this.ensureCliReady();
     const auth = await this.oidcAuth.prepareAuthEnv(req.oidcConfig);
+    // エージェントによる Git 設定・フックの改ざん（後続の git commit / push で GH_TOKEN を持つ
+    // 親プロセスに任意コードを実行させる経路）を、終了後に元へ戻す。
+    const gitGuard = snapshotGitConfig(cwd);
     try {
       const res = await this.runProcess(
         "claude",
@@ -284,6 +291,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
         );
     } finally {
       auth.cleanup();
+      warnRestoredGitPaths("claude-agent", gitGuard.restore());
     }
   }
 }

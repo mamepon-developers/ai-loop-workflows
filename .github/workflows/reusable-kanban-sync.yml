@@ -68,6 +68,7 @@ jobs:
       - name: Checkout Caller Repository Config
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           token: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT || github.token }}
           sparse-checkout: |
             .github

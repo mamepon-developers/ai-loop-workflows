@@ -388,6 +388,19 @@ export class PrMergeLogic implements IPrMergeLogic {
       ? { allowed: true, reason: "Safe." }
       : { allowed: false, reason: msg.anthropicAuthMissingReason };
   }
+  findProtectedPathChanges(
+    nameOnlyDiffOutput: string,
+    protectedGlobs: readonly string[],
+  ): readonly string[] {
+    return String(nameOnlyDiffOutput ?? "")
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(
+        (f) =>
+          f !== "" &&
+          this.diffGuardrailLogic.matchesAnyGlob(f, protectedGlobs).length > 0,
+      );
+  }
   hasUnresolvedConflictMarkers(content: string): boolean {
     return /^(?:<{7}|={7}|>{7})(?:\s|$)/m.test(String(content ?? ""));
   }

@@ -125,6 +125,7 @@ function buildHarness(opts?: {
         state: "CHANGES_REQUESTED",
         body: "Fix",
         submitted_at: "2026-12-09T00:00:00Z",
+        author_association: "MEMBER",
         user: { login: "rev" },
       },
     ],

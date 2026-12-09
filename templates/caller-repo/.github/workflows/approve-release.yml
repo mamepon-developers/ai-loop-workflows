@@ -14,7 +14,10 @@ permissions:
 
 jobs:
   call-approve-release:
+    # セキュリティ: Public リポジトリでは誰でもレビューを送信できるため、書き込み権限を持つ
+    # OWNER / MEMBER / COLLABORATOR のレビューのみを受け付ける（外部ユーザーによる起動を防止）。
     if: >-
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association) &&
       github.event.review.state == 'approved' &&
       (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
     uses: mamepon-developers/toheros/.github/workflows/reusable-approve-release.yml@develop

@@ -94,6 +94,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     container
       .rebind<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .toConstantValue({
+        rejectUntrustedReviewTrigger: () => null,
         loadSyncKanbanContext: async () => ({ tag: "sync-kanban" }) as never,
         loadResolveCacheContext: async () =>
           ({ tag: "resolve-cache" }) as never,

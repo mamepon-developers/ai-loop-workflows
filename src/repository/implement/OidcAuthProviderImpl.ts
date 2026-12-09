@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { injectable } from "inversify";
 import { MS_PER_SECOND } from "../../../core/entities/constants/index.ts";
+import { sanitizeEnvForUntrusted } from "../../../core/entities/utility/index.ts";
 import type {
   OidcConfigDto,
   PreparedClaudeAuthEnvDto,
@@ -148,7 +149,9 @@ export class OidcAuthProviderImpl implements IOidcAuthProvider {
     baseEnv: NodeJS.ProcessEnv = process.env,
   ): Promise<PreparedClaudeAuthEnvDto> {
     const resolved = this.resolveAuth(baseEnv, configOidc);
-    const childEnv: NodeJS.ProcessEnv = { ...baseEnv };
+    // Claude Code（Bash を実行し得る AI エージェント）へは GitHub トークン・PAT・OIDC 発行用トークン・
+    // デプロイ鍵などを引き継がない。Anthropic 認証に必要な値のみ以下で明示的に付与する。
+    const childEnv: NodeJS.ProcessEnv = sanitizeEnvForUntrusted(baseEnv);
     if (resolved.mode === "api-key") {
       childEnv.ANTHROPIC_API_KEY = resolved.apiKey;
       return { env: childEnv, cleanup: () => {} };

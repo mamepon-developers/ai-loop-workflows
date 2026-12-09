@@ -66,6 +66,42 @@ export const DEFAULT_PROTECTED_GLOBS: readonly string[] = [
   "package-lock.json",
 ];
 
+/**
+ * プロンプト入力・レビュー起動として信頼する GitHub の `author_association`。
+ * Public リポジトリでは誰でもコメント／レビューを投稿できるため、書き込み権限を持つ
+ * OWNER / MEMBER / COLLABORATOR 以外の入力は AI エージェントへ渡さない（プロンプトインジェクション対策）。
+ */
+export const TRUSTED_AUTHOR_ASSOCIATIONS: readonly string[] = [
+  "OWNER",
+  "MEMBER",
+  "COLLABORATOR",
+];
+
+/**
+ * AI エージェント（Claude Code CLI）および AI が生成したコードを実行する品質ゲート等の
+ * 子プロセスへ引き継がない機微な環境変数名（完全一致）。
+ */
+export const SENSITIVE_ENV_KEYS: readonly string[] = [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "PROJECT_PAT",
+  "GH_APP_PRIVATE_KEY",
+  "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_URL",
+  "ACTIONS_RUNTIME_TOKEN",
+  "ACTIONS_RUNTIME_URL",
+  "ACTIONS_CACHE_URL",
+  "ACTIONS_RESULTS_URL",
+  "DEPLOY_SSH_HOST",
+  "DEPLOY_SSH_USER",
+  "DEPLOY_SSH_KEY",
+  "DEPLOY_SSH_COMMAND",
+];
+
+/** 名前の末尾がこれらに一致する環境変数も機微情報として除去する（例: `NPM_TOKEN`, `FOO_SECRET`）。 */
+export const SENSITIVE_ENV_SUFFIX_PATTERN =
+  /(?:^|_)(?:TOKEN|PAT|SECRET|PASSWORD|PRIVATE_KEY)$/i;
+
 export const CLAUDE_TOOLS_READONLY = "Read,Glob,Grep";
 export const CLAUDE_TOOLS_NONE = "";
 export const CLAUDE_TOOLS_JUDGE = "Read,Grep";

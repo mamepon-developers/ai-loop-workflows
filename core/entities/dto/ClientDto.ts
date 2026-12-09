@@ -113,6 +113,8 @@ export interface ClientIssueEventDto {
 export interface ClientIssueCommentDto {
   readonly body?: string | null;
   readonly created_at?: string;
+  /** GitHub の `author_association`（OWNER / MEMBER / COLLABORATOR / CONTRIBUTOR / NONE 等）。 */
+  readonly author_association?: string | null;
   readonly user?: {
     readonly login?: string | null;
     readonly type?: string | null;
@@ -149,6 +151,7 @@ export interface ClientPullRequestReviewDto {
   readonly body?: string | null;
   readonly submitted_at?: string | null;
   readonly html_url?: string | null;
+  readonly author_association?: string | null;
   readonly user?: {
     readonly login?: string | null;
     readonly type?: string | null;
@@ -164,6 +167,7 @@ export interface ClientReviewCommentDto {
   readonly original_line?: number | null;
   readonly diff_hunk?: string | null;
   readonly body: string;
+  readonly author_association?: string | null;
   readonly user?: {
     readonly login?: string | null;
     readonly type?: string | null;
@@ -202,4 +206,14 @@ export interface ClientEventPayloadDto {
   readonly pull_request?: ClientEventPullRequestDto;
   readonly repository?: { readonly default_branch?: string };
   readonly head_commit?: { readonly message?: string };
+  /** `pull_request_review` イベント時のレビュー情報。 */
+  readonly review?: {
+    readonly id?: number;
+    readonly state?: string | null;
+    readonly author_association?: string | null;
+    readonly user?: {
+      readonly login?: string | null;
+      readonly type?: string | null;
+    };
+  };
 }
