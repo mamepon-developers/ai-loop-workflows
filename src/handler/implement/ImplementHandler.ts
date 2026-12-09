@@ -185,10 +185,16 @@ export class ImplementHandler implements IImplementHandler {
           OUTPUT_LANGUAGE: config.language,
         },
       });
-      this.shell.runQualityGates(config.commands, {
-        restoreFormatterChanges: true,
-        cwd: ctx.cwd,
-      });
+      // 品質ゲート失敗でも、変更があれば PR を作成・更新したうえで Wait にする。
+      let qualityGateError: unknown = null;
+      try {
+        this.shell.runQualityGates(config.commands, {
+          restoreFormatterChanges: true,
+          cwd: ctx.cwd,
+        });
+      } catch (gateErr) {
+        qualityGateError = gateErr;
+      }
       if (
         !this.shell.capture("git status --porcelain", { cwd: ctx.cwd }).trim()
       )
@@ -212,7 +218,7 @@ export class ImplementHandler implements IImplementHandler {
       let workingBody = currentBody;
       const unchecked =
         this.issuePresenter.extractUncheckedChecklist(workingBody);
-      if (unchecked.length > 0) {
+      if (unchecked.length > 0 && qualityGateError === null) {
         const check = await this.claudeRepo.runJson<AcceptanceJson>({
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
@@ -363,6 +369,8 @@ export class ImplementHandler implements IImplementHandler {
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
+      // PR 作成後に例外を投げ、catch 側で Wait 同期 + Wait コメント + fail を行う（InReview へは同期しない）。
+      if (qualityGateError !== null) throw qualityGateError;
       const reviewers = [
         ...(resume?.targetReview.user?.login
           ? [resume.targetReview.user.login]
