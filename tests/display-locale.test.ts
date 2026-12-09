@@ -19,8 +19,18 @@ describe("DisplayLocale VO and ConfigLogic.resolveDisplayLocale (#307)", () => {
     DI_TYPES.ConfigLogic,
   );
 
-  it("accepts only ja and en in DisplayLocale VO and throws on invalid values", () => {
-    assert.deepEqual(DISPLAY_LOCALE_VALUES, ["ja", "en"]);
+  it("accepts only supported locales in DisplayLocale VO and throws on invalid values", () => {
+    assert.deepEqual(DISPLAY_LOCALE_VALUES, [
+      "ja",
+      "en",
+      "zh-CN",
+      "zh-TW",
+      "es",
+      "fr",
+      "de",
+      "ko",
+      "pt",
+    ]);
     assert.equal(DEFAULT_DISPLAY_LOCALE, "ja");
     assert.equal(DisplayLocale.Ja.getValue(), "ja");
     assert.equal(DisplayLocale.En.getValue(), "en");
@@ -29,7 +39,7 @@ describe("DisplayLocale VO and ConfigLogic.resolveDisplayLocale (#307)", () => {
     assert.equal(new DisplayLocale("ja").equals(DisplayLocale.Ja), true);
     assert.equal(DisplayLocale.from("en").equals(DisplayLocale.En), true);
 
-    for (const invalid of ["fr", "JA", "", null, undefined, 123]) {
+    for (const invalid of ["it", "JA", "", null, undefined, 123]) {
       assert.throws(
         () => new DisplayLocale(invalid as DisplayLocaleValue),
         RangeError,
@@ -38,7 +48,7 @@ describe("DisplayLocale VO and ConfigLogic.resolveDisplayLocale (#307)", () => {
     }
   });
 
-  it("resolves Japanese variants to ja and all other non-empty languages to en", () => {
+  it("resolves Japanese variants to ja, known languages to their locales and other non-empty languages to en", () => {
     for (const jaInput of [
       "Japanese",
       "japanese",
@@ -52,10 +62,23 @@ describe("DisplayLocale VO and ConfigLogic.resolveDisplayLocale (#307)", () => {
       assert.equal(resolved.equals(DisplayLocale.Ja), true);
     }
 
-    for (const enInput of ["English", "en", "en-US", "French", "Spanish"]) {
+    for (const enInput of ["English", "en", "en-US", "Italian", "Javanese"]) {
       const resolved = configLogic.resolveDisplayLocale(enInput);
       assert.equal(resolved.getValue(), "en", `expected en for ${enInput}`);
       assert.equal(resolved.equals(DisplayLocale.En), true);
+    }
+
+    for (const [input, expected] of [
+      ["French", "fr"],
+      ["Spanish", "es"],
+    ] as const) {
+      const resolved = configLogic.resolveDisplayLocale(input);
+      assert.equal(
+        resolved.getValue(),
+        expected,
+        `expected ${expected} for ${input}`,
+      );
+      assert.equal(resolved.equals(DisplayLocale.from(expected)), true);
     }
   });
 
@@ -78,6 +101,6 @@ describe("DisplayLocale VO and ConfigLogic.resolveDisplayLocale (#307)", () => {
 
     const french = configLogic.normalizeConfig({ language: "French" });
     assert.equal(french.language, "French");
-    assert.equal(french.locale, "en");
+    assert.equal(french.locale, "fr");
   });
 });
