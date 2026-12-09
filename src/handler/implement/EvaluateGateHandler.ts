@@ -2,10 +2,10 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_JUDGE,
+  getMessages,
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
-import { getMessages } from "../../../core/entities/i18n/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
 import { shellQuote } from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
