@@ -2,11 +2,11 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
+  getMessages,
   LABEL_HUMAN_DECISION_REQUIRED,
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
-import { getMessages } from "../../../core/entities/i18n/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -131,6 +131,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             aiLabel: config.aiLabel,
             hasParent: l.hasParent,
             subIssueCount: l.subIssueCount,
+            locale,
           });
         if (!recheck.eligible)
           return ok(ErrorCode.Success, {

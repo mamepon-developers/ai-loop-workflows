@@ -2,6 +2,7 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
+  getMessages,
   LABEL_AI_DISCOVERED,
 } from "../../../core/entities/constants/index.ts";
 import {
@@ -10,7 +11,6 @@ import {
   type LogicResult,
   ok,
 } from "../../../core/entities/errors/index.ts";
-import { getMessages } from "../../../core/entities/i18n/index.ts";
 import {
   type IShellExecutor,
   shellQuote,
