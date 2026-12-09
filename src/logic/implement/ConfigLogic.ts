@@ -368,6 +368,7 @@ export class ConfigLogic implements IConfigLogic {
           typeof mb === "number" && Number.isInteger(mb) && mb >= 0
             ? mb
             : DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
+        discoverOnPush: bool(l.discoverOnPush, true),
         focusAreas: strArr(l.focusAreas, []),
       },
       branches: this.normalizeBranches(rec(s.branches)),

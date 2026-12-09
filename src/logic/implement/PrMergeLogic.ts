@@ -398,6 +398,11 @@ export class PrMergeLogic implements IPrMergeLogic {
   >[0]): DiscoveryQuotaDecisionDto {
     if (loopConfig.enabled === false)
       return { shouldDiscover: false, reason: "Discovery disabled." };
+    if (loopConfig.discoverOnPush === false && discoverOnly !== true)
+      return {
+        shouldDiscover: false,
+        reason: "Discovery on push disabled (loop.discoverOnPush: false).",
+      };
     if (
       (discoverOnly !== undefined || releasedCount !== undefined) &&
       discoverOnly !== true &&

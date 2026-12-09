@@ -60,6 +60,39 @@ describe("PrMergeLogic.evaluateDiscoveryQuota discovery trigger (discoverOnly / 
     );
   });
 
+  it("discoverOnPush: false では通常デプロイ時に探索せず discoverOnly 時のみ探索する", () => {
+    const cfg = { ...loopConfig, discoverOnPush: false };
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig: cfg,
+        openAiBacklogCount: 0,
+        discoverOnly: false,
+        releasedCount: 1,
+      }).shouldDiscover,
+      false,
+    );
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig: cfg,
+        openAiBacklogCount: 0,
+        discoverOnly: true,
+      }).shouldDiscover,
+      true,
+    );
+  });
+
+  it("discoverOnPush 既定（true）では従来どおり released があれば探索する", () => {
+    assert.equal(
+      logic.evaluateDiscoveryQuota({
+        loopConfig: { ...loopConfig, discoverOnPush: true },
+        openAiBacklogCount: 0,
+        discoverOnly: false,
+        releasedCount: 1,
+      }).shouldDiscover,
+      true,
+    );
+  });
+
   it("does not discover when discoverOnly is false and releasedCount is 0", () => {
     assert.equal(
       logic.evaluateDiscoveryQuota({

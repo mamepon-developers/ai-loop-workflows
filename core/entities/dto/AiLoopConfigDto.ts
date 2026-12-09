@@ -75,6 +75,8 @@ export interface AnthropicConfigDto {
 export interface LoopConfigDto {
   readonly enabled: boolean;
   readonly maxOpenAiBacklogIssues: number;
+  /** push（通常デプロイ）ごとに探索するか。`false` 時は `discoverOnly` 実行時のみ探索（既定 `true`）。 */
+  readonly discoverOnPush?: boolean;
   readonly focusAreas: readonly string[];
 }
 
