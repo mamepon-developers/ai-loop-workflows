@@ -20,10 +20,10 @@ permissions:
 # 更新時は uses: の @ref と orchestrator-ref を同じタグ（またはコミット SHA）に揃えて変更する。
 jobs:
   call-deploy-and-loop:
-    uses: mamepon-developers/toheros/.github/workflows/reusable-deploy-and-loop.yml@v2.1.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-deploy-and-loop.yml@v1.0.0
     with:
       orchestrator-repo: "mamepon-developers/toheros"
-      orchestrator-ref: "v2.1.0"
+      orchestrator-ref: "v1.0.0"
       discover-only: ${{ inputs.discover_only || false }}
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
