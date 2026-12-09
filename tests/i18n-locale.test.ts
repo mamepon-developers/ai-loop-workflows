@@ -32,11 +32,22 @@ function collectTsFiles(dir: string): string[] {
 
 describe("core/entities/i18n Locale resolution", () => {
   it("exports supported locales and defaults to ja", () => {
-    assert.deepEqual(SUPPORTED_LOCALES, ["ja", "en"]);
+    assert.deepEqual(SUPPORTED_LOCALES, [
+      "ja",
+      "en",
+      "zh-CN",
+      "zh-TW",
+      "es",
+      "fr",
+      "de",
+      "ko",
+      "pt",
+    ]);
     assert.equal(DEFAULT_LOCALE, "ja");
     assert.equal(isSupportedLocale("ja"), true);
     assert.equal(isSupportedLocale("en"), true);
-    assert.equal(isSupportedLocale("fr"), false);
+    assert.equal(isSupportedLocale("fr"), true);
+    assert.equal(isSupportedLocale("it"), false);
   });
 
   it("prioritizes explicit valid locale over language", () => {
@@ -67,15 +78,24 @@ describe("core/entities/i18n Locale resolution", () => {
       "en",
       "en-US",
       "en_GB",
-      "French",
-      "Spanish",
-      "Chinese",
+      "Italian",
       "Javanese",
     ]) {
       assert.equal(
         resolveLocale(undefined, lang),
         "en",
         `expected en for ${lang}`,
+      );
+    }
+    for (const [lang, expected] of [
+      ["French", "fr"],
+      ["Spanish", "es"],
+      ["Chinese", "zh-CN"],
+    ] as const) {
+      assert.equal(
+        resolveLocale(undefined, lang),
+        expected,
+        `expected ${expected} for ${lang}`,
       );
     }
   });
@@ -87,7 +107,7 @@ describe("core/entities/i18n Locale resolution", () => {
   });
 
   it("ignores invalid explicit locale values and falls back to language derivation", () => {
-    for (const invalid of ["fr", "de", "", "   ", 123, true, {}, []]) {
+    for (const invalid of ["it", "xx", "", "   ", 123, true, {}, []]) {
       assert.equal(resolveLocale(invalid, "English"), "en");
       assert.equal(resolveLocale(invalid, "Japanese"), "ja");
       assert.equal(resolveLocale(invalid, undefined), "ja");
@@ -109,8 +129,12 @@ describe("ConfigLogic locale and default project integration PR title", () => {
       "ja",
     );
     assert.equal(
-      normalizeConfig({ language: "English", locale: "fr" }).locale,
+      normalizeConfig({ language: "English", locale: "it" }).locale,
       "en",
+    );
+    assert.equal(
+      normalizeConfig({ language: "English", locale: "fr" }).locale,
+      "fr",
     );
   });
 

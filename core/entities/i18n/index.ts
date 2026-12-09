@@ -1,6 +1,8 @@
 import {
   DEFAULT_LOCALE,
   isSupportedLocale,
+  localeToLanguageName,
+  parseLocaleAlias,
   resolveLocale,
   SUPPORTED_LOCALES,
   type SupportedLocale,
@@ -14,14 +16,22 @@ export {
   enMessages,
   isSupportedLocale,
   jaMessages,
+  localeToLanguageName,
   type MessageCatalog,
+  parseLocaleAlias,
   resolveLocale,
   SUPPORTED_LOCALES,
   type SupportedLocale,
 };
 
+/** カタログ登録済みのロケール。未登録のロケールは `en` へ代替する。 */
+const LOCALE_CATALOGS: Partial<Record<SupportedLocale, MessageCatalog>> = {
+  ja: jaMessages,
+  en: enMessages,
+};
+
 export function getMessages(
   locale: SupportedLocale = DEFAULT_LOCALE,
 ): MessageCatalog {
-  return locale === "en" ? enMessages : jaMessages;
+  return LOCALE_CATALOGS[locale] ?? enMessages;
 }
