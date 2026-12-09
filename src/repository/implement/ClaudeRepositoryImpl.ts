@@ -163,6 +163,15 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
     }
   }
 
+  private buildModelEffortArgs(req: ClaudeInvocationRequestDto): string[] {
+    const extra: string[] = [];
+    const model = req.model?.trim();
+    if (model) extra.push("--model", model);
+    const effort = req.effort?.trim();
+    if (effort) extra.push("--effort", effort);
+    return extra;
+  }
+
   async runJson<T = Record<string, unknown>>(
     req: ClaudeInvocationRequestDto,
   ): Promise<T> {
@@ -182,6 +191,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
           allowedTools,
           "--max-turns",
           String(maxTurns),
+          ...this.buildModelEffortArgs(req),
           "--output-format",
           "json",
         ],
@@ -214,6 +224,7 @@ export class ClaudeRepositoryImpl implements IClaudeRepository {
           allowedTools,
           "--max-turns",
           String(maxTurns),
+          ...this.buildModelEffortArgs(req),
         ],
         { cwd, env: auth.env, inheritStdio: true },
       );

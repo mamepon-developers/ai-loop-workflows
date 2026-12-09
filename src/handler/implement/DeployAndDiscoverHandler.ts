@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
   getMessages,
@@ -20,6 +21,7 @@ import {
   KanbanStatus,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
@@ -34,6 +36,7 @@ import type {
 @injectable()
 export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
     @inject(DI_TYPES.ClaudeRepository)
     private readonly claudeRepo: IClaudeRepository,
@@ -138,15 +141,16 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
       promptFileName: "issue-discoverer.md",
       allowedTools: CLAUDE_TOOLS_READONLY,
       maxTurns: CLAUDE_MAX_TURNS.ISSUE_DISCOVERER,
+      model:
+        config.anthropic.models?.issueDiscoverer ??
+        CLAUDE_DEFAULT_MODELS.issueDiscoverer,
+      effort: config.anthropic.efforts?.issueDiscoverer,
       oidcConfig: config.anthropic.oidc,
       cwd: ctx.cwd,
       variables: {
         FOCUS_AREAS:
           config.loop.focusAreas.join(", ") || msg.discoveryDefaultFocusAreas,
-        REPO_CONFIG_JSON: JSON.stringify({
-          ...config,
-          aiLabel: config.aiLabel.getValue(),
-        }),
+        REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
         RECENT_ISSUES_LIST:
           ctx.recentIssueTitles.map((t) => `- ${t}`).join("\n") || msg.none,
         OUTPUT_LANGUAGE: config.language,

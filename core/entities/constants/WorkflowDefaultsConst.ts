@@ -71,6 +71,24 @@ export const CLAUDE_MAX_TURNS = {
   ISSUE_DISCOVERER: 12,
 } as const;
 
+export const CLAUDE_DEFAULT_MODELS = {
+  specWriter: "sonnet",
+  projectDecomposer: "sonnet",
+  implementer: "sonnet",
+  prReviser: "sonnet",
+  conflictResolver: "sonnet",
+  reviewJudge: "sonnet",
+  acceptanceChecker: "haiku",
+  revisionSummarizer: "haiku",
+  issueDiscoverer: "haiku",
+} as const;
+
+export type ClaudeRoleKey = keyof typeof CLAUDE_DEFAULT_MODELS;
+
+export const CLAUDE_ROLE_KEYS = Object.keys(
+  CLAUDE_DEFAULT_MODELS,
+) as readonly ClaudeRoleKey[];
+
 export const RETRYABLE_HTTP_STATUS_CODES = [
   408, 429, 500, 502, 503, 504,
 ] as const;

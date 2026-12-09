@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   getMessages,
@@ -16,6 +17,7 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -33,6 +35,7 @@ import type {
 @injectable()
 export class PromoteReleaseHandler implements IPromoteReleaseHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
     @inject(DI_TYPES.DiffGuardrailLogic)
     private readonly diffGuardrailLogic: IDiffGuardrailLogic,
@@ -228,6 +231,10 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           promptFileName: "conflict-resolver.md",
           allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
           maxTurns: CLAUDE_MAX_TURNS.CONFLICT_RESOLVER,
+          model:
+            config.anthropic.models?.conflictResolver ??
+            CLAUDE_DEFAULT_MODELS.conflictResolver,
+          effort: config.anthropic.efforts?.conflictResolver,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {
@@ -239,10 +246,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
             CONFLICTED_FILES_LIST: conflicted
               .map((f) => `- \`${f}\``)
               .join("\n"),
-            REPO_CONFIG_JSON: JSON.stringify({
-              ...config,
-              aiLabel: config.aiLabel.getValue(),
-            }),
+            REPO_CONFIG_JSON:
+              this.configLogic.buildPromptRepoConfigJson(config),
             OUTPUT_LANGUAGE: config.language,
           },
         });

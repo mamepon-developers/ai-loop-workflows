@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_JUDGE,
   getMessages,
@@ -146,6 +147,10 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           promptFileName: "review-judge.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
+          model:
+            config.anthropic.models?.reviewJudge ??
+            CLAUDE_DEFAULT_MODELS.reviewJudge,
+          effort: config.anthropic.efforts?.reviewJudge,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {

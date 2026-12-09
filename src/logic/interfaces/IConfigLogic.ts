@@ -33,4 +33,5 @@ export interface IConfigLogic {
     raw?: Readonly<Record<string, unknown>>,
     locale?: SupportedLocale,
   ): PullRequestTemplatesDto;
+  buildPromptRepoConfigJson(config: AiLoopConfigDto): string;
 }
