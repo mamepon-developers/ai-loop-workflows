@@ -173,6 +173,7 @@ export class ImplementHandler implements IImplementHandler {
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,
           CMD_TEST: config.commands.test,
+          OUTPUT_LANGUAGE: config.language,
         },
       });
       this.shell.runQualityGates(config.commands, {
@@ -221,6 +222,7 @@ export class ImplementHandler implements IImplementHandler {
                 cwd: ctx.cwd,
               })
               .slice(0, 35_000),
+            OUTPUT_LANGUAGE: config.language,
           },
         });
         workingBody = this.issuePresenter.applyVerifiedChecklist(

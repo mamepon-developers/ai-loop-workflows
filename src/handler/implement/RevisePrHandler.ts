@@ -139,6 +139,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,
           CMD_TEST: config.commands.test,
+          OUTPUT_LANGUAGE: config.language,
         },
       });
       this.shell.runQualityGates(config.commands, {
