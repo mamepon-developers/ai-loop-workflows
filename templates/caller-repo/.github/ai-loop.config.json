@@ -1,6 +1,7 @@
 {
   "aiLabel": "AI",
   "language": "Japanese",
+  "locale": "ja",
   "board": {
     "owner": "<github-owner>",
     "projectNumber": 1,
