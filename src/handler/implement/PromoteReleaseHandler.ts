@@ -149,12 +149,23 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       locale,
     });
     if (!promo.shouldPromote) {
-      if (promo.escalateToWait && linkedIssue)
+      if (promo.escalateToWait && linkedIssue) {
         await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
           status: KanbanStatus.Wait,
         });
+        await this.issuePresenter.postWaitComment(
+          repo,
+          linkedIssue.issueNumber,
+          m.promoteHoldWaitReason(
+            prNum.getValue(),
+            promo.reason,
+            m.runLogSuffix(ctx.runUrl),
+          ),
+          locale,
+        );
+      }
       return ok(ErrorCode.Success, {
         outcome: promo.escalateToWait ? "escalated_wait" : "skipped",
         rebased: false,
@@ -170,18 +181,24 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     });
     if (action.action === "escalate_wait")
       return this.escalateWait(ctx, action.reason);
+    let directMergeError = "";
     if (action.action === "merge_direct") {
       try {
         await this.prPresenter.squashMerge(repo, prNum);
         return this.finalizeMerged(ctx, false);
-      } catch {
+      } catch (err) {
+        directMergeError = err instanceof Error ? err.message : String(err);
         if (!config.guardrails.autoRebaseOnConflict)
           return this.escalateWait(
             ctx,
-            m.promoteDirectMergeFailedNoRebaseReason,
+            `${m.promoteDirectMergeFailedNoRebaseReason} (${directMergeError})`,
           );
       }
     }
+    const withDirectError = (msg: string): string =>
+      directMergeError
+        ? `${msg} (direct merge error: ${directMergeError})`
+        : msg;
     const baseRef = pr.baseBranch.getValue(),
       headRef = pr.headBranch.getValue();
     try {
@@ -221,7 +238,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           } catch {
             /* ignore */
           }
-          return this.escalateWait(ctx, allow.reason);
+          return this.escalateWait(ctx, withDirectError(allow.reason));
         }
         this.shell.setupPackageManager(
           { packageManager: config.packageManager, commands: config.commands },
@@ -301,7 +318,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       }
       return this.escalateWait(
         ctx,
-        err instanceof Error ? err.message : String(err),
+        withDirectError(err instanceof Error ? err.message : String(err)),
       );
     }
   }
