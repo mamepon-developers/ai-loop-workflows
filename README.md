@@ -785,7 +785,7 @@ gh secret list   --repo "$TARGET_REPO"
   // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
 
-  // string (default: "Japanese") — Claude が生成する Issue / PR / 監査応答の自然文言語（例: "English"）
+  // string (default: "Japanese") — Claude の自然文出力言語（{{OUTPUT_LANGUAGE}}）とエンジン定型文の表示ロケールを決める設定（Japanese / ja / 日本語 → ja、それ以外 → en）
   "language": "Japanese",
 
   // "ja" | "en" (任意 / default: language から導出、両方未指定時は "ja") — エンジン定型文・内蔵テンプレートの表示ロケール
@@ -987,10 +987,10 @@ gh secret list   --repo "$TARGET_REPO"
   - `locale` を省略した場合は `language` から自動導出されます（`Japanese` / `日本語` / `ja` / `ja-JP` は `ja`、`English` / `en` / `en-US` を含むそれ以外の言語指定は `en`）。
   - `locale`・`language` の両方を省略した場合の既定値は `ja`（`language: "Japanese"`, `locale: "ja"`）です。また、`locale: "en"` かつ `pullRequest.projectIntegration.titleTemplate` 未指定時は英語の既定統合 PR タイトルが使われます。
 - **Claude の応答言語**: 全 9 種のプロンプト（仕様作成・Project 分割・実装・検収・関門②監査・手直し・手直し要約・競合解消・次タスク探索）に `{{OUTPUT_LANGUAGE}}` として `language` の値が渡され、Claude の自然文応答は `language` に従います（JSON キー名や既存コードの識別子・コメント言語は変更しません）。
-- **ロケール別テンプレートの配置**: 内蔵のロケール別 Markdown テンプレートは `templates/locales/<locale>/**`（英語版は `templates/locales/en/github/**`）に配置されています。英語で運用する導入先リポジトリ向けの手動仕様書 Issue テンプレートも `templates/locales/en/caller-repo/.github/ISSUE_TEMPLATE/task-spec.md` に用意しているため、必要に応じて `.github/ISSUE_TEMPLATE/task-spec.md` にコピーして利用できます。
+- **ロケール別テンプレートの配置**: 内蔵のロケール別 Markdown テンプレートは `templates/locales/<locale>/**`（英語版は `templates/locales/en/github/**` および `templates/github/en/**`）に配置されています。英語で運用する導入先リポジトリ向けの手動仕様書 Issue テンプレートも `templates/caller-repo/.github/ISSUE_TEMPLATE/task-spec.en.md`（および `templates/locales/en/caller-repo/.github/ISSUE_TEMPLATE/task-spec.md`）に用意しているため、必要に応じて導入先の `.github/ISSUE_TEMPLATE/` に配置して利用できます。
 - **本文テンプレートの解決優先順位**:
-  1. `pullRequest.*.bodyTemplatePath` で指定された導入先リポジトリ内のカスタムテンプレート（最優先）
-  2. ロケール別内蔵テンプレート（`templates/locales/<locale>/**`）
+  1. `pullRequest.*.bodyTemplatePath` で指定された導入先リポジトリ内のカスタムテンプレート（ロケールに関係なく最優先）
+  2. ロケール別内蔵テンプレート（`templates/locales/<locale>/**` / `templates/github/en/**`）
   3. 既定の日本語内蔵テンプレート（`templates/github/**`）
 
 ---
