@@ -1,0 +1,159 @@
+import type { MessageCatalog } from "../MessageCatalog.ts";
+
+export const ptMessages: MessageCatalog = {
+  none: "(nenhum)",
+  noBody: "(sem corpo)",
+  unlimited: "ilimitado",
+  noInvestigation: "(sem notas de investigação)",
+  runLogSuffix: (url?: string | null): string => {
+    const trimmed = typeof url === "string" ? url.trim() : "";
+    return trimmed ? ` (log de execução: ${trimmed})` : "";
+  },
+  detectedHardViolationsHeader:
+    "**Violações rígidas de guardrail detectadas**:",
+  projectIntegrationPrCreatedLine: (prRef: string, marker: string): string =>
+    `PR de integração: ${prRef} ${marker}`,
+  projectIntegrationPrPendingLine: (marker: string): string =>
+    `PR de integração: Pendente (criado automaticamente quando todas as sub-issues chegarem a \`Release\`) ${marker}`,
+  waitEscalationComment: (reason: string): string =>
+    `⚠️ **Movido para \`Wait\` porque é necessária uma decisão humana**\n\n${reason}`,
+  noOverview: "(sem visão geral)",
+  noSubIssues: "(sem sub-issues)",
+  parentProjectBaseBranchNote: (
+    parentIssueNumber: number | string,
+    baseBranch: string,
+  ): string =>
+    `> 🔀 Este PR tem como destino a branch de integração do Project pai #${parentIssueNumber} (base: \`${baseBranch}\`).`,
+  allowedRiskCellSeparator: ", ",
+  noAllowedRiskCells: "nenhuma (todas exigem decisão humana)",
+  gate1HumanDecisionLabelReason: (label: string): string =>
+    `É necessária ação humana porque o rótulo \`${label}\` está aplicado.`,
+  gate1RiskOutsideAllowedMatrixReason: (allowedCells: string): string =>
+    `O nível de risco (Impact × Severity) está fora da matriz permitida para implementação autônoma por IA; é necessária ação humana (permitido: ${allowedCells}).`,
+  gate2VerdictEligibleHeader: (impact: string, severity: string): string =>
+    `✅ **AI Review Gate: Elegível para liberação automática (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2VerdictWaitHeader: (impact: string, severity: string): string =>
+    `🛑 **AI Review Gate: Escalado para Wait (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2NextStepEligible:
+    "Assim que um revisor humano **aprovar** este PR, ele será movido automaticamente para a raia `Release` para merge e verificação da liberação.",
+  gate2NextStepWait:
+    "O status do Kanban foi movido para **`Wait`** porque os limites de risco foram excedidos ou o alinhamento com a especificação exige revisão.",
+  humanCommentHeading: (
+    index: number | string,
+    author: string,
+    createdAt?: string | null,
+  ): string =>
+    `### Comentário ${index}: @${author}${createdAt ? ` (${createdAt})` : ""}`,
+  commentTruncatedSuffix: "...(truncado devido ao tamanho)",
+  noSupplementalComments: "(sem comentários complementares)",
+  omittedOlderCommentsNotice: (count: number | string): string =>
+    `*(${count} comentário(s) mais antigo(s) omitido(s) devido ao limite de caracteres)*`,
+  revisionReviewWord: "revisão",
+  revisionSummaryIntro: (
+    mention: string,
+    reviewRef: string,
+    iteration: number | string,
+    maxIterations: number | string,
+  ): string =>
+    `🔧 ${mention}O feedback de ${reviewRef} foi tratado (Rodada ${iteration}/${maxIterations}).`,
+  revisionResumedFromWaitNote:
+    "⏯️ Tratado após retomar de `Wait` por instrução humana (`status:ready`).",
+  revisionCommitLabel: (commitSha: string): string =>
+    `**Commit**: ${commitSha}`,
+  revisionSummaryHeading: "### Resumo da revisão",
+  revisionSummaryFailed: "(falha ao gerar o resumo)",
+  revisionChangedFilesHeading: "### Arquivos alterados",
+  revisionSummaryTruncatedNotice:
+    "\n\n…(truncado devido ao limite de caracteres)",
+  reviewOverallCommentHeading: (author: string): string =>
+    `### Comentário geral da revisão (@${author})`,
+  reviewInlineCommentsHeading: "### Comentários em linha por arquivo e linha",
+  reviewInlineItemHeading: (
+    index: number | string,
+    location: string,
+    author: string,
+  ): string => `#### Comentário ${index}: \`${location}\` (@${author})`,
+  revisionMaxIterationsExceededReason: (
+    maxIterations: number | string,
+    iteration: number | string,
+  ): string =>
+    `Limite de revisões automáticas (${maxIterations}) excedido (tentativa ${iteration}).`,
+  revisionNoActionableFeedbackReason:
+    "A solicitação de alteração não contém feedback acionável.",
+  autoRebaseDisabledWaitReason:
+    "Escalando para Wait porque o rebase automático está desativado.",
+  protectedPathConflictReason: (filePath: string): string =>
+    `Conflito em caminho protegido (\`${filePath}\`).`,
+  anthropicAuthMissingReason:
+    "A autenticação da Anthropic não está configurada.",
+  specBlankDecisionDefaultReason:
+    "São necessárias decisões de design ou esclarecimentos de requisitos para finalizar a especificação.",
+  specBlankIssueDecisionComment: (h, r, imp, sev): string =>
+    `⚠️ **Decisão humana necessária (Status: \`Backlog\`)**: O corpo da Issue contendo apenas o título foi mantido sem alterações, o Status permaneceu como **\`Backlog\`** e o rótulo \`${h}\` foi aplicado.\n\n**Perguntas**: ${r}\n\n- Impact inicial: **${imp}** / Severity inicial: **${sev}**`,
+  specBannerDefaultReason:
+    "São necessárias decisões de design para finalizar a especificação.",
+  specHumanDecisionBanner: (h, r): string =>
+    `> ⚠️ **Decisão humana necessária (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specAuthorNotesBlock: (n): string => `> **Notas do autor**: ${n}\n\n`,
+  defaultAcceptanceCriteriaLine: (tc, t): string =>
+    `- [ ] \`${tc}\` e \`${t}\` passam sem erros.`,
+  defaultTestPlanLine: (t): string =>
+    `- Execute \`${t}\` e confirme que todos os testes passam.`,
+  specInvestigationErrorComment: (h): string =>
+    `⚠️ **Ocorreu um erro durante a investigação prévia**: O Status permaneceu como **\`Backlog\`** e o rótulo \`${h}\` foi aplicado.`,
+  decomposeNeedsDecisionDefault:
+    "Os requisitos do Project envolvem decisões de design que impediram determinar de forma única uma divisão segura em sub-issues.",
+  decomposeNeedsDecisionReason: (r, ai): string =>
+    `${r}\n\nAdicione detalhes ao corpo ou aos comentários da Issue e aplique novamente o rótulo \`status:project\` (e \`${ai}\`).`,
+  projectIntegrationBranchNote: (proj, def): string =>
+    `Branch de integração: \`${proj}\` (base: \`${def}\`) — Os PRs das sub-issues terão esta branch como destino.`,
+  decomposeHumanTaskBanner: (ai): string =>
+    `> ⚠️ **Tarefa tratada por humanos (Status: \`Backlog\`)**: O rótulo \`${ai}\` foi omitido porque esta tarefa envolve caminhos protegidos ou excede os limites de risco.\n\n`,
+  decomposeParentProjectNote: (p, s, tot): string =>
+    `> **Project pai**: #${p} (Ordem recomendada: Etapa ${s}/${tot})\n\n`,
+  humanHandledBadge: "👤 Humano",
+  decomposedSubIssuesHeading: "## Sub-issues decompostas",
+  decomposedCompleteComment: (cnt, note, sum, list): string =>
+    `🗂️ **Decomposição de tarefas do Project concluída (${cnt} sub-issue(s) criada(s))**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
+  decomposePartialChildrenNote: (refs): string =>
+    `\n\n> ℹ️ Sub-issues já criadas: ${refs}`,
+  decomposeErrorWaitReason: (log, partial): string =>
+    `Ocorreu um erro durante a decomposição de tarefas do Project${log}.${partial}`,
+  releaseDeploySuccessComment:
+    "🚀 **Implantação da liberação e verificação de saúde (smoke) bem-sucedidas**: Chegou a **`Release`** e esta Issue foi fechada como concluída.",
+  releaseDeployErrorWaitReason: (log): string =>
+    `Ocorreu um problema durante a implantação da liberação ou a verificação smoke${log}.`,
+  discoveryDefaultFocusAreas:
+    "Repositório inteiro (excluindo caminhos protegidos)",
+  noFeedbackBody: "(sem corpo de feedback)",
+  noDiff: "(sem diff)",
+  noLinkedIssue: "(sem Issue vinculada)",
+  noLinkedIssueBody: "(sem corpo da Issue vinculada)",
+  allQualityGatesPassed: "Todos os quality gates passaram",
+  implementResumeReviewSection: (pr, fb, diff): string =>
+    `## Feedback de revisão no PR existente #${pr} (retomado de Wait)\nContinuando a partir da branch do PR existente. Trate todo o feedback de revisão abaixo.\n\n${fb}\n\n### Diff atual do PR\n\`\`\`diff\n${diff}\n\`\`\``,
+  implementErrorWaitReason: (log): string =>
+    `Ocorreu um problema durante a implementação autônoma ou os quality gates${log}.`,
+  gate2CiFailedWaitComment: (pr): string =>
+    `❌ **O Gate 2 (verificação de qualidade de CI do PR #${pr}) falhou — movido para \`Wait\`**: São necessárias revisão e decisão humanas.`,
+  gate2DisabledEligibleComment: (pr): string =>
+    `✅ **AI Review Gate: Elegível para liberação automática (auditoria de diff e risco do Gate 2 ignorada pela configuração)**\n\nAs verificações de qualidade de CI passaram e \`auto-release:eligible\` foi adicionado ao PR #${pr}.`,
+  gate2SkipAiHardViolationReason:
+    "Julgamento por IA ignorado devido a veredito determinístico (violação rígida de guardrail confirmou `Wait`).",
+  gate2SkipAiChecksDisabledReason:
+    "Julgamento por IA ignorado devido a veredito determinístico (`gate2.checkRiskMatrix` e `gate2.checkSpecAlignment` estão ambos desativados).",
+  reviseHoldWaitReason: (pr, r): string =>
+    `Revisão automática do PR #${pr} suspensa: ${r}`,
+  revisePushedComment: (pr, it, mx): string =>
+    `🔄 **PR #${pr} atualizado com as correções da revisão (Rodada ${it}/${mx})**: O status voltou para \`InReview\` para nova auditoria.`,
+  reviseErrorWaitReason: (pr, log): string =>
+    `Ocorreu um problema ao revisar o PR #${pr}${log}.`,
+  promoteHoldWaitReason: (pr, r, log): string =>
+    `Merge automático do PR #${pr} suspenso: ${r}${log ? `\n${log.trim()}` : ""}`,
+  promoteDirectMergeFailedNoRebaseReason:
+    "O merge direto falhou e o rebase automático está desativado.",
+  promoteAutoRebaseMergedComment: (pr, base): string =>
+    `🔄 **O PR #${pr} foi rebaseado automaticamente sobre o \`${base}\` mais recente, passou nos quality gates e na reverificação de guardrails, e foi mesclado automaticamente**.`,
+  advanceIntegrationPrOpenedComment: (prRef, head, base): string =>
+    `🔀 **PR de integração criado**: Como todas as sub-issues chegaram a \`Release\`, o PR de integração ${prRef} (\`${head}\` → \`${base}\`) foi aberto. Após a revisão e o merge por um humano, esta Issue de Project será fechada automaticamente e movida para \`Done\`.`,
+};
