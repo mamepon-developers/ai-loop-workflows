@@ -43,6 +43,9 @@ type Scenario = {
   checklist: boolean;
   acceptance: { verified_indices: number[]; unmet_required_indices: number[] };
   resume?: boolean;
+  gateFail?: boolean;
+  noChanges?: boolean;
+  pushFail?: boolean;
 };
 
 const runImplement = async (scenario: Scenario) => {
@@ -93,6 +96,7 @@ const runImplement = async (scenario: Scenario) => {
   const mockPr = {
     pushBranch: () => {
       calls.push("pushBranch");
+      if (scenario.pushFail) throw new Error("push failed");
     },
     requestReviewers: async () => {
       calls.push("requestReviewers");
@@ -117,9 +121,15 @@ const runImplement = async (scenario: Scenario) => {
   const mockShell = new ShellExecutor({
     runFn: (cmd) => {
       if (cmd.includes("git commit")) calls.push("commit");
+      if (cmd === "run-gate-test" && scenario.gateFail)
+        throw new Error("quality gate failed");
     },
     captureFn: (cmd) =>
-      cmd.includes("status --porcelain") ? "M src/a.ts" : "abc1234",
+      cmd.includes("status --porcelain")
+        ? scenario.noChanges
+          ? ""
+          : "M src/a.ts"
+        : "abc1234",
   });
   const c = new Container();
   for (const [t, impl] of [
@@ -153,9 +163,10 @@ const runImplement = async (scenario: Scenario) => {
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
   const repo = new RepositorySlug("mamepon-developers/toheros");
-  const config = c
-    .get<IConfigLogic>(DI_TYPES.ConfigLogic)
-    .normalizeConfig({ reviewers: ["alice"] });
+  const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
+    reviewers: ["alice"],
+    commands: scenario.gateFail ? { test: "run-gate-test" } : {},
+  });
   const issue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(243),
@@ -268,6 +279,72 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
     assert.equal(count(calls, "runJson:revision-summarizer.md"), 0);
     assert.equal(count(calls, "postComment"), 0);
     assert.equal(count(calls, "updateIssueBody"), 0);
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("品質ゲート失敗でも変更があれば PR を作成し、Wait + fail にする", async () => {
+    const { res, calls } = await runImplement({
+      checklist: true,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+    });
+    assert.equal(res.success, false);
+    assert.equal(res.message, "quality gate failed");
+    assert.equal(count(calls, "pushBranch"), 1);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
+    assert.equal(count(calls, "addLabels"), 1);
+    assert.equal(count(calls, "runJson:acceptance-checker.md"), 0);
+    assert.equal(count(calls, "requestReviewers"), 0);
+    assert.equal(
+      calls.includes(`sync:${KanbanStatus.InReview.getValue()}`),
+      false,
+    );
+    assert.ok(
+      calls.indexOf("createOrUpdatePullRequest") <
+        calls.indexOf(`sync:${KanbanStatus.Wait.getValue()}`),
+    );
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("品質ゲート失敗かつ変更なしの場合は PR を作成せず Wait + fail にする", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+      noChanges: true,
+    });
+    assert.equal(res.success, false);
+    assert.equal(count(calls, "pushBranch"), 0);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
+    assert.equal(calls.at(-2), `sync:${KanbanStatus.Wait.getValue()}`);
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("resume 経路でも品質ゲート失敗時は PR を更新して Wait にする", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+      resume: true,
+    });
+    assert.equal(res.success, false);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
+    assert.equal(
+      calls.includes(`sync:${KanbanStatus.InReview.getValue()}`),
+      false,
+    );
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("Push 失敗時は PR を作成せず Wait + fail にする", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+      pushFail: true,
+    });
+    assert.equal(res.success, false);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
     assert.equal(calls.at(-1), "postWaitComment");
   });
 });
