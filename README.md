@@ -376,26 +376,13 @@ AI が危険な変更をそのままマージしないよう、**実装開始前
 チェック①・②だけを切り出した判定フローは次のとおりです。
 
 ```mermaid
-flowchart TD
-    Ready["Ready (AI + status:ready)"] --> Gate1
-
-    subgraph G1["チェック① Gate 1（実装前 / implementer.yml）"]
-        Gate1{"チェック①<br/>human-decision-required 残存?<br/>Impact/Severity ラベル未付与?<br/>リスク表で人間担当?"}
-    end
-
-    Gate1 -- "NG" --> Wait1["⚠️ 実装せず Wait"]
-    Gate1 -- "OK" --> Impl["🤖 実装 → PR 作成 (InReview)"]
-    Impl --> Gate2
-
-    subgraph G2["チェック② Gate 2（PR 作成後 / review-gate.yml）"]
-        Gate2{"チェック②<br/>ハード制約: protectedGlobs / maxChangedFiles /<br/>maxChangedLines / forbidTestDeletion<br/>→ AI 監査: リスク再評価・仕様整合"}
-    end
-
-    Gate2 -- "NG" --> Blocked["🛑 auto-release:blocked + Wait"]
-    Gate2 -- "OK" --> Eligible["✅ auto-release:eligible<br/>（以降は 👤 人間レビューへ）"]
-
-    style G1 fill:#fff4e5,stroke:#f59e0b
-    style G2 fill:#e8f1ff,stroke:#3b82f6
+flowchart LR
+    RD["Ready<br/>(AI + status:ready)"] --> G1{"チェック① Gate 1<br/>実装前"}
+    G1 -->|"⚠️ 人間判断 要<br/>(human-decision-required 残存 / リスクラベル未付与 / リスク表で人間)"| W["Wait"]
+    G1 -->|"✅ OK"| IMPL["🤖 実装 → PR 作成<br/>(InReview)"]
+    IMPL --> G2{"チェック② Gate 2<br/>PR 作成後"}
+    G2 -->|"🛑 違反<br/>(protectedGlobs / maxChangedFiles / maxChangedLines / forbidTestDeletion / AI 監査: リスク再評価・仕様整合)"| BL["auto-release:blocked<br/>+ Wait"]
+    G2 -->|"✅ 合格"| EL["auto-release:eligible<br/>(以降は 👤 人間レビュー)"]
 ```
 
 #### リスク表（`Impact × Severity`）
