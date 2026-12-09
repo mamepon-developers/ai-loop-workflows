@@ -96,7 +96,7 @@ export class TemplateRenderer implements ITemplateRenderer {
     return this.renderBuiltin(this.templatesDir, templateFileName, variables);
   }
 
-  /** Renders `templates/locales/<locale>/<file>` when available and safe; otherwise falls back to `templates/<file>`. */
+  /** Renders `templates/locales/<locale>/<file>` or `templates/github/<locale>/<rest>` when available and safe; otherwise falls back to `templates/<file>`. */
   renderLocalizedMarkdownTemplate(
     templateFileName: string,
     locale: SupportedLocale | string,
@@ -107,14 +107,31 @@ export class TemplateRenderer implements ITemplateRenderer {
       /^[A-Za-z0-9_-]+$/.test(normalizedLocale) &&
       normalizedLocale !== "ja"
     ) {
-      const localeDir = resolve(this.templatesDir, "locales", normalizedLocale);
-      if (isInsideDirectory(resolve(this.templatesDir), localeDir)) {
-        const localizedPath = resolveSafeFilePath(localeDir, templateFileName);
-        if (localizedPath) {
-          return this.renderTemplateString(
-            readFileSync(localizedPath, "utf8"),
-            variables,
+      const rootDir = resolve(this.templatesDir);
+      const candidates: Array<{ base: string; rel: string }> = [
+        {
+          base: resolve(this.templatesDir, "locales", normalizedLocale),
+          rel: templateFileName,
+        },
+      ];
+      if (templateFileName.startsWith("github/")) {
+        candidates.push({
+          base: resolve(this.templatesDir, "github", normalizedLocale),
+          rel: templateFileName.slice("github/".length),
+        });
+      }
+      for (const candidate of candidates) {
+        if (isInsideDirectory(rootDir, candidate.base)) {
+          const localizedPath = resolveSafeFilePath(
+            candidate.base,
+            candidate.rel,
           );
+          if (localizedPath) {
+            return this.renderTemplateString(
+              readFileSync(localizedPath, "utf8"),
+              variables,
+            );
+          }
         }
       }
     }
