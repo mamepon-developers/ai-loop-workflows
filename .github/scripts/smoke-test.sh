@@ -2,13 +2,13 @@
 set -euo pipefail
 
 # ==============================================================================
-# Smoke Verification for ai-loop-workflows
+# Smoke Verification for toheros
 # Verifies dependency installation, TypeScript type-checking, and all unit tests
 # under Node.js 24 native strip-types execution.
 # Returning a non-zero exit code automatically escalates `Release` issues to `Wait`.
 # ==============================================================================
 
-echo "[smoke-test] Running ai-loop-workflows smoke verification..."
+echo "[smoke-test] Running toheros smoke verification..."
 
 pnpm install --frozen-lockfile
 pnpm typecheck

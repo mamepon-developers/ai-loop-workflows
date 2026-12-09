@@ -65,10 +65,7 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
       .inSingletonScope();
 
     const handler = container.get<IGreetingHandler>(TEST_TYPES.GreetingHandler);
-    assert.equal(
-      handler.greet("ai-loop-workflows"),
-      "Hello, ai-loop-workflows!",
-    );
+    assert.equal(handler.greet("toheros"), "Hello, toheros!");
   });
 
   it("configures feature/base-issue-* and feature/issue-* in .github/ai-loop.config.json", () => {

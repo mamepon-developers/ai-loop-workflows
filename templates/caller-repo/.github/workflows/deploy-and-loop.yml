@@ -17,9 +17,9 @@ permissions:
 
 jobs:
   call-deploy-and-loop:
-    uses: mamepon-developers/ai-loop-workflows/.github/workflows/reusable-deploy-and-loop.yml@develop
+    uses: mamepon-developers/toheros/.github/workflows/reusable-deploy-and-loop.yml@develop
     with:
-      orchestrator-repo: "mamepon-developers/ai-loop-workflows"
+      orchestrator-repo: "mamepon-developers/toheros"
       orchestrator-ref: "develop"
       discover-only: ${{ inputs.discover_only || false }}
       gh-app-id: ${{ vars.GH_APP_ID }}

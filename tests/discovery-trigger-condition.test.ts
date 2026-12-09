@@ -199,7 +199,7 @@ describe("DeployAndDiscoverHandler discovery trigger", () => {
     const handler = c.get<IDeployAndDiscoverHandler>(
       DI_TYPES.DeployAndDiscoverHandler,
     );
-    const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+    const repo = new RepositorySlug("mamepon-developers/toheros");
     return { calls, config, handler, repo };
   };
 

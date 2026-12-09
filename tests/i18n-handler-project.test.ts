@@ -11,7 +11,7 @@ import type { IDecomposeProjectHandler } from "../src/handler/interfaces/IDecomp
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
 
-const REPO = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows");
+const REPO = new vo.RepositorySlug("mamepon-developers/toheros");
 
 function buildProjectHarness(claudeOut: unknown, failLinkAfter = -1) {
   const c = createContainer({}),

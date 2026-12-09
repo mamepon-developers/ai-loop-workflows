@@ -80,7 +80,7 @@ const createHarness = (nextJson: unknown) => {
     createRemoteBranchFromBase: async () => ({ created: true }),
   } as unknown as IPullRequestPresenter);
   const issue: IssueContextDto = {
-    repository: new RepositorySlug("mamepon-developers/ai-loop-workflows"),
+    repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(50),
     state: "open",
     title: "Project",

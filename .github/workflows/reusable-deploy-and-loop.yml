@@ -4,12 +4,12 @@ on:
   workflow_call:
     inputs:
       orchestrator-repo:
-        description: "Repository hosting ai-loop-workflows (owner/repo)"
+        description: "Repository hosting toheros (owner/repo)"
         required: false
         type: string
-        default: "mamepon-developers/ai-loop-workflows"
+        default: "mamepon-developers/toheros"
       orchestrator-ref:
-        description: "Git ref of ai-loop-workflows"
+        description: "Git ref of toheros"
         required: false
         type: string
         default: "develop"

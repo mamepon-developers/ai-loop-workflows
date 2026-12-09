@@ -70,7 +70,7 @@ describe("IssuePresenter and PullRequestPresenter i18n (ja / en)", () => {
       /\*\*Detected Hard Guardrail Violations\*\*:/,
     );
 
-    const repo = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows");
+    const repo = new vo.RepositorySlug("mamepon-developers/toheros");
     await iss.postWaitComment(repo, new vo.IssueNumber(299), "R-JA");
     await iss.postWaitComment(repo, new vo.IssueNumber(299), "R-EN", "en");
     assert.equal(added[0][0], LABEL_HUMAN_DECISION_REQUIRED);

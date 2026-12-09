@@ -107,7 +107,7 @@ const createHarness = (judge: unknown) => {
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
 
-  const repo = new RepositorySlug("mamepon-developers/ai-loop-workflows");
+  const repo = new RepositorySlug("mamepon-developers/toheros");
   const linkedIssue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(162),
