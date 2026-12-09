@@ -197,23 +197,68 @@ flowchart LR
 GitHub Projects v2 上のカンバンは、左から順に以下の 8 カラムで構成されます。
 
 ```mermaid
+---
+config:
+  kanban:
+    sectionWidth: 165
+---
 kanban
   col_project["🟠 Project"]
-    c_project["親Projectの傘Issue／AI付与で子Issue群へ自動分割"]@{ ticket: "status:project", assigned: "👤🤖" }
+    p0["親Project傘Issue（AI付与で子Issueへ分割）"]@{ ticket: "status:project", assigned: "👤🤖" }
+    p1["project: OIDC認証基盤の導入 (1/4)"]@{ ticket: "#110", assigned: "🤖", priority: "High" }
+    p2["project: 多言語テンプレート対応 (2/5)"]@{ ticket: "#120", assigned: "🤖" }
+    p3["project: DIコンテナ6層分離 (3/6)"]@{ ticket: "#130", assigned: "🤖", priority: "High" }
+    p4["project: キャッシュ機構の整備 (0/3)"]@{ ticket: "#140", assigned: "👤" }
+    p5["project: PRテンプレート設定化 (1/3)"]@{ ticket: "#150", assigned: "🤖" }
   col_backlog["⚪ Backlog"]
-    c_backlog["仕様調査・バックログ／空本文からAIが仕様を起草"]@{ ticket: "status:backlog", assigned: "👤🤖" }
+    b0["仕様調査・AIによる仕様書と受け入れ条件の起草"]@{ ticket: "status:backlog", assigned: "👤🤖" }
+    b1["feat: 境界値テストの追加と検証"]@{ ticket: "#201", assigned: "🤖", priority: "Low" }
+    b2["feat: ステージ別モデル設定の追加"]@{ ticket: "#202", assigned: "🤖", priority: "Low" }
+    b3["fix: 設定値の数値正規化ガード"]@{ ticket: "#203", assigned: "🤖", priority: "Low" }
+    b4["refactor: 共通定数のVO切り出し"]@{ ticket: "#204", assigned: "🤖", priority: "Very Low" }
+    b5["docs: 導入手順の補足コメント追加"]@{ ticket: "#205", assigned: "👤", priority: "Very Low" }
   col_ready["🔵 Ready"]
-    c_ready["人間が仕様を承認済み／AI付きIssueの実装を起動"]@{ ticket: "status:ready", assigned: "👤" }
+    r0["人間が仕様を承認済み（AI実装の起動待ち）"]@{ ticket: "status:ready", assigned: "👤" }
+    r1["feat: APIリトライ待機時間の調整"]@{ ticket: "#191", assigned: "👤", priority: "Low" }
+    r2["fix: 空コマンド指定時のスキップ処理"]@{ ticket: "#192", assigned: "👤", priority: "Low" }
+    r3["feat: ロケール別名マッピング追加"]@{ ticket: "#193", assigned: "👤", priority: "Low" }
+    r4["refactor: Presenter出力整形の統一"]@{ ticket: "#194", assigned: "👤", priority: "Very Low" }
+    r5["test: Gate1リスク判定の単体テスト"]@{ ticket: "#195", assigned: "👤", priority: "Low" }
   col_inprogress["🟢 InProgress"]
-    c_inprogress["AIによるコード実装・レビュー修正・品質ゲート実行中"]@{ ticket: "status:inprogress", assigned: "🤖" }
+    ip0["AIがコード実装・修正・品質ゲートを実行中"]@{ ticket: "status:inprogress", assigned: "🤖" }
+    ip1["feat: ブランチ名パターンの検証実装"]@{ ticket: "#181", assigned: "🤖", priority: "Low" }
+    ip2["fix: CRLF改行チェックリストの更新"]@{ ticket: "#182", assigned: "🤖", priority: "Low" }
+    ip3["feat: 差分フォーマッタ巻き戻し処理"]@{ ticket: "#183", assigned: "🤖", priority: "Low" }
+    ip4["fix: レビュー指摘の型定義修正"]@{ ticket: "#184", assigned: "🤖", priority: "High" }
+    ip5["test: Sub-issues階層取得のテスト"]@{ ticket: "#185", assigned: "🤖", priority: "Low" }
   col_inreview["🟡 InReview"]
-    c_inreview["PR作成済み／AI差分チェックと人間のレビュー待ち"]@{ ticket: "status:inreview", assigned: "🤖👤" }
+    ir0["PR作成済み（AI差分監査と人間のレビュー待ち）"]@{ ticket: "status:inreview", assigned: "🤖👤" }
+    ir1["feat: カンバン自動同期ハンドラ実装"]@{ ticket: "#171", assigned: "👤", priority: "Low" }
+    ir2["feat: 統合PR本文プレースホルダー展開"]@{ ticket: "#172", assigned: "👤", priority: "Low" }
+    ir3["fix: 排他ラベル整理の競合防止"]@{ ticket: "#173", assigned: "👤", priority: "Low" }
+    ir4["refactor: Client層インターフェース分離"]@{ ticket: "#174", assigned: "👤", priority: "Low" }
+    ir5["feat: レビュー修正サマリー自動返信"]@{ ticket: "#175", assigned: "👤", priority: "Low" }
   col_release["🟣 Release"]
-    c_release["Approve後に自動マージ／単体・子Issueの完了状態"]@{ ticket: "status:release", assigned: "🤖👤" }
+    rel0["自動マージ・疎通確認（単体・子Issueの完了）"]@{ ticket: "status:release", assigned: "🤖👤" }
+    rel1["feat: ドメインVO群とLogicResult実装"]@{ ticket: "#154", assigned: "🤖", priority: "Low" }
+    rel2["perf: pnpmストアとCLIのキャッシュ化"]@{ ticket: "#155", assigned: "🤖", priority: "Low" }
+    rel3["feat: Boardビューの自動作成スクリプト"]@{ ticket: "#156", assigned: "🤖", priority: "Low" }
+    rel4["feat: 受け入れ条件の自動チェック反映"]@{ ticket: "#157", assigned: "🤖", priority: "Low" }
+    rel5["fix: 空本文判定と仕様起草の競合防止"]@{ ticket: "#158", assigned: "🤖", priority: "Low" }
   col_wait["🔴 Wait"]
-    c_wait["要判断またはエラー発生／人間の回答・解消待ち"]@{ ticket: "status:wait", assigned: "🤖👤" }
+    w0["要判断・エラー発生（人間のコメント回答待ち）"]@{ ticket: "status:wait", assigned: "🤖👤" }
+    w1["feat: DBスキーマ変更を含むマイグレーション"]@{ ticket: "#161", assigned: "👤", priority: "Very High" }
+    w2["feat: 認証ミドルウェアの権限変更"]@{ ticket: "#162", assigned: "👤", priority: "Very High" }
+    w3["fix: 保護パス package.json の変更検出"]@{ ticket: "#163", assigned: "👤", priority: "High" }
+    w4["feat: 仕様の分岐条件に関する人間判断待ち"]@{ ticket: "#164", assigned: "👤", priority: "High" }
+    w5["fix: リベース時の競合解消エスカレーション"]@{ ticket: "#165", assigned: "👤", priority: "High" }
   col_done["🩷 Done"]
-    c_done["統合PRマージ完了／親Projectの完了状態"]@{ ticket: "status:done", assigned: "🤖👤" }
+    d0["統合PRマージ完了（親Projectの完了状態）"]@{ ticket: "status:done", assigned: "🤖👤" }
+    d1["project: 空本文Issue仕様自動起草 (4/4 100%)"]@{ ticket: "#41", assigned: "👤" }
+    d2["project: ブランチ・PR設定の外部化 (2/2 100%)"]@{ ticket: "#60", assigned: "👤" }
+    d3["project: 統合ブランチ段階開発対応 (7/7 100%)"]@{ ticket: "#64", assigned: "👤" }
+    d4["project: 6レイヤー構成とDIP刷新 (14/14 100%)"]@{ ticket: "#152", assigned: "👤" }
+    d5["project: pnpm移行と並列CI整備 (5/5 100%)"]@{ ticket: "#170", assigned: "👤" }
 ```
 
 各ステータス（カラム）の役割と起動するワークフローは次のとおりです。
