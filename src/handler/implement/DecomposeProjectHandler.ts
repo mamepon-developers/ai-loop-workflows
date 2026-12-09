@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
   getMessages,
@@ -104,6 +105,10 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         promptFileName: "project-decomposer.md",
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
+        model:
+          config.anthropic?.models?.projectDecomposer ??
+          CLAUDE_DEFAULT_MODELS.projectDecomposer,
+        effort: config.anthropic?.efforts?.projectDecomposer,
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,

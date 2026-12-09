@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   getMessages,
@@ -228,6 +229,10 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           promptFileName: "conflict-resolver.md",
           allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
           maxTurns: CLAUDE_MAX_TURNS.CONFLICT_RESOLVER,
+          model:
+            config.anthropic?.models?.conflictResolver ??
+            CLAUDE_DEFAULT_MODELS.conflictResolver,
+          effort: config.anthropic?.efforts?.conflictResolver,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {

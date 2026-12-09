@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
@@ -114,6 +115,10 @@ export class RevisePrHandler implements IRevisePrHandler {
         promptFileName: "pr-reviser.md",
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.PR_REVISER,
+        model:
+          config.anthropic?.models?.prReviser ??
+          CLAUDE_DEFAULT_MODELS.prReviser,
+        effort: config.anthropic?.efforts?.prReviser,
         oidcConfig: config.anthropic.oidc,
         cwd: ctx.cwd,
         variables: {
@@ -192,6 +197,10 @@ export class RevisePrHandler implements IRevisePrHandler {
           promptFileName: "revision-summarizer.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
+          model:
+            config.anthropic?.models?.revisionSummarizer ??
+            CLAUDE_DEFAULT_MODELS.revisionSummarizer,
+          effort: config.anthropic?.efforts?.revisionSummarizer,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {
