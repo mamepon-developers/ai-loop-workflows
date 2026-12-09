@@ -38,7 +38,10 @@ import {
 import { DisplayLocale, LabelName } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
-import type { IConfigLogic } from "../interfaces/IConfigLogic.ts";
+import type {
+  IConfigLogic,
+  PromptRepoConfigDto,
+} from "../interfaces/IConfigLogic.ts";
 
 export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = {
   Low: { Low: true, Medium: true, High: false },
@@ -332,6 +335,22 @@ export class ConfigLogic implements IConfigLogic {
       },
       branches: this.normalizeBranches(rec(s.branches)),
       pullRequest: this.normalizePullRequest(rec(s.pullRequest), locale),
+    };
+  }
+
+  buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigDto {
+    const aiLabel =
+      typeof config.aiLabel === "string"
+        ? config.aiLabel
+        : config.aiLabel.getValue();
+    return {
+      aiLabel,
+      language: config.language,
+      commands: config.commands,
+      guardrails: config.guardrails,
+      loop: {
+        focusAreas: config.loop?.focusAreas ?? [],
+      },
     };
   }
 

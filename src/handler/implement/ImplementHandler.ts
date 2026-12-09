@@ -163,9 +163,9 @@ export class ImplementHandler implements IImplementHandler {
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
         model:
-          config.anthropic.models?.implementer ??
+          config.anthropic?.models?.implementer ??
           CLAUDE_DEFAULT_MODELS.implementer,
-        effort: config.anthropic.efforts?.implementer,
+        effort: config.anthropic?.efforts?.implementer,
         oidcConfig: config.anthropic.oidc,
         cwd: ctx.cwd,
         variables: {
@@ -215,9 +215,9 @@ export class ImplementHandler implements IImplementHandler {
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
           model:
-            config.anthropic.models?.acceptanceChecker ??
+            config.anthropic?.models?.acceptanceChecker ??
             CLAUDE_DEFAULT_MODELS.acceptanceChecker,
-          effort: config.anthropic.efforts?.acceptanceChecker,
+          effort: config.anthropic?.efforts?.acceptanceChecker,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {
@@ -277,9 +277,9 @@ export class ImplementHandler implements IImplementHandler {
             allowedTools: CLAUDE_TOOLS_JUDGE,
             maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
             model:
-              config.anthropic.models?.revisionSummarizer ??
+              config.anthropic?.models?.revisionSummarizer ??
               CLAUDE_DEFAULT_MODELS.revisionSummarizer,
-            effort: config.anthropic.efforts?.revisionSummarizer,
+            effort: config.anthropic?.efforts?.revisionSummarizer,
             oidcConfig: config.anthropic.oidc,
             cwd: ctx.cwd,
             variables: {

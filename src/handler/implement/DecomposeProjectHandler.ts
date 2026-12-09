@@ -108,9 +108,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
         model:
-          config.anthropic.models?.projectDecomposer ??
+          config.anthropic?.models?.projectDecomposer ??
           CLAUDE_DEFAULT_MODELS.projectDecomposer,
-        effort: config.anthropic.efforts?.projectDecomposer,
+        effort: config.anthropic?.efforts?.projectDecomposer,
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,

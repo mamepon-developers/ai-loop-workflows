@@ -6,6 +6,8 @@ import type {
   RiskLevelValue,
 } from "../vo/index.ts";
 
+export type { ClaudeRoleKey };
+
 export type RiskMatrixDto = Readonly<
   Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>
 >;

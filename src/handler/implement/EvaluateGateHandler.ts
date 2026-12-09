@@ -148,9 +148,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
           model:
-            config.anthropic.models?.reviewJudge ??
+            config.anthropic?.models?.reviewJudge ??
             CLAUDE_DEFAULT_MODELS.reviewJudge,
-          effort: config.anthropic.efforts?.reviewJudge,
+          effort: config.anthropic?.efforts?.reviewJudge,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {

@@ -142,9 +142,9 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
       allowedTools: CLAUDE_TOOLS_READONLY,
       maxTurns: CLAUDE_MAX_TURNS.ISSUE_DISCOVERER,
       model:
-        config.anthropic.models?.issueDiscoverer ??
+        config.anthropic?.models?.issueDiscoverer ??
         CLAUDE_DEFAULT_MODELS.issueDiscoverer,
-      effort: config.anthropic.efforts?.issueDiscoverer,
+      effort: config.anthropic?.efforts?.issueDiscoverer,
       oidcConfig: config.anthropic.oidc,
       cwd: ctx.cwd,
       variables: {

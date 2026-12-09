@@ -232,9 +232,9 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
           maxTurns: CLAUDE_MAX_TURNS.CONFLICT_RESOLVER,
           model:
-            config.anthropic.models?.conflictResolver ??
+            config.anthropic?.models?.conflictResolver ??
             CLAUDE_DEFAULT_MODELS.conflictResolver,
-          effort: config.anthropic.efforts?.conflictResolver,
+          effort: config.anthropic?.efforts?.conflictResolver,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {

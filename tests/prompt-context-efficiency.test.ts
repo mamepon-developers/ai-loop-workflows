@@ -14,9 +14,10 @@ describe("Prompt context-efficiency guidance (implementer.md / pr-reviser.md)", 
       assert.ok(content.includes("リポジトリ全体の広範な探索を避け"), file);
     });
 
-    it(`prompts/${file} instructs running targeted single test files during iteration and full quality gates at final verification`, () => {
+    it(`prompts/${file} instructs running targeted single test files during iteration, restraining log output, and full quality gates at final verification`, () => {
       const content = readFileSync(join(ROOT, "prompts", file), "utf8");
       assert.ok(content.includes("テストファイル単体"), file);
+      assert.ok(content.includes("必要な範囲だけ出力を参照"), file);
       assert.ok(content.includes("最終確認"), file);
       for (const placeholder of [
         "{{CMD_LINT}}",
