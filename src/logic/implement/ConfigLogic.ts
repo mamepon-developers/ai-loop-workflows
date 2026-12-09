@@ -1,5 +1,8 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
+  CLAUDE_ROLE_KEYS,
+  type ClaudeRoleKey,
   DEFAULT_AI_LABEL,
   DEFAULT_AUTO_REBASE_ON_CONFLICT,
   DEFAULT_ISSUE_BRANCH_PATTERN,
@@ -18,6 +21,8 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
+  AnthropicEffortsConfigDto,
+  AnthropicModelsConfigDto,
   BranchPatternsDto,
   GuardrailsConfigDto,
   PullRequestTemplatesDto,
@@ -234,6 +239,28 @@ export class ConfigLogic implements IConfigLogic {
     };
   }
 
+  private normalizeAnthropicModels(
+    raw?: Readonly<Record<string, unknown>>,
+  ): AnthropicModelsConfigDto {
+    const s = rec(raw);
+    const out = {} as Record<ClaudeRoleKey, string>;
+    for (const role of CLAUDE_ROLE_KEYS) {
+      out[role] = trimmed(s[role], CLAUDE_DEFAULT_MODELS[role]);
+    }
+    return out;
+  }
+
+  private normalizeAnthropicEfforts(
+    raw?: Readonly<Record<string, unknown>>,
+  ): AnthropicEffortsConfigDto {
+    const s = rec(raw);
+    const out = {} as Record<ClaudeRoleKey, string>;
+    for (const role of CLAUDE_ROLE_KEYS) {
+      out[role] = typeof s[role] === "string" ? s[role].trim() : "";
+    }
+    return out;
+  }
+
   normalizeConfig(
     raw: Readonly<Record<string, unknown>> = {},
   ): AiLoopConfigDto {
@@ -241,7 +268,8 @@ export class ConfigLogic implements IConfigLogic {
       language = this.normalizeOutputLanguage(s.language),
       // 統合キー `language` から表示ロケールを導出し、有効な旧キー `locale`（非推奨）があれば優先する
       locale = this.normalizeLocale(s.locale, language),
-      oidc = rec(rec(s.anthropic).oidc),
+      anth = rec(s.anthropic),
+      oidc = rec(anth.oidc),
       b = rec(s.board),
       f = rec(b.fields),
       st = rec(b.statuses),
@@ -260,6 +288,8 @@ export class ConfigLogic implements IConfigLogic {
           workspaceId: str(oidc.workspaceId, ""),
           audience: trimmed(oidc.audience, "https://api.anthropic.com"),
         },
+        models: this.normalizeAnthropicModels(rec(anth.models)),
+        efforts: this.normalizeAnthropicEfforts(rec(anth.efforts)),
       },
       board: {
         owner: str(b.owner, ""),
