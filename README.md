@@ -863,7 +863,7 @@ gh secret list   --repo "$TARGET_REPO"
       "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
       "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
     },
-    // number | null (default: 12) — 1 PR で変更できるファイル数上限（null / 0 で無制限）
+    // number | null (default: 12) — 1 PR で変更できるファイル数上限（null / 0 で無制限。数値文字列可。不正値（負数・小数・数字以外）はデフォルトにフォールバック）
     "maxChangedFiles": 12,
     // number | null (default: 400) — 互換用の旧キー（gate2 / gate1 の maxChangedLines 未指定時のフォールバック。不正値は未指定扱い）
     // "maxChangedLines": 400,

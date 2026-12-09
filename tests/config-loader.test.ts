@@ -584,3 +584,74 @@ describe("formatLimitForPrompt", () => {
     assert.equal(formatLimitForPrompt(0), "上限なし");
   });
 });
+
+describe("maxChangedFiles normalization", () => {
+  function files(value: unknown): number | null {
+    return normalizeConfig({
+      guardrails: { maxChangedFiles: value },
+    } as unknown as PartialAiLoopConfig).guardrails.maxChangedFiles;
+  }
+
+  it("未指定時はデフォルト 12 を返す", () => {
+    assert.equal(normalizeConfig({}).guardrails.maxChangedFiles, 12);
+  });
+
+  it("正の整数はそのまま受け付ける", () => {
+    assert.equal(files(5), 5);
+  });
+
+  it("null と 0 は無制限（null）として扱う", () => {
+    assert.equal(files(null), null);
+    assert.equal(files(0), null);
+  });
+
+  it("不正値（負数・小数・数字以外）はデフォルト 12 にフォールバックする", () => {
+    for (const invalid of [-1, 1.5, "abc", "", true, {}, []] as unknown[]) {
+      assert.equal(files(invalid), 12, `input: ${JSON.stringify(invalid)}`);
+    }
+  });
+
+  it("数値文字列を整数として受け付ける", () => {
+    assert.equal(files(" 8 "), 8);
+    assert.equal(files("0"), null);
+  });
+
+  it("maxChangedFiles の不正値は maxChangedLines の正規化に影響しない", () => {
+    const g = normalizeConfig({
+      guardrails: {
+        maxChangedFiles: -1,
+        gate1: { maxChangedLines: 300 },
+        gate2: { maxChangedLines: 500 },
+      },
+    } as unknown as PartialAiLoopConfig).guardrails;
+    assert.deepEqual(
+      [g.gate1.maxChangedLines, g.gate2.maxChangedLines, g.maxChangedLines],
+      [300, 500, 500],
+    );
+    const legacy = normalizeConfig({
+      guardrails: { maxChangedFiles: "abc", maxChangedLines: 250 },
+    } as unknown as PartialAiLoopConfig).guardrails;
+    assert.deepEqual(
+      [
+        legacy.gate1.maxChangedLines,
+        legacy.gate2.maxChangedLines,
+        legacy.maxChangedLines,
+      ],
+      [250, 250, 250],
+    );
+  });
+
+  it("board.projectNumber の正規化挙動は変わらない", () => {
+    assert.equal(
+      normalizeConfig({ board: { projectNumber: 7 } } as PartialAiLoopConfig)
+        .board.projectNumber,
+      7,
+    );
+    assert.equal(
+      normalizeConfig({
+        board: { projectNumber: null },
+      } as unknown as PartialAiLoopConfig).board.projectNumber,
+      null,
+    );
+  });
+});
