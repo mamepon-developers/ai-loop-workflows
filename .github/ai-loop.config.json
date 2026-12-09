@@ -1,5 +1,7 @@
 {
   "aiLabel": "AI",
+  "language": "Japanese",
+  "locale": "ja",
   "board": {
     "owner": "mamepon-developers",
     "projectNumber": 1,
