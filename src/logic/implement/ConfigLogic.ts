@@ -25,6 +25,8 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import {
   DEFAULT_LOCALE,
+  localeToLanguageName,
+  parseLocaleAlias,
   resolveLocale,
   type SupportedLocale,
 } from "../../../core/entities/i18n/index.ts";
@@ -166,7 +168,10 @@ export class ConfigLogic implements IConfigLogic {
   }
 
   normalizeOutputLanguage(raw: unknown): string {
-    return trimmed(raw, DEFAULT_OUTPUT_LANGUAGE);
+    const parsed = parseLocaleAlias(raw);
+    return parsed !== null
+      ? localeToLanguageName(parsed)
+      : trimmed(raw, DEFAULT_OUTPUT_LANGUAGE);
   }
 
   normalizeLocale(explicit: unknown, language?: string): SupportedLocale {
@@ -231,6 +236,7 @@ export class ConfigLogic implements IConfigLogic {
   ): AiLoopConfigDto {
     const s = rec(raw),
       language = this.normalizeOutputLanguage(s.language),
+      // 統合キー `language` から表示ロケールを導出し、有効な旧キー `locale`（非推奨）があれば優先する
       locale = this.normalizeLocale(s.locale, language),
       oidc = rec(rec(s.anthropic).oidc),
       b = rec(s.board),

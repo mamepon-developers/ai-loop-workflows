@@ -20,7 +20,8 @@ describe("README and templates/caller-repo i18n documentation & starter template
       DI_TYPES.ConfigLogic,
     );
     const parsed = configLogic.parseConfigJson(raw, "caller-repo config");
-    assert.equal(parsed.locale, "ja");
+    assert.equal(parsed.language, "ja");
+    assert.ok(!("locale" in parsed));
     const normalized = configLogic.normalizeConfig(parsed);
     assert.equal(normalized.locale, "ja");
     assert.equal(normalized.language, "Japanese");
