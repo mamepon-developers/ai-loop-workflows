@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
@@ -17,6 +18,7 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -34,6 +36,7 @@ type SummaryJson = { summary?: string; replies?: unknown };
 @injectable()
 export class RevisePrHandler implements IRevisePrHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
     @inject(DI_TYPES.ClaudeRepository)
@@ -53,8 +56,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       locale = config.locale,
       m = getMessages(locale),
       repo = pr.repository,
-      prNum = pr.pullRequestNumber,
-      aiLabel = config.aiLabel.getValue();
+      prNum = pr.pullRequestNumber;
     const dec = this.prMergeLogic.evaluateReviewRevision({
       prState: ctx.prState,
       prLabels: pr.labels,
@@ -114,6 +116,9 @@ export class RevisePrHandler implements IRevisePrHandler {
         promptFileName: "pr-reviser.md",
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.PR_REVISER,
+        model:
+          config.anthropic.models?.prReviser ?? CLAUDE_DEFAULT_MODELS.prReviser,
+        effort: config.anthropic.efforts?.prReviser,
         oidcConfig: config.anthropic.oidc,
         cwd: ctx.cwd,
         variables: {
@@ -134,7 +139,7 @@ export class RevisePrHandler implements IRevisePrHandler {
               cwd: ctx.cwd,
             })
             .slice(0, 35_000),
-          REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
+          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,
@@ -192,6 +197,10 @@ export class RevisePrHandler implements IRevisePrHandler {
           promptFileName: "revision-summarizer.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
+          model:
+            config.anthropic.models?.revisionSummarizer ??
+            CLAUDE_DEFAULT_MODELS.revisionSummarizer,
+          effort: config.anthropic.efforts?.revisionSummarizer,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {

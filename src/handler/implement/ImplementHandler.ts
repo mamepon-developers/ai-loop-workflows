@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
@@ -17,6 +18,7 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
@@ -41,6 +43,7 @@ type SummaryJson = { summary?: string; replies?: unknown };
 @injectable()
 export class ImplementHandler implements IImplementHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic,
     @inject(DI_TYPES.ProjectLogic) private readonly projectLogic: IProjectLogic,
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
@@ -62,8 +65,7 @@ export class ImplementHandler implements IImplementHandler {
       locale = config.locale,
       m = getMessages(locale),
       repo = issue.repository,
-      num = issue.issueNumber,
-      aiLabel = config.aiLabel.getValue();
+      num = issue.issueNumber;
     const gate1 = this.riskLogic.evaluateGate1({
       labels: issue.labels,
       aiLabel: config.aiLabel,
@@ -160,6 +162,10 @@ export class ImplementHandler implements IImplementHandler {
         promptFileName: "implementer.md",
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
+        model:
+          config.anthropic.models?.implementer ??
+          CLAUDE_DEFAULT_MODELS.implementer,
+        effort: config.anthropic.efforts?.implementer,
         oidcConfig: config.anthropic.oidc,
         cwd: ctx.cwd,
         variables: {
@@ -168,7 +174,7 @@ export class ImplementHandler implements IImplementHandler {
           ISSUE_BODY: issue.body,
           HUMAN_COMMENTS: humanComments,
           REVIEW_FEEDBACK_SECTION: reviewSection,
-          REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
+          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,
@@ -208,6 +214,10 @@ export class ImplementHandler implements IImplementHandler {
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
+          model:
+            config.anthropic.models?.acceptanceChecker ??
+            CLAUDE_DEFAULT_MODELS.acceptanceChecker,
+          effort: config.anthropic.efforts?.acceptanceChecker,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {
@@ -266,6 +276,10 @@ export class ImplementHandler implements IImplementHandler {
             promptFileName: "revision-summarizer.md",
             allowedTools: CLAUDE_TOOLS_JUDGE,
             maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
+            model:
+              config.anthropic.models?.revisionSummarizer ??
+              CLAUDE_DEFAULT_MODELS.revisionSummarizer,
+            effort: config.anthropic.efforts?.revisionSummarizer,
             oidcConfig: config.anthropic.oidc,
             cwd: ctx.cwd,
             variables: {
