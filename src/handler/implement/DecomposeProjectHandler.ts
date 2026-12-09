@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import {
+  CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
   getMessages,
@@ -10,6 +11,7 @@ import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type {
   ChildTaskDependencyGraphDto,
@@ -53,6 +55,7 @@ const stripHeading = (t?: string): string =>
 @injectable()
 export class DecomposeProjectHandler implements IDecomposeProjectHandler {
   constructor(
+    @inject(DI_TYPES.ConfigLogic) private readonly configLogic: IConfigLogic,
     @inject(DI_TYPES.ProjectLogic) private readonly projectLogic: IProjectLogic,
     @inject(DI_TYPES.RiskLogic) private readonly riskLogic: IRiskLogic,
     @inject(DI_TYPES.KanbanLogic) private readonly kanbanLogic: IKanbanLogic,
@@ -104,6 +107,10 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         promptFileName: "project-decomposer.md",
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
+        model:
+          config.anthropic.models?.projectDecomposer ??
+          CLAUDE_DEFAULT_MODELS.projectDecomposer,
+        effort: config.anthropic.efforts?.projectDecomposer,
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,
@@ -113,7 +120,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
             undefined,
             locale,
           ),
-          REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
+          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           OUTPUT_LANGUAGE: config.language,
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
             g.riskMatrix,
