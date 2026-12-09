@@ -199,6 +199,51 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
     assert.throws(() => repo.extractJson(""), /empty output/);
   });
 
+  it("結果エンベロープのコスト・トークン情報を [claude-usage] 1 行で出力し、欠落時も結果に影響しない", () => {
+    const repo = new ClaudeRepositoryImpl(
+      {} as IOidcAuthProvider,
+      new TemplateRenderer(),
+    );
+    const logs: string[] = [];
+    const original = console.log;
+    console.log = (...a: unknown[]) => {
+      logs.push(a.join(" "));
+    };
+    try {
+      const full = repo.extractJson(
+        JSON.stringify({
+          type: "result",
+          result: '{"ok":true}',
+          total_cost_usd: 0.0123,
+          num_turns: 3,
+          duration_ms: 4567,
+          usage: {
+            input_tokens: 10,
+            output_tokens: 20,
+            cache_read_input_tokens: 5,
+          },
+        }),
+        "spec.md",
+      );
+      assert.deepEqual(full, { ok: true });
+      assert.equal(logs.length, 1);
+      assert.match(logs[0] ?? "", /^\[claude-usage\] prompt=spec\.md /);
+      assert.match(logs[0] ?? "", /total_cost_usd=0\.0123/);
+      assert.match(logs[0] ?? "", /num_turns=3/);
+      assert.match(logs[0] ?? "", /duration_ms=4567/);
+      assert.match(logs[0] ?? "", /cache_read_input_tokens=5/);
+
+      logs.length = 0;
+      const partial = repo.extractJson(
+        JSON.stringify({ type: "result", result: '{"a":1}', usage: "bad" }),
+      );
+      assert.deepEqual(partial, { a: 1 });
+      assert.equal(logs.length, 0);
+    } finally {
+      console.log = original;
+    }
+  });
+
   it("passes --model and --effort to runJson and runAgent only when non-empty", async () => {
     const recordedArgs: Array<readonly string[]> = [];
 
