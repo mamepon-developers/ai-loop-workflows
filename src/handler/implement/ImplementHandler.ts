@@ -262,6 +262,19 @@ export class ImplementHandler implements IImplementHandler {
           );
         }
       }
+      // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
+      // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
+      const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
+        this.shell.capture(
+          `git diff --name-only --no-renames ${shellQuote(`origin/${baseVal}...HEAD`)}`,
+          { cwd: ctx.cwd },
+        ),
+        config.guardrails.protectedGlobs,
+      );
+      if (protectedChanges.length > 0)
+        throw new Error(
+          `Refusing to push changes to protected paths: ${protectedChanges.join(", ")}`,
+        );
       this.prPresenter.pushBranch(workingBranch, {
         forceWithLease: true,
         cwd: ctx.cwd,

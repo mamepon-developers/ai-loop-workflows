@@ -29,3 +29,9 @@ export type {
   TemplateVariables,
 } from "./TemplateRenderer.ts";
 export { resolveSafeFilePath, TemplateRenderer } from "./TemplateRenderer.ts";
+export type { GitConfigSnapshot } from "./UntrustedExecution.ts";
+export {
+  sanitizeEnvForUntrusted,
+  snapshotGitConfig,
+  warnRestoredGitPaths,
+} from "./UntrustedExecution.ts";

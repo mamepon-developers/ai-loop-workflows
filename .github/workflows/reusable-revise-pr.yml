@@ -89,8 +89,17 @@ jobs:
       - name: Checkout Caller Repository
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           token: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT || github.token }}
           fetch-depth: 0
+
+      # セキュリティ: checkout のトークンを .git/config に永続化せず（persist-credentials: false）、
+      # git の認証は実行時の環境変数 GH_TOKEN からのみ解決する。AI エージェント（Claude Code）や
+      # 品質ゲートの子プロセスには GH_TOKEN を渡さないため、それらからはトークンを読み出せない。
+      - name: Configure Git Credential Helper (env-scoped token)
+        run: |
+          git config --local credential.helper ''
+          git config --local --add credential.helper '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4

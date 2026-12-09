@@ -4,6 +4,7 @@ import {
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
+  TRUSTED_AUTHOR_ASSOCIATIONS,
 } from "../../../core/entities/constants/index.ts";
 import {
   DEFAULT_LOCALE,
@@ -95,6 +96,33 @@ export class KanbanLogic implements IKanbanLogic {
         .trim()
         .toLowerCase()
         .endsWith("[bot]")
+    );
+  }
+  isTrustedAuthorAssociation(
+    association?: string | null,
+    trusted: readonly string[] = TRUSTED_AUTHOR_ASSOCIATIONS,
+  ): boolean {
+    const a = String(association ?? "")
+      .trim()
+      .toUpperCase();
+    return a !== "" && trusted.some((t) => t.toUpperCase() === a);
+  }
+  filterTrustedAuthors<
+    T extends {
+      readonly author_association?: string | null;
+      readonly user?: {
+        readonly login?: string | null;
+        readonly type?: string | null;
+      };
+    },
+  >(
+    items: readonly T[],
+    trusted: readonly string[] = TRUSTED_AUTHOR_ASSOCIATIONS,
+  ): T[] {
+    return items.filter(
+      (it) =>
+        this.isBotLogin(it.user?.login, it.user?.type) ||
+        this.isTrustedAuthorAssociation(it.author_association, trusted),
     );
   }
   isAutomatedSystemComment(body?: string | null): boolean {

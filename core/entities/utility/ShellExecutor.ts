@@ -4,6 +4,11 @@ import {
   SHELL_CAPTURE_MAX_BUFFER_BYTES,
 } from "../constants/index.ts";
 import type { RepoCommandsDto } from "../dto/index.ts";
+import {
+  sanitizeEnvForUntrusted,
+  snapshotGitConfig,
+  warnRestoredGitPaths,
+} from "./UntrustedExecution.ts";
 
 export type ShellOptions = { cwd?: string; env?: NodeJS.ProcessEnv };
 export type ShellRunFn = (command: string, options?: ShellOptions) => void;
@@ -127,10 +132,21 @@ export class ShellExecutor implements IShellExecutor {
     const before = options.restoreFormatterChanges
       ? toPathSet(this.captureFn(CHANGED_TRACKED_FILES_COMMAND, opts))
       : null;
-    for (const cmd of QUALITY_GATE_KEYS.map((key) =>
-      String(commands[key] ?? "").trim(),
-    ))
-      if (cmd) this.runFn(cmd, opts);
+    // 品質ゲートは AI が書いたコード（テスト等）を実行するため、トークン類を除去した環境で実行し、
+    // 終了後に Git 設定・フックの改ざん（後続の git commit / push での任意コード実行）を元に戻す。
+    const gateOpts: ShellOptions = {
+      cwd: options.cwd,
+      env: sanitizeEnvForUntrusted(process.env),
+    };
+    const guard = snapshotGitConfig(options.cwd ?? process.cwd());
+    try {
+      for (const cmd of QUALITY_GATE_KEYS.map((key) =>
+        String(commands[key] ?? "").trim(),
+      ))
+        if (cmd) this.runFn(cmd, gateOpts);
+    } finally {
+      warnRestoredGitPaths("quality-gates", guard.restore());
+    }
     if (!before) return;
     const touched = [
       ...toPathSet(this.captureFn(CHANGED_TRACKED_FILES_COMMAND, opts)),

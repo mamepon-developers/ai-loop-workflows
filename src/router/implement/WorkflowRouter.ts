@@ -3,6 +3,7 @@ import {
   ErrorCode,
   fail,
   type LogicResult,
+  ok,
 } from "../../../core/entities/errors/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDecomposeProjectHandler } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
@@ -44,6 +45,14 @@ export class WorkflowRouter implements IWorkflowRouter {
     @inject(DI_TYPES.DeployAndDiscoverHandler)
     private readonly deployAndDiscover: IDeployAndDiscoverHandler,
   ) {}
+  /** 外部ユーザーのレビューで起動された場合は何もせず正常終了する（多層防御: ワークフローの if: 条件と併用）。 */
+  private skipUntrusted(
+    stage: string,
+    reason: string,
+  ): LogicResult<{ outcome: "skipped_untrusted"; reason: string }> {
+    console.warn(`[${stage}] ${reason}`);
+    return ok(ErrorCode.Success, { outcome: "skipped_untrusted", reason });
+  }
   async run(stage: WorkflowStageName | string): Promise<LogicResult<unknown>> {
     switch (stage) {
       case "sync-kanban":
@@ -66,12 +75,18 @@ export class WorkflowRouter implements IWorkflowRouter {
         return this.evaluateGate.handle(
           await this.loader.loadEvaluateGateContext(),
         );
-      case "revise-pr":
+      case "revise-pr": {
+        const rejected = this.loader.rejectUntrustedReviewTrigger();
+        if (rejected) return this.skipUntrusted(stage, rejected);
         return this.revisePr.handle(await this.loader.loadRevisePrContext());
-      case "promote-release":
+      }
+      case "promote-release": {
+        const rejected = this.loader.rejectUntrustedReviewTrigger();
+        if (rejected) return this.skipUntrusted(stage, rejected);
         return this.promoteRelease.handle(
           await this.loader.loadPromoteReleaseContext(),
         );
+      }
       case "deploy-and-discover":
         return this.deployAndDiscover.handle(
           await this.loader.loadDeployAndDiscoverContext(),

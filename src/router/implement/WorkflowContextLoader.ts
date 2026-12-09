@@ -19,10 +19,15 @@ import type {
   ClientIssueDto,
   ClientItemStateDto,
   ClientPullRequestDto,
+  ClientPullRequestReviewDto,
+  ClientReviewCommentDto,
   IssueContextDto,
   PullRequestContextDto,
 } from "../../../core/entities/dto/index.ts";
-import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
+import {
+  type IShellExecutor,
+  shellQuote,
+} from "../../../core/entities/utility/index.ts";
 import {
   BranchName,
   IssueNumber,
@@ -120,6 +125,49 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           this.configLogic.parseConfigJson(readFileSync(p, "utf8"), p),
         )
       : this.configLogic.normalizeConfig({});
+  }
+  /**
+   * PR を対象とするステージ（review-gate / revise-pr / approve-release）用に、
+   * PR の head ではなく **ベースブランチ** 上の設定ファイルを読み込む。
+   * PR 自身が `.github/ai-loop.config.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
+   * 品質ゲートのコマンドを改変できないようにするため。取得できない場合は既定値（安全側）を使う。
+   */
+  private loadConfigFromBaseRef(baseRef: string): AiLoopConfigDto {
+    const p = (this.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH).replace(
+      /^\.\//,
+      "",
+    );
+    try {
+      const raw = this.shell.capture(
+        `git fetch --no-tags --quiet origin ${shellQuote(baseRef)} && git show ${shellQuote(`FETCH_HEAD:${p}`)}`,
+      );
+      return this.configLogic.normalizeConfig(
+        this.configLogic.parseConfigJson(raw, `${baseRef}:${p}`),
+      );
+    } catch (err) {
+      console.warn(
+        `[config] Could not load ${p} from base branch "${baseRef}" (${err instanceof Error ? err.message : String(err)}); falling back to default configuration.`,
+      );
+      return this.configLogic.normalizeConfig({});
+    }
+  }
+  /** PR のベースブランチ名を解決する（イベントペイロード優先、無ければ API で取得）。 */
+  private async resolvePrBaseRef(
+    repo: RepositorySlug,
+    ev: ClientEventPayloadDto | null,
+  ): Promise<string> {
+    const prNum = Number(this.env.STAGE_PR_NUMBER || ev?.pull_request?.number);
+    if (ev?.pull_request && ev.pull_request.number === prNum)
+      return ev.pull_request.base.ref;
+    return (
+      await this.prApi.get(repo, new PullRequestNumber(prNum))
+    ).baseBranch.getValue();
+  }
+  private async loadPrStageConfig(
+    repo: RepositorySlug,
+    ev: ClientEventPayloadDto | null,
+  ): Promise<AiLoopConfigDto> {
+    return this.loadConfigFromBaseRef(await this.resolvePrBaseRef(repo, ev));
   }
   private readEventPayload(): ClientEventPayloadDto | null {
     return this.runContext.readEventPayload();
@@ -263,7 +311,39 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     repo: RepositorySlug,
     num: IssueNumber,
   ): Promise<IssueCommentInputDto[]> {
-    return this.issueApi.listComments(repo, num);
+    // 外部ユーザーのコメントは AI プロンプトへ渡さない（プロンプトインジェクション対策）。
+    return this.issueApi
+      .listComments(repo, num)
+      .then((cs) => this.kanbanLogic.filterTrustedAuthors(cs));
+  }
+  /** 信頼済み作成者（OWNER / MEMBER / COLLABORATOR）または bot のレビューのみを返す。 */
+  private async listTrustedReviews(
+    repo: RepositorySlug,
+    prNum: PullRequestNumber,
+  ): Promise<ClientPullRequestReviewDto[]> {
+    return this.kanbanLogic.filterTrustedAuthors(
+      await this.prApi.listReviews(repo, prNum),
+    );
+  }
+  /** 信頼済み作成者（OWNER / MEMBER / COLLABORATOR）または bot のインラインコメントのみを返す。 */
+  private async listTrustedReviewComments(
+    repo: RepositorySlug,
+    prNum: PullRequestNumber,
+  ): Promise<ClientReviewCommentDto[]> {
+    return this.kanbanLogic.filterTrustedAuthors(
+      await this.prApi.listReviewComments(repo, prNum),
+    );
+  }
+  /**
+   * `pull_request_review` イベントで起動された場合、レビュー投稿者が信頼済みでなければ拒否理由を返す。
+   * レビュー以外のイベント（workflow_dispatch 等）では null（判定対象外）。
+   */
+  rejectUntrustedReviewTrigger(): string | null {
+    const review = this.readEventPayload()?.review;
+    if (!review) return null;
+    if (this.kanbanLogic.isTrustedAuthorAssociation(review.author_association))
+      return null;
+    return `Ignored review by untrusted author "${review.user?.login ?? "unknown"}" (author_association=${review.author_association ?? "none"}).`;
   }
   private async fetchHierarchy(
     repo: RepositorySlug,
@@ -527,9 +607,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       if (!openPr) return null;
       const prNum = openPr.pullRequestNumber;
       const [reviews, inlineComments, prComments] = await Promise.all([
-        this.prApi.listReviews(repo, prNum),
-        this.prApi.listReviewComments(repo, prNum),
-        this.prApi.listComments(repo, prNum),
+        this.listTrustedReviews(repo, prNum),
+        this.listTrustedReviewComments(repo, prNum),
+        this.prApi
+          .listComments(repo, prNum)
+          .then((cs) => this.kanbanLogic.filterTrustedAuthors(cs)),
       ]);
       const targetReview = this.prMergeLogic.selectPendingRevisionReview({
         reviews,
@@ -648,8 +730,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   }
   async loadEvaluateGateContext(): Promise<EvaluateGateContextDto> {
     const repo = this.repo(),
-      config = this.loadConfig(),
       ev = this.readEventPayload(),
+      config = await this.loadPrStageConfig(repo, ev),
       b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix);
     return {
       pullRequest: b.pr,
@@ -660,13 +742,13 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   }
   async loadRevisePrContext(): Promise<RevisePrContextDto> {
     const repo = this.repo(),
-      config = this.loadConfig(),
       ev = this.readEventPayload(),
+      config = await this.loadPrStageConfig(repo, ev),
       b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix),
       prNum = b.pr.pullRequestNumber;
     const [reviews, inlineComments] = await Promise.all([
-      this.prApi.listReviews(repo, prNum),
-      this.prApi.listReviewComments(repo, prNum),
+      this.listTrustedReviews(repo, prNum),
+      this.listTrustedReviewComments(repo, prNum),
     ]);
     return {
       pullRequest: b.pr,
@@ -685,8 +767,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   }
   async loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto> {
     const repo = this.repo(),
-      config = this.loadConfig(),
       ev = this.readEventPayload(),
+      config = await this.loadPrStageConfig(repo, ev),
       [b, defaultBranch] = await Promise.all([
         this.resolvePrBundle(repo, ev, config.issueKeyPrefix, {
           requireMergeable: true,

@@ -14,6 +14,7 @@ export type IssueEventInputDto = {
 export type IssueCommentInputDto = {
   readonly body?: string | null;
   readonly created_at?: string;
+  readonly author_association?: string | null;
   readonly user?: {
     readonly login?: string | null;
     readonly type?: string | null;
@@ -40,6 +41,24 @@ export interface IKanbanLogic {
     triggerLabel?: string,
   ): KanbanStatus | null;
   isBotLogin(login?: string | null, userType?: string | null): boolean;
+  /** `author_association` が信頼済み（既定: OWNER / MEMBER / COLLABORATOR）かを判定する。 */
+  isTrustedAuthorAssociation(
+    association?: string | null,
+    trusted?: readonly string[],
+  ): boolean;
+  /**
+   * 信頼済み作成者（または bot）の項目のみを残す。外部ユーザーのコメント／レビューを
+   * AI プロンプトやレビュー起動判定から除外するために使う。
+   */
+  filterTrustedAuthors<
+    T extends {
+      readonly author_association?: string | null;
+      readonly user?: {
+        readonly login?: string | null;
+        readonly type?: string | null;
+      };
+    },
+  >(items: readonly T[], trusted?: readonly string[]): T[];
   isAutomatedSystemComment(body?: string | null): boolean;
   formatHumanIssueComments(
     comments: readonly IssueCommentInputDto[],

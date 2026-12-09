@@ -18,4 +18,6 @@ export interface IWorkflowContextLoader {
   loadRevisePrContext(): Promise<RevisePrContextDto>;
   loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto>;
   loadDeployAndDiscoverContext(): Promise<DeployAndDiscoverContextDto>;
+  /** レビュー起動イベントの投稿者が信頼済みでなければ拒否理由を返す（それ以外は null）。 */
+  rejectUntrustedReviewTrigger(): string | null;
 }
