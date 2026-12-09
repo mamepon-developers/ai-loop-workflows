@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  CLAUDE_DEFAULT_MODELS,
   DEFAULT_MAX_REVIEW_ITERATIONS,
   DEFAULT_OUTPUT_LANGUAGE,
 } from "../core/entities/constants/index.ts";
@@ -721,5 +722,78 @@ describe("board.projectNumber normalization", () => {
     assert.deepEqual(invalid.board.fields, base.board.fields);
     assert.deepEqual(invalid.board.statuses, base.board.statuses);
     assert.deepEqual(invalid.guardrails, base.guardrails);
+  });
+});
+
+describe("normalizeConfig anthropic.models and anthropic.efforts (#379)", () => {
+  it("defaults all 9 roles to CLAUDE_DEFAULT_MODELS and leaves efforts empty when omitted", () => {
+    assert.deepEqual(CLAUDE_DEFAULT_MODELS, {
+      specWriter: "sonnet",
+      projectDecomposer: "sonnet",
+      implementer: "sonnet",
+      prReviser: "sonnet",
+      conflictResolver: "sonnet",
+      reviewJudge: "sonnet",
+      acceptanceChecker: "haiku",
+      revisionSummarizer: "haiku",
+      issueDiscoverer: "haiku",
+    });
+    const config = normalizeConfig({});
+    assert.deepEqual(config.anthropic.models, CLAUDE_DEFAULT_MODELS);
+    assert.deepEqual(config.anthropic.efforts, {});
+  });
+
+  it("overrides only configured role models, trims whitespace, and ignores unknown keys", () => {
+    const config = normalizeConfig({
+      anthropic: {
+        models: {
+          implementer: "  opus  ",
+          acceptanceChecker: "sonnet",
+          unknownRole: "custom",
+        },
+      },
+    } as unknown as PartialAiLoopConfig);
+    assert.deepEqual(config.anthropic.models, {
+      ...CLAUDE_DEFAULT_MODELS,
+      implementer: "opus",
+      acceptanceChecker: "sonnet",
+    });
+    assert.equal("unknownRole" in config.anthropic.models, false);
+  });
+
+  it("falls back empty, whitespace, or non-string model values to CLAUDE_DEFAULT_MODELS", () => {
+    const config = normalizeConfig({
+      anthropic: {
+        models: {
+          specWriter: "",
+          implementer: "   ",
+          reviewJudge: 123,
+          issueDiscoverer: null,
+        },
+      },
+    } as unknown as PartialAiLoopConfig);
+    assert.deepEqual(config.anthropic.models, CLAUDE_DEFAULT_MODELS);
+  });
+
+  it("keeps only non-empty trimmed efforts for valid roles while preserving anthropic.oidc", () => {
+    const config = normalizeConfig({
+      anthropic: {
+        oidc: {
+          federationRuleId: "fdrl_1",
+          organizationId: "org_1",
+        },
+        efforts: {
+          implementer: "  high  ",
+          prReviser: "",
+          reviewJudge: "   ",
+          specWriter: 42,
+          unknownRole: "low",
+        },
+      },
+    } as unknown as PartialAiLoopConfig);
+    assert.equal(config.anthropic.oidc.federationRuleId, "fdrl_1");
+    assert.equal(config.anthropic.oidc.organizationId, "org_1");
+    assert.equal(config.anthropic.oidc.audience, "https://api.anthropic.com");
+    assert.deepEqual(config.anthropic.efforts, { implementer: "high" });
   });
 });

@@ -1,9 +1,12 @@
+import type { ClaudeRoleKey } from "../constants/index.ts";
 import type {
   DisplayLocaleValue,
   KanbanStatusValue,
   LabelName,
   RiskLevelValue,
 } from "../vo/index.ts";
+
+export type { ClaudeRoleKey };
 
 export type RiskMatrixDto = Readonly<
   Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>
@@ -54,8 +57,14 @@ type OidcConfigKey =
   | "serviceAccountId"
   | "workspaceId"
   | "audience";
+export type AnthropicModelsConfigDto = Readonly<Record<ClaudeRoleKey, string>>;
+export type AnthropicEffortsConfigDto = Readonly<
+  Partial<Record<ClaudeRoleKey, string>>
+>;
 export interface AnthropicConfigDto {
   readonly oidc: Readonly<Record<OidcConfigKey, string>>;
+  readonly models: AnthropicModelsConfigDto;
+  readonly efforts: AnthropicEffortsConfigDto;
 }
 
 export interface LoopConfigDto {
