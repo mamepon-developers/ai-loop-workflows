@@ -373,6 +373,18 @@ block-beta
 
 AI が危険な変更をそのままマージしないよう、**実装開始前（チェック①）** と **PR 作成後（チェック②）** の2段階で検査します。すべてのチェックは `.github/ai-loop.config.json` の `guardrails` で調整・無効化できます。
 
+チェック①・②だけを切り出した判定フローは次のとおりです。
+
+```mermaid
+flowchart LR
+    RD["Ready<br/>(AI + status:ready)"] --> G1{"チェック① Gate 1<br/>実装前"}
+    G1 -->|"⚠️ 人間判断 要<br/>(human-decision-required 残存 / リスクラベル未付与 / リスク表で人間)"| W["Wait"]
+    G1 -->|"✅ OK"| IMPL["🤖 実装 → PR 作成<br/>(InReview)"]
+    IMPL --> G2{"チェック② Gate 2<br/>PR 作成後"}
+    G2 -->|"🛑 違反<br/>(protectedGlobs / maxChangedFiles / maxChangedLines / forbidTestDeletion / AI 監査: リスク再評価・仕様整合)"| BL["auto-release:blocked<br/>+ Wait"]
+    G2 -->|"✅ 合格"| EL["auto-release:eligible<br/>(以降は 👤 人間レビュー)"]
+```
+
 #### リスク表（`Impact × Severity`）
 
 Issue には **Impact（システムへの影響の大きさ）** と **Severity（機能・ビジネス上の深刻さ）** をそれぞれ Low / Medium / High で付与し、その組み合わせで AI に任せるかを判定します（既定値。`guardrails.riskMatrix` で変更可）。
