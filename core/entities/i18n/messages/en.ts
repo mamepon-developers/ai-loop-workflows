@@ -83,4 +83,42 @@ export const enMessages: MessageCatalog = {
   protectedPathConflictReason: (filePath: string): string =>
     `Conflict in protected path (\`${filePath}\`).`,
   anthropicAuthMissingReason: "Anthropic authentication is not configured.",
+  specBlankDecisionDefaultReason:
+    "Design decisions or requirement clarifications are needed to finalize the specification.",
+  specBlankIssueDecisionComment: (h, r, imp, sev): string =>
+    `⚠️ **Human decision required (Status: \`Backlog\`)**: Kept the title-only Issue body unchanged, left Status as **\`Backlog\`**, and attached the \`${h}\` label.\n\n**Questions**: ${r}\n\n- Initial Impact: **${imp}** / Initial Severity: **${sev}**`,
+  specBannerDefaultReason:
+    "Design decisions are needed to finalize the specification.",
+  specHumanDecisionBanner: (h, r): string =>
+    `> ⚠️ **Human decision required (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specAuthorNotesBlock: (n): string => `> **Author Notes**: ${n}\n\n`,
+  defaultAcceptanceCriteriaLine: (tc, t): string =>
+    `- [ ] \`${tc}\` and \`${t}\` pass without errors.`,
+  defaultTestPlanLine: (t): string =>
+    `- Run \`${t}\` and confirm all tests pass.`,
+  specInvestigationErrorComment: (h): string =>
+    `⚠️ **An error occurred during pre-investigation**: Left Status as **\`Backlog\`** and attached the \`${h}\` label.`,
+  decomposeNeedsDecisionDefault:
+    "The Project requirements involve design decisions that prevented uniquely determining a safe sub-issue breakdown.",
+  decomposeNeedsDecisionReason: (r, ai): string =>
+    `${r}\n\nPlease add details to the Issue body or comments and re-apply the \`status:project\` (and \`${ai}\`) label.`,
+  projectIntegrationBranchNote: (proj, def): string =>
+    `Integration branch: \`${proj}\` (base: \`${def}\`) — Sub-issue PRs will target this branch.`,
+  decomposeHumanTaskBanner: (ai): string =>
+    `> ⚠️ **Human-handled task (Status: \`Backlog\`)**: The \`${ai}\` label was omitted because this task touches protected paths or exceeds risk thresholds.\n\n`,
+  decomposeParentProjectNote: (p, s, tot): string =>
+    `> **Parent Project**: #${p} (Recommended order: Step ${s}/${tot})\n\n`,
+  humanHandledBadge: "👤 Human",
+  decomposedSubIssuesHeading: "## Decomposed Sub-issues",
+  decomposedCompleteComment: (cnt, note, sum, list): string =>
+    `🗂️ **Project Task Decomposition Complete (created ${cnt} sub-issue(s))**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
+  decomposePartialChildrenNote: (refs): string =>
+    `\n\n> ℹ️ Already created sub-issues: ${refs}`,
+  decomposeErrorWaitReason: (log, partial): string =>
+    `An error occurred during Project task decomposition${log}.${partial}`,
+  releaseDeploySuccessComment:
+    "🚀 **Release deployment & smoke health check succeeded**: Reached **`Release`** and closed this Issue as completed.",
+  releaseDeployErrorWaitReason: (log): string =>
+    `An issue occurred during Release deployment or smoke verification${log}.`,
+  discoveryDefaultFocusAreas: "Entire repository (excluding protected paths)",
 };
