@@ -126,18 +126,23 @@ export class PrMergeLogic implements IPrMergeLogic {
     );
     return answered || approvedLater ? null : latest;
   }
-  buildRevisionSummaryComment({
-    reviewerLogin,
-    reviewUrl,
-    iteration,
-    maxIterations,
-    commitSha,
-    summary,
-    changedFiles = [],
-    resumedFromWait = false,
-    locale = DEFAULT_LOCALE,
-  }: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0]): string {
-    const msg = getMessages(locale),
+  buildRevisionSummaryComment(
+    {
+      reviewerLogin,
+      reviewUrl,
+      iteration,
+      maxIterations,
+      commitSha,
+      summary,
+      changedFiles = [],
+      resumedFromWait = false,
+      locale = DEFAULT_LOCALE,
+    }: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0],
+    localeOverride?: Parameters<
+      IPrMergeLogic["buildRevisionSummaryComment"]
+    >[1],
+  ): string {
+    const msg = getMessages(localeOverride ?? locale),
       mention = reviewerLogin ? `@${reviewerLogin} ` : "",
       revRef = reviewUrl
         ? `[${msg.revisionReviewWord}](${reviewUrl})`
@@ -165,13 +170,16 @@ export class PrMergeLogic implements IPrMergeLogic {
       ? body
       : body.slice(0, MAX_SUMMARY_CHARS - notice.length) + notice;
   }
-  formatReviewFeedback({
-    reviews = [],
-    inlineComments = [],
-    targetReviewId,
-    locale = DEFAULT_LOCALE,
-  }: Parameters<IPrMergeLogic["formatReviewFeedback"]>[0]): string {
-    const msg = getMessages(locale),
+  formatReviewFeedback(
+    {
+      reviews = [],
+      inlineComments = [],
+      targetReviewId,
+      locale = DEFAULT_LOCALE,
+    }: Parameters<IPrMergeLogic["formatReviewFeedback"]>[0],
+    localeOverride?: Parameters<IPrMergeLogic["formatReviewFeedback"]>[1],
+  ): string {
+    const msg = getMessages(localeOverride ?? locale),
       humanRevs = reviews.filter(
         (r) =>
           String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
@@ -196,20 +204,22 @@ export class PrMergeLogic implements IPrMergeLogic {
       );
     return sections.join("\n\n").trim();
   }
-  evaluateReviewRevision({
-    prState,
-    prLabels,
-    linkedIssueLabels = [],
-    reviews = [],
-    inlineComments = [],
-    targetReviewId,
-    maxReviewIterations = DEFAULT_MAX_REVIEW_ITERATIONS,
-    aiLabel = DEFAULT_AI_LABEL,
-    locale = DEFAULT_LOCALE,
-  }: Parameters<
-    IPrMergeLogic["evaluateReviewRevision"]
-  >[0]): ReviewRevisionDecisionDto {
-    const msg = getMessages(locale),
+  evaluateReviewRevision(
+    {
+      prState,
+      prLabels,
+      linkedIssueLabels = [],
+      reviews = [],
+      inlineComments = [],
+      targetReviewId,
+      maxReviewIterations = DEFAULT_MAX_REVIEW_ITERATIONS,
+      aiLabel = DEFAULT_AI_LABEL,
+      locale = DEFAULT_LOCALE,
+    }: Parameters<IPrMergeLogic["evaluateReviewRevision"]>[0],
+    localeOverride?: Parameters<IPrMergeLogic["evaluateReviewRevision"]>[1],
+  ): ReviewRevisionDecisionDto {
+    const effLocale = localeOverride ?? locale,
+      msg = getMessages(effLocale),
       maxIterations =
         Number.isInteger(maxReviewIterations) && maxReviewIterations >= 1
           ? maxReviewIterations
@@ -264,7 +274,7 @@ export class PrMergeLogic implements IPrMergeLogic {
       reviews,
       inlineComments,
       targetReviewId,
-      locale,
+      locale: effLocale,
     });
     return feedbackMarkdown
       ? {
@@ -314,14 +324,17 @@ export class PrMergeLogic implements IPrMergeLogic {
       reason: ok ? "Eligible for auto-release." : "Escalating to Wait.",
     };
   }
-  evaluateMergeConflictAction({
-    mergeable,
-    mergeableState = "",
-    autoRebaseOnConflict = DEFAULT_AUTO_REBASE_ON_CONFLICT,
-    locale = DEFAULT_LOCALE,
-  }: Parameters<
-    IPrMergeLogic["evaluateMergeConflictAction"]
-  >[0]): MergeConflictActionDto {
+  evaluateMergeConflictAction(
+    {
+      mergeable,
+      mergeableState = "",
+      autoRebaseOnConflict = DEFAULT_AUTO_REBASE_ON_CONFLICT,
+      locale = DEFAULT_LOCALE,
+    }: Parameters<IPrMergeLogic["evaluateMergeConflictAction"]>[0],
+    localeOverride?: Parameters<
+      IPrMergeLogic["evaluateMergeConflictAction"]
+    >[1],
+  ): MergeConflictActionDto {
     const state = String(mergeableState ?? "")
       .trim()
       .toLowerCase();
@@ -330,20 +343,26 @@ export class PrMergeLogic implements IPrMergeLogic {
         ? { action: "rebase_and_merge", reason: "Rebase required." }
         : {
             action: "escalate_wait",
-            reason: getMessages(locale).autoRebaseDisabledWaitReason,
+            reason: getMessages(localeOverride ?? locale)
+              .autoRebaseDisabledWaitReason,
           }
       : { action: "merge_direct", reason: "Mergeable." };
   }
-  canAttemptAiConflictResolution({
-    conflictedFiles,
-    protectedGlobs = [],
-    hasAnthropicAuth,
-    locale = DEFAULT_LOCALE,
-  }: Parameters<IPrMergeLogic["canAttemptAiConflictResolution"]>[0]): {
+  canAttemptAiConflictResolution(
+    {
+      conflictedFiles,
+      protectedGlobs = [],
+      hasAnthropicAuth,
+      locale = DEFAULT_LOCALE,
+    }: Parameters<IPrMergeLogic["canAttemptAiConflictResolution"]>[0],
+    localeOverride?: Parameters<
+      IPrMergeLogic["canAttemptAiConflictResolution"]
+    >[1],
+  ): {
     readonly allowed: boolean;
     readonly reason: string;
   } {
-    const msg = getMessages(locale);
+    const msg = getMessages(localeOverride ?? locale);
     if (conflictedFiles.length === 0)
       return { allowed: false, reason: "No conflicted files." };
     for (const f of conflictedFiles)

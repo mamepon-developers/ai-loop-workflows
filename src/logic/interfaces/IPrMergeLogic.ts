@@ -68,34 +68,43 @@ export interface IPrMergeLogic {
     readonly reviews?: readonly PullRequestReviewInputDto[];
     readonly prComments?: readonly IssueCommentInputDto[];
   }): PullRequestReviewInputDto | null;
-  buildRevisionSummaryComment(input: {
-    readonly reviewerLogin?: string | null;
-    readonly reviewUrl?: string | null;
-    readonly iteration: number;
-    readonly maxIterations: number;
-    readonly commitSha: string;
-    readonly summary?: string | null;
-    readonly changedFiles?: readonly string[];
-    readonly resumedFromWait?: boolean;
-    readonly locale?: SupportedLocale;
-  }): string;
-  formatReviewFeedback(input: {
-    readonly reviews?: readonly PullRequestReviewInputDto[];
-    readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
-    readonly targetReviewId?: number | null;
-    readonly locale?: SupportedLocale;
-  }): string;
-  evaluateReviewRevision(input: {
-    readonly prState: string;
-    readonly prLabels: readonly (LabelName | string)[];
-    readonly linkedIssueLabels?: readonly (LabelName | string)[];
-    readonly reviews?: readonly PullRequestReviewInputDto[];
-    readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
-    readonly targetReviewId?: number | null;
-    readonly maxReviewIterations?: number;
-    readonly aiLabel?: LabelName | string;
-    readonly locale?: SupportedLocale;
-  }): ReviewRevisionDecisionDto;
+  buildRevisionSummaryComment(
+    input: {
+      readonly reviewerLogin?: string | null;
+      readonly reviewUrl?: string | null;
+      readonly iteration: number;
+      readonly maxIterations: number;
+      readonly commitSha: string;
+      readonly summary?: string | null;
+      readonly changedFiles?: readonly string[];
+      readonly resumedFromWait?: boolean;
+      readonly locale?: SupportedLocale;
+    },
+    locale?: SupportedLocale,
+  ): string;
+  formatReviewFeedback(
+    input: {
+      readonly reviews?: readonly PullRequestReviewInputDto[];
+      readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
+      readonly targetReviewId?: number | null;
+      readonly locale?: SupportedLocale;
+    },
+    locale?: SupportedLocale,
+  ): string;
+  evaluateReviewRevision(
+    input: {
+      readonly prState: string;
+      readonly prLabels: readonly (LabelName | string)[];
+      readonly linkedIssueLabels?: readonly (LabelName | string)[];
+      readonly reviews?: readonly PullRequestReviewInputDto[];
+      readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
+      readonly targetReviewId?: number | null;
+      readonly maxReviewIterations?: number;
+      readonly aiLabel?: LabelName | string;
+      readonly locale?: SupportedLocale;
+    },
+    locale?: SupportedLocale,
+  ): ReviewRevisionDecisionDto;
   evaluateReleasePromotion(input: {
     readonly issueNumber: IssueNumber;
     readonly prState: string;
@@ -104,18 +113,24 @@ export interface IPrMergeLogic {
     readonly aiLabel?: LabelName | string;
     readonly locale?: SupportedLocale;
   }): ReleasePromotionDecisionDto;
-  evaluateMergeConflictAction(input: {
-    readonly mergeable?: boolean | null;
-    readonly mergeableState?: string | null;
-    readonly autoRebaseOnConflict?: boolean;
-    readonly locale?: SupportedLocale;
-  }): MergeConflictActionDto;
-  canAttemptAiConflictResolution(input: {
-    readonly conflictedFiles: readonly string[];
-    readonly protectedGlobs?: readonly string[];
-    readonly hasAnthropicAuth: boolean;
-    readonly locale?: SupportedLocale;
-  }): { readonly allowed: boolean; readonly reason: string };
+  evaluateMergeConflictAction(
+    input: {
+      readonly mergeable?: boolean | null;
+      readonly mergeableState?: string | null;
+      readonly autoRebaseOnConflict?: boolean;
+      readonly locale?: SupportedLocale;
+    },
+    locale?: SupportedLocale,
+  ): MergeConflictActionDto;
+  canAttemptAiConflictResolution(
+    input: {
+      readonly conflictedFiles: readonly string[];
+      readonly protectedGlobs?: readonly string[];
+      readonly hasAnthropicAuth: boolean;
+      readonly locale?: SupportedLocale;
+    },
+    locale?: SupportedLocale,
+  ): { readonly allowed: boolean; readonly reason: string };
   hasUnresolvedConflictMarkers(content: string): boolean;
   shouldExplicitlyCloseLinkedIssueAfterMerge(input: {
     readonly baseBranch: BranchName | string;
