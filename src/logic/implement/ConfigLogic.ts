@@ -28,7 +28,7 @@ import {
   resolveLocale,
   type SupportedLocale,
 } from "../../../core/entities/i18n/index.ts";
-import { LabelName } from "../../../core/entities/vo/index.ts";
+import { DisplayLocale, LabelName } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type { IConfigLogic } from "../interfaces/IConfigLogic.ts";
@@ -168,6 +168,11 @@ export class ConfigLogic implements IConfigLogic {
 
   normalizeLocale(explicit: unknown, language?: string): SupportedLocale {
     return resolveLocale(explicit, language);
+  }
+
+  resolveDisplayLocale(language?: unknown): DisplayLocale {
+    const normalizedLanguage = this.normalizeOutputLanguage(language);
+    return DisplayLocale.from(resolveLocale(undefined, normalizedLanguage));
   }
 
   normalizeBranches(

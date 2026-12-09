@@ -15,6 +15,9 @@ export type KanbanStatusValue = (typeof KANBAN_STATUS_VALUES)[number];
 export const RISK_LEVEL_VALUES = ["Low", "Medium", "High"] as const;
 export type RiskLevelValue = (typeof RISK_LEVEL_VALUES)[number];
 
+export const DISPLAY_LOCALE_VALUES = ["ja", "en"] as const;
+export type DisplayLocaleValue = (typeof DISPLAY_LOCALE_VALUES)[number];
+
 function includes<V extends string>(
   values: readonly V[],
   value: unknown,
@@ -59,5 +62,29 @@ export class RiskSeverity extends ValueObject<RiskLevelValue> {
 
   protected validator(value: RiskLevelValue): boolean {
     return includes(RISK_LEVEL_VALUES, value);
+  }
+}
+
+/** Display locale (`ja` or `en`). */
+export class DisplayLocale extends ValueObject<DisplayLocaleValue> {
+  static readonly Ja = new DisplayLocale("ja");
+  static readonly En = new DisplayLocale("en");
+
+  constructor(value: DisplayLocaleValue) {
+    if (!includes(DISPLAY_LOCALE_VALUES, value)) {
+      throw new RangeError(`Invalid DisplayLocale: ${String(value)}`);
+    }
+    super(value);
+  }
+
+  static from(raw: unknown): DisplayLocale {
+    if (!includes(DISPLAY_LOCALE_VALUES, raw)) {
+      throw new RangeError(`Invalid DisplayLocale: ${String(raw)}`);
+    }
+    return raw === "en" ? DisplayLocale.En : DisplayLocale.Ja;
+  }
+
+  protected validator(value: DisplayLocaleValue): boolean {
+    return includes(DISPLAY_LOCALE_VALUES, value);
   }
 }

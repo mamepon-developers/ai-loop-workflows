@@ -1,0 +1,83 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  DEFAULT_DISPLAY_LOCALE,
+  DEFAULT_OUTPUT_LANGUAGE,
+} from "../core/entities/constants/index.ts";
+import {
+  DISPLAY_LOCALE_VALUES,
+  DisplayLocale,
+  type DisplayLocaleValue,
+} from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
+
+describe("DisplayLocale VO and ConfigLogic.resolveDisplayLocale (#307)", () => {
+  const configLogic = createContainer({}).get<IConfigLogic>(
+    DI_TYPES.ConfigLogic,
+  );
+
+  it("accepts only ja and en in DisplayLocale VO and throws on invalid values", () => {
+    assert.deepEqual(DISPLAY_LOCALE_VALUES, ["ja", "en"]);
+    assert.equal(DEFAULT_DISPLAY_LOCALE, "ja");
+    assert.equal(DisplayLocale.Ja.getValue(), "ja");
+    assert.equal(DisplayLocale.En.getValue(), "en");
+    assert.equal(DisplayLocale.Ja.isValid(), true);
+    assert.equal(DisplayLocale.En.isValid(), true);
+    assert.equal(new DisplayLocale("ja").equals(DisplayLocale.Ja), true);
+    assert.equal(DisplayLocale.from("en").equals(DisplayLocale.En), true);
+
+    for (const invalid of ["fr", "JA", "", null, undefined, 123]) {
+      assert.throws(
+        () => new DisplayLocale(invalid as DisplayLocaleValue),
+        RangeError,
+      );
+      assert.throws(() => DisplayLocale.from(invalid), RangeError);
+    }
+  });
+
+  it("resolves Japanese variants to ja and all other non-empty languages to en", () => {
+    for (const jaInput of [
+      "Japanese",
+      "japanese",
+      "ja",
+      "ja-JP",
+      "日本語",
+      "  ja_JP  ",
+    ]) {
+      const resolved = configLogic.resolveDisplayLocale(jaInput);
+      assert.equal(resolved.getValue(), "ja", `expected ja for ${jaInput}`);
+      assert.equal(resolved.equals(DisplayLocale.Ja), true);
+    }
+
+    for (const enInput of ["English", "en", "en-US", "French", "Spanish"]) {
+      const resolved = configLogic.resolveDisplayLocale(enInput);
+      assert.equal(resolved.getValue(), "en", `expected en for ${enInput}`);
+      assert.equal(resolved.equals(DisplayLocale.En), true);
+    }
+  });
+
+  it("defaults omitted or empty language to Japanese / ja in resolveDisplayLocale and normalizeConfig", () => {
+    assert.equal(configLogic.resolveDisplayLocale().getValue(), "ja");
+    assert.equal(configLogic.resolveDisplayLocale("").getValue(), "ja");
+    assert.equal(configLogic.resolveDisplayLocale("   ").getValue(), "ja");
+
+    const omitted = configLogic.normalizeConfig({});
+    assert.equal(omitted.language, DEFAULT_OUTPUT_LANGUAGE);
+    assert.equal(omitted.locale, "ja");
+
+    const blank = configLogic.normalizeConfig({ language: "   " });
+    assert.equal(blank.language, "Japanese");
+    assert.equal(blank.locale, "ja");
+
+    const english = configLogic.normalizeConfig({ language: "English" });
+    assert.equal(english.language, "English");
+    assert.equal(english.locale, "en");
+
+    const french = configLogic.normalizeConfig({ language: "French" });
+    assert.equal(french.language, "French");
+    assert.equal(french.locale, "en");
+  });
+});
