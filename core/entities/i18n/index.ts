@@ -10,6 +10,7 @@ import {
 import type { MessageCatalog } from "./MessageCatalog.ts";
 import { enMessages } from "./messages/en.ts";
 import { jaMessages } from "./messages/ja.ts";
+import { SECTION_HEADINGS, type SectionHeadingSet } from "./SectionHeadings.ts";
 
 export {
   DEFAULT_LOCALE,
@@ -20,6 +21,8 @@ export {
   type MessageCatalog,
   parseLocaleAlias,
   resolveLocale,
+  SECTION_HEADINGS,
+  type SectionHeadingSet,
   SUPPORTED_LOCALES,
   type SupportedLocale,
 };

@@ -75,11 +75,16 @@ describe("TemplateRenderer localized Markdown templates", () => {
     );
     const missingLocale = renderer.renderLocalizedMarkdownTemplate(
       "github/pull-request/body.md",
-      "fr",
+      "it",
+      vars,
+    );
+    const enDefault = renderer.renderLocalizedMarkdownTemplate(
+      "github/pull-request/body.md",
+      "en",
       vars,
     );
     assert.equal(jaExplicit, jaDefault);
-    assert.equal(missingLocale, jaDefault);
+    assert.equal(missingLocale, enDefault);
 
     const tmpTemplates = mkdtempSync(join(tmpdir(), "ai-loop-tpl-"));
     try {

@@ -96,7 +96,7 @@ export class TemplateRenderer implements ITemplateRenderer {
     return this.renderBuiltin(this.templatesDir, templateFileName, variables);
   }
 
-  /** Renders `templates/locales/<locale>/<file>` or `templates/github/<locale>/<rest>` when available and safe; otherwise falls back to `templates/<file>`. */
+  /** Search order: `templates/locales/<locale>/` → `templates/github/<locale>/` → (non-en) the same for `en` → Japanese `templates/<file>`. Unsafe locale names and paths escaping the templates root are skipped. */
   renderLocalizedMarkdownTemplate(
     templateFileName: string,
     locale: SupportedLocale | string,
@@ -107,35 +107,47 @@ export class TemplateRenderer implements ITemplateRenderer {
       /^[A-Za-z0-9_-]+$/.test(normalizedLocale) &&
       normalizedLocale !== "ja"
     ) {
-      const rootDir = resolve(this.templatesDir);
-      const candidates: Array<{ base: string; rel: string }> = [
-        {
-          base: resolve(this.templatesDir, "locales", normalizedLocale),
-          rel: templateFileName,
-        },
-      ];
-      if (templateFileName.startsWith("github/")) {
-        candidates.push({
-          base: resolve(this.templatesDir, "github", normalizedLocale),
-          rel: templateFileName.slice("github/".length),
-        });
-      }
-      for (const candidate of candidates) {
-        if (isInsideDirectory(rootDir, candidate.base)) {
-          const localizedPath = resolveSafeFilePath(
-            candidate.base,
-            candidate.rel,
+      const searchLocales =
+        normalizedLocale === "en" ? ["en"] : [normalizedLocale, "en"];
+      for (const searchLocale of searchLocales) {
+        const localizedPath = this.resolveLocalizedTemplatePath(
+          templateFileName,
+          searchLocale,
+        );
+        if (localizedPath) {
+          return this.renderTemplateString(
+            readFileSync(localizedPath, "utf8"),
+            variables,
           );
-          if (localizedPath) {
-            return this.renderTemplateString(
-              readFileSync(localizedPath, "utf8"),
-              variables,
-            );
-          }
         }
       }
     }
     return this.renderMarkdownTemplate(templateFileName, variables);
+  }
+
+  private resolveLocalizedTemplatePath(
+    templateFileName: string,
+    locale: string,
+  ): string | null {
+    const rootDir = resolve(this.templatesDir);
+    const candidates: Array<{ base: string; rel: string }> = [
+      {
+        base: resolve(this.templatesDir, "locales", locale),
+        rel: templateFileName,
+      },
+    ];
+    if (templateFileName.startsWith("github/")) {
+      candidates.push({
+        base: resolve(this.templatesDir, "github", locale),
+        rel: templateFileName.slice("github/".length),
+      });
+    }
+    for (const candidate of candidates) {
+      if (!isInsideDirectory(rootDir, candidate.base)) continue;
+      const localizedPath = resolveSafeFilePath(candidate.base, candidate.rel);
+      if (localizedPath) return localizedPath;
+    }
+    return null;
   }
 
   /** Renders a caller-repository template when it safely resolves inside `repoRoot`; otherwise falls back to the localized/built-in one. */

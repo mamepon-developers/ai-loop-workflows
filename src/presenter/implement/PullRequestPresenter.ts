@@ -11,6 +11,7 @@ import {
 import {
   DEFAULT_LOCALE,
   getMessages,
+  SECTION_HEADINGS,
   type SupportedLocale,
 } from "../../../core/entities/i18n/index.ts";
 import type {
@@ -42,10 +43,33 @@ const sanitizeTitle = (raw: string): string =>
     .replace(/\s{2,}/g, " ")
     .trim();
 
-const OVERVIEW_HEADING_RE =
-  /^##\s+(?:\d+\.\s*)?(?:概要(?:・目的)?|Overview(?:\s*(?:&|and)\s*Purpose)?)\s*$/i;
-const SUB_ISSUES_HEADING_RE =
-  /^##\s+(?:分割された子\s*Issue|Decomposed\s+Sub-issues)\b/i;
+/** ja / en 以外のロケールの見出し語を、空白の揺れを許容する正規表現の選択肢へ変換する（ja / en は既存の受理範囲を維持）。 */
+const extraHeadingAlternatives = (
+  key: "overview" | "decomposedSubIssues",
+): string =>
+  [
+    ...new Set(
+      Object.entries(SECTION_HEADINGS)
+        .filter(([locale]) => locale !== "ja" && locale !== "en")
+        .map(([, headings]) =>
+          headings[key]
+            .trim()
+            .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            .replace(/\s+/g, "\\s+"),
+        ),
+    ),
+  ]
+    .map((alt) => `|${alt}`)
+    .join("");
+
+const OVERVIEW_HEADING_RE = new RegExp(
+  `^##\\s+(?:\\d+\\.\\s*)?(?:概要(?:・目的)?|Overview(?:\\s*(?:&|and)\\s*Purpose)?${extraHeadingAlternatives("overview")})\\s*$`,
+  "i",
+);
+const SUB_ISSUES_HEADING_RE = new RegExp(
+  `^##\\s+(?:分割された子\\s*Issue|Decomposed\\s+Sub-issues${extraHeadingAlternatives("decomposedSubIssues")})\\b`,
+  "i",
+);
 
 export function extractOverview(
   body: string | null | undefined,
@@ -232,7 +256,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       BASE_BRANCH: baseBranch.getValue(),
     };
     const fallbackTitle =
-      resolvedLocale === "en"
+      resolvedLocale !== "ja"
         ? DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN
         : DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE;
     return {
