@@ -197,80 +197,151 @@ flowchart LR
 GitHub Projects v2 上のカンバンは、左から順に以下の 8 カラムで構成されます。
 
 ```mermaid
----
-config:
-  kanban:
-    sectionWidth: 165
----
-kanban
-  col_project["🟠 Project"]
-    p0["親Project傘Issue（AI付与で子Issueへ分割）"]@{ ticket: "status:project", assigned: "👤🤖" }
-    p1["project: OIDC認証基盤の導入 (1/4)"]@{ ticket: "#110", assigned: "🤖", priority: "High" }
-    p2["project: 多言語テンプレート対応 (2/5)"]@{ ticket: "#120", assigned: "🤖" }
-    p3["project: DIコンテナ6層分離 (3/6)"]@{ ticket: "#130", assigned: "🤖", priority: "High" }
-    p4["project: キャッシュ機構の整備 (0/3)"]@{ ticket: "#140", assigned: "👤" }
-    p5["project: PRテンプレート設定化 (1/3)"]@{ ticket: "#150", assigned: "🤖" }
-  col_backlog["⚪ Backlog"]
-    b0["仕様調査・AIによる仕様書と受け入れ条件の起草"]@{ ticket: "status:backlog", assigned: "👤🤖" }
-    b1["feat: 境界値テストの追加と検証"]@{ ticket: "#201", assigned: "🤖", priority: "Low" }
-    b2["feat: ステージ別モデル設定の追加"]@{ ticket: "#202", assigned: "🤖", priority: "Low" }
-    b3["fix: 設定値の数値正規化ガード"]@{ ticket: "#203", assigned: "🤖", priority: "Low" }
-    b4["refactor: 共通定数のVO切り出し"]@{ ticket: "#204", assigned: "🤖", priority: "Very Low" }
-    b5["docs: 導入手順の補足コメント追加"]@{ ticket: "#205", assigned: "👤", priority: "Very Low" }
-  col_ready["🔵 Ready"]
-    r0["人間が仕様を承認済み（AI実装の起動待ち）"]@{ ticket: "status:ready", assigned: "👤" }
-    r1["feat: APIリトライ待機時間の調整"]@{ ticket: "#191", assigned: "👤", priority: "Low" }
-    r2["fix: 空コマンド指定時のスキップ処理"]@{ ticket: "#192", assigned: "👤", priority: "Low" }
-    r3["feat: ロケール別名マッピング追加"]@{ ticket: "#193", assigned: "👤", priority: "Low" }
-    r4["refactor: Presenter出力整形の統一"]@{ ticket: "#194", assigned: "👤", priority: "Very Low" }
-    r5["test: Gate1リスク判定の単体テスト"]@{ ticket: "#195", assigned: "👤", priority: "Low" }
-  col_inprogress["🟢 InProgress"]
-    ip0["AIがコード実装・修正・品質ゲートを実行中"]@{ ticket: "status:inprogress", assigned: "🤖" }
-    ip1["feat: ブランチ名パターンの検証実装"]@{ ticket: "#181", assigned: "🤖", priority: "Low" }
-    ip2["fix: CRLF改行チェックリストの更新"]@{ ticket: "#182", assigned: "🤖", priority: "Low" }
-    ip3["feat: 差分フォーマッタ巻き戻し処理"]@{ ticket: "#183", assigned: "🤖", priority: "Low" }
-    ip4["fix: レビュー指摘の型定義修正"]@{ ticket: "#184", assigned: "🤖", priority: "High" }
-    ip5["test: Sub-issues階層取得のテスト"]@{ ticket: "#185", assigned: "🤖", priority: "Low" }
-  col_inreview["🟡 InReview"]
-    ir0["PR作成済み（AI差分監査と人間のレビュー待ち）"]@{ ticket: "status:inreview", assigned: "🤖👤" }
-    ir1["feat: カンバン自動同期ハンドラ実装"]@{ ticket: "#171", assigned: "👤", priority: "Low" }
-    ir2["feat: 統合PR本文プレースホルダー展開"]@{ ticket: "#172", assigned: "👤", priority: "Low" }
-    ir3["fix: 排他ラベル整理の競合防止"]@{ ticket: "#173", assigned: "👤", priority: "Low" }
-    ir4["refactor: Client層インターフェース分離"]@{ ticket: "#174", assigned: "👤", priority: "Low" }
-    ir5["feat: レビュー修正サマリー自動返信"]@{ ticket: "#175", assigned: "👤", priority: "Low" }
-  col_release["🟣 Release"]
-    rel0["自動マージ・疎通確認（単体・子Issueの完了）"]@{ ticket: "status:release", assigned: "🤖👤" }
-    rel1["feat: ドメインVO群とLogicResult実装"]@{ ticket: "#154", assigned: "🤖", priority: "Low" }
-    rel2["perf: pnpmストアとCLIのキャッシュ化"]@{ ticket: "#155", assigned: "🤖", priority: "Low" }
-    rel3["feat: Boardビューの自動作成スクリプト"]@{ ticket: "#156", assigned: "🤖", priority: "Low" }
-    rel4["feat: 受け入れ条件の自動チェック反映"]@{ ticket: "#157", assigned: "🤖", priority: "Low" }
-    rel5["fix: 空本文判定と仕様起草の競合防止"]@{ ticket: "#158", assigned: "🤖", priority: "Low" }
-  col_wait["🔴 Wait"]
-    w0["要判断・エラー発生（人間のコメント回答待ち）"]@{ ticket: "status:wait", assigned: "🤖👤" }
-    w1["feat: DBスキーマ変更を含むマイグレーション"]@{ ticket: "#161", assigned: "👤", priority: "Very High" }
-    w2["feat: 認証ミドルウェアの権限変更"]@{ ticket: "#162", assigned: "👤", priority: "Very High" }
-    w3["fix: 保護パス package.json の変更検出"]@{ ticket: "#163", assigned: "👤", priority: "High" }
-    w4["feat: 仕様の分岐条件に関する人間判断待ち"]@{ ticket: "#164", assigned: "👤", priority: "High" }
-    w5["fix: リベース時の競合解消エスカレーション"]@{ ticket: "#165", assigned: "👤", priority: "High" }
-  col_done["🩷 Done"]
-    d0["統合PRマージ完了（親Projectの完了状態）"]@{ ticket: "status:done", assigned: "🤖👤" }
-    d1["project: 空本文Issue仕様自動起草 (4/4 100%)"]@{ ticket: "#41", assigned: "👤" }
-    d2["project: ブランチ・PR設定の外部化 (2/2 100%)"]@{ ticket: "#60", assigned: "👤" }
-    d3["project: 統合ブランチ段階開発対応 (7/7 100%)"]@{ ticket: "#64", assigned: "👤" }
-    d4["project: 6レイヤー構成とDIP刷新 (14/14 100%)"]@{ ticket: "#152", assigned: "👤" }
-    d5["project: pnpm移行と並列CI整備 (5/5 100%)"]@{ ticket: "#170", assigned: "👤" }
+block-beta
+  columns 8
+
+  block:col_project
+    columns 1
+    h_project["Project"]
+    m_project["親Project傘Issue<br/>AI付与で子Issue分割"]
+    space
+    p1("OIDC認証基盤の導入<br/>#110 (1/4) · 🤖")
+    p2("多言語テンプレ対応<br/>#120 (2/5) · 🤖")
+    p3("DIコンテナ6層分離<br/>#130 (3/6) · 🤖")
+    p4("キャッシュ機構整備<br/>#140 (0/3) · 👤")
+    p5("PRテンプレ外部化<br/>#150 (1/3) · 🤖")
+  end
+
+  block:col_backlog
+    columns 1
+    h_backlog["Backlog"]
+    m_backlog["仕様調査・バックログ<br/>空本文からAI仕様起草"]
+    space
+    b1("境界値テストの追加<br/>#201 · 🤖")
+    b2("役割別モデル設定追加<br/>#202 · 🤖")
+    b3("数値設定の正規化処理<br/>#203 · 🤖")
+    b4("共通定数のVO切り出し<br/>#204 · 🤖")
+    b5("導入手順の補足追記<br/>#205 · 👤")
+  end
+
+  block:col_ready
+    columns 1
+    h_ready["Ready"]
+    m_ready["人間が仕様を承認済み<br/>AI実装の起動待ち"]
+    space
+    r1("APIリトライ間隔調整<br/>#191 · 👤")
+    r2("空コマンドのスキップ<br/>#192 · 👤")
+    r3("ロケール別名の追加<br/>#193 · 👤")
+    r4("出力整形処理の統一<br/>#194 · 👤")
+    r5("Gate1判定単体テスト<br/>#195 · 👤")
+  end
+
+  block:col_inprogress
+    columns 1
+    h_inprogress["InProgress"]
+    m_inprogress["AIがコード実装・修正<br/>品質ゲートを実行中"]
+    space
+    ip1("ブランチ名検証の実装<br/>#181 · 🤖")
+    ip2("CRLFチェック更新修正<br/>#182 · 🤖")
+    ip3("未編集差分の巻き戻し<br/>#183 · 🤖")
+    ip4("レビュー指摘の型修正<br/>#184 · 🤖")
+    ip5("Sub-issues階層テスト<br/>#185 · 🤖")
+  end
+
+  block:col_inreview
+    columns 1
+    h_inreview["InReview"]
+    m_inreview["PR作成済み・差分監査<br/>人間のレビュー待ち"]
+    space
+    ir1("カンバン自動同期実装<br/>#171 · 👤")
+    ir2("統合PR本文の変数展開<br/>#172 · 👤")
+    ir3("排他ラベルの競合防止<br/>#173 · 👤")
+    ir4("Client層抽象化の分離<br/>#174 · 👤")
+    ir5("修正サマリー自動返信<br/>#175 · 👤")
+  end
+
+  block:col_release
+    columns 1
+    h_release["Release"]
+    m_release["自動マージ・疎通確認<br/>単体・子Issueの完了"]
+    space
+    rel1("ドメインVO群の実装<br/>#154 · 🤖")
+    rel2("pnpmとCLIキャッシュ<br/>#155 · 🤖")
+    rel3("Boardビュー自動作成<br/>#156 · 🤖")
+    rel4("受け入れ条件自動反映<br/>#157 · 🤖")
+    rel5("仕様起草時の競合防止<br/>#158 · 🤖")
+  end
+
+  block:col_wait
+    columns 1
+    h_wait["Wait"]
+    m_wait["要判断・エラー発生<br/>人間の回答・解消待ち"]
+    space
+    w1("DBスキーマ変更の判断<br/>#161 · 👤")
+    w2("認証権限変更のリスク<br/>#162 · 👤")
+    w3("保護パス変更の検出<br/>#163 · 👤")
+    w4("仕様分岐の人間判断<br/>#164 · 👤")
+    w5("リベース競合の解消<br/>#165 · 👤")
+  end
+
+  block:col_done
+    columns 1
+    h_done["Done"]
+    m_done["統合PRマージ完了<br/>親Projectの完了状態"]
+    space
+    d1("空本文仕様自動起草<br/>#41 (4/4 100%)")
+    d2("ブランチ・PR設定化<br/>#60 (2/2 100%)")
+    d3("統合ブランチ段階開発<br/>#64 (7/7 100%)")
+    d4("6レイヤー構成DIP刷新<br/>#152 (14/14 100%)")
+    d5("pnpm移行と並列CI整備<br/>#170 (5/5 100%)")
+  end
+
+  classDef card fill:#ffffff,stroke:#d0d7de,color:#1f2328,stroke-width:1px
+  class p1,p2,p3,p4,p5,b1,b2,b3,b4,b5,r1,r2,r3,r4,r5,ip1,ip2,ip3,ip4,ip5,ir1,ir2,ir3,ir4,ir5,rel1,rel2,rel3,rel4,rel5,w1,w2,w3,w4,w5,d1,d2,d3,d4,d5 card
+
+  style col_project fill:#fff4e6,stroke:#fb8500,stroke-width:2px
+  style h_project fill:#fb8500,stroke:#d97200,color:#ffffff,font-weight:bold
+  style m_project fill:#ffe8cc,stroke:#fb8500,color:#7c3a00
+
+  style col_backlog fill:#f6f8fa,stroke:#8c959f,stroke-width:2px
+  style h_backlog fill:#cfd3d7,stroke:#8c959f,color:#1f2328,font-weight:bold
+  style m_backlog fill:#eaeef2,stroke:#8c959f,color:#24292f
+
+  style col_ready fill:#ddf4ff,stroke:#0969da,stroke-width:2px
+  style h_ready fill:#0969da,stroke:#0550ae,color:#ffffff,font-weight:bold
+  style m_ready fill:#b6e3ff,stroke:#0969da,color:#0550ae
+
+  style col_inprogress fill:#dafbe1,stroke:#1a7f37,stroke-width:2px
+  style h_inprogress fill:#1a7f37,stroke:#116329,color:#ffffff,font-weight:bold
+  style m_inprogress fill:#aceebb,stroke:#1a7f37,color:#116329
+
+  style col_inreview fill:#fff8c5,stroke:#d4a72c,stroke-width:2px
+  style h_inreview fill:#fbca04,stroke:#bf8700,color:#1f2328,font-weight:bold
+  style m_inreview fill:#fae17d,stroke:#bf8700,color:#4d2d00
+
+  style col_release fill:#fbefff,stroke:#8250df,stroke-width:2px
+  style h_release fill:#8250df,stroke:#6639ba,color:#ffffff,font-weight:bold
+  style m_release fill:#ecd8ff,stroke:#8250df,color:#512a97
+
+  style col_wait fill:#ffebe9,stroke:#cf222e,stroke-width:2px
+  style h_wait fill:#cf222e,stroke:#a40e26,color:#ffffff,font-weight:bold
+  style m_wait fill:#ffcecb,stroke:#cf222e,color:#82071e
+
+  style col_done fill:#ffeff7,stroke:#bf3989,stroke-width:2px
+  style h_done fill:#f778ba,stroke:#bf3989,color:#1f2328,font-weight:bold
+  style m_done fill:#ffd3eb,stroke:#bf3989,color:#772057
 ```
 
 各ステータス（カラム）の役割と起動するワークフローは次のとおりです。
 
-- **🟠 `Project`（`status:project` / 動かす人: 👤🤖）**: 複数の子 Issue を束ねる親単位です。`status:project` と `AI` を付けると、ガードレール内で `InReview` まで進める粒度の複数子 Issue（Sub-issues）と統合ブランチ `ai/project-<N>` を自動作成し（`project-decomposer.yml`）、全子 Issue が `Release` に到達すると統合 PR が作られます。
-- **⚪ `Backlog`（`status:backlog` / 動かす人: 👤🤖）**: Issue 作成時は Projects v2 標準 Workflows で `Backlog` に自動追加されます。本文が空（または HTML コメントのみ）の Issue に `AI` を付けると仕様・受け入れ条件・Impact / Severity を追記します（`spec-writer.yml`。記入済みなら上書きしません）。要判断時も `Backlog` のまま `human-decision-required` とコメント／バナーで通知します。
-- **🔵 `Ready`（`status:ready` / 動かす人: 👤）**: 仕様確認後に人が `AI` + `status:ready` を付けると、`AI` 付き Issue のみ実装を開始します（`implementer.yml`）。開始前に `human-decision-required` の残存とリスク表を検査し、不適格なら `Wait` へ退避します（`AI` がなければカンバン同期のみ行います）。
-- **🟢 `InProgress`（`status:inprogress` / 動かす人: 🤖）**: 実装開始または PR への `Request changes` をきっかけに遷移し、コード実装・レビュー指摘の修正と `lint` / `typecheck` / `build` / `test` の品質ゲートを実行します（`implementer.yml` / `revise-pr.yml`）。
-- **🟡 `InReview`（`status:inreview` / 動かす人: 🤖👤）**: PR 作成・更新時に遷移し、レビュアー指定・受け入れ条件更新・差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けて人間のレビュー（Approve / Request changes）を待ちます（`review-gate.yml`）。
-- **🟣 `Release`（`status:release` / 動かす人: 🤖👤）**: **子 Issue および単体 Issue の完了状態**です。人が PR を Approve（または子・単体 Issue を Close）すると遷移し、Squash Merge（`approve-release.yml`）後のスモークテスト通過で完了クローズと次 Issue 起票を行います（`deploy-and-loop.yml`）。
-- **🔴 `Wait`（`status:wait` / 動かす人: 🤖👤）**: 問題発生時（または手動での `status:wait` 付与時）に遷移する**人間の判断待ち状態**です。AI は作業を止めて理由を Issue にコメントし、人がコメントで回答して `status:ready` を付け直すと再開します。
-- **🩷 `Done`（`status:done` / 動かす人: 🤖👤）**: **Project（親 Issue）の完了状態**です。全子 Issue の `Release` 到達後に作られる統合 PR を人がレビューしてマージするか、親 Issue を Close すると `Done` に移ります。
+- **`Project`（`status:project` / 動かす人: 👤🤖）**: 複数の子 Issue を束ねる親単位です。`status:project` と `AI` を付けると、ガードレール内で `InReview` まで進める粒度の複数子 Issue（Sub-issues）と統合ブランチ `ai/project-<N>` を自動作成し（`project-decomposer.yml`）、全子 Issue が `Release` に到達すると統合 PR が作られます。
+- **`Backlog`（`status:backlog` / 動かす人: 👤🤖）**: Issue 作成時は Projects v2 標準 Workflows で `Backlog` に自動追加されます。本文が空（または HTML コメントのみ）の Issue に `AI` を付けると仕様・受け入れ条件・Impact / Severity を追記します（`spec-writer.yml`。記入済みなら上書きしません）。要判断時も `Backlog` のまま `human-decision-required` とコメント／バナーで通知します。
+- **`Ready`（`status:ready` / 動かす人: 👤）**: 仕様確認後に人が `AI` + `status:ready` を付けると、`AI` 付き Issue のみ実装を開始します（`implementer.yml`）。開始前に `human-decision-required` の残存とリスク表を検査し、不適格なら `Wait` へ退避します（`AI` がなければカンバン同期のみ行います）。
+- **`InProgress`（`status:inprogress` / 動かす人: 🤖）**: 実装開始または PR への `Request changes` をきっかけに遷移し、コード実装・レビュー指摘の修正と `lint` / `typecheck` / `build` / `test` の品質ゲートを実行します（`implementer.yml` / `revise-pr.yml`）。
+- **`InReview`（`status:inreview` / 動かす人: 🤖👤）**: PR 作成・更新時に遷移し、レビュアー指定・受け入れ条件更新・差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けて人間のレビュー（Approve / Request changes）を待ちます（`review-gate.yml`）。
+- **`Release`（`status:release` / 動かす人: 🤖👤）**: **子 Issue および単体 Issue の完了状態**です。人が PR を Approve（または子・単体 Issue を Close）すると遷移し、Squash Merge（`approve-release.yml`）後のスモークテスト通過で完了クローズと次 Issue 起票を行います（`deploy-and-loop.yml`）。
+- **`Wait`（`status:wait` / 動かす人: 🤖👤）**: 問題発生時（または手動での `status:wait` 付与時）に遷移する**人間の判断待ち状態**です。AI は作業を止めて理由を Issue にコメントし、人がコメントで回答して `status:ready` を付け直すと再開します。
+- **`Done`（`status:done` / 動かす人: 🤖👤）**: **Project（親 Issue）の完了状態**です。全子 Issue の `Release` 到達後に作られる統合 PR を人がレビューしてマージするか、親 Issue を Close すると `Done` に移ります。
 
 `Wait` に遷移する主なケース（`Backlog` の Issue は `Wait` へ移さず、`Ready` 以降でのみ遷移します）:
 
