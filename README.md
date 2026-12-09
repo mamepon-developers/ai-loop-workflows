@@ -334,14 +334,16 @@ block-beta
 
 各ステータス（カラム）の役割と起動するワークフローは次のとおりです。
 
-- **`Project`（`status:project` / 動かす人: 👤🤖）**: 複数の子 Issue を束ねる親単位です。`status:project` と `AI` を付けると、ガードレール内で `InReview` まで進める粒度の複数子 Issue（Sub-issues）と統合ブランチ `ai/project-<N>` を自動作成し（`project-decomposer.yml`）、全子 Issue が `Release` に到達すると統合 PR が作られます。
-- **`Backlog`（`status:backlog` / 動かす人: 👤🤖）**: Issue 作成時は Projects v2 標準 Workflows で `Backlog` に自動追加されます。本文が空（または HTML コメントのみ）の Issue に `AI` を付けると仕様・受け入れ条件・Impact / Severity を追記します（`spec-writer.yml`。記入済みなら上書きしません）。要判断時も `Backlog` のまま `human-decision-required` とコメント／バナーで通知します。
-- **`Ready`（`status:ready` / 動かす人: 👤）**: 仕様確認後に人が `AI` + `status:ready` を付けると、`AI` 付き Issue のみ実装を開始します（`implementer.yml`）。開始前に `human-decision-required` の残存とリスク表を検査し、不適格なら `Wait` へ退避します（`AI` がなければカンバン同期のみ行います）。
-- **`InProgress`（`status:inprogress` / 動かす人: 🤖）**: 実装開始または PR への `Request changes` をきっかけに遷移し、コード実装・レビュー指摘の修正と `lint` / `typecheck` / `build` / `test` の品質ゲートを実行します（`implementer.yml` / `revise-pr.yml`）。
-- **`InReview`（`status:inreview` / 動かす人: 🤖👤）**: PR 作成・更新時に遷移し、レビュアー指定・受け入れ条件更新・差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けて人間のレビュー（Approve / Request changes）を待ちます（`review-gate.yml`）。
-- **`Release`（`status:release` / 動かす人: 🤖👤）**: **子 Issue および単体 Issue の完了状態**です。人が PR を Approve（または子・単体 Issue を Close）すると遷移し、Squash Merge（`approve-release.yml`）後のスモークテスト通過で完了クローズと次 Issue 起票を行います（`deploy-and-loop.yml`）。
-- **`Wait`（`status:wait` / 動かす人: 🤖👤）**: 問題発生時（または手動での `status:wait` 付与時）に遷移する**人間の判断待ち状態**です。AI は作業を止めて理由を Issue にコメントし、人がコメントで回答して `status:ready` を付け直すと再開します。
-- **`Done`（`status:done` / 動かす人: 🤖👤）**: **Project（親 Issue）の完了状態**です。全子 Issue の `Release` 到達後に作られる統合 PR を人がレビューしてマージするか、親 Issue を Close すると `Done` に移ります。
+| ステータス | ラベル | 動かす人 | きっかけ | 役割と起動するワークフロー |
+| :--- | :--- | :---: | :--- | :--- |
+| **`Project`** | `status:project` | 👤🤖 | `status:project`（＋ `AI`）を付与 | 複数の子 Issue を束ねる親単位です。`AI` 併用でガードレール内の複数子 Issue（Sub-issues）と統合ブランチ `ai/project-<N>` を自動作成し（`project-decomposer.yml`）、全子 Issue が `Release` に到達すると統合 PR を作成します。 |
+| **`Backlog`** | `status:backlog` | 👤🤖 | Issue 作成 / 空本文 Issue へ `AI` 付与 | Issue 作成時に Projects v2 標準 Workflows で自動配置されます。空本文（または HTML コメントのみ）の Issue に `AI` を付けると仕様・受け入れ条件・Impact / Severity を追記し（`spec-writer.yml`。記入済みなら上書きなし）、要判断時も `Backlog` のまま `human-decision-required` で通知します。 |
+| **`Ready`** | `status:ready` | 👤 | `AI` + `status:ready` を付与 | `AI` 付き Issue のみ実装を開始します（`implementer.yml`）。開始前に `human-decision-required` の残存とリスク表を検査し、不適格なら `Wait` へ退避します（`AI` がなければカンバン同期のみ）。 |
+| **`InProgress`** | `status:inprogress` | 🤖 | 実装開始 / PR で `Request changes` | コード実装またはレビュー指摘の修正と、`lint` / `typecheck` / `build` / `test` の品質ゲートを実行します（`implementer.yml` / `revise-pr.yml`）。 |
+| **`InReview`** | `status:inreview` | 🤖👤 | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件更新、差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けて人間のレビューを待ちます（`review-gate.yml`）。 |
+| **`Release`** | `status:release` | 🤖👤 | PR を Approve / 子・単体 Issue の Close | **子 Issue および単体 Issue の完了状態**です。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズと次 Issue 起票を行います（`deploy-and-loop.yml`）。 |
+| **`Wait`** | `status:wait` | 🤖👤 | 問題発生 / `status:wait` を付与 | **人間の判断待ち状態**です。AI は作業を止めて理由を Issue にコメントし、人がコメントで回答して `status:ready` を付け直すと再開します。 |
+| **`Done`** | `status:done` | 🤖👤 | 統合 PR のマージ / Project の Close | **Project（親 Issue）の完了状態**です。全子 Issue の `Release` 到達後に作られる統合 PR を人がレビューしてマージするか、親 Issue を Close すると遷移します。 |
 
 `Wait` に遷移する主なケース（`Backlog` の Issue は `Wait` へ移さず、`Ready` 以降でのみ遷移します）:
 
