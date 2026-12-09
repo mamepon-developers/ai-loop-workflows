@@ -198,4 +198,122 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
     );
     assert.throws(() => repo.extractJson(""), /empty output/);
   });
+
+  it("passes --model and --effort in runJson and runAgent only when non-empty (#380)", async () => {
+    const recordedArgs: Array<readonly string[]> = [];
+
+    @injectable()
+    class StubOidcAuth implements IOidcAuthProvider {
+      resolveAuth(): ResolvedAnthropicAuthDto {
+        return { mode: "api-key", apiKey: "mock-key" };
+      }
+      hasConfiguredAuth(): boolean {
+        return true;
+      }
+      async fetchGitHubOidcToken(): Promise<string> {
+        return "jwt";
+      }
+      writeFederationProfile(baseDir: string, _o: OidcConfigDto): string {
+        return baseDir;
+      }
+      async prepareAuthEnv(): Promise<PreparedClaudeAuthEnvDto> {
+        return { env: {}, cleanup: () => {} };
+      }
+    }
+
+    const fakeRunner: ClaudeProcessRunnerFn = async (_cmd, args) => {
+      recordedArgs.push(args);
+      return { code: 0, stdout: '{"ok":true}', stderr: "" };
+    };
+
+    const c = new Container();
+    c.bind<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider)
+      .to(StubOidcAuth)
+      .inSingletonScope();
+    c.bind<ITemplateRenderer>(DI_TYPES.TemplateRenderer).toConstantValue(
+      new TemplateRenderer(),
+    );
+    c.bind<ClaudeProcessRunnerFn>(DI_TYPES.ClaudeProcessRunner).toConstantValue(
+      fakeRunner,
+    );
+    c.bind<IClaudeRepository>(DI_TYPES.ClaudeRepository)
+      .to(ClaudeRepositoryImpl)
+      .inSingletonScope();
+
+    const repo = c.get<IClaudeRepository>(DI_TYPES.ClaudeRepository);
+
+    await repo.runJson({
+      prompt: "Check JSON",
+      allowedTools: "Read",
+      maxTurns: 6,
+      model: "  haiku  ",
+      effort: " low ",
+    });
+    assert.deepEqual(recordedArgs[0], [
+      "-p",
+      "Check JSON",
+      "--allowedTools",
+      "Read",
+      "--max-turns",
+      "6",
+      "--model",
+      "haiku",
+      "--effort",
+      "low",
+      "--output-format",
+      "json",
+    ]);
+
+    await repo.runJson({
+      prompt: "Check JSON default",
+      allowedTools: "Read",
+      maxTurns: 6,
+      model: "   ",
+      effort: "",
+    });
+    assert.deepEqual(recordedArgs[1], [
+      "-p",
+      "Check JSON default",
+      "--allowedTools",
+      "Read",
+      "--max-turns",
+      "6",
+      "--output-format",
+      "json",
+    ]);
+
+    await repo.runAgent({
+      prompt: "Run agent",
+      allowedTools: "Read,Edit",
+      maxTurns: 10,
+      model: "sonnet",
+      effort: "high",
+    });
+    assert.deepEqual(recordedArgs[2], [
+      "-p",
+      "Run agent",
+      "--allowedTools",
+      "Read,Edit",
+      "--max-turns",
+      "10",
+      "--model",
+      "sonnet",
+      "--effort",
+      "high",
+    ]);
+
+    await repo.runAgent({
+      prompt: "Run agent default",
+      allowedTools: "Read,Edit",
+      maxTurns: 10,
+    });
+    assert.deepEqual(recordedArgs[3], [
+      "-p",
+      "Run agent default",
+      "--allowedTools",
+      "Read,Edit",
+      "--max-turns",
+      "10",
+    ]);
+  });
 });
