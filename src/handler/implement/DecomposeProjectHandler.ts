@@ -128,8 +128,8 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
             locale,
           ),
           MAX_CHANGED_FILES:
-            g.maxChangedFiles && g.maxChangedFiles > 0
-              ? String(g.maxChangedFiles)
+            g.gate1.maxChangedFiles && g.gate1.maxChangedFiles > 0
+              ? String(g.gate1.maxChangedFiles)
               : msg.unlimited,
           MAX_CHANGED_LINES:
             g.gate1.maxChangedLines && g.gate1.maxChangedLines > 0

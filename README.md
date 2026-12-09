@@ -399,10 +399,11 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 - **リスク表と必須ラベルの検査**: Issue の `Impact × Severity` が上の表で「人間」の場合、または Impact / Severity ラベルが未付与の場合は、実装を開始せず `Wait` へ移します。
 - **無効化オプション**: チェック①自体を止める場合は `gate1.enabled: false`、リスクラベル未付与でも進めたい場合は `gate1.requireRiskLabels: false` に設定します。
+- **見積もりファイル数上限（`gate1.maxChangedFiles`）**: 仕様作成・Project 分割時の見積もり基準（既定 12 ファイル）として使用します。見込み変更ファイル数がこれを超える場合は Impact / Severity を引き上げ、Project の子 Issue はこのファイル数以内に分割します。
 - **見積もり行数上限（`gate1.maxChangedLines`）**: 仕様作成・Project 分割時の見積もり基準（既定 400 行）として使用します。見込み変更行数がこれを超える場合は Impact / Severity を引き上げ、Project の子 Issue はこの行数以内に分割します。
 
 > [!NOTE]
-> 変更行数の上限は常に **`gate1.maxChangedLines` <= `gate2.maxChangedLines`** となるよう正規化されます。`gate1` が `gate2` より大きい場合や、`gate2` に上限があるのに `gate1` が無制限（`null` / `0`）の場合は `gate1` を `gate2` の値に切り詰め、`gate1` 省略時は `gate2` の値を使います（例: `gate1: 400` / `gate2: 500` で「見積もりは 400 行以内、実差分は 500 行まで許容」という運用が可能）。
+> 変更ファイル数・変更行数の上限は常に **`gate1.maxChangedFiles` <= `gate2.maxChangedFiles`** および **`gate1.maxChangedLines` <= `gate2.maxChangedLines`** となるよう正規化されます。`gate1` が `gate2` より大きい場合や、`gate2` に上限があるのに `gate1` が無制限（`null` / `0`）の場合は `gate1` を `gate2` の値に切り詰め、`gate1` 省略時は `gate2` の値を使います（例: ファイル数 `gate1: 12` / `gate2: 15`、行数 `gate1: 400` / `gate2: 500` で「見積もりは厳しめ、実差分は少し余裕を持たせる」という運用が可能）。
 
 #### チェック②: PR を作った後（`guardrails.gate2`）
 
@@ -411,7 +412,7 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 | チェック内容 | デフォルト | 無効にするには |
 | :--- | :--- | :--- |
 | **触ってはいけないファイルを変更した**（DB マイグレーション、認証、Dockerfile、`.github/**`、`package.json`、ロックファイル等） | `protectedGlobs` に列挙 | `[]`（空配列） |
-| **変更ファイル数が多すぎる** | 12 ファイルまで（`maxChangedFiles`） | `null` または `0` |
+| **変更ファイル数が多すぎる** | 12 ファイルまで（`gate2.maxChangedFiles`。未指定時は旧キー `maxChangedFiles`） | `null` または `0` |
 | **変更行数が多すぎる** | 400 行まで（`gate2.maxChangedLines`。未指定時は旧キー `maxChangedLines`） | `null` または `0` |
 | **既存のテストを消した**（テストファイル削除、`it()` / `test()` 数の減少） | 禁止（`forbidTestDeletion: true`） | `false` |
 | **差分を見直すとリスクが高かった**（AI が実差分から `Impact × Severity` を再評価しリスク表で判定） | 有効（`checkRiskMatrix`） | `false` |
@@ -984,6 +985,7 @@ gh secret list   --repo "$TARGET_REPO"
     "gate1": {
       "enabled": true,            // boolean (default: true) — チェック①を使うか
       "requireRiskLabels": true,  // boolean (default: true) — Impact / Severity ラベル未付与の Issue を Wait に移すか
+      "maxChangedFiles": 12,      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もりファイル数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
       "maxChangedLines": 400      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
     },
     // チェック②（PR 作成後の実差分チェック）
@@ -991,10 +993,11 @@ gh secret list   --repo "$TARGET_REPO"
       "enabled": true,            // boolean (default: true) — チェック②を使うか
       "checkRiskMatrix": true,    // boolean (default: true) — 差分から AI が再評価した Impact × Severity でもリスク表を判定するか
       "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
+      "maxChangedFiles": 15,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
       "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
     },
-    // number | null (default: 12) — 1 PR で変更できるファイル数上限（null / 0 で無制限。数値文字列可。不正値はデフォルトにフォールバック）
-    "maxChangedFiles": 12,
+    // number | null (default: 12) — 互換用の旧キー（gate2 / gate1 の maxChangedFiles 未指定時のフォールバック。不正値は未指定扱い）
+    // "maxChangedFiles": 12,
     // number | null (default: 400) — 互換用の旧キー（gate2 / gate1 の maxChangedLines 未指定時のフォールバック。不正値は未指定扱い）
     // "maxChangedLines": 400,
     // number (default: 3) — Request changes による自動手直しの上限回数（1 以上の整数。超えたら Wait へ）

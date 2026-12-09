@@ -134,9 +134,11 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
     guardrails = {},
   }: EvaluateDiffGuardrailsInputDto): GuardrailEvaluationDto {
     const maxFiles =
-      guardrails.maxChangedFiles !== undefined
-        ? guardrails.maxChangedFiles
-        : DEFAULT_MAX_CHANGED_FILES;
+      guardrails.gate2?.maxChangedFiles !== undefined
+        ? guardrails.gate2.maxChangedFiles
+        : guardrails.maxChangedFiles !== undefined
+          ? guardrails.maxChangedFiles
+          : DEFAULT_MAX_CHANGED_FILES;
     const maxLines =
       guardrails.gate2?.maxChangedLines !== undefined
         ? guardrails.gate2.maxChangedLines
@@ -155,7 +157,7 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
 
     if (maxFiles !== null && maxFiles > 0 && files.length > maxFiles)
       violations.push(
-        `Changed files (${files.length}) exceeds maxChangedFiles (${maxFiles}).`,
+        `Changed files (${files.length}) exceeds gate2.maxChangedFiles (${maxFiles}).`,
       );
     if (maxLines !== null && maxLines > 0 && totalLinesChanged > maxLines)
       violations.push(

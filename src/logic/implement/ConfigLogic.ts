@@ -81,7 +81,7 @@ const positiveIntOrNull = (v: unknown): number | null => {
   const n = parseIntOpt(v);
   return n !== undefined && n >= 1 ? n : null;
 };
-const parseMaxLines = (
+const parseMaxLimit = (
   v: unknown,
 ): { valid: true; value: number | null } | { valid: false } => {
   if (v === null) return { valid: true, value: null };
@@ -89,6 +89,24 @@ const parseMaxLines = (
   return n !== undefined && n >= 0
     ? { valid: true, value: n === 0 ? null : n }
     : { valid: false };
+};
+const resolveGateLimits = (
+  g1RawVal: unknown,
+  g2RawVal: unknown,
+  legacyRawVal: unknown,
+  defaultLimit: number,
+): { gate1: number | null; gate2: number | null } => {
+  const g2Parsed = parseMaxLimit(g2RawVal),
+    legParsed = parseMaxLimit(legacyRawVal),
+    g2Max = g2Parsed.valid
+      ? g2Parsed.value
+      : legParsed.valid
+        ? legParsed.value
+        : defaultLimit,
+    g1Parsed = parseMaxLimit(g1RawVal),
+    rawG1 = g1Parsed.valid ? g1Parsed.value : g2Max,
+    g1Max = g2Max !== null && (rawG1 === null || rawG1 > g2Max) ? g2Max : rawG1;
+  return { gate1: g1Max, gate2: g2Max };
 };
 
 @injectable()
@@ -143,35 +161,35 @@ export class ConfigLogic implements IConfigLogic {
     const s = rec(raw),
       g1 = rec(s.gate1),
       g2 = rec(s.gate2),
-      g2Raw = parseMaxLines(g2.maxChangedLines),
-      legRaw = parseMaxLines(s.maxChangedLines);
-    const g2Max = g2Raw.valid
-        ? g2Raw.value
-        : legRaw.valid
-          ? legRaw.value
-          : DEFAULT_MAX_CHANGED_LINES,
-      g1Raw = parseMaxLines(g1.maxChangedLines),
-      filesRaw = parseMaxLines(s.maxChangedFiles);
-    const rawG1 = g1Raw.valid ? g1Raw.value : g2Max,
-      g1Max =
-        g2Max !== null && (rawG1 === null || rawG1 > g2Max) ? g2Max : rawG1;
+      files = resolveGateLimits(
+        g1.maxChangedFiles,
+        g2.maxChangedFiles,
+        s.maxChangedFiles,
+        DEFAULT_MAX_CHANGED_FILES,
+      ),
+      lines = resolveGateLimits(
+        g1.maxChangedLines,
+        g2.maxChangedLines,
+        s.maxChangedLines,
+        DEFAULT_MAX_CHANGED_LINES,
+      );
     return {
       riskMatrix: this.normalizeRiskMatrix(rec(s.riskMatrix)),
       gate1: {
         enabled: bool(g1.enabled, true),
         requireRiskLabels: bool(g1.requireRiskLabels, true),
-        maxChangedLines: g1Max,
+        maxChangedFiles: files.gate1,
+        maxChangedLines: lines.gate1,
       },
       gate2: {
         enabled: bool(g2.enabled, true),
         checkRiskMatrix: bool(g2.checkRiskMatrix, true),
         checkSpecAlignment: bool(g2.checkSpecAlignment, true),
-        maxChangedLines: g2Max,
+        maxChangedFiles: files.gate2,
+        maxChangedLines: lines.gate2,
       },
-      maxChangedFiles: filesRaw.valid
-        ? filesRaw.value
-        : DEFAULT_MAX_CHANGED_FILES,
-      maxChangedLines: g2Max,
+      maxChangedFiles: files.gate2,
+      maxChangedLines: lines.gate2,
       maxReviewIterations: this.normalizeMaxReviewIterations(
         s.maxReviewIterations,
       ),

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IDiffGuardrailLogic } from "../src/logic/interfaces/IDiffGuardrailLogic.ts";
 import {
   detectTestDeletions,
   evaluateDiffGuardrails,
@@ -224,6 +227,62 @@ describe("evaluateDiffGuardrails gate2.maxChangedLines", () => {
     assert.ok(
       res.violations.some((v) => v.includes("gate2.maxChangedLines (400)")),
     );
+  });
+});
+
+describe("evaluateDiffGuardrails gate2.maxChangedFiles (#401)", () => {
+  const numstatOutput = Array.from(
+    { length: 7 },
+    (_, idx) => `10\t2\tsrc/f${idx}.ts`,
+  ).join("\n");
+
+  it("judges changed files by gate2.maxChangedFiles, not gate1.maxChangedFiles", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput,
+      config: {
+        guardrails: {
+          gate1: { maxChangedFiles: 5 },
+          gate2: { maxChangedFiles: 8 },
+          protectedGlobs: [],
+        },
+      },
+    });
+    assert.equal(res.changedFilesCount, 7);
+    assert.equal(res.passed, true);
+    assert.ok(!res.violations.some((v) => v.includes("maxChangedFiles")));
+  });
+
+  it("reports a gate2.maxChangedFiles violation when the diff exceeds gate2", () => {
+    const res = evaluateDiffGuardrails({
+      numstatOutput,
+      config: {
+        guardrails: {
+          gate1: { maxChangedFiles: 4 },
+          gate2: { maxChangedFiles: 6 },
+          protectedGlobs: [],
+        },
+      },
+    });
+    assert.equal(res.passed, false);
+    assert.ok(
+      res.violations.some((v) => v.includes("gate2.maxChangedFiles (6)")),
+    );
+    assert.ok(res.violations.some((v) => v.includes("maxChangedFiles")));
+  });
+
+  it("falls back to top-level maxChangedFiles on hand-crafted DTOs without gate2", () => {
+    const logic = createContainer({}).get<IDiffGuardrailLogic>(
+      DI_TYPES.DiffGuardrailLogic,
+    );
+    const res = logic.evaluate({
+      numstatOutput,
+      guardrails: {
+        maxChangedFiles: 5,
+        protectedGlobs: [],
+      },
+    });
+    assert.equal(res.passed, false);
+    assert.ok(res.violations.some((v) => v.includes("maxChangedFiles")));
   });
 });
 
