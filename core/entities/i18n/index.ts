@@ -8,6 +8,7 @@ import {
   type SupportedLocale,
 } from "./Locale.ts";
 import type { MessageCatalog } from "./MessageCatalog.ts";
+import { deMessages } from "./messages/de.ts";
 import { enMessages } from "./messages/en.ts";
 import { esMessages } from "./messages/es.ts";
 import { frMessages } from "./messages/fr.ts";
@@ -17,6 +18,7 @@ import { SECTION_HEADINGS, type SectionHeadingSet } from "./SectionHeadings.ts";
 
 export {
   DEFAULT_LOCALE,
+  deMessages,
   enMessages,
   esMessages,
   frMessages,
@@ -35,6 +37,7 @@ export {
 
 /** カタログ登録済みのロケール。未登録のロケールは `en` へ代替する。 */
 const LOCALE_CATALOGS: Partial<Record<SupportedLocale, MessageCatalog>> = {
+  de: deMessages,
   ja: jaMessages,
   en: enMessages,
   "zh-CN": zhCNMessages,
