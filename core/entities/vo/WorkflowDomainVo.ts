@@ -15,7 +15,17 @@ export type KanbanStatusValue = (typeof KANBAN_STATUS_VALUES)[number];
 export const RISK_LEVEL_VALUES = ["Low", "Medium", "High"] as const;
 export type RiskLevelValue = (typeof RISK_LEVEL_VALUES)[number];
 
-export const DISPLAY_LOCALE_VALUES = ["ja", "en"] as const;
+export const DISPLAY_LOCALE_VALUES = [
+  "ja",
+  "en",
+  "zh-CN",
+  "zh-TW",
+  "es",
+  "fr",
+  "de",
+  "ko",
+  "pt",
+] as const;
 export type DisplayLocaleValue = (typeof DISPLAY_LOCALE_VALUES)[number];
 
 function includes<V extends string>(
@@ -65,7 +75,7 @@ export class RiskSeverity extends ValueObject<RiskLevelValue> {
   }
 }
 
-/** Display locale (`ja` or `en`). */
+/** Display locale (one of `DISPLAY_LOCALE_VALUES`). */
 export class DisplayLocale extends ValueObject<DisplayLocaleValue> {
   static readonly Ja = new DisplayLocale("ja");
   static readonly En = new DisplayLocale("en");
@@ -77,11 +87,21 @@ export class DisplayLocale extends ValueObject<DisplayLocaleValue> {
     super(value);
   }
 
+  private static readonly cache = new Map<DisplayLocaleValue, DisplayLocale>([
+    ["ja", DisplayLocale.Ja],
+    ["en", DisplayLocale.En],
+  ]);
+
   static from(raw: unknown): DisplayLocale {
     if (!includes(DISPLAY_LOCALE_VALUES, raw)) {
       throw new RangeError(`Invalid DisplayLocale: ${String(raw)}`);
     }
-    return raw === "en" ? DisplayLocale.En : DisplayLocale.Ja;
+    let instance = DisplayLocale.cache.get(raw);
+    if (!instance) {
+      instance = new DisplayLocale(raw);
+      DisplayLocale.cache.set(raw, instance);
+    }
+    return instance;
   }
 
   protected validator(value: DisplayLocaleValue): boolean {

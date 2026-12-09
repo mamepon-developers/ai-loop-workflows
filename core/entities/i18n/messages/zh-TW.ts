@@ -1,0 +1,153 @@
+import type { MessageCatalog } from "../MessageCatalog.ts";
+
+export const zhTWMessages: MessageCatalog = {
+  none: "（無）",
+  noBody: "（無內文）",
+  unlimited: "無限制",
+  noInvestigation: "（無調查紀錄）",
+  runLogSuffix: (url?: string | null): string => {
+    const trimmed = typeof url === "string" ? url.trim() : "";
+    return trimmed ? `（執行日誌：${trimmed}）` : "";
+  },
+  detectedHardViolationsHeader: "**偵測到的硬性防護規則違規**：",
+  projectIntegrationPrCreatedLine: (prRef: string, marker: string): string =>
+    `整合 PR：${prRef} ${marker}`,
+  projectIntegrationPrPendingLine: (marker: string): string =>
+    `整合 PR：待建立（所有子 Issue 進入 \`Release\` 後自動建立）${marker}`,
+  waitEscalationComment: (reason: string): string =>
+    `⚠️ **因需要人工判斷，已移至 \`Wait\`**\n\n${reason}`,
+  noOverview: "（無概述）",
+  noSubIssues: "（無子 Issue）",
+  parentProjectBaseBranchNote: (
+    parentIssueNumber: number | string,
+    baseBranch: string,
+  ): string =>
+    `> 🔀 此 PR 的目標為上層 Project #${parentIssueNumber} 的整合分支（base：\`${baseBranch}\`）。`,
+  allowedRiskCellSeparator: "、",
+  noAllowedRiskCells: "無（全部需要人工判斷）",
+  gate1HumanDecisionLabelReason: (label: string): string =>
+    `因已附加 \`${label}\` 標籤，需要人工處理。`,
+  gate1RiskOutsideAllowedMatrixReason: (allowedCells: string): string =>
+    `風險等級（Impact × Severity）超出 AI 自主實作的允許範圍，需要人工處理（允許：${allowedCells}）。`,
+  gate2VerdictEligibleHeader: (impact: string, severity: string): string =>
+    `✅ **AI 審查關卡：符合自動發布條件（\`Impact: ${impact}\` / \`Severity: ${severity}\`）**`,
+  gate2VerdictWaitHeader: (impact: string, severity: string): string =>
+    `🛑 **AI 審查關卡：已升級至 Wait（\`Impact: ${impact}\` / \`Severity: ${severity}\`）**`,
+  gate2NextStepEligible:
+    "人工審查者 **Approve** 此 PR 後，將自動移至 `Release` 欄位進行合併與發布驗證。",
+  gate2NextStepWait:
+    "由於超出風險門檻或需確認規格一致性，已將看板狀態移至 **`Wait`**。",
+  humanCommentHeading: (
+    index: number | string,
+    author: string,
+    createdAt?: string | null,
+  ): string =>
+    `### 留言 ${index}：@${author}${createdAt ? `（${createdAt}）` : ""}`,
+  commentTruncatedSuffix: "…（因長度過長已截斷）",
+  noSupplementalComments: "（無補充留言）",
+  omittedOlderCommentsNotice: (count: number | string): string =>
+    `*（因字數限制，已省略 ${count} 則較舊的留言）*`,
+  revisionReviewWord: "審查",
+  revisionSummaryIntro: (
+    mention: string,
+    reviewRef: string,
+    iteration: number | string,
+    maxIterations: number | string,
+  ): string =>
+    `🔧 ${mention}已處理 ${reviewRef} 的意見（第 ${iteration}/${maxIterations} 輪）。`,
+  revisionResumedFromWaitNote:
+    "⏯️ 依人工指示（`status:ready`）從 `Wait` 恢復後進行處理。",
+  revisionCommitLabel: (commitSha: string): string =>
+    `**Commit**：${commitSha}`,
+  revisionSummaryHeading: "### 修正摘要",
+  revisionSummaryFailed: "（摘要產生失敗）",
+  revisionChangedFilesHeading: "### 變更的檔案",
+  revisionSummaryTruncatedNotice: "\n\n…（因字數限制已截斷）",
+  reviewOverallCommentHeading: (author: string): string =>
+    `### 整體審查意見（@${author}）`,
+  reviewInlineCommentsHeading: "### 檔案與行內留言",
+  reviewInlineItemHeading: (
+    index: number | string,
+    location: string,
+    author: string,
+  ): string => `#### 留言 ${index}：\`${location}\`（@${author}）`,
+  revisionMaxIterationsExceededReason: (
+    maxIterations: number | string,
+    iteration: number | string,
+  ): string =>
+    `已超過自動修正次數上限（${maxIterations}）（第 ${iteration} 次）。`,
+  revisionNoActionableFeedbackReason: "變更請求中沒有可處理的意見。",
+  autoRebaseDisabledWaitReason: "因自動 rebase 已停用，升級至 Wait。",
+  protectedPathConflictReason: (filePath: string): string =>
+    `受保護路徑（\`${filePath}\`）發生衝突。`,
+  anthropicAuthMissingReason: "尚未設定 Anthropic 驗證。",
+  specBlankDecisionDefaultReason: "需要設計決策或需求釐清才能確定規格。",
+  specBlankIssueDecisionComment: (h, r, imp, sev): string =>
+    `⚠️ **需要人工判斷（Status：\`Backlog\`）**：保留僅有標題的 Issue 內文不變，Status 維持 **\`Backlog\`**，並附加 \`${h}\` 標籤。\n\n**待確認事項**：${r}\n\n- 初始 Impact：**${imp}** / 初始 Severity：**${sev}**`,
+  specBannerDefaultReason: "需要設計決策才能確定規格。",
+  specHumanDecisionBanner: (h, r): string =>
+    `> ⚠️ **需要人工判斷（Status：\`Backlog\` / \`${h}\`）**：${r}\n\n`,
+  specAuthorNotesBlock: (n): string => `> **建立者備註**：${n}\n\n`,
+  defaultAcceptanceCriteriaLine: (tc, t): string =>
+    `- [ ] \`${tc}\` 與 \`${t}\` 皆無錯誤通過。`,
+  defaultTestPlanLine: (t): string => `- 執行 \`${t}\` 並確認所有測試通過。`,
+  specInvestigationErrorComment: (h): string =>
+    `⚠️ **事前調查時發生錯誤**：Status 維持 **\`Backlog\`**，並附加 \`${h}\` 標籤。`,
+  decomposeNeedsDecisionDefault:
+    "Project 需求涉及設計決策，無法唯一確定安全的子 Issue 拆分方式。",
+  decomposeNeedsDecisionReason: (r, ai): string =>
+    `${r}\n\n請在 Issue 內文或留言中補充詳細資訊，並重新附加 \`status:project\`（以及 \`${ai}\`）標籤。`,
+  projectIntegrationBranchNote: (proj, def): string =>
+    `整合分支：\`${proj}\`（base：\`${def}\`）— 子 Issue 的 PR 將以此分支為目標。`,
+  decomposeHumanTaskBanner: (ai): string =>
+    `> ⚠️ **人工處理任務（Status：\`Backlog\`）**：此任務涉及受保護路徑或超出風險門檻，因此未附加 \`${ai}\` 標籤。\n\n`,
+  decomposeParentProjectNote: (p, s, tot): string =>
+    `> **上層 Project**：#${p}（建議執行順序：步驟 ${s}/${tot}）\n\n`,
+  humanHandledBadge: "👤 人工",
+  decomposedSubIssuesHeading: "## 已拆分的子 Issue",
+  decomposeCriticalPathHeading: "### 關鍵路徑",
+  decomposeCriticalPathLine: (path, steps): string =>
+    `${path}（${steps} 步驟）`,
+  decomposeDependsOnNote: (refs): string => ` ／ 前置依賴：${refs}`,
+  decomposedCompleteComment: (cnt, note, sum, list): string =>
+    `🗂️ **Project 任務拆分完成（已建立 ${cnt} 個子 Issue）**：\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
+  decomposePartialChildrenNote: (refs): string =>
+    `\n\n> ℹ️ 已建立的子 Issue：${refs}`,
+  decomposeErrorWaitReason: (log, partial): string =>
+    `Project 任務拆分時發生錯誤${log}。${partial}`,
+  releaseDeploySuccessComment:
+    "🚀 **Release 部署與冒煙健康檢查成功**：已進入 **`Release`**，並將此 Issue 以完成狀態關閉。",
+  releaseDeployErrorWaitReason: (log): string =>
+    `Release 部署或冒煙驗證時發生問題${log}。`,
+  discoveryDefaultFocusAreas: "整個儲存庫（不含受保護路徑）",
+  noFeedbackBody: "（無意見內文）",
+  noDiff: "（無差異）",
+  noLinkedIssue: "（無關聯的 Issue）",
+  noLinkedIssueBody: "（無關聯 Issue 內文）",
+  allQualityGatesPassed: "所有品質關卡皆已通過",
+  implementResumeReviewSection: (pr, fb, diff): string =>
+    `## 現有 PR #${pr} 的審查意見（從 Wait 恢復）\n延續現有 PR 分支繼續作業。請處理以下所有審查意見。\n\n${fb}\n\n### 目前的 PR 差異\n\`\`\`diff\n${diff}\n\`\`\``,
+  implementErrorWaitReason: (log): string =>
+    `自主實作或品質關卡執行時發生問題${log}。`,
+  gate2CiFailedWaitComment: (pr): string =>
+    `❌ **Gate 2（PR #${pr} 的 CI 品質檢查）失敗 — 已移至 \`Wait\`**：需要人工審查與判斷。`,
+  gate2DisabledEligibleComment: (pr): string =>
+    `✅ **AI 審查關卡：符合自動發布條件（依設定略過 Gate 2 差異與風險稽核）**\n\n已通過 CI 品質檢查，並為 PR #${pr} 附加 \`auto-release:eligible\`。`,
+  gate2SkipAiHardViolationReason:
+    "因確定性判定（已確認硬性防護規則違規而轉為 `Wait`），略過 AI 判斷。",
+  gate2SkipAiChecksDisabledReason:
+    "因確定性判定（`gate2.checkRiskMatrix` 與 `gate2.checkSpecAlignment` 皆已停用），略過 AI 判斷。",
+  reviseHoldWaitReason: (pr, r): string => `已暫停 PR #${pr} 的自動修正：${r}`,
+  revisePushedComment: (pr, it, mx): string =>
+    `🔄 **已推送 PR #${pr} 的審查修正（第 ${it}/${mx} 輪）**：狀態已返回 \`InReview\` 以重新稽核。`,
+  reviseErrorWaitReason: (pr, log): string =>
+    `修正 PR #${pr} 時發生問題${log}。`,
+  promoteHoldWaitReason: (pr, r, log): string =>
+    `已暫停 PR #${pr} 的自動合併：${r}${log ? `\n${log.trim()}` : ""}`,
+  promoteDirectMergeFailedNoRebaseReason:
+    "直接合併失敗，且自動 rebase 已停用。",
+  promoteAutoRebaseMergedComment: (pr, base): string =>
+    `🔄 **PR #${pr} 已自動 rebase 至最新的 \`${base}\`，通過品質關卡與防護規則重新驗證後已自動合併**。`,
+  advanceIntegrationPrOpenedComment: (prRef, head, base): string =>
+    `🔀 **已建立整合 PR**：由於所有子 Issue 皆已進入 \`Release\`，已開啟整合 PR ${prRef}（\`${head}\` → \`${base}\`）。經人工審查並合併後，此 Project Issue 將自動關閉並移至 \`Done\`。`,
+};
