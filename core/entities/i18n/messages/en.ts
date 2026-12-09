@@ -1,0 +1,155 @@
+import type { MessageCatalog } from "../MessageCatalog.ts";
+
+export const enMessages: MessageCatalog = {
+  none: "(none)",
+  noBody: "(no body)",
+  unlimited: "unlimited",
+  noInvestigation: "(no investigation notes)",
+  runLogSuffix: (url?: string | null): string => {
+    const trimmed = typeof url === "string" ? url.trim() : "";
+    return trimmed ? ` (run log: ${trimmed})` : "";
+  },
+  detectedHardViolationsHeader: "**Detected Hard Guardrail Violations**:",
+  projectIntegrationPrCreatedLine: (prRef: string, marker: string): string =>
+    `Integration PR: ${prRef} ${marker}`,
+  projectIntegrationPrPendingLine: (marker: string): string =>
+    `Integration PR: Pending (automatically created once all sub-issues reach \`Release\`) ${marker}`,
+  waitEscalationComment: (reason: string): string =>
+    `⚠️ **Moved to \`Wait\` because a human decision is required**\n\n${reason}`,
+  noOverview: "(no overview)",
+  noSubIssues: "(no sub-issues)",
+  parentProjectBaseBranchNote: (
+    parentIssueNumber: number | string,
+    baseBranch: string,
+  ): string =>
+    `> 🔀 This PR targets the integration branch of parent Project #${parentIssueNumber} (base: \`${baseBranch}\`).`,
+  allowedRiskCellSeparator: ", ",
+  noAllowedRiskCells: "none (all require human decision)",
+  gate1HumanDecisionLabelReason: (label: string): string =>
+    `Human action is required because the \`${label}\` label is attached.`,
+  gate1RiskOutsideAllowedMatrixReason: (allowedCells: string): string =>
+    `Risk level (Impact × Severity) is outside the allowed matrix for autonomous AI implementation; human action is required (allowed: ${allowedCells}).`,
+  gate2VerdictEligibleHeader: (impact: string, severity: string): string =>
+    `✅ **AI Review Gate: Auto-Release Eligible (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2VerdictWaitHeader: (impact: string, severity: string): string =>
+    `🛑 **AI Review Gate: Escalated to Wait (\`Impact: ${impact}\` / \`Severity: ${severity}\`)**`,
+  gate2NextStepEligible:
+    "Once a human reviewer **Approves** this PR, it will automatically move to the `Release` lane for merge and release verification.",
+  gate2NextStepWait:
+    "Moved Kanban status to **`Wait`** because risk thresholds were exceeded or specification alignment requires review.",
+  humanCommentHeading: (
+    index: number | string,
+    author: string,
+    createdAt?: string | null,
+  ): string =>
+    `### Comment ${index}: @${author}${createdAt ? ` (${createdAt})` : ""}`,
+  commentTruncatedSuffix: "...(truncated due to length)",
+  noSupplementalComments: "(no supplemental comments)",
+  omittedOlderCommentsNotice: (count: number | string): string =>
+    `*(${count} older comment(s) omitted due to character limit)*`,
+  revisionReviewWord: "review",
+  revisionSummaryIntro: (
+    mention: string,
+    reviewRef: string,
+    iteration: number | string,
+    maxIterations: number | string,
+  ): string =>
+    `🔧 ${mention}Addressed feedback from ${reviewRef} (Round ${iteration}/${maxIterations}).`,
+  revisionResumedFromWaitNote:
+    "⏯️ Addressed after resuming from `Wait` via human instruction (`status:ready`).",
+  revisionCommitLabel: (commitSha: string): string =>
+    `**Commit**: ${commitSha}`,
+  revisionSummaryHeading: "### Revision Summary",
+  revisionSummaryFailed: "(failed to generate summary)",
+  revisionChangedFilesHeading: "### Changed Files",
+  revisionSummaryTruncatedNotice: "\n\n…(truncated due to character limit)",
+  reviewOverallCommentHeading: (author: string): string =>
+    `### Overall Review Comment (@${author})`,
+  reviewInlineCommentsHeading: "### File & Line Inline Comments",
+  reviewInlineItemHeading: (
+    index: number | string,
+    location: string,
+    author: string,
+  ): string => `#### Comment ${index}: \`${location}\` (@${author})`,
+  revisionMaxIterationsExceededReason: (
+    maxIterations: number | string,
+    iteration: number | string,
+  ): string =>
+    `Automatic revision limit (${maxIterations}) exceeded (attempt ${iteration}).`,
+  revisionNoActionableFeedbackReason:
+    "The change request contains no actionable feedback.",
+  autoRebaseDisabledWaitReason:
+    "Escalating to Wait because automatic rebase is disabled.",
+  protectedPathConflictReason: (filePath: string): string =>
+    `Conflict in protected path (\`${filePath}\`).`,
+  anthropicAuthMissingReason: "Anthropic authentication is not configured.",
+  specBlankDecisionDefaultReason:
+    "Design decisions or requirement clarifications are needed to finalize the specification.",
+  specBlankIssueDecisionComment: (h, r, imp, sev): string =>
+    `⚠️ **Human decision required (Status: \`Backlog\`)**: Kept the title-only Issue body unchanged, left Status as **\`Backlog\`**, and attached the \`${h}\` label.\n\n**Questions**: ${r}\n\n- Initial Impact: **${imp}** / Initial Severity: **${sev}**`,
+  specBannerDefaultReason:
+    "Design decisions are needed to finalize the specification.",
+  specHumanDecisionBanner: (h, r): string =>
+    `> ⚠️ **Human decision required (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specAuthorNotesBlock: (n): string => `> **Author Notes**: ${n}\n\n`,
+  defaultAcceptanceCriteriaLine: (tc, t): string =>
+    `- [ ] \`${tc}\` and \`${t}\` pass without errors.`,
+  defaultTestPlanLine: (t): string =>
+    `- Run \`${t}\` and confirm all tests pass.`,
+  specInvestigationErrorComment: (h): string =>
+    `⚠️ **An error occurred during pre-investigation**: Left Status as **\`Backlog\`** and attached the \`${h}\` label.`,
+  decomposeNeedsDecisionDefault:
+    "The Project requirements involve design decisions that prevented uniquely determining a safe sub-issue breakdown.",
+  decomposeNeedsDecisionReason: (r, ai): string =>
+    `${r}\n\nPlease add details to the Issue body or comments and re-apply the \`status:project\` (and \`${ai}\`) label.`,
+  projectIntegrationBranchNote: (proj, def): string =>
+    `Integration branch: \`${proj}\` (base: \`${def}\`) — Sub-issue PRs will target this branch.`,
+  decomposeHumanTaskBanner: (ai): string =>
+    `> ⚠️ **Human-handled task (Status: \`Backlog\`)**: The \`${ai}\` label was omitted because this task touches protected paths or exceeds risk thresholds.\n\n`,
+  decomposeParentProjectNote: (p, s, tot): string =>
+    `> **Parent Project**: #${p} (Recommended order: Step ${s}/${tot})\n\n`,
+  humanHandledBadge: "👤 Human",
+  decomposedSubIssuesHeading: "## Decomposed Sub-issues",
+  decomposedCompleteComment: (cnt, note, sum, list): string =>
+    `🗂️ **Project Task Decomposition Complete (created ${cnt} sub-issue(s))**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
+  decomposePartialChildrenNote: (refs): string =>
+    `\n\n> ℹ️ Already created sub-issues: ${refs}`,
+  decomposeErrorWaitReason: (log, partial): string =>
+    `An error occurred during Project task decomposition${log}.${partial}`,
+  releaseDeploySuccessComment:
+    "🚀 **Release deployment & smoke health check succeeded**: Reached **`Release`** and closed this Issue as completed.",
+  releaseDeployErrorWaitReason: (log): string =>
+    `An issue occurred during Release deployment or smoke verification${log}.`,
+  discoveryDefaultFocusAreas: "Entire repository (excluding protected paths)",
+  noFeedbackBody: "(no feedback body)",
+  noDiff: "(no diff)",
+  noLinkedIssue: "(no linked Issue)",
+  noLinkedIssueBody: "(no linked Issue body)",
+  allQualityGatesPassed: "All quality gates passed",
+  implementResumeReviewSection: (pr, fb, diff): string =>
+    `## Review Feedback on Existing PR #${pr} (Resumed from Wait)\nContinuing from the existing PR branch. Address all review feedback below.\n\n${fb}\n\n### Current PR Diff\n\`\`\`diff\n${diff}\n\`\`\``,
+  implementErrorWaitReason: (log): string =>
+    `An issue occurred during autonomous implementation or quality gates${log}.`,
+  gate2CiFailedWaitComment: (pr): string =>
+    `❌ **Gate 2 (PR #${pr} CI quality check) failed — moved to \`Wait\`**: Human review and decision are required.`,
+  gate2DisabledEligibleComment: (pr): string =>
+    `✅ **AI Review Gate: Auto-Release Eligible (Gate 2 diff & risk audit skipped by config)**\n\nPassed CI quality checks and added \`auto-release:eligible\` to PR #${pr}.`,
+  gate2SkipAiHardViolationReason:
+    "Skipped AI judgment due to deterministic verdict (hard guardrail violation confirmed `Wait`).",
+  gate2SkipAiChecksDisabledReason:
+    "Skipped AI judgment due to deterministic verdict (both `gate2.checkRiskMatrix` and `gate2.checkSpecAlignment` are disabled).",
+  reviseHoldWaitReason: (pr, r): string =>
+    `Held automatic revision for PR #${pr}: ${r}`,
+  revisePushedComment: (pr, it, mx): string =>
+    `🔄 **PR #${pr} pushed with review fixes (Round ${it}/${mx})**: Returned status to \`InReview\` for re-audit.`,
+  reviseErrorWaitReason: (pr, log): string =>
+    `An issue occurred while revising PR #${pr}${log}.`,
+  promoteHoldWaitReason: (pr, r, log): string =>
+    `Held auto-merge for PR #${pr}: ${r}${log ? `\n${log.trim()}` : ""}`,
+  promoteDirectMergeFailedNoRebaseReason:
+    "Direct merge failed and automatic rebase is disabled.",
+  promoteAutoRebaseMergedComment: (pr, base): string =>
+    `🔄 **PR #${pr} was automatically rebased onto the latest \`${base}\`, passed quality gates & guardrail re-verification, and was auto-merged**.`,
+  advanceIntegrationPrOpenedComment: (prRef, head, base): string =>
+    `🔀 **Integration PR Created**: Because all sub-issues reached \`Release\`, integration PR ${prRef} (\`${head}\` → \`${base}\`) has been opened. After human review and merge, this Project Issue will automatically close and move to \`Done\`.`,
+};

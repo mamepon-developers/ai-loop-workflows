@@ -2,6 +2,7 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
+  getMessages,
   LABEL_HUMAN_DECISION_REQUIRED,
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
@@ -58,6 +59,8 @@ export class WriteSpecHandler implements IWriteSpecHandler {
     ctx: WriteSpecContextDto,
   ): Promise<LogicResult<WriteSpecResultDto>> {
     const { issue, config } = ctx,
+      locale = config.locale,
+      msg = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
       aiLabel = config.aiLabel.getValue();
@@ -70,6 +73,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
       aiLabel: config.aiLabel,
       hasParent: ctx.hasParent,
       subIssueCount: ctx.subIssueCount,
+      locale,
     });
     if (!elig.eligible) {
       return ok(ErrorCode.Success, {
@@ -89,23 +93,26 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,
-          ISSUE_NOTES: authorNotes || "(なし)",
+          ISSUE_NOTES: authorNotes || msg.none,
           HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
             ctx.issueComments ?? [],
+            undefined,
+            locale,
           ),
           REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
           OUTPUT_LANGUAGE: config.language,
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
             g.riskMatrix,
+            locale,
           ),
           MAX_CHANGED_FILES:
             g.maxChangedFiles && g.maxChangedFiles > 0
               ? String(g.maxChangedFiles)
-              : "上限なし",
+              : msg.unlimited,
           MAX_CHANGED_LINES:
             g.gate1.maxChangedLines && g.gate1.maxChangedLines > 0
               ? String(g.gate1.maxChangedLines)
-              : "上限なし",
+              : msg.unlimited,
         },
       });
       const impact = this.riskLogic.normalizeImpact(spec.impact, "Medium"),
@@ -124,6 +131,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             aiLabel: config.aiLabel,
             hasParent: l.hasParent,
             subIssueCount: l.subIssueCount,
+            locale,
           });
         if (!recheck.eligible)
           return ok(ErrorCode.Success, {
@@ -145,7 +153,13 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         await this.issuePresenter.postComment(
           repo,
           num,
-          `⚠️ **人間の判断が必要です（Status: \`Backlog\`）**: タイトルのみの Issue のため本文は変更せず、Status は **\`Backlog\`** のまま \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを付与しました。\n\n**確認事項**: ${String(spec.decision_reason ?? "").trim() || "仕様確定にあたり設計判断・要件の確認が必要です。"}\n\n- 初期 Impact: **${impact.getValue()}** / 初期 Severity: **${severity.getValue()}**`,
+          msg.specBlankIssueDecisionComment(
+            LABEL_HUMAN_DECISION_REQUIRED,
+            String(spec.decision_reason ?? "").trim() ||
+              msg.specBlankDecisionDefaultReason,
+            impact.getValue(),
+            severity.getValue(),
+          ),
         );
         await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
@@ -160,11 +174,14 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         });
       }
       const banner = needsDecision
-        ? `> ⚠️ **人間の判断が必要です（Status: \`Backlog\` / \`${LABEL_HUMAN_DECISION_REQUIRED}\`）**: ${spec.decision_reason || "仕様確定にあたり設計判断が必要です。"}\n\n`
+        ? msg.specHumanDecisionBanner(
+            LABEL_HUMAN_DECISION_REQUIRED,
+            spec.decision_reason || msg.specBannerDefaultReason,
+          )
         : "";
-      const updatedBody = this.issuePresenter.renderSpecBody({
+      const specVars = {
         AUTHOR_NOTES_BLOCK: authorNotes
-          ? `> **作成者初期メモ**: ${authorNotes}\n\n`
+          ? msg.specAuthorNotesBlock(authorNotes)
           : "",
         HUMAN_DECISION_BANNER: banner,
         AI_LABEL: aiLabel,
@@ -173,17 +190,21 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         OVERVIEW_SECTION:
           stripHeading(spec.overview) || stripHeading(spec.spec_markdown),
         INVESTIGATION_SECTION:
-          stripHeading(spec.investigation) || "（調査結果なし）",
+          stripHeading(spec.investigation) || msg.noInvestigation,
         ACCEPTANCE_CRITERIA_SECTION:
           stripHeading(spec.acceptance_criteria) ||
-          `- [ ] \`${config.commands.typecheck}\` および \`${config.commands.test}\` がエラーなしで通る。`,
+          msg.defaultAcceptanceCriteriaLine(
+            config.commands.typecheck,
+            config.commands.test,
+          ),
         TEST_PLAN_SECTION:
           stripHeading(spec.test_plan) ||
-          `- \`${config.commands.test}\` を実行し全テストが pass することを確認します。`,
+          msg.defaultTestPlanLine(config.commands.test),
         RISK_RATIONALE_SECTION:
           stripHeading(spec.risk_rationale) ||
           `- Impact: ${impact.getValue()} / Severity: ${severity.getValue()}`,
-      });
+      };
+      const updatedBody = this.issuePresenter.renderSpecBody(specVars, locale);
       await this.issuePresenter.updateIssueBody(repo, num, updatedBody);
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
@@ -201,7 +222,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         .postComment(
           repo,
           num,
-          `⚠️ **事前調査中にエラーが発生しました**: Status は **\`Backlog\`** のまま \`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルを付与しました。`,
+          msg.specInvestigationErrorComment(LABEL_HUMAN_DECISION_REQUIRED),
         )
         .catch(() => {});
       await this.issuePresenter

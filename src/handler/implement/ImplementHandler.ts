@@ -3,6 +3,7 @@ import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
+  getMessages,
 } from "../../../core/entities/constants/index.ts";
 import {
   ErrorCode,
@@ -58,6 +59,8 @@ export class ImplementHandler implements IImplementHandler {
     ctx: ImplementContextDto,
   ): Promise<LogicResult<ImplementResultDto>> {
     const { issue, config } = ctx,
+      locale = config.locale,
+      m = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
       aiLabel = config.aiLabel.getValue();
@@ -65,6 +68,7 @@ export class ImplementHandler implements IImplementHandler {
       labels: issue.labels,
       aiLabel: config.aiLabel,
       guardrails: config.guardrails,
+      locale,
     });
     if (!gate1.eligible && gate1.skipWithoutEscalation)
       return ok(ErrorCode.Success, {
@@ -79,7 +83,12 @@ export class ImplementHandler implements IImplementHandler {
         issueNumber: num,
         status: gate1.nextStatusOnReject ?? KanbanStatus.Wait,
       });
-      await this.issuePresenter.postWaitComment(repo, num, gate1.reason);
+      await this.issuePresenter.postWaitComment(
+        repo,
+        num,
+        gate1.reason,
+        locale,
+      );
       return ok(ErrorCode.Success, {
         outcome: "escalated_wait",
         pullRequestNumber: null,
@@ -137,9 +146,15 @@ export class ImplementHandler implements IImplementHandler {
         );
       const humanComments = this.kanbanLogic.formatHumanIssueComments(
         ctx.issueComments ?? [],
+        undefined,
+        locale,
       );
       const reviewSection = resume
-        ? `## 既存 PR #${resume.pullRequestNumber.getValue()} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${resume.reviewFeedbackMarkdown || "(指摘本文なし)"}\n\n### 現在の PR 差分\n\`\`\`diff\n${resumeDiff || "(差分なし)"}\n\`\`\``
+        ? m.implementResumeReviewSection(
+            resume.pullRequestNumber.getValue(),
+            resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+            resumeDiff || m.noDiff,
+          )
         : "";
       await this.claudeRepo.runAgent({
         promptFileName: "implementer.md",
@@ -158,6 +173,7 @@ export class ImplementHandler implements IImplementHandler {
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,
           CMD_TEST: config.commands.test,
+          OUTPUT_LANGUAGE: config.language,
         },
       });
       this.shell.runQualityGates(config.commands, {
@@ -200,12 +216,13 @@ export class ImplementHandler implements IImplementHandler {
             ISSUE_BODY: workingBody,
             HUMAN_COMMENTS: humanComments,
             CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
-            QUALITY_GATES_STATUS: "全品質ゲート通過済み",
+            QUALITY_GATES_STATUS: m.allQualityGatesPassed,
             IMPLEMENTED_DIFF: this.shell
               .capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, {
                 cwd: ctx.cwd,
               })
               .slice(0, 35_000),
+            OUTPUT_LANGUAGE: config.language,
           },
         });
         workingBody = this.issuePresenter.applyVerifiedChecklist(
@@ -256,7 +273,7 @@ export class ImplementHandler implements IImplementHandler {
               ITERATION: resume.iteration,
               MAX_ITERATIONS: config.guardrails.maxReviewIterations,
               REVIEW_FEEDBACK_MARKDOWN:
-                resume.reviewFeedbackMarkdown || "(指摘本文なし)",
+                resume.reviewFeedbackMarkdown || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
                 replyTargets.map((c) => ({
                   id: c.id,
@@ -285,6 +302,7 @@ export class ImplementHandler implements IImplementHandler {
               summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
               changedFiles,
               resumedFromWait: true,
+              locale,
             }),
           )
           .catch(() => {});
@@ -314,6 +332,7 @@ export class ImplementHandler implements IImplementHandler {
           : null,
         template: config.pullRequest.issue,
         repoRoot: ctx.repoRoot,
+        locale,
       });
       const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
         headBranch: workingBranch,
@@ -368,7 +387,8 @@ export class ImplementHandler implements IImplementHandler {
         .postWaitComment(
           repo,
           num,
-          `自動実装または品質ゲートで問題が発生しました${ctx.runUrl ? `（実行ログ: ${ctx.runUrl}）` : ""}。`,
+          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
+          locale,
         )
         .catch(() => {});
       return fail(

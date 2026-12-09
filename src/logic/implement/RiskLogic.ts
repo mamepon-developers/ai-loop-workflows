@@ -8,6 +8,11 @@ import type {
   ReviewGateVerdictDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
+import {
+  DEFAULT_LOCALE,
+  getMessages,
+  type SupportedLocale,
+} from "../../../core/entities/i18n/index.ts";
 import type { RiskLevelValue } from "../../../core/entities/vo/index.ts";
 import {
   KanbanStatus,
@@ -83,13 +88,17 @@ export class RiskLogic implements IRiskLogic {
   }
   formatAllowedRiskCells(
     matrix: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): string {
-    const cells = RISK_LEVEL_VALUES.flatMap((i) =>
-      RISK_LEVEL_VALUES.filter((s) => matrix[i]?.[s]).map(
-        (s) => `\`${i} × ${s}\``,
-      ),
-    );
-    return cells.length > 0 ? cells.join("・") : "なし（すべて人間判断）";
+    const msg = getMessages(locale),
+      cells = RISK_LEVEL_VALUES.flatMap((i) =>
+        RISK_LEVEL_VALUES.filter((s) => matrix[i]?.[s]).map(
+          (s) => `\`${i} × ${s}\``,
+        ),
+      );
+    return cells.length > 0
+      ? cells.join(msg.allowedRiskCellSeparator)
+      : msg.noAllowedRiskCells;
   }
   extractRiskFromLabels(labels: readonly (LabelName | string)[]): {
     readonly impact: RiskImpact | null;
@@ -135,12 +144,18 @@ export class RiskLogic implements IRiskLogic {
     return KanbanStatus.Backlog;
   }
 
-  evaluateGate1({
-    labels,
-    aiLabel = DEFAULT_AI_LABEL,
-    guardrails,
-  }: Parameters<IRiskLogic["evaluateGate1"]>[0]): Gate1DecisionDto {
-    const aiName = strOf(aiLabel).trim() || DEFAULT_AI_LABEL;
+  evaluateGate1(
+    {
+      labels,
+      aiLabel = DEFAULT_AI_LABEL,
+      guardrails,
+      locale: inputLocale,
+    }: Parameters<IRiskLogic["evaluateGate1"]>[0],
+    locale?: SupportedLocale,
+  ): Gate1DecisionDto {
+    const resolvedLocale = locale ?? inputLocale ?? DEFAULT_LOCALE,
+      msg = getMessages(resolvedLocale),
+      aiName = strOf(aiLabel).trim() || DEFAULT_AI_LABEL;
     if (!this.hasLabel(labels, aiName))
       return {
         eligible: false,
@@ -153,7 +168,9 @@ export class RiskLogic implements IRiskLogic {
         eligible: false,
         skipWithoutEscalation: false,
         nextStatusOnReject: KanbanStatus.Wait,
-        reason: `\`${LABEL_HUMAN_DECISION_REQUIRED}\` ラベルが付与されているため、人間の対応が必要です。`,
+        reason: msg.gate1HumanDecisionLabelReason(
+          LABEL_HUMAN_DECISION_REQUIRED,
+        ),
       };
     if (guardrails?.gate1?.enabled === false)
       return {
@@ -181,16 +198,23 @@ export class RiskLogic implements IRiskLogic {
       nextStatusOnReject: eligible ? null : KanbanStatus.Wait,
       reason: eligible
         ? "AI-eligible risk."
-        : `リスク判定（Impact × Severity）が AI 自動実装の許可範囲外のため、人間の対応が必要です（許可: ${this.formatAllowedRiskCells(matrix)}）。`,
+        : msg.gate1RiskOutsideAllowedMatrixReason(
+            this.formatAllowedRiskCells(matrix, resolvedLocale),
+          ),
     };
   }
 
-  evaluateGate2({
-    guardrailResult,
-    aiJudgeResult,
-    guardrails,
-  }: Parameters<IRiskLogic["evaluateGate2"]>[0]): ReviewGateVerdictDto {
-    const impact = this.normalizeImpact(aiJudgeResult?.impact, "Medium"),
+  evaluateGate2(
+    {
+      guardrailResult,
+      aiJudgeResult,
+      guardrails,
+      locale: inputLocale,
+    }: Parameters<IRiskLogic["evaluateGate2"]>[0],
+    locale?: SupportedLocale,
+  ): ReviewGateVerdictDto {
+    const msg = getMessages(locale ?? inputLocale ?? DEFAULT_LOCALE),
+      impact = this.normalizeImpact(aiJudgeResult?.impact, "Medium"),
       severity = this.normalizeSeverity(aiJudgeResult?.severity, "Medium"),
       specAligned = aiJudgeResult?.spec_aligned === true,
       hardPassed = guardrailResult?.passed === true,
@@ -217,11 +241,11 @@ export class RiskLogic implements IRiskLogic {
       specAligned,
       hardPassed,
       verdictHeader: eligible
-        ? `✅ **AI Review Gate: Auto-Release Eligible (\`Impact: ${impact.getValue()}\` / \`Severity: ${severity.getValue()}\`)**`
-        : `🛑 **AI Review Gate: Escalated to Wait (\`Impact: ${impact.getValue()}\` / \`Severity: ${severity.getValue()}\`)**`,
+        ? msg.gate2VerdictEligibleHeader(impact.getValue(), severity.getValue())
+        : msg.gate2VerdictWaitHeader(impact.getValue(), severity.getValue()),
       nextStepGuide: eligible
-        ? "人間のレビュアーがこのPRを **Approve** すると、自動的に `Release` レーンへ移動し、マージ＆リリース検証が実行されます。"
-        : "リスク基準超過または仕様確認事項が検出されたため、カンバンを **`Wait`** に移動しました。",
+        ? msg.gate2NextStepEligible
+        : msg.gate2NextStepWait,
     };
   }
 

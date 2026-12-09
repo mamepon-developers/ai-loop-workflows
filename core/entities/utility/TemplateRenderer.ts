@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
+import type { SupportedLocale } from "../i18n/index.ts";
 import { PROMPTS_DIR, TEMPLATES_DIR } from "./Paths.ts";
 
 export type TemplateVariables = Record<
@@ -14,11 +15,16 @@ export interface ITemplateRenderer {
     templateFileName: string,
     variables?: TemplateVariables,
   ): string;
+  renderLocalizedMarkdownTemplate(
+    templateFileName: string,
+    locale: SupportedLocale | string,
+    variables?: TemplateVariables,
+  ): string;
   renderMarkdownTemplateWithOverride(
     builtinTemplateFileName: string,
     overridePath: string | null | undefined,
     variables?: TemplateVariables,
-    options?: { repoRoot?: string },
+    options?: { repoRoot?: string; locale?: SupportedLocale | string },
   ): string;
 }
 
@@ -90,12 +96,54 @@ export class TemplateRenderer implements ITemplateRenderer {
     return this.renderBuiltin(this.templatesDir, templateFileName, variables);
   }
 
-  /** Renders a caller-repository template when it safely resolves inside `repoRoot`; otherwise falls back to the built-in one. */
+  /** Renders `templates/locales/<locale>/<file>` or `templates/github/<locale>/<rest>` when available and safe; otherwise falls back to `templates/<file>`. */
+  renderLocalizedMarkdownTemplate(
+    templateFileName: string,
+    locale: SupportedLocale | string,
+    variables: TemplateVariables = {},
+  ): string {
+    const normalizedLocale = typeof locale === "string" ? locale.trim() : "";
+    if (
+      /^[A-Za-z0-9_-]+$/.test(normalizedLocale) &&
+      normalizedLocale !== "ja"
+    ) {
+      const rootDir = resolve(this.templatesDir);
+      const candidates: Array<{ base: string; rel: string }> = [
+        {
+          base: resolve(this.templatesDir, "locales", normalizedLocale),
+          rel: templateFileName,
+        },
+      ];
+      if (templateFileName.startsWith("github/")) {
+        candidates.push({
+          base: resolve(this.templatesDir, "github", normalizedLocale),
+          rel: templateFileName.slice("github/".length),
+        });
+      }
+      for (const candidate of candidates) {
+        if (isInsideDirectory(rootDir, candidate.base)) {
+          const localizedPath = resolveSafeFilePath(
+            candidate.base,
+            candidate.rel,
+          );
+          if (localizedPath) {
+            return this.renderTemplateString(
+              readFileSync(localizedPath, "utf8"),
+              variables,
+            );
+          }
+        }
+      }
+    }
+    return this.renderMarkdownTemplate(templateFileName, variables);
+  }
+
+  /** Renders a caller-repository template when it safely resolves inside `repoRoot`; otherwise falls back to the localized/built-in one. */
   renderMarkdownTemplateWithOverride(
     builtinTemplateFileName: string,
     overridePath: string | null | undefined,
     variables: TemplateVariables = {},
-    options: { repoRoot?: string } = {},
+    options: { repoRoot?: string; locale?: SupportedLocale | string } = {},
   ): string {
     const requested = String(overridePath ?? "").trim();
     const resolved = requested
@@ -118,7 +166,13 @@ export class TemplateRenderer implements ITemplateRenderer {
         `[template-renderer] Custom template "${requested}" is missing or outside the repository; using built-in "${builtinTemplateFileName}".`,
       );
     }
-    return this.renderMarkdownTemplate(builtinTemplateFileName, variables);
+    return options.locale
+      ? this.renderLocalizedMarkdownTemplate(
+          builtinTemplateFileName,
+          options.locale,
+          variables,
+        )
+      : this.renderMarkdownTemplate(builtinTemplateFileName, variables);
   }
 
   private renderBuiltin(

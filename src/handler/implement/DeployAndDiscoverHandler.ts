@@ -2,6 +2,7 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
+  getMessages,
   LABEL_AI_DISCOVERED,
 } from "../../../core/entities/constants/index.ts";
 import {
@@ -48,6 +49,8 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
     ctx: DeployAndDiscoverContextDto,
   ): Promise<LogicResult<DeployAndDiscoverResultDto>> {
     const { repository: repo, config } = ctx,
+      locale = config.locale,
+      msg = getMessages(locale),
       releasedIssueNumbers: IssueNumber[] = [];
     let advancedParentCount = 0;
     if (!ctx.discoverOnly) {
@@ -74,7 +77,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
           await this.issuePresenter.postComment(
             repo,
             target.issueNumber,
-            "🚀 **Release デプロイ＆疎通ヘルスチェック検証に成功しました**: **`Release`** に到達したため、本 Issue を完了クローズしました。",
+            msg.releaseDeploySuccessComment,
           );
           await this.kanbanPresenter.syncIssueLabels({
             repository: repo,
@@ -107,7 +110,8 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
             .postWaitComment(
               repo,
               target.issueNumber,
-              `Release デプロイまたは疎通検証で問題が発生しました${ctx.runUrl ? `（実行ログ: ${ctx.runUrl}）` : ""}。`,
+              msg.releaseDeployErrorWaitReason(msg.runLogSuffix(ctx.runUrl)),
+              locale,
             )
             .catch(() => {});
         }
@@ -138,14 +142,13 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
       cwd: ctx.cwd,
       variables: {
         FOCUS_AREAS:
-          config.loop.focusAreas.join(", ") ||
-          "リポジトリ全体（保護パスを除く）",
+          config.loop.focusAreas.join(", ") || msg.discoveryDefaultFocusAreas,
         REPO_CONFIG_JSON: JSON.stringify({
           ...config,
           aiLabel: config.aiLabel.getValue(),
         }),
         RECENT_ISSUES_LIST:
-          ctx.recentIssueTitles.map((t) => `- ${t}`).join("\n") || "(なし)",
+          ctx.recentIssueTitles.map((t) => `- ${t}`).join("\n") || msg.none,
         OUTPUT_LANGUAGE: config.language,
       },
     });

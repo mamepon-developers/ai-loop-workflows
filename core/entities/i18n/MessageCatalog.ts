@@ -1,0 +1,132 @@
+type NumStr = number | string;
+
+export interface MessageCatalog {
+  readonly none: string;
+  readonly noBody: string;
+  readonly unlimited: string;
+  readonly noInvestigation: string;
+  readonly runLogSuffix: (url?: string | null) => string;
+  readonly detectedHardViolationsHeader: string;
+  readonly projectIntegrationPrCreatedLine: (
+    prRef: string,
+    marker: string,
+  ) => string;
+  readonly projectIntegrationPrPendingLine: (marker: string) => string;
+  readonly waitEscalationComment: (reason: string) => string;
+  readonly noOverview: string;
+  readonly noSubIssues: string;
+  readonly parentProjectBaseBranchNote: (
+    parentIssueNumber: number | string,
+    baseBranch: string,
+  ) => string;
+  readonly allowedRiskCellSeparator: string;
+  readonly noAllowedRiskCells: string;
+  readonly gate1HumanDecisionLabelReason: (label: string) => string;
+  readonly gate1RiskOutsideAllowedMatrixReason: (
+    allowedCells: string,
+  ) => string;
+  readonly gate2VerdictEligibleHeader: (
+    impact: string,
+    severity: string,
+  ) => string;
+  readonly gate2VerdictWaitHeader: (impact: string, severity: string) => string;
+  readonly gate2NextStepEligible: string;
+  readonly gate2NextStepWait: string;
+  readonly humanCommentHeading: (
+    index: number | string,
+    author: string,
+    createdAt?: string | null,
+  ) => string;
+  readonly commentTruncatedSuffix: string;
+  readonly noSupplementalComments: string;
+  readonly omittedOlderCommentsNotice: (count: number | string) => string;
+  readonly revisionReviewWord: string;
+  readonly revisionSummaryIntro: (
+    mention: string,
+    reviewRef: string,
+    iteration: number | string,
+    maxIterations: number | string,
+  ) => string;
+  readonly revisionResumedFromWaitNote: string;
+  readonly revisionCommitLabel: (commitSha: string) => string;
+  readonly revisionSummaryHeading: string;
+  readonly revisionSummaryFailed: string;
+  readonly revisionChangedFilesHeading: string;
+  readonly revisionSummaryTruncatedNotice: string;
+  readonly reviewOverallCommentHeading: (author: string) => string;
+  readonly reviewInlineCommentsHeading: string;
+  readonly reviewInlineItemHeading: (
+    index: number | string,
+    location: string,
+    author: string,
+  ) => string;
+  readonly revisionMaxIterationsExceededReason: (
+    maxIterations: number | string,
+    iteration: number | string,
+  ) => string;
+  readonly revisionNoActionableFeedbackReason: string;
+  readonly autoRebaseDisabledWaitReason: string;
+  readonly protectedPathConflictReason: (filePath: string) => string;
+  readonly anthropicAuthMissingReason: string;
+  readonly specBlankDecisionDefaultReason: string;
+  readonly specBlankIssueDecisionComment: (
+    h: string,
+    r: string,
+    imp: string,
+    sev: string,
+  ) => string;
+  readonly specBannerDefaultReason: string;
+  readonly specHumanDecisionBanner: (h: string, r: string) => string;
+  readonly specAuthorNotesBlock: (notes: string) => string;
+  readonly defaultAcceptanceCriteriaLine: (tc: string, t: string) => string;
+  readonly defaultTestPlanLine: (testCmd: string) => string;
+  readonly specInvestigationErrorComment: (humanLabel: string) => string;
+  readonly decomposeNeedsDecisionDefault: string;
+  readonly decomposeNeedsDecisionReason: (r: string, ai: string) => string;
+  readonly projectIntegrationBranchNote: (proj: string, def: string) => string;
+  readonly decomposeHumanTaskBanner: (aiLabel: string) => string;
+  readonly decomposeParentProjectNote: (
+    p: number | string,
+    s: number | string,
+    tot: number | string,
+  ) => string;
+  readonly humanHandledBadge: string;
+  readonly decomposedSubIssuesHeading: string;
+  readonly decomposedCompleteComment: (
+    cnt: number | string,
+    note: string,
+    sum: string,
+    list: string,
+  ) => string;
+  readonly decomposePartialChildrenNote: (childRefs: string) => string;
+  readonly decomposeErrorWaitReason: (log: string, partial: string) => string;
+  readonly releaseDeploySuccessComment: string;
+  readonly releaseDeployErrorWaitReason: (logSuffix: string) => string;
+  readonly discoveryDefaultFocusAreas: string;
+  readonly noFeedbackBody: string;
+  readonly noDiff: string;
+  readonly noLinkedIssue: string;
+  readonly noLinkedIssueBody: string;
+  readonly allQualityGatesPassed: string;
+  readonly implementResumeReviewSection: (
+    p: NumStr,
+    f: string,
+    d: string,
+  ) => string;
+  readonly implementErrorWaitReason: (log: string) => string;
+  readonly gate2CiFailedWaitComment: (p: NumStr) => string;
+  readonly gate2DisabledEligibleComment: (p: NumStr) => string;
+  readonly gate2SkipAiHardViolationReason: string;
+  readonly gate2SkipAiChecksDisabledReason: string;
+  readonly reviseHoldWaitReason: (p: NumStr, r: string) => string;
+  readonly revisePushedComment: (p: NumStr, i: NumStr, m: NumStr) => string;
+  readonly reviseErrorWaitReason: (p: NumStr, l: string) => string;
+  readonly promoteHoldWaitReason: (p: NumStr, r: string, l: string) => string;
+  readonly promoteDirectMergeFailedNoRebaseReason: string;
+  readonly promoteAutoRebaseMergedComment: (p: NumStr, b: string) => string;
+  readonly advanceIntegrationPrOpenedComment: (
+    r: string,
+    h: string,
+    b: string,
+  ) => string;
+}

@@ -1,4 +1,8 @@
 import { inject, injectable } from "inversify";
+import {
+  getMessages,
+  PROJECT_INTEGRATION_PR_LINE_MARKER,
+} from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, ok } from "../../../core/entities/errors/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -31,7 +35,17 @@ export class AdvanceParentProjectHandler
         action: "no_parent",
         integrationPrNumber: null,
       });
-    const { parent, subIssues, integrationBranch } = ctx.hierarchy;
+    const { parent, subIssues, integrationBranch } = ctx.hierarchy,
+      locale = ctx.config.locale,
+      m = getMessages(locale),
+      isPendingBody = (body: string): boolean =>
+        !body.includes(PROJECT_INTEGRATION_PR_LINE_MARKER) ||
+        body.includes(
+          this.issuePresenter.formatProjectIntegrationPrLine(null, "ja"),
+        ) ||
+        body.includes(
+          this.issuePresenter.formatProjectIntegrationPrLine(null, "en"),
+        );
     const completion = this.projectLogic.evaluateParentProjectCompletion({
       parentState: parent.state,
       parentLabels: parent.labels,
@@ -65,15 +79,12 @@ export class AdvanceParentProjectHandler
       });
     }
     if (decision.action === "already_open") {
-      const prNum = ctx.existingIntegrationPrNumber ?? null,
-        placeholder = this.issuePresenter.formatProjectIntegrationPrLine();
-      const isPending =
-        !parent.body.includes("<!-- ai-loop:project-integration-pr -->") ||
-        parent.body.includes(placeholder);
-      if (prNum && isPending) {
+      const prNum = ctx.existingIntegrationPrNumber ?? null;
+      if (prNum && isPendingBody(parent.body)) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
           parent.body,
           { number: prNum.getValue() },
+          locale,
         );
         if (nextBody !== parent.body)
           await this.issuePresenter.updateIssueBody(
@@ -100,6 +111,7 @@ export class AdvanceParentProjectHandler
       baseBranch: ctx.defaultBranch,
       template: ctx.config.pullRequest.projectIntegration,
       repoRoot: ctx.repoRoot,
+      locale,
     });
     const pr = await this.prPresenter.createOrUpdatePullRequest(
       ctx.repository,
@@ -112,17 +124,14 @@ export class AdvanceParentProjectHandler
       },
     );
     if (pr.created === false) {
-      const placeholder = this.issuePresenter.formatProjectIntegrationPrLine();
-      if (
-        !parent.body.includes("<!-- ai-loop:project-integration-pr -->") ||
-        parent.body.includes(placeholder)
-      ) {
+      if (isPendingBody(parent.body)) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
           parent.body,
           {
             number: pr.pullRequestNumber.getValue(),
             htmlUrl: pr.htmlUrl || null,
           },
+          locale,
         );
         if (nextBody !== parent.body)
           await this.issuePresenter.updateIssueBody(
@@ -145,6 +154,7 @@ export class AdvanceParentProjectHandler
     const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
       parent.body,
       { number: pr.pullRequestNumber.getValue(), htmlUrl: pr.htmlUrl },
+      locale,
     );
     if (nextBody !== parent.body)
       await this.issuePresenter.updateIssueBody(
@@ -155,7 +165,11 @@ export class AdvanceParentProjectHandler
     await this.issuePresenter.postComment(
       ctx.repository,
       parent.issueNumber,
-      `🔀 **統合 PR を作成しました**: 全子 Issue が \`Release\` に到達したため、統合 PR ${pr.htmlUrl || `#${pr.pullRequestNumber.getValue()}`}（\`${expectedBranch.getValue()}\` → \`${ctx.defaultBranch.getValue()}\`）を作成しました。人間のレビュー・マージ後に本 Project Issue は自動でクローズされ \`Done\` へ移動します。`,
+      m.advanceIntegrationPrOpenedComment(
+        pr.htmlUrl || `#${pr.pullRequestNumber.getValue()}`,
+        expectedBranch.getValue(),
+        ctx.defaultBranch.getValue(),
+      ),
     );
     return ok(ErrorCode.Success, {
       action: "opened_integration_pr",

@@ -82,4 +82,43 @@ describe("output language ({{OUTPUT_LANGUAGE}}) wiring", () => {
       );
     });
   }
+
+  for (const file of [
+    "implementer.md",
+    "acceptance-checker.md",
+    "conflict-resolver.md",
+    "pr-reviser.md",
+  ]) {
+    it(`prompts/${file} renders {{OUTPUT_LANGUAGE}} without leftover placeholder and preserves JSON keys/paths/identifiers (#314)`, () => {
+      const source = readRepoFile(`prompts/${file}`);
+      assert.ok(source.includes("{{OUTPUT_LANGUAGE}}"), file);
+      assert.ok(source.includes("JSON のキー名"), file);
+      assert.ok(source.includes("ファイルパス"), file);
+      assert.ok(source.includes("コード識別子"), file);
+      assert.ok(source.includes("原文のまま"), file);
+
+      const rendered = renderPrompt(file, { OUTPUT_LANGUAGE: "English" });
+      assert.ok(rendered.includes("English"), file);
+      assert.ok(!rendered.includes("{{OUTPUT_LANGUAGE}}"), file);
+    });
+  }
+
+  it("prompts/implementer.md instructs aligning new code comments and test names with repo conventions or {{OUTPUT_LANGUAGE}} (#314)", () => {
+    const source = readRepoFile("prompts/implementer.md");
+    assert.ok(source.includes("コードコメント"));
+    assert.ok(source.includes("テスト名"));
+    assert.ok(source.includes("既存の慣習"));
+  });
+
+  for (const stage of [
+    "src/handler/implement/ImplementHandler.ts",
+    "src/handler/implement/RevisePrHandler.ts",
+    "src/handler/implement/PromoteReleaseHandler.ts",
+  ]) {
+    it(`${stage} passes OUTPUT_LANGUAGE: config.language (#314)`, () => {
+      assert.ok(
+        readRepoFile(stage).includes("OUTPUT_LANGUAGE: config.language"),
+      );
+    });
+  }
 });

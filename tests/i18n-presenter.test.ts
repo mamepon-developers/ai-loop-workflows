@@ -1,0 +1,134 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  LABEL_HUMAN_DECISION_REQUIRED,
+  PROJECT_INTEGRATION_PR_LINE_MARKER,
+} from "../core/entities/constants/index.ts";
+import * as vo from "../core/entities/vo/index.ts";
+import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import { extractOverview } from "../src/presenter/implement/PullRequestPresenter.ts";
+import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+
+describe("IssuePresenter and PullRequestPresenter i18n (ja / en)", () => {
+  it("renders spec body, review gate comment, and Wait comments in ja and en", async () => {
+    const c = createContainer({}),
+      comments: string[] = [],
+      added: string[][] = [];
+    c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      ensureLabel: async () => {},
+    } as unknown as IKanbanPresenter);
+    c.rebind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
+      addLabels: async (_r: unknown, _n: unknown, l: readonly string[]) => {
+        added.push([...l]);
+      },
+    } as unknown as IClientLabelApi);
+    c.rebind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+      createComment: async (_r: unknown, _n: unknown, b: string) => {
+        comments.push(b);
+      },
+    } as unknown as IClientIssueApi);
+    const iss = c.get<IIssuePresenter>(DI_TYPES.IssuePresenter),
+      vars = { IMPACT: "Low", SEVERITY: "Low", AI_LABEL: "AI" };
+    assert.equal(iss.renderSpecBody(vars), iss.renderSpecBody(vars, "ja"));
+    assert.match(iss.renderSpecBody(vars, "en"), /## 1\. Overview/);
+
+    const gate = {
+      pullRequestNumber: new vo.PullRequestNumber(318),
+      aiReason: "Reason",
+      guardrail: {
+        passed: false,
+        changedFilesCount: 2,
+        totalAdditions: 10,
+        totalDeletions: 2,
+        totalLinesChanged: 12,
+        changedFiles: ["a.ts"],
+        violations: ["Violation A"],
+      },
+      verdict: {
+        eligible: false,
+        nextStatus: vo.KanbanStatus.Wait,
+        impact: vo.RiskImpact.Low,
+        severity: vo.RiskSeverity.Low,
+        specAligned: true,
+        hardPassed: false,
+        verdictHeader: "VH",
+        nextStepGuide: "NSG",
+      },
+    };
+    assert.equal(
+      iss.renderReviewGateComment(gate),
+      iss.renderReviewGateComment(gate, "ja"),
+    );
+    assert.match(
+      iss.renderReviewGateComment(gate, "en"),
+      /\*\*Detected Hard Guardrail Violations\*\*:/,
+    );
+
+    const repo = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows");
+    await iss.postWaitComment(repo, new vo.IssueNumber(299), "R-JA");
+    await iss.postWaitComment(repo, new vo.IssueNumber(299), "R-EN", "en");
+    assert.equal(added[0][0], LABEL_HUMAN_DECISION_REQUIRED);
+    assert.match(comments[0], /^⚠️ \*\*人間の判断が必要なため/);
+    assert.match(comments[1], /^⚠️ \*\*Moved to `Wait`/);
+  });
+
+  it("renders Issue/Project PRs, extracts ja/en overview, and replaces integration PR lines", () => {
+    const c = createContainer({}),
+      pr = c.get<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter),
+      iss = c.get<IIssuePresenter>(DI_TYPES.IssuePresenter),
+      parent = new vo.IssueNumber(264),
+      base = new vo.BranchName("feature/base-issue-264"),
+      args = {
+        issueNumber: new vo.IssueNumber(299),
+        issueTitle: "Localize",
+        headBranch: new vo.BranchName("feature/issue-299"),
+        baseBranch: base,
+        parentProjectIssueNumber: parent,
+      };
+    assert.deepEqual(pr.renderIssuePr(args), pr.renderIssuePr(args, "ja"));
+    assert.match(pr.renderIssuePr(args, "en").body, /parent Project #264/);
+
+    const projEn = pr.renderProjectIntegrationPr(
+      {
+        parentIssueNumber: parent,
+        parentTitle: "Project i18n",
+        parentBody: "## 1. Overview\nInternationalize.\n\n## 2. Next\nSkip",
+        subIssues: [],
+        headBranch: base,
+        baseBranch: new vo.BranchName("develop"),
+      },
+      "en",
+    );
+    assert.match(projEn.title, /Merge integration branch/);
+    assert.match(projEn.body, /\(no sub-issues\)/);
+
+    for (const h of [
+      "## 1. 概要・目的",
+      "## 概要",
+      "## 1. Overview",
+      "## Overview",
+    ])
+      assert.equal(
+        extractOverview(`${h}\nSum.\n\n## 2. X\nY`, 1500, "en"),
+        "Sum.",
+      );
+    assert.equal(extractOverview("", 1500, "ja"), "(概要なし)");
+    assert.equal(extractOverview("", 1500, "en"), "(no overview)");
+
+    const jaLine = iss.formatProjectIntegrationPrLine(null, "ja"),
+      enBody = iss.upsertProjectIntegrationPrLine(
+        `Top\n\n${jaLine}\n`,
+        { number: 350 },
+        "en",
+      );
+    assert.ok(enBody.includes(PROJECT_INTEGRATION_PR_LINE_MARKER));
+    assert.match(enBody, /Integration PR: #350/);
+    assert.equal(enBody.includes("統合 PR:"), false);
+  });
+});

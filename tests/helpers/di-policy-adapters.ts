@@ -21,6 +21,7 @@ import type {
   BoardConfigDto,
   GuardrailEvaluationDto,
 } from "../../core/entities/dto/index.ts";
+import type { SupportedLocale } from "../../core/entities/i18n/index.ts";
 import {
   type ITemplateRenderer,
   resolveSafeFilePath,
@@ -159,6 +160,10 @@ export const normalizeMaxReviewIterations = (raw: unknown): number =>
   configLogic.normalizeMaxReviewIterations(raw);
 export const normalizeOutputLanguage = (raw?: unknown): string =>
   configLogic.normalizeOutputLanguage(raw);
+export const normalizeLocale = (
+  explicit?: unknown,
+  language?: string,
+): SupportedLocale => configLogic.normalizeLocale(explicit, language);
 export const normalizeTemplatePath = (raw: unknown): string =>
   configLogic.normalizeTemplatePath(raw);
 export const formatLimitForPrompt = (limit: number | null): string =>

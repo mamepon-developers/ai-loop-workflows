@@ -1,3 +1,4 @@
+import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   KanbanStatus,
   LabelName,
@@ -43,6 +44,7 @@ export interface IKanbanLogic {
   formatHumanIssueComments(
     comments: readonly IssueCommentInputDto[],
     maxTotalChars?: number,
+    locale?: SupportedLocale,
   ): string;
   resolveKanbanSyncIntent(input: {
     readonly eventAction: string;

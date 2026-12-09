@@ -3,6 +3,7 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
+  getMessages,
 } from "../../../core/entities/constants/index.ts";
 import {
   ErrorCode,
@@ -64,10 +65,17 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         issueNumber: ctx.linkedIssue.issueNumber,
         status: KanbanStatus.Wait,
       });
+      const locale = ctx.config.locale,
+        m = getMessages(locale);
       await this.issuePresenter.postWaitComment(
         ctx.pullRequest.repository,
         ctx.linkedIssue.issueNumber,
-        `PR #${ctx.pullRequest.pullRequestNumber.getValue()} の自動マージを保留しました: ${reason}${ctx.runUrl ? `\n（実行ログ: ${ctx.runUrl}）` : ""}`,
+        m.promoteHoldWaitReason(
+          ctx.pullRequest.pullRequestNumber.getValue(),
+          reason,
+          m.runLogSuffix(ctx.runUrl),
+        ),
+        locale,
       );
     }
     return ok(ErrorCode.Success, {
@@ -124,6 +132,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     ctx: PromoteReleaseContextDto,
   ): Promise<LogicResult<PromoteReleaseResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
+      locale = config.locale,
+      m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
     const promo = this.prMergeLogic.evaluateReleasePromotion({
@@ -133,6 +143,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       prLabels: pr.labels,
       linkedIssueLabels: linkedIssue?.labels,
       aiLabel: config.aiLabel,
+      locale,
     });
     if (!promo.shouldPromote) {
       if (promo.escalateToWait && linkedIssue)
@@ -152,6 +163,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       mergeable: ctx.mergeable,
       mergeableState: ctx.mergeableState,
       autoRebaseOnConflict: config.guardrails.autoRebaseOnConflict,
+      locale,
     });
     if (action.action === "escalate_wait")
       return this.escalateWait(ctx, action.reason);
@@ -163,7 +175,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         if (!config.guardrails.autoRebaseOnConflict)
           return this.escalateWait(
             ctx,
-            "直接マージに失敗し、自動リベースが無効です。",
+            m.promoteDirectMergeFailedNoRebaseReason,
           );
       }
     }
@@ -198,6 +210,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           hasAnthropicAuth:
             ctx.hasAnthropicAuth ??
             this.oidcAuth.hasConfiguredAuth(undefined, config.anthropic.oidc),
+          locale,
         });
         if (!allow.allowed) {
           try {
@@ -230,6 +243,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
               ...config,
               aiLabel: config.aiLabel.getValue(),
             }),
+            OUTPUT_LANGUAGE: config.language,
           },
         });
         const readFn =
@@ -270,7 +284,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         await this.issuePresenter.postComment(
           repo,
           linkedIssue.issueNumber,
-          `🔄 **PR #${prNum.getValue()} を \`${baseRef}\` 最新コミットへ自動リベースし、品質ゲート＆ガードレール再検証を通過したため自動マージしました**。`,
+          m.promoteAutoRebaseMergedComment(prNum.getValue(), baseRef),
         );
       return this.finalizeMerged(ctx, true);
     } catch (err) {

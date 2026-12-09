@@ -174,4 +174,47 @@ describe("branch naming / PR template documentation", () => {
     assert.ok(prompt.includes("ai/project-<親Issue番号>"));
     assert.ok(prompt.includes("branches.projectBase"));
   });
+
+  it("provides task-spec.en.md in caller-repo ISSUE_TEMPLATE with matching front matter and 5 sections, and documents i18n in README & starter CLAUDE.md (#315)", () => {
+    const enTemplate = readRepoFile(
+      CALLER_GITHUB_DIR,
+      "ISSUE_TEMPLATE",
+      "task-spec.en.md",
+    );
+    assert.match(enTemplate, /^---\n[\s\S]*?\n---/);
+    for (const fmKey of [
+      "name:",
+      "about:",
+      "title:",
+      "labels:",
+      "assignees:",
+    ]) {
+      assert.ok(enTemplate.includes(fmKey), `missing front matter ${fmKey}`);
+    }
+    assert.ok(enTemplate.includes("<!-- ai-spec-generated -->"));
+    assert.match(enTemplate, /^## 1\.\s+Overview/m);
+    assert.match(enTemplate, /^## 2\.\s+Investigation/m);
+    assert.match(enTemplate, /^## 3\.\s+Acceptance Criteria/m);
+    assert.match(enTemplate, /^## 4\.\s+Test Plan/m);
+    assert.match(enTemplate, /^## 5\.\s+Initial Risk Rationale/m);
+    assert.match(enTemplate, /^- \[ \] /m);
+
+    const starterClaude = readRepoFile(
+      REPO_ROOT,
+      "templates",
+      "caller-repo",
+      "CLAUDE.md",
+    );
+    assert.ok(starterClaude.includes("Claude の出力言語"));
+    assert.ok(starterClaude.includes("language"));
+
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    assert.ok(readme.includes("templates/github/en/**"));
+    assert.ok(
+      readme.includes(
+        "templates/caller-repo/.github/ISSUE_TEMPLATE/task-spec.en.md",
+      ),
+    );
+    assert.ok(readme.includes("bodyTemplatePath"));
+  });
 });

@@ -2,6 +2,7 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
+  getMessages,
   PROJECT_DECOMPOSED_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
@@ -68,6 +69,8 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     ctx: DecomposeProjectContextDto,
   ): Promise<LogicResult<DecomposeProjectResultDto>> {
     const { issue, config } = ctx,
+      locale = config.locale,
+      msg = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
       aiLabel = config.aiLabel.getValue(),
@@ -103,27 +106,30 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,
-          ISSUE_BODY: issue.body.trim() || "(本文なし)",
+          ISSUE_BODY: issue.body.trim() || msg.noBody,
           HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
             ctx.issueComments ?? [],
+            undefined,
+            locale,
           ),
           REPO_CONFIG_JSON: JSON.stringify({ ...config, aiLabel }),
           OUTPUT_LANGUAGE: config.language,
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
             g.riskMatrix,
+            locale,
           ),
           MAX_CHANGED_FILES:
             g.maxChangedFiles && g.maxChangedFiles > 0
               ? String(g.maxChangedFiles)
-              : "上限なし",
+              : msg.unlimited,
           MAX_CHANGED_LINES:
             g.gate1.maxChangedLines && g.gate1.maxChangedLines > 0
               ? String(g.gate1.maxChangedLines)
-              : "上限なし",
+              : msg.unlimited,
           PROTECTED_GLOBS:
             g.protectedGlobs.length > 0
               ? g.protectedGlobs.join(", ")
-              : "(なし)",
+              : msg.none,
         },
       });
       const rawTasks = Array.isArray(out.tasks)
@@ -138,7 +144,11 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         await this.issuePresenter.postWaitComment(
           repo,
           num,
-          `${out.decision_reason || "Project 要件に設計判断が必要な箇所があり、安全な子 Issue 分割を一意に確定できませんでした。"}\n\n補足コメントまたは本文を追記のうえ、再度 \`status:project\`（および \`${aiLabel}\`）ラベルを付与してください。`,
+          msg.decomposeNeedsDecisionReason(
+            out.decision_reason || msg.decomposeNeedsDecisionDefault,
+            aiLabel,
+          ),
+          locale,
         );
         return ok(ErrorCode.Success, {
           outcome: "escalated_wait",
@@ -155,7 +165,10 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         projectBranch,
         ctx.defaultBranch,
       );
-      const branchNote = `統合ブランチ: \`${projectBranch.getValue()}\`（base: \`${ctx.defaultBranch.getValue()}\`）— 子 Issue の PR はこのブランチ向けに作成されます。`;
+      const branchNote = msg.projectIntegrationBranchNote(
+        projectBranch.getValue(),
+        ctx.defaultBranch.getValue(),
+      );
 
       const prepared = rawTasks.map((raw, idx) => {
         const norm = this.projectLogic.normalizeDecomposedChildTask(
@@ -163,28 +176,39 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           g.riskMatrix,
         );
         const banner = !norm.aiEligible
-          ? `> ⚠️ **人間対応タスク（Status: \`Backlog\`）**: 保護パス変更またはリスク基準超過を伴うため \`${aiLabel}\` ラベルは付与していません。\n\n`
+          ? msg.decomposeHumanTaskBanner(aiLabel)
           : "";
-        const body = this.issuePresenter.renderSpecBody({
-          AUTHOR_NOTES_BLOCK: `> **親 Project**: #${num.getValue()}（推奨着手順: Step ${idx + 1}/${rawTasks.length}）\n\n`,
+        const specVars = {
+          AUTHOR_NOTES_BLOCK: msg.decomposeParentProjectNote(
+            num.getValue(),
+            idx + 1,
+            rawTasks.length,
+          ),
           HUMAN_DECISION_BANNER: banner,
           AI_LABEL: aiLabel,
           IMPACT: norm.impact.getValue(),
           SEVERITY: norm.severity.getValue(),
           OVERVIEW_SECTION: stripHeading(raw.overview) || norm.title,
           INVESTIGATION_SECTION:
-            stripHeading(raw.investigation) || "（調査結果なし）",
+            stripHeading(raw.investigation) || msg.noInvestigation,
           ACCEPTANCE_CRITERIA_SECTION:
             stripHeading(raw.acceptance_criteria) ||
-            `- [ ] \`${config.commands.typecheck}\` および \`${config.commands.test}\` がエラーなしで通る。`,
+            msg.defaultAcceptanceCriteriaLine(
+              config.commands.typecheck,
+              config.commands.test,
+            ),
           TEST_PLAN_SECTION:
             stripHeading(raw.test_plan) ||
-            `- \`${config.commands.test}\` を実行し全テストが pass することを確認します。`,
+            msg.defaultTestPlanLine(config.commands.test),
           RISK_RATIONALE_SECTION:
             stripHeading(raw.risk_rationale) ||
             `- Impact: ${norm.impact.getValue()} / Severity: ${norm.severity.getValue()}`,
-        });
-        return { idx, norm, body };
+        };
+        return {
+          idx,
+          norm,
+          body: this.issuePresenter.renderSpecBody(specVars, locale),
+        };
       });
       const created: Array<{
         child: CreatedIssueDto;
@@ -227,7 +251,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           severity: norm.severity,
         });
         lines.push(
-          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title} — ${norm.aiEligible ? `🤖 \`${aiLabel}\`` : "👤 人間対応"} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)`,
+          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title} — ${norm.aiEligible ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)`,
         );
       }
       const baseBody = (
@@ -236,9 +260,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         summary = out.decomposition_summary?.trim() ?? "";
       const section = [
         PROJECT_DECOMPOSED_MARKER,
-        "## 分割された子 Issue（Sub-issues）",
+        msg.decomposedSubIssuesHeading,
         `${branchNote}\n`,
-        `${this.issuePresenter.formatProjectIntegrationPrLine()}\n`,
+        `${this.issuePresenter.formatProjectIntegrationPrLine(null, locale)}\n`,
         summary ? `${summary}\n` : "",
         ...lines,
       ]
@@ -252,7 +276,12 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
       await this.issuePresenter.postComment(
         repo,
         num,
-        `🗂️ **Project タスク分割完了（子 Issue ${lines.length} 件を作成）**:\n\n${branchNote}\n\n${summary ? `${summary}\n\n` : ""}${lines.join("\n")}`,
+        msg.decomposedCompleteComment(
+          lines.length,
+          branchNote,
+          summary,
+          lines.join("\n"),
+        ),
       );
       return ok(ErrorCode.Success, {
         outcome: "decomposed",
@@ -262,7 +291,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     } catch (err) {
       const partial =
         createdChildNumbers.length > 0
-          ? `\n\n> ℹ️ 作成済みの子 Issue: ${createdChildNumbers.map((n) => `#${n.getValue()}`).join(", ")}`
+          ? msg.decomposePartialChildrenNote(
+              createdChildNumbers.map((n) => `#${n.getValue()}`).join(", "),
+            )
           : "";
       await this.kanbanPresenter
         .syncIssueLabels({
@@ -275,7 +306,8 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         .postWaitComment(
           repo,
           num,
-          `Project タスク分割中にエラーが発生しました${ctx.runUrl ? `（実行ログ: ${ctx.runUrl}）` : ""}。${partial}`,
+          msg.decomposeErrorWaitReason(msg.runLogSuffix(ctx.runUrl), partial),
+          locale,
         )
         .catch(() => {});
       return fail(

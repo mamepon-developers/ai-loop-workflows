@@ -1,0 +1,160 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { IssueNumber } from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IPrMergeLogic } from "../src/logic/interfaces/IPrMergeLogic.ts";
+
+describe("PrMergeLogic i18n (ja / en)", () => {
+  const logic = createContainer({}).get<IPrMergeLogic>(DI_TYPES.PrMergeLogic);
+
+  it("renders revision summary comments with localized headings, placeholders, and truncation", () => {
+    const base = {
+      reviewerLogin: "bob",
+      reviewUrl: "https://example.com/r/1",
+      iteration: 2,
+      maxIterations: 3,
+      commitSha: "abc1234",
+      summary: "",
+      changedFiles: [],
+      resumedFromWait: true,
+    };
+    const jaOut = logic.buildRevisionSummaryComment(base);
+    assert.equal(
+      jaOut,
+      logic.buildRevisionSummaryComment({ ...base, locale: "ja" }),
+    );
+    assert.match(jaOut, /### 修正サマリー\n（要約生成に失敗しました）/);
+    assert.match(jaOut, /### 変更ファイル\n- \(なし\)/);
+
+    const enOut = logic.buildRevisionSummaryComment({ ...base, locale: "en" });
+    assert.match(enOut, /Round 2\/3/);
+    assert.match(enOut, /\[review\]\(https:\/\/example\.com\/r\/1\)/);
+    assert.match(enOut, /resuming from `Wait`/);
+    assert.match(enOut, /\*\*Commit\*\*: abc1234/);
+    assert.match(enOut, /### Revision Summary\n\(failed to generate summary\)/);
+    assert.match(enOut, /### Changed Files\n- \(none\)/);
+
+    const hugeEn = logic.buildRevisionSummaryComment({
+      ...base,
+      summary: "a".repeat(61_000),
+      locale: "en",
+    });
+    assert.equal(hugeEn.length, 60_000);
+    assert.ok(hugeEn.endsWith("\n\n…(truncated due to character limit)"));
+  });
+
+  it("formats review feedback and preserves last-800-char diff_hunk across locales", () => {
+    const hunk = `${"0".repeat(50)}${"1".repeat(800)}`;
+    const input = {
+      reviews: [
+        {
+          id: 10,
+          state: "CHANGES_REQUESTED",
+          body: "Please fix.",
+          user: { login: "rev" },
+        },
+      ],
+      inlineComments: [
+        {
+          id: 20,
+          pull_request_review_id: 10,
+          path: "src/a.ts",
+          line: 42,
+          diff_hunk: hunk,
+          body: "Check null.",
+          user: { login: "rev" },
+        },
+      ],
+    };
+    const jaFb = logic.formatReviewFeedback(input);
+    const enFb = logic.formatReviewFeedback({ ...input, locale: "en" });
+    assert.equal(jaFb, logic.formatReviewFeedback({ ...input, locale: "ja" }));
+    assert.match(jaFb, /### レビュー全体コメント \(@rev\)/);
+    assert.match(enFb, /### Overall Review Comment \(@rev\)/);
+    assert.match(enFb, /### File & Line Inline Comments/);
+    assert.match(enFb, /#### Comment 1: `src\/a\.ts:42` \(@rev\)/);
+    assert.ok(enFb.includes("1".repeat(800)) && !enFb.includes("0"));
+  });
+
+  it("localizes revision/merge/conflict hold reasons while keeping boolean decisions identical", () => {
+    const overInput = {
+      prState: "open",
+      prLabels: ["AI"],
+      maxReviewIterations: 1,
+      reviews: [
+        { id: 1, state: "CHANGES_REQUESTED", body: "a", user: { login: "u" } },
+        { id: 2, state: "CHANGES_REQUESTED", body: "b", user: { login: "u" } },
+      ],
+    };
+    const overJa = logic.evaluateReviewRevision(overInput);
+    const overEn = logic.evaluateReviewRevision({ ...overInput, locale: "en" });
+    assert.equal(overJa.shouldRevise, overEn.shouldRevise);
+    assert.equal(overEn.escalateToWait, true);
+    assert.match(overJa.reason, /自動手直し回数が上限/);
+    assert.match(
+      overEn.reason,
+      /Automatic revision limit \(1\) exceeded \(attempt 2\)/,
+    );
+
+    const emptyInput = {
+      prState: "open",
+      prLabels: ["AI"],
+      reviews: [
+        {
+          id: 1,
+          state: "CHANGES_REQUESTED",
+          body: "   ",
+          user: { login: "u" },
+        },
+      ],
+      locale: "en" as const,
+    };
+    assert.match(
+      logic.evaluateReviewRevision(emptyInput).reason,
+      /no actionable feedback/,
+    );
+
+    const rebJa = logic.evaluateMergeConflictAction({
+      mergeable: false,
+      autoRebaseOnConflict: false,
+    });
+    const rebEn = logic.evaluateMergeConflictAction({
+      mergeable: false,
+      autoRebaseOnConflict: false,
+      locale: "en",
+    });
+    assert.equal(rebJa.action, rebEn.action);
+    assert.match(rebEn.reason, /automatic rebase is disabled/);
+
+    const prot = {
+      conflictedFiles: [".github/workflows/ci.yml"],
+      protectedGlobs: [".github/**"],
+      hasAnthropicAuth: true,
+    };
+    const protJa = logic.canAttemptAiConflictResolution(prot);
+    const protEn = logic.canAttemptAiConflictResolution({
+      ...prot,
+      locale: "en",
+    });
+    assert.equal(protJa.allowed, protEn.allowed);
+    assert.match(protEn.reason, /Conflict in protected path/);
+
+    const noAuthEn = logic.canAttemptAiConflictResolution({
+      conflictedFiles: ["src/a.ts"],
+      hasAnthropicAuth: false,
+      locale: "en",
+    });
+    assert.equal(noAuthEn.allowed, false);
+    assert.match(noAuthEn.reason, /Anthropic authentication is not configured/);
+
+    const promoEn = logic.evaluateReleasePromotion({
+      issueNumber: new IssueNumber(1),
+      prState: "open",
+      prLabels: ["AI", "auto-release:eligible"],
+      locale: "en",
+    });
+    assert.equal(promoEn.shouldPromote, true);
+  });
+});

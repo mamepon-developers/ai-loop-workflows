@@ -26,9 +26,10 @@ GitHub Issue の「実装仕様・受け入れ条件」に含まれる未チェ�
 - 必須の受け入れ条件であるにもかかわらず実装漏れ・未達成の項目がある場合のみ、その `index` を `unmet_required_indices` に含めてください。
 
 ## 出力フォーマット（厳守）
+JSON のキー名（`verified_indices` / `unmet_required_indices` / `summary`）、インデックス数値、ファイルパス、コード識別子は原文のまま維持し、`summary` の自然文は `{{OUTPUT_LANGUAGE}}` で記述してください。
 以下の JSON オブジェクト「のみ」を出力してください（前後の説明文や Markdown コードブロックは付けないでください）：
 {
   "verified_indices": [0, 1, 2],
   "unmet_required_indices": [],
-  "summary": "検収結果の簡潔な要約（1〜2文）"
+  "summary": "検収結果の簡潔な要約（{{OUTPUT_LANGUAGE}}・1〜2文）"
 }

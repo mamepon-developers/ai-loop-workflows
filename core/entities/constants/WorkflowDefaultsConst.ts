@@ -6,6 +6,7 @@ export const DEFAULT_CONFIG_PATH = ".github/ai-loop.config.json";
 export const DEFAULT_BASE_BRANCH = "develop";
 export const DEFAULT_NODE_VERSION = "24";
 export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";
+export const DEFAULT_DISPLAY_LOCALE = "ja";
 export const DEFAULT_PACKAGE_MANAGER = "pnpm@10.11.0";
 
 export const AI_ISSUE_BRANCH_PREFIX = "ai/issue-";
@@ -18,6 +19,8 @@ export const DEFAULT_ISSUE_PR_TITLE_TEMPLATE =
   "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})";
 export const DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE =
   "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ";
+export const DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN =
+  "Project #{{ISSUE_NUMBER}}: Merge integration branch {{HEAD_BRANCH}} into {{BASE_BRANCH}}";
 
 export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
 export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";

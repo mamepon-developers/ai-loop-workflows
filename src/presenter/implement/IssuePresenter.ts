@@ -5,6 +5,11 @@ import {
   PR_SECTION_START_MARKER,
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
+import {
+  DEFAULT_LOCALE,
+  getMessages,
+  type SupportedLocale,
+} from "../../../core/entities/i18n/index.ts";
 import type {
   ITemplateRenderer,
   TemplateVariables,
@@ -41,24 +46,35 @@ export class IssuePresenter implements IIssuePresenter {
     private readonly labelApi: IClientLabelApi,
   ) {}
 
-  renderSpecBody(variables: TemplateVariables): string {
-    return this.tpl.renderMarkdownTemplate(
+  renderSpecBody(
+    variables: TemplateVariables,
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ): string {
+    return this.tpl.renderLocalizedMarkdownTemplate(
       "github/issue/spec-body.md",
+      locale,
       variables,
     );
   }
-  renderReviewGateComment({
-    pullRequestNumber,
-    guardrail,
-    verdict,
-    aiReason,
-  }: Parameters<IIssuePresenter["renderReviewGateComment"]>[0]): string {
-    const violations =
-      guardrail.violations.length > 0
-        ? `\n**検出されたハード制約違反**:\n${guardrail.violations.map((v) => `- ${v}`).join("\n")}\n`
-        : "";
-    return this.tpl.renderMarkdownTemplate(
+  renderReviewGateComment(
+    {
+      pullRequestNumber,
+      guardrail,
+      verdict,
+      aiReason,
+      locale: inputLocale,
+    }: Parameters<IIssuePresenter["renderReviewGateComment"]>[0],
+    locale?: SupportedLocale,
+  ): string {
+    const resolvedLocale = locale ?? inputLocale ?? DEFAULT_LOCALE,
+      msg = getMessages(resolvedLocale),
+      violations =
+        guardrail.violations.length > 0
+          ? `\n${msg.detectedHardViolationsHeader}\n${guardrail.violations.map((v) => `- ${v}`).join("\n")}\n`
+          : "";
+    return this.tpl.renderLocalizedMarkdownTemplate(
       "github/issue/review-gate-comment.md",
+      resolvedLocale,
       {
         VERDICT_HEADER: verdict.verdictHeader,
         PR_NUMBER: pullRequestNumber.getValue(),
@@ -146,17 +162,23 @@ export class IssuePresenter implements IIssuePresenter {
   }
   formatProjectIntegrationPrLine(
     pr?: { readonly number: number; readonly htmlUrl?: string | null } | null,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): string {
-    const url = String(pr?.htmlUrl ?? "").trim();
+    const msg = getMessages(locale),
+      url = String(pr?.htmlUrl ?? "").trim();
     return pr
-      ? `統合 PR: ${url ? `[#${pr.number}](${url})` : `#${pr.number}`} ${PROJECT_INTEGRATION_PR_LINE_MARKER}`
-      : `統合 PR: 未作成（全子 Issue が \`Release\` に到達した時点で自動作成されます） ${PROJECT_INTEGRATION_PR_LINE_MARKER}`;
+      ? msg.projectIntegrationPrCreatedLine(
+          url ? `[#${pr.number}](${url})` : `#${pr.number}`,
+          PROJECT_INTEGRATION_PR_LINE_MARKER,
+        )
+      : msg.projectIntegrationPrPendingLine(PROJECT_INTEGRATION_PR_LINE_MARKER);
   }
   upsertProjectIntegrationPrLine(
     body: string,
     pr?: { readonly number: number; readonly htmlUrl?: string | null } | null,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): string {
-    const line = this.formatProjectIntegrationPrLine(pr),
+    const line = this.formatProjectIntegrationPrLine(pr, locale),
       cur = String(body ?? ""),
       lines = cur.split("\n");
     let inFence = false,
@@ -192,6 +214,7 @@ export class IssuePresenter implements IIssuePresenter {
     repository: RepositorySlug,
     issueNumber: IssueNumber,
     reason: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): Promise<void> {
     await this.addLabels(repository, issueNumber, [
       LABEL_HUMAN_DECISION_REQUIRED,
@@ -199,7 +222,7 @@ export class IssuePresenter implements IIssuePresenter {
     await this.postComment(
       repository,
       issueNumber,
-      `⚠️ **人間の判断が必要なため \`Wait\` へ移動しました**\n\n${reason}`,
+      getMessages(locale).waitEscalationComment(reason),
     );
   }
   async updateIssueBody(

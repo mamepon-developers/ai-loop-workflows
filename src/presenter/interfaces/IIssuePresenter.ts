@@ -2,6 +2,7 @@ import type {
   GuardrailEvaluationDto,
   ReviewGateVerdictDto,
 } from "../../../core/entities/dto/index.ts";
+import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type { TemplateVariables } from "../../../core/entities/utility/index.ts";
 import type {
   IssueNumber,
@@ -21,13 +22,20 @@ export type CreatedIssueDto = {
   readonly htmlUrl: string;
 };
 export interface IIssuePresenter {
-  renderSpecBody(variables: TemplateVariables): string;
-  renderReviewGateComment(input: {
-    readonly pullRequestNumber: PullRequestNumber;
-    readonly guardrail: GuardrailEvaluationDto;
-    readonly verdict: ReviewGateVerdictDto;
-    readonly aiReason: string;
-  }): string;
+  renderSpecBody(
+    variables: TemplateVariables,
+    locale?: SupportedLocale,
+  ): string;
+  renderReviewGateComment(
+    input: {
+      readonly pullRequestNumber: PullRequestNumber;
+      readonly guardrail: GuardrailEvaluationDto;
+      readonly verdict: ReviewGateVerdictDto;
+      readonly aiReason: string;
+      readonly locale?: SupportedLocale;
+    },
+    locale?: SupportedLocale,
+  ): string;
   upsertPullRequestSection(issueBody: string, prUrl: string): string;
   extractUncheckedChecklist(markdown: string): readonly ChecklistItemDto[];
   applyVerifiedChecklist(
@@ -36,10 +44,12 @@ export interface IIssuePresenter {
   ): string;
   formatProjectIntegrationPrLine(
     pr?: { readonly number: number; readonly htmlUrl?: string | null } | null,
+    locale?: SupportedLocale,
   ): string;
   upsertProjectIntegrationPrLine(
     body: string,
     pr?: { readonly number: number; readonly htmlUrl?: string | null } | null,
+    locale?: SupportedLocale,
   ): string;
   postComment(
     repository: RepositorySlug,
@@ -50,6 +60,7 @@ export interface IIssuePresenter {
     repository: RepositorySlug,
     issueNumber: IssueNumber,
     reason: string,
+    locale?: SupportedLocale,
   ): Promise<void>;
   createIssue(
     repository: RepositorySlug,

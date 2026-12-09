@@ -3,6 +3,7 @@ import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
+  getMessages,
 } from "../../../core/entities/constants/index.ts";
 import {
   ErrorCode,
@@ -49,6 +50,8 @@ export class RevisePrHandler implements IRevisePrHandler {
     ctx: RevisePrContextDto,
   ): Promise<LogicResult<RevisePrResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
+      locale = config.locale,
+      m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber,
       aiLabel = config.aiLabel.getValue();
@@ -61,6 +64,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       targetReviewId: ctx.targetReviewId,
       maxReviewIterations: config.guardrails.maxReviewIterations,
       aiLabel: config.aiLabel,
+      locale,
     });
     if (!dec.shouldRevise) {
       if (dec.escalateToWait) {
@@ -74,7 +78,8 @@ export class RevisePrHandler implements IRevisePrHandler {
           await this.issuePresenter.postWaitComment(
             repo,
             linkedIssue.issueNumber,
-            `PR #${prNum.getValue()} の自動手直しを保留しました: ${dec.reason}`,
+            m.reviseHoldWaitReason(prNum.getValue(), dec.reason),
+            locale,
           );
         }
         return ok(ErrorCode.Success, {
@@ -115,9 +120,11 @@ export class RevisePrHandler implements IRevisePrHandler {
           PR_NUMBER: prNum.getValue(),
           ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A",
           ISSUE_TITLE: linkedIssue?.title || pr.title,
-          ISSUE_BODY: linkedIssue?.body || "(関連Issue本文なし)",
+          ISSUE_BODY: linkedIssue?.body || m.noLinkedIssueBody,
           HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
             ctx.linkedIssueComments ?? [],
+            undefined,
+            locale,
           ),
           ITERATION: dec.iteration,
           MAX_ITERATIONS: dec.maxIterations,
@@ -132,6 +139,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,
           CMD_TEST: config.commands.test,
+          OUTPUT_LANGUAGE: config.language,
         },
       });
       this.shell.runQualityGates(config.commands, {
@@ -190,7 +198,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             PR_NUMBER: prNum.getValue(),
             ITERATION: dec.iteration,
             MAX_ITERATIONS: dec.maxIterations,
-            REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown || "(指摘本文なし)",
+            REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown || m.noFeedbackBody,
             REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
               replyTargets.map((c) => ({
                 id: c.id,
@@ -218,6 +226,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             commitSha: sha,
             summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
             changedFiles,
+            locale,
           }),
         )
         .catch(() => {});
@@ -246,7 +255,11 @@ export class RevisePrHandler implements IRevisePrHandler {
         await this.issuePresenter.postComment(
           repo,
           linkedIssue.issueNumber,
-          `🔄 **PR #${prNum.getValue()} のレビュー指摘（Round ${dec.iteration}/${dec.maxIterations}）を反映して Push しました**: ステータスを \`InReview\` へ戻し再監査を実行します。`,
+          m.revisePushedComment(
+            prNum.getValue(),
+            dec.iteration,
+            dec.maxIterations,
+          ),
         );
         await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
@@ -274,7 +287,11 @@ export class RevisePrHandler implements IRevisePrHandler {
           .postWaitComment(
             repo,
             linkedIssue.issueNumber,
-            `PR #${prNum.getValue()} のレビュー手直し中に問題が発生しました${ctx.runUrl ? `（実行ログ: ${ctx.runUrl}）` : ""}。`,
+            m.reviseErrorWaitReason(
+              prNum.getValue(),
+              m.runLogSuffix(ctx.runUrl),
+            ),
+            locale,
           )
           .catch(() => {});
       }

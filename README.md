@@ -785,8 +785,11 @@ gh secret list   --repo "$TARGET_REPO"
   // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
 
-  // string (default: "Japanese") — Claude が生成する Issue / PR の文章の言語（例: "English"）
+  // string (default: "Japanese") — Claude の自然文出力言語（{{OUTPUT_LANGUAGE}}）とエンジン定型文の表示ロケールを決める設定（Japanese / ja / 日本語 → ja、それ以外 → en）
   "language": "Japanese",
+
+  // "ja" | "en" (任意 / default: language から導出、両方未指定時は "ja") — エンジン定型文・内蔵テンプレートの表示ロケール
+  "locale": "ja",
 
   // object (任意) — 通常は GitHub Actions Variables で渡すため不要。Variables が使えない場合の代替設定
   // "anthropic": {
@@ -973,6 +976,22 @@ gh secret list   --repo "$TARGET_REPO"
 #### `review-gate.yml` の起動条件
 
 スターターの `review-gate.yml` の起動条件は、`contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.head_ref, 'ai/issue-')` です。AI の実装 PR には作成時に `AI` ラベルが付くため、`branches.*` でブランチ名を変えても AI Review Gate が動きます。統合 PR には `AI` ラベルが付かないため、これまでどおり対象外です。`aiLabel` を変更している場合は、条件中の `'AI'` も同じラベル名に書き換えてください。以前のスターター（`startsWith(github.head_ref, 'ai/issue-')` だけ）を使っている場合は、`if` 条件をこの内容に書き換えてください。
+
+### 多言語化（i18n: `language` と `locale`）
+
+ユーザーとの接点（Issue / PR 本文テンプレート、エンジンが投稿する進行・保留・監査コメント、および Claude の応答言語）は、`.github/ai-loop.config.json` の `language` と `locale` で制御できます。
+
+- **対応ロケール**: `ja`（日本語）および `en`（英語）の 2 ロケールに対応しています。
+- **`locale` 未指定時の導出規則と既定値**:
+  - 明示的に `"locale": "ja"` または `"locale": "en"` を指定した場合はその値が最優先されます（不正な値は無視され `language` からの導出へフォールバックします）。
+  - `locale` を省略した場合は `language` から自動導出されます（`Japanese` / `日本語` / `ja` / `ja-JP` は `ja`、`English` / `en` / `en-US` を含むそれ以外の言語指定は `en`）。
+  - `locale`・`language` の両方を省略した場合の既定値は `ja`（`language: "Japanese"`, `locale: "ja"`）です。また、`locale: "en"` かつ `pullRequest.projectIntegration.titleTemplate` 未指定時は英語の既定統合 PR タイトルが使われます。
+- **Claude の応答言語**: 全 9 種のプロンプト（仕様作成・Project 分割・実装・検収・関門②監査・手直し・手直し要約・競合解消・次タスク探索）に `{{OUTPUT_LANGUAGE}}` として `language` の値が渡され、Claude の自然文応答は `language` に従います（JSON キー名や既存コードの識別子・コメント言語は変更しません）。
+- **ロケール別テンプレートの配置**: 内蔵のロケール別 Markdown テンプレートは `templates/locales/<locale>/**`（英語版は `templates/locales/en/github/**` および `templates/github/en/**`）に配置されています。英語で運用する導入先リポジトリ向けの手動仕様書 Issue テンプレートも `templates/caller-repo/.github/ISSUE_TEMPLATE/task-spec.en.md`（および `templates/locales/en/caller-repo/.github/ISSUE_TEMPLATE/task-spec.md`）に用意しているため、必要に応じて導入先の `.github/ISSUE_TEMPLATE/` に配置して利用できます。
+- **本文テンプレートの解決優先順位**:
+  1. `pullRequest.*.bodyTemplatePath` で指定された導入先リポジトリ内のカスタムテンプレート（ロケールに関係なく最優先）
+  2. ロケール別内蔵テンプレート（`templates/locales/<locale>/**` / `templates/github/en/**`）
+  3. 既定の日本語内蔵テンプレート（`templates/github/**`）
 
 ---
 
