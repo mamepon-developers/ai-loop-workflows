@@ -66,4 +66,39 @@ export interface MessageCatalog {
   readonly autoRebaseDisabledWaitReason: string;
   readonly protectedPathConflictReason: (filePath: string) => string;
   readonly anthropicAuthMissingReason: string;
+  readonly specBlankDecisionDefaultReason: string;
+  readonly specBlankIssueDecisionComment: (
+    h: string,
+    r: string,
+    imp: string,
+    sev: string,
+  ) => string;
+  readonly specBannerDefaultReason: string;
+  readonly specHumanDecisionBanner: (h: string, r: string) => string;
+  readonly specAuthorNotesBlock: (notes: string) => string;
+  readonly defaultAcceptanceCriteriaLine: (tc: string, t: string) => string;
+  readonly defaultTestPlanLine: (testCmd: string) => string;
+  readonly specInvestigationErrorComment: (humanLabel: string) => string;
+  readonly decomposeNeedsDecisionDefault: string;
+  readonly decomposeNeedsDecisionReason: (r: string, ai: string) => string;
+  readonly projectIntegrationBranchNote: (proj: string, def: string) => string;
+  readonly decomposeHumanTaskBanner: (aiLabel: string) => string;
+  readonly decomposeParentProjectNote: (
+    p: number | string,
+    s: number | string,
+    tot: number | string,
+  ) => string;
+  readonly humanHandledBadge: string;
+  readonly decomposedSubIssuesHeading: string;
+  readonly decomposedCompleteComment: (
+    cnt: number | string,
+    note: string,
+    sum: string,
+    list: string,
+  ) => string;
+  readonly decomposePartialChildrenNote: (childRefs: string) => string;
+  readonly decomposeErrorWaitReason: (log: string, partial: string) => string;
+  readonly releaseDeploySuccessComment: string;
+  readonly releaseDeployErrorWaitReason: (logSuffix: string) => string;
+  readonly discoveryDefaultFocusAreas: string;
 }

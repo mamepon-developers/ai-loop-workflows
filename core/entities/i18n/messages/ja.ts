@@ -82,4 +82,41 @@ export const jaMessages: MessageCatalog = {
   protectedPathConflictReason: (filePath: string): string =>
     `保護パス（\`${filePath}\`）にコンフリクト。`,
   anthropicAuthMissingReason: "Anthropic 認証未設定。",
+  specBlankDecisionDefaultReason:
+    "仕様確定にあたり設計判断・要件の確認が必要です。",
+  specBlankIssueDecisionComment: (h, r, imp, sev): string =>
+    `⚠️ **人間の判断が必要です（Status: \`Backlog\`）**: タイトルのみの Issue のため本文は変更せず、Status は **\`Backlog\`** のまま \`${h}\` ラベルを付与しました。\n\n**確認事項**: ${r}\n\n- 初期 Impact: **${imp}** / 初期 Severity: **${sev}**`,
+  specBannerDefaultReason: "仕様確定にあたり設計判断が必要です。",
+  specHumanDecisionBanner: (h, r): string =>
+    `> ⚠️ **人間の判断が必要です（Status: \`Backlog\` / \`${h}\`）**: ${r}\n\n`,
+  specAuthorNotesBlock: (n): string => `> **作成者初期メモ**: ${n}\n\n`,
+  defaultAcceptanceCriteriaLine: (tc, t): string =>
+    `- [ ] \`${tc}\` および \`${t}\` がエラーなしで通る。`,
+  defaultTestPlanLine: (t): string =>
+    `- \`${t}\` を実行し全テストが pass することを確認します。`,
+  specInvestigationErrorComment: (h): string =>
+    `⚠️ **事前調査中にエラーが発生しました**: Status は **\`Backlog\`** のまま \`${h}\` ラベルを付与しました。`,
+  decomposeNeedsDecisionDefault:
+    "Project 要件に設計判断が必要な箇所があり、安全な子 Issue 分割を一意に確定できませんでした。",
+  decomposeNeedsDecisionReason: (r, ai): string =>
+    `${r}\n\n補足コメントまたは本文を追記のうえ、再度 \`status:project\`（および \`${ai}\`）ラベルを付与してください。`,
+  projectIntegrationBranchNote: (proj, def): string =>
+    `統合ブランチ: \`${proj}\`（base: \`${def}\`）— 子 Issue の PR はこのブランチ向けに作成されます。`,
+  decomposeHumanTaskBanner: (ai): string =>
+    `> ⚠️ **人間対応タスク（Status: \`Backlog\`）**: 保護パス変更またはリスク基準超過を伴うため \`${ai}\` ラベルは付与していません。\n\n`,
+  decomposeParentProjectNote: (p, s, tot): string =>
+    `> **親 Project**: #${p}（推奨着手順: Step ${s}/${tot}）\n\n`,
+  humanHandledBadge: "👤 人間対応",
+  decomposedSubIssuesHeading: "## 分割された子 Issue（Sub-issues）",
+  decomposedCompleteComment: (cnt, note, sum, list): string =>
+    `🗂️ **Project タスク分割完了（子 Issue ${cnt} 件を作成）**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
+  decomposePartialChildrenNote: (refs): string =>
+    `\n\n> ℹ️ 作成済みの子 Issue: ${refs}`,
+  decomposeErrorWaitReason: (log, partial): string =>
+    `Project タスク分割中にエラーが発生しました${log}。${partial}`,
+  releaseDeploySuccessComment:
+    "🚀 **Release デプロイ＆疎通ヘルスチェック検証に成功しました**: **`Release`** に到達したため、本 Issue を完了クローズしました。",
+  releaseDeployErrorWaitReason: (log): string =>
+    `Release デプロイまたは疎通検証で問題が発生しました${log}。`,
+  discoveryDefaultFocusAreas: "リポジトリ全体（保護パスを除く）",
 };
