@@ -1,0 +1,330 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type {
+  ClientEventPayloadDto,
+  IssueContextDto,
+  PullRequestContextDto,
+} from "../core/entities/dto/index.ts";
+import { ShellExecutor } from "../core/entities/utility/index.ts";
+import * as vo from "../core/entities/vo/index.ts";
+import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
+import type { IClientPullRequestApi } from "../src/client/interfaces/IClientPullRequestApi.ts";
+import type { IClientRunContext } from "../src/client/interfaces/IClientRunContext.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IImplementHandler } from "../src/handler/interfaces/IImplementHandler.ts";
+import type { IRevisePrHandler } from "../src/handler/interfaces/IRevisePrHandler.ts";
+import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
+
+const REPO = new vo.RepositorySlug("mamepon-developers/toheros");
+const DEV = new vo.BranchName("develop");
+const noop = async () => {};
+const empty = async () => [];
+
+function buildHarness(opts?: {
+  env?: NodeJS.ProcessEnv;
+  ev?: ClientEventPayloadDto | null;
+  openPr?: number | null;
+}) {
+  const c = createContainer(opts?.env ?? {});
+  const issueLog = {
+    listComments: [] as number[],
+    createComment: [] as Array<{ n: number; isIssue: boolean; body: string }>,
+    listEvents: [] as number[],
+  };
+  const prLog = {
+    listComments: [] as Array<{ n: number; isPr: boolean }>,
+    createComment: [] as Array<{ n: number; isPr: boolean; body: string }>,
+  };
+  const labelLog = {
+    issueAdds: [] as Array<{ n: number; labels: string[] }>,
+    prAdds: [] as Array<{ n: number; labels: string[] }>,
+  };
+
+  c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
+    repository: () => REPO,
+    runUrl: () => "https://e.test/runs/1",
+    outputFilePath: () => undefined,
+    readEventPayload: () => opts?.ev ?? null,
+    resolveDefaultBranch: async () => DEV,
+  });
+
+  c.rebind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+    getIssue: async (_r, num) => ({
+      issueNumber: num,
+      nodeId: `I_${num.getValue()}`,
+      state: "open",
+      title: "Issue",
+      body: "## Spec",
+      labels: ["AI", "impact:low", "severity:low", "status:ready"],
+      isPullRequest: false,
+      hasParent: false,
+      subIssueCount: 0,
+    }),
+    listEvents: async (_r, n) => {
+      issueLog.listEvents.push(n.getValue());
+      return [];
+    },
+    listComments: async (_r, n) => {
+      assert.equal(n instanceof vo.IssueNumber, true);
+      issueLog.listComments.push(n.getValue());
+      return [];
+    },
+    listByLabels: empty,
+    getHierarchy: async () => ({
+      parent: null,
+      subIssues: [],
+      parentSubIssues: [],
+    }),
+    createComment: async (_r, n, body) => {
+      issueLog.createComment.push({
+        n: n.getValue(),
+        isIssue: n instanceof vo.IssueNumber,
+        body,
+      });
+    },
+    updateBody: noop,
+    close: noop,
+    create: async () => ({
+      id: 1,
+      nodeId: "I_1",
+      issueNumber: new vo.IssueNumber(1),
+      htmlUrl: "https://e.test/1",
+    }),
+    linkSubIssue: noop,
+  });
+
+  const prRef = (n: number) => ({
+    pullRequestNumber: new vo.PullRequestNumber(n),
+    htmlUrl: `https://e.test/p/${n}`,
+  });
+  c.rebind<IClientPullRequestApi>(
+    DI_TYPES.ClientPullRequestApi,
+  ).toConstantValue({
+    branchExists: async () => false,
+    createBranchFromBase: async () => "created",
+    findOpenByHead: async () => (opts?.openPr ? prRef(opts.openPr) : null),
+    get: async (_r, pullRequestNumber) => ({
+      pullRequestNumber,
+      state: "open",
+      title: "PR",
+      body: "Refs #419",
+      headBranch: new vo.BranchName("feature/issue-419"),
+      baseBranch: DEV,
+      labels: ["AI"],
+      mergeable: true,
+      mergeableState: "clean",
+    }),
+    listReviews: async () => [
+      {
+        id: 77,
+        state: "CHANGES_REQUESTED",
+        body: "Fix",
+        submitted_at: "2026-12-09T00:00:00Z",
+        user: { login: "rev" },
+      },
+    ],
+    listReviewComments: empty,
+    listComments: async (_r, p) => {
+      prLog.listComments.push({
+        n: p.getValue(),
+        isPr: p instanceof vo.PullRequestNumber,
+      });
+      return [];
+    },
+    createComment: async (_r, p, body) => {
+      prLog.createComment.push({
+        n: p.getValue(),
+        isPr: p instanceof vo.PullRequestNumber,
+        body,
+      });
+    },
+    create: async () => ({ kind: "created", pullRequest: prRef(901) }),
+    update: async (_r, p) => prRef(p.getValue()),
+    requestReviewers: noop,
+    replyToReviewComment: noop,
+    squashMerge: noop,
+  });
+
+  c.rebind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
+    ensureLabel: noop,
+    addLabels: async (_r, t, ls) => {
+      const labels = ls.map((l) =>
+        l instanceof vo.LabelName ? l.getValue() : String(l),
+      );
+      if (t instanceof vo.PullRequestNumber)
+        labelLog.prAdds.push({ n: t.getValue(), labels });
+      else if (t instanceof vo.IssueNumber)
+        labelLog.issueAdds.push({ n: t.getValue(), labels });
+    },
+    setLabels: noop,
+    removeLabel: noop,
+    listLabels: empty,
+  });
+
+  c.rebind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
+    extractJson: <T>(s: string) => JSON.parse(s) as T,
+    runAgent: noop,
+    runJson: async <T>() =>
+      ({
+        summary: "Fixed",
+        replies: [],
+        verified_indices: [],
+        unmet_required_indices: [],
+      }) as T,
+  });
+  c.rebind(DI_TYPES.ShellExecutor).toConstantValue(
+    new ShellExecutor({
+      runFn: () => {},
+      captureFn: (cmd) => (cmd.includes("status") ? "M a.ts" : "sha"),
+    }),
+  );
+
+  return {
+    issueLog,
+    prLog,
+    labelLog,
+    config: c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({}),
+    loader: c.get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader),
+    implement: c.get<IImplementHandler>(DI_TYPES.ImplementHandler),
+    revise: c.get<IRevisePrHandler>(DI_TYPES.RevisePrHandler),
+  };
+}
+
+describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
+  const readyLabels = ["AI", "impact:low", "severity:low", "status:ready"];
+  const readyIssue: IssueContextDto = {
+    repository: REPO,
+    issueNumber: new vo.IssueNumber(419),
+    state: "open",
+    title: "Boundary",
+    body: "## Spec",
+    labels: readyLabels.map((n) => new vo.LabelName(n)),
+    status: vo.KanbanStatus.Ready,
+    impact: vo.RiskImpact.Low,
+    severity: vo.RiskSeverity.Low,
+  };
+  const makeEvent = (labels: readonly string[]): ClientEventPayloadDto => ({
+    action: "labeled",
+    label: { name: "AI" },
+    issue: {
+      number: 419,
+      state: "open",
+      title: "Boundary",
+      body: "## Spec",
+      labels: labels.map((name) => ({ name })),
+      parent_issue_url: null,
+      sub_issues_summary: { total: 0 },
+    },
+  });
+
+  it("routes ImplementHandler (normal + Wait resume) and detectReviewResume PR comments/labels only to PR APIs", async () => {
+    const hNorm = buildHarness({ openPr: null });
+    const norm = await hNorm.implement.handle({
+      issue: readyIssue,
+      config: hNorm.config,
+      defaultBranch: DEV,
+    });
+    assert.equal(norm.success && norm.data?.outcome, "implemented");
+    assert.deepEqual(hNorm.labelLog.prAdds, [{ n: 901, labels: ["AI"] }]);
+    assert.equal(
+      hNorm.labelLog.issueAdds.some((e) => e.n === 901),
+      false,
+    );
+    assert.deepEqual(hNorm.issueLog.createComment, []);
+
+    const hRes = buildHarness({
+      env: { STAGE_ISSUE_NUMBER: "419", STAGE_TRIGGER_LABEL: "status:ready" },
+      ev: makeEvent(readyLabels),
+      openPr: 900,
+    });
+    const res = await hRes.implement.handle(
+      await hRes.loader.loadImplementContext(),
+    );
+    assert.equal(res.success && res.data?.resumedFromWait, true);
+    assert.deepEqual(hRes.prLog.listComments, [{ n: 900, isPr: true }]);
+    assert.deepEqual(hRes.issueLog.listComments, [419]);
+    assert.equal(hRes.prLog.createComment.length, 1);
+    assert.equal(hRes.prLog.createComment[0]?.n, 900);
+    assert.equal(hRes.prLog.createComment[0]?.isPr, true);
+    assert.deepEqual(hRes.issueLog.createComment, []);
+    assert.deepEqual(hRes.labelLog.prAdds, [{ n: 900, labels: ["AI"] }]);
+    assert.equal(
+      hRes.labelLog.issueAdds.some((e) => e.n === 900),
+      false,
+    );
+  });
+
+  it("routes RevisePrHandler PR summary to IClientPullRequestApi and Issue notice to IClientIssueApi", async () => {
+    const h = buildHarness();
+    const pr: PullRequestContextDto = {
+      repository: REPO,
+      pullRequestNumber: new vo.PullRequestNumber(902),
+      linkedIssueNumber: readyIssue.issueNumber,
+      headBranch: new vo.BranchName("feature/issue-419"),
+      baseBranch: DEV,
+      title: "refactor: #419",
+      body: "Refs #419",
+      labels: [new vo.LabelName("AI")],
+    };
+    const res = await h.revise.handle({
+      pullRequest: pr,
+      prState: "open",
+      linkedIssue: readyIssue,
+      config: h.config,
+      reviews: [
+        {
+          id: 88,
+          state: "CHANGES_REQUESTED",
+          body: "Fix",
+          user: { login: "alice" },
+        },
+      ],
+      inlineComments: [],
+    });
+    assert.equal(res.success && res.data?.outcome, "revised");
+    assert.equal(h.prLog.createComment.length, 1);
+    assert.equal(h.prLog.createComment[0]?.n, 902);
+    assert.equal(h.prLog.createComment[0]?.isPr, true);
+    assert.equal(h.issueLog.createComment.length, 1);
+    assert.equal(h.issueLog.createComment[0]?.n, 419);
+    assert.equal(h.issueLog.createComment[0]?.isIssue, true);
+  });
+
+  it("applies STAGE_TRIGGER_LABEL across decompose-project, write-spec, and implement context loaders", async () => {
+    const cases = [
+      [
+        "status:project",
+        ["AI", "status:project", "status:wait"],
+        vo.KanbanStatus.Project,
+        "loadDecomposeProjectContext",
+      ],
+      [
+        "status:backlog",
+        ["AI", "status:backlog", "status:wait"],
+        vo.KanbanStatus.Backlog,
+        "loadWriteSpecContext",
+      ],
+      [
+        "status:ready",
+        [...readyLabels, "status:wait"],
+        vo.KanbanStatus.Ready,
+        "loadImplementContext",
+      ],
+    ] as const;
+
+    for (const [trig, labels, expected, method] of cases) {
+      const h = buildHarness({
+        env: { STAGE_ISSUE_NUMBER: "419", STAGE_TRIGGER_LABEL: trig },
+        ev: makeEvent(labels),
+      });
+      const ctx = await h.loader[method]();
+      assert.equal(ctx.issue.status?.equals(expected), true, trig);
+      assert.deepEqual(h.issueLog.listEvents, []);
+    }
+  });
+});

@@ -18,7 +18,7 @@ import {
   type IShellExecutor,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
-import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
+import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -308,10 +308,10 @@ export class ImplementHandler implements IImplementHandler {
             },
           })
           .catch((): SummaryJson => ({}));
-        await this.issuePresenter
+        await this.prPresenter
           .postComment(
             repo,
-            new IssueNumber(prVal),
+            resume.pullRequestNumber,
             this.prMergeLogic.buildRevisionSummaryComment({
               reviewerLogin: resume.targetReview.user?.login,
               reviewUrl: resume.targetReview.html_url,
@@ -359,11 +359,9 @@ export class ImplementHandler implements IImplementHandler {
         title: rendered.title,
         body: rendered.body,
       });
-      await this.issuePresenter.addLabels(
-        repo,
-        new IssueNumber(pr.pullRequestNumber.getValue()),
-        [config.aiLabel],
-      );
+      await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
+        config.aiLabel,
+      ]);
       const reviewers = [
         ...(resume?.targetReview.user?.login
           ? [resume.targetReview.user.login]

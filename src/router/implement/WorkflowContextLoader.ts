@@ -405,7 +405,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       num = new IssueNumber(
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
-      triggerLabel = ev?.label?.name ?? "";
+      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
     const [{ dto, raw, events, fromEvent }, comments, defaultBranch] =
       await Promise.all([
         this.resolveTriggerIssue(repo, num, ev, triggerLabel),
@@ -439,7 +439,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       eventAction = (this.env.STAGE_EVENT_ACTION || ev?.action || "labeled")
         .trim()
         .toLowerCase(),
-      triggerLabel = ev?.label?.name ?? "";
+      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
     const [{ dto, raw, events, fromEvent }, issueComments] = await Promise.all([
       this.resolveTriggerIssue(repo, num, ev, triggerLabel),
       eventAction !== "labeled"
@@ -495,7 +495,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       num = new IssueNumber(
         Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
       ),
-      triggerLabel = ev?.label?.name ?? "";
+      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
     const [{ dto, raw, fromEvent }, comments, defaultBranch] =
       await Promise.all([
         this.resolveTriggerIssue(repo, num, ev, triggerLabel),
@@ -529,7 +529,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       const [reviews, inlineComments, prComments] = await Promise.all([
         this.prApi.listReviews(repo, prNum),
         this.prApi.listReviewComments(repo, prNum),
-        this.fetchIssueComments(repo, new IssueNumber(prNum.getValue())),
+        this.prApi.listComments(repo, prNum),
       ]);
       const targetReview = this.prMergeLogic.selectPendingRevisionReview({
         reviews,

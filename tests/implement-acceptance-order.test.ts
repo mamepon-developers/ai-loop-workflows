@@ -98,6 +98,12 @@ const runImplement = async (scenario: Scenario) => {
       calls.push("requestReviewers");
     },
     clearAutoReleaseGateLabels: async () => {},
+    postComment: async () => {
+      calls.push("postComment");
+    },
+    addLabels: async () => {
+      calls.push("addLabels");
+    },
     renderIssuePr: () => ({ title: "feat: #243", body: "Refs #243" }),
     createOrUpdatePullRequest: async () => {
       calls.push("createOrUpdatePullRequest");

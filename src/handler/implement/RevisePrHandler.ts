@@ -17,7 +17,7 @@ import {
   type IShellExecutor,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
-import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
+import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -227,10 +227,10 @@ export class RevisePrHandler implements IRevisePrHandler {
           },
         })
         .catch((): SummaryJson => ({}));
-      await this.issuePresenter
+      await this.prPresenter
         .postComment(
           repo,
-          new IssueNumber(prNum.getValue()),
+          prNum,
           this.prMergeLogic.buildRevisionSummaryComment({
             reviewerLogin: targetRev?.user?.login,
             reviewUrl: targetRev?.html_url,
