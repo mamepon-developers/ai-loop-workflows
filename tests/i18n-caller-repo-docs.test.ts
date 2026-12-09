@@ -26,6 +26,21 @@ describe("README and templates/caller-repo i18n documentation & starter template
     assert.equal(normalized.language, "Japanese");
   });
 
+  it("configures explicit locale: ja in .github/ai-loop.config.json and normalizes via ConfigLogic", () => {
+    const raw = readFileSync(
+      join(ROOT, ".github", "ai-loop.config.json"),
+      "utf8",
+    );
+    const configLogic = createContainer({}).get<IConfigLogic>(
+      DI_TYPES.ConfigLogic,
+    );
+    const parsed = configLogic.parseConfigJson(raw, "repo config");
+    assert.equal(parsed.locale, "ja");
+    const normalized = configLogic.normalizeConfig(parsed);
+    assert.equal(normalized.locale, "ja");
+    assert.equal(normalized.language, "Japanese");
+  });
+
   it("documents supported locales, derivation rules, localized template layout, priority order, and Claude language in README.md", () => {
     const readme = readFileSync(join(ROOT, "README.md"), "utf8");
     for (const expected of [
