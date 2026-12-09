@@ -1,6 +1,6 @@
 # Toheros
 
-**雑魚タスクを現れなくする魔法のワークフロー**
+**🧙🪄雑魚タスクを現れなくする魔法のワークフロー**
 
 **GitHub Projects v2 × GitHub Actions × GitHub App × Anthropic × TypeScriptのループエンジニアリング共通ワークフローモジュール群**
 
