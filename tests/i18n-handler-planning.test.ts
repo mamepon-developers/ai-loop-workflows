@@ -13,10 +13,15 @@ import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 
 const REPO = new vo.RepositorySlug("mamepon-developers/ai-loop-workflows");
 
-function buildHarness(claudeOut: unknown, failShell = false) {
+function buildHarness(
+  claudeOut: unknown,
+  failShell = false,
+  failClaude = false,
+) {
   const c = createContainer({}),
     bodies: string[] = [],
-    comments: string[] = [];
+    comments: string[] = [],
+    promptVars: Record<string, unknown>[] = [];
   let n = 400;
   c.rebind(DI_TYPES.KanbanPresenter).toConstantValue({
     ensureLabel: async () => {},
@@ -46,7 +51,11 @@ function buildHarness(claudeOut: unknown, failShell = false) {
   });
   c.rebind(DI_TYPES.ClaudeRepository).toConstantValue({
     extractJson: <T>(s: string) => JSON.parse(s) as T,
-    runJson: async <T>() => claudeOut as T,
+    runJson: async <T>(inp: { variables?: Record<string, unknown> }) => {
+      promptVars.push(inp.variables ?? {});
+      if (failClaude) throw new Error("claude failed");
+      return claudeOut as T;
+    },
     runAgent: async () => {},
   });
   c.rebind(DI_TYPES.ShellExecutor).toConstantValue(
@@ -60,6 +69,7 @@ function buildHarness(claudeOut: unknown, failShell = false) {
   return {
     bodies,
     comments,
+    promptVars,
     cfg: c.get<IConfigLogic>(DI_TYPES.ConfigLogic),
     spec: c.get<IWriteSpecHandler>(DI_TYPES.WriteSpecHandler),
     dec: c.get<IDecomposeProjectHandler>(DI_TYPES.DecomposeProjectHandler),
@@ -149,5 +159,72 @@ describe("Planning handlers i18n", () => {
       runUrl: "https://e/run/9",
     });
     assert.match(hErr.comments[0], /run log: https:\/\/e\/run\/9/);
+  });
+
+  it("localizes prompt fallback variables, catalog blocks, and error comments in WriteSpec & DeployAndDiscover (#310)", async () => {
+    const h = buildHarness({
+      impact: "Low",
+      severity: "Low",
+      overview: "EN overview",
+    });
+    const baseCfg = h.cfg.normalizeConfig({ language: "English" });
+    const enCfg = {
+      ...baseCfg,
+      guardrails: {
+        ...baseCfg.guardrails,
+        maxChangedFiles: null,
+        gate1: { ...baseCfg.guardrails.gate1, maxChangedLines: null },
+      },
+      loop: { ...baseCfg.loop, enabled: true, focusAreas: [] },
+    };
+    const blankIssue: IssueContextDto = {
+      repository: REPO,
+      issueNumber: new vo.IssueNumber(310),
+      state: "open",
+      title: "EN fallback test",
+      body: "",
+      labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],
+      status: vo.KanbanStatus.Backlog,
+      impact: null,
+      severity: null,
+    };
+    await h.spec.handle({
+      eventAction: "labeled",
+      issue: blankIssue,
+      config: enCfg,
+    });
+    assert.equal(h.promptVars[0]?.OUTPUT_LANGUAGE, "English");
+    assert.equal(h.promptVars[0]?.ISSUE_NOTES, "(none)");
+    assert.equal(h.promptVars[0]?.MAX_CHANGED_FILES, "unlimited");
+    assert.equal(h.promptVars[0]?.MAX_CHANGED_LINES, "unlimited");
+    assert.match(h.bodies[0], /## 1\. Overview[\s\S]*EN overview/);
+
+    const hSpecErr = buildHarness({}, false, true);
+    const errRes = await hSpecErr.spec.handle({
+      eventAction: "labeled",
+      issue: blankIssue,
+      config: enCfg,
+    });
+    assert.equal(errRes.success, false);
+    assert.match(
+      hSpecErr.comments[0],
+      /error occurred during pre-investigation/i,
+    );
+
+    const hDisc = buildHarness({ title: "fix: discovered task" });
+    await hDisc.dep.handle({
+      repository: REPO,
+      releaseTargets: [],
+      openAiBacklogCount: 0,
+      recentIssueTitles: [],
+      discoverOnly: true,
+      config: enCfg,
+    });
+    assert.equal(
+      hDisc.promptVars[0]?.FOCUS_AREAS,
+      "Entire repository (excluding protected paths)",
+    );
+    assert.equal(hDisc.promptVars[0]?.RECENT_ISSUES_LIST, "(none)");
+    assert.equal(hDisc.promptVars[0]?.OUTPUT_LANGUAGE, "English");
   });
 });
