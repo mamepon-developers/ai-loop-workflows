@@ -12,6 +12,7 @@ import { enMessages } from "./messages/en.ts";
 import { esMessages } from "./messages/es.ts";
 import { frMessages } from "./messages/fr.ts";
 import { jaMessages } from "./messages/ja.ts";
+import { ptMessages } from "./messages/pt.ts";
 import { zhCNMessages } from "./messages/zh-CN.ts";
 import { SECTION_HEADINGS, type SectionHeadingSet } from "./SectionHeadings.ts";
 
@@ -25,6 +26,7 @@ export {
   localeToLanguageName,
   type MessageCatalog,
   parseLocaleAlias,
+  ptMessages,
   resolveLocale,
   SECTION_HEADINGS,
   type SectionHeadingSet,
@@ -37,6 +39,7 @@ export {
 const LOCALE_CATALOGS: Partial<Record<SupportedLocale, MessageCatalog>> = {
   ja: jaMessages,
   en: enMessages,
+  pt: ptMessages,
   "zh-CN": zhCNMessages,
   es: esMessages,
   fr: frMessages,
