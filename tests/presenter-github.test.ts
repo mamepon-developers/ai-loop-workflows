@@ -397,6 +397,8 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       },
       listReviews: async () => [],
       listReviewComments: async () => [],
+      listComments: async () => [],
+      createComment: async () => {},
       create: async (_repo, input) => {
         log.push(`create:${input.title}`);
         return createResult;
@@ -490,15 +492,21 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       new ShellExecutor({ runFn: () => {} }),
     );
     c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
-      ensureLabel: async (_repo, label) => {
-        log.push(`ensure:${String(label)}`);
+      ensureLabel: async (_repo, label, options) => {
+        log.push(
+          `ensure:${String(label)}${options?.target ? `:${options.target}` : ""}`,
+        );
       },
       syncIssueLabels: async () => {},
       syncIssueKanban: async () => ({ projectItemId: null }),
     });
     c.bind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
       ensureLabel: async () => {},
-      addLabels: async () => {},
+      addLabels: async (_repo, num, labels) => {
+        log.push(
+          `addLabels:${num instanceof PullRequestNumber}:${num.getValue()}:${labels.map(String).join(",")}`,
+        );
+      },
       setLabels: async (_repo, num, labels) => {
         currentLabels = [...labels].map(String);
         log.push(`setLabels:${num.getValue()}:${currentLabels.join(",")}`);
@@ -522,6 +530,10 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       },
       listReviews: async () => [],
       listReviewComments: async () => [],
+      listComments: async () => [],
+      createComment: async (_r, num, body) => {
+        log.push(`comment:${num.getValue()}:${body}`);
+      },
       create: async () => ({
         kind: "created",
         pullRequest: {
@@ -554,17 +566,22 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     await pres.setAutoReleaseGateLabel(repo, prNum, true);
     await pres.clearAutoReleaseGateLabels(repo, prNum);
     await pres.replyToReviewComment(repo, prNum, 12, "fixed");
+    await pres.postComment(repo, prNum, "hello");
+    await pres.addLabels(repo, prNum, ["AI"]);
     await pres.squashMerge(repo, prNum, "feat: merge (#271)");
 
     assert.deepEqual(log, [
       "reviewers:271:alice",
-      "ensure:auto-release:eligible",
-      "ensure:auto-release:blocked",
+      "ensure:auto-release:eligible:pull_request",
+      "ensure:auto-release:blocked:pull_request",
       "listLabels:271",
       "setLabels:271:AI,auto-release:eligible",
       "listLabels:271",
       "removeLabel:271:auto-release:eligible",
       "reply:271:12:fixed",
+      "comment:271:hello",
+      "ensure:AI:pull_request",
+      "addLabels:true:271:AI",
       "merge:271:feat: merge (#271)",
     ]);
   });

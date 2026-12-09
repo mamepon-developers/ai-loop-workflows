@@ -3,6 +3,7 @@ import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchName,
   IssueNumber,
+  LabelName,
   PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
@@ -93,6 +94,16 @@ export interface IPullRequestPresenter {
   clearAutoReleaseGateLabels(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
+  ): Promise<void>;
+  postComment(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    body: string,
+  ): Promise<void>;
+  addLabels(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    labels: readonly (LabelName | string)[],
   ): Promise<void>;
   replyToReviewComment(
     repository: RepositorySlug,

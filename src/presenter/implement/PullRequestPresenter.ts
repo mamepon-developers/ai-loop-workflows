@@ -22,6 +22,7 @@ import { shellQuote } from "../../../core/entities/utility/index.ts";
 import type {
   BranchName,
   IssueNumber,
+  LabelName,
   PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
@@ -360,6 +361,24 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     if (unique.length > 0)
       await this.prApi.requestReviewers(repository, pullRequestNumber, unique);
   }
+  async postComment(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    body: string,
+  ): Promise<void> {
+    await this.prApi.createComment(repository, pullRequestNumber, body);
+  }
+  async addLabels(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    labels: readonly (LabelName | string)[],
+  ): Promise<void> {
+    for (const label of labels)
+      await this.kanbanPresenter.ensureLabel(repository, label, {
+        target: "pull_request",
+      });
+    await this.labelApi.addLabels(repository, pullRequestNumber, labels);
+  }
   async setAutoReleaseGateLabel(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
@@ -368,10 +387,12 @@ export class PullRequestPresenter implements IPullRequestPresenter {
     await this.kanbanPresenter.ensureLabel(
       repository,
       LABEL_AUTO_RELEASE_ELIGIBLE,
+      { target: "pull_request" },
     );
     await this.kanbanPresenter.ensureLabel(
       repository,
       LABEL_AUTO_RELEASE_BLOCKED,
+      { target: "pull_request" },
     );
     const current = await this.labelApi.listLabels(
         repository,

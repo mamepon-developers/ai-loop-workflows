@@ -353,4 +353,27 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
       "field:PVTI_273:F_ST=O_RDY",
     ]);
   });
+
+  it("ensureLabel は target オプションを labelApi へ透過し、省略時は target を付けない", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const labelApi = {
+      ensureLabel: async (
+        _r: unknown,
+        _l: unknown,
+        o: Record<string, unknown>,
+      ) => {
+        seen.push(o);
+      },
+    } as unknown as IClientLabelApi;
+    const presenter = new KanbanPresenter(
+      labelApi,
+      {} as IClientBoardApi,
+      {} as IClientIssueApi,
+    );
+    const repo = new RepositorySlug("org/repo");
+    await presenter.ensureLabel(repo, "AI");
+    await presenter.ensureLabel(repo, "AI", { target: "pull_request" });
+    assert.equal("target" in (seen[0] ?? {}), false);
+    assert.equal(seen[1]?.target, "pull_request");
+  });
 });

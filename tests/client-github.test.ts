@@ -455,6 +455,40 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
     );
   });
 
+  it("listComments と createComment は issues/{n}/comments を GET / POST する", async () => {
+    const calls: RecordedRestCall[] = [];
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+        calls.push({
+          path,
+          method: init.method ?? "GET",
+          body: init.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        return [] as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubPullRequestApi(http),
+      repo = new RepositorySlug("org/repo"),
+      prNum = new PullRequestNumber(271);
+    await api.listComments(repo, prNum);
+    await api.createComment(repo, prNum, "hi");
+    assert.deepEqual(calls, [
+      {
+        path: "/repos/org/repo/issues/271/comments?per_page=100",
+        method: "GET",
+        body: undefined,
+      },
+      {
+        path: "/repos/org/repo/issues/271/comments",
+        method: "POST",
+        body: { body: "hi" },
+      },
+    ]);
+  });
+
   it("requestReviewers, replyToReviewComment, and squashMerge issue expected REST paths, methods, and bodies", async () => {
     const calls: RecordedRestCall[] = [];
     let failReviewers = false;
