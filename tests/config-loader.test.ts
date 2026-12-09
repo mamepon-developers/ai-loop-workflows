@@ -655,3 +655,71 @@ describe("maxChangedFiles normalization", () => {
     );
   });
 });
+
+describe("board.projectNumber normalization", () => {
+  const projectNumberOf = (v: unknown): number | null =>
+    normalizeConfig({
+      board: { projectNumber: v },
+    } as unknown as PartialAiLoopConfig).board.projectNumber;
+
+  it("正の整数はそのまま受け付ける", () => {
+    assert.equal(projectNumberOf(7), 7);
+    assert.equal(projectNumberOf(1), 1);
+  });
+
+  it("null・未指定は null（自動検出）を返す", () => {
+    assert.equal(projectNumberOf(null), null);
+    assert.equal(normalizeConfig({}).board.projectNumber, null);
+    assert.equal(
+      normalizeConfig({ board: {} } as PartialAiLoopConfig).board.projectNumber,
+      null,
+    );
+  });
+
+  it("正の整数を表す数値文字列を受け付ける", () => {
+    assert.equal(projectNumberOf("3"), 3);
+    assert.equal(projectNumberOf(" 12 "), 12);
+  });
+
+  it("不正値はすべて null にフォールバックする", () => {
+    const invalids: unknown[] = [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      "0",
+      "-2",
+      "1.5",
+      "abc",
+      "",
+      "  ",
+      true,
+      {},
+      [],
+    ];
+    for (const v of invalids) {
+      assert.equal(projectNumberOf(v), null, `input: ${JSON.stringify(v)}`);
+    }
+  });
+
+  it("正規化結果は常に null か 1 以上の整数になる", () => {
+    for (const v of [7, "3", " 12 ", 0, -1, 1.5, "abc", null, true]) {
+      const n = projectNumberOf(v);
+      assert.ok(n === null || (Number.isInteger(n) && n >= 1));
+    }
+  });
+
+  it("projectNumber の正規化は board の他項目や guardrails に影響しない", () => {
+    const base = normalizeConfig({
+      board: { owner: "octo", projectNumber: 7 },
+    } as PartialAiLoopConfig);
+    const invalid = normalizeConfig({
+      board: { owner: "octo", projectNumber: "abc" },
+    } as unknown as PartialAiLoopConfig);
+    assert.equal(invalid.board.owner, base.board.owner);
+    assert.deepEqual(invalid.board.fields, base.board.fields);
+    assert.deepEqual(invalid.board.statuses, base.board.statuses);
+    assert.deepEqual(invalid.guardrails, base.guardrails);
+  });
+});

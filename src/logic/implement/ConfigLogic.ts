@@ -49,8 +49,6 @@ const trimmed = (v: unknown, fb: string): string =>
   typeof v === "string" ? v.trim() || fb : fb;
 const bool = (v: unknown, fb: boolean): boolean =>
   typeof v === "boolean" ? v : fb;
-const numOrNull = (v: unknown, fb: number | null): number | null =>
-  v === null ? null : typeof v === "number" && Number.isFinite(v) ? v : fb;
 const strArr = (v: unknown, fb: readonly string[]): readonly string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : fb;
 const parseIntOpt = (v: unknown): number | undefined => {
@@ -61,6 +59,11 @@ const parseIntOpt = (v: unknown): number | undefined => {
         ? Number(v.trim())
         : Number.NaN;
   return Number.isInteger(n) ? n : undefined;
+};
+// 正の整数（または正の整数を表す数値文字列）のみ受け付け、それ以外は null（自動検出）にフォールバックする
+const positiveIntOrNull = (v: unknown): number | null => {
+  const n = parseIntOpt(v);
+  return n !== undefined && n >= 1 ? n : null;
 };
 const parseMaxLines = (
   v: unknown,
@@ -254,7 +257,7 @@ export class ConfigLogic implements IConfigLogic {
       },
       board: {
         owner: str(b.owner, ""),
-        projectNumber: numOrNull(b.projectNumber, null),
+        projectNumber: positiveIntOrNull(b.projectNumber),
         fields: {
           status: trimmed(f.status, "Status"),
           impact: trimmed(f.impact, "Impact"),

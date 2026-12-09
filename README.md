@@ -545,7 +545,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 bash .github/scripts/setup-board.sh --check-workflows <product-org>/<product-repo>
 ```
 
-- `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を、`.github/ai-loop.config.json` の `board.projectNumber` に書きます（`null` のままでもリンクされたカンバンを自動検出しますが、Org 内に複数カンバンがある場合は番号を固定するのが確実です）。
+- `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を、`.github/ai-loop.config.json` の `board.projectNumber` に書きます（`null` のままでもリンクされたカンバンを自動検出しますが、Org 内に複数カンバンがある場合は番号を固定するのが確実です）。`board.projectNumber` は 1 以上の整数、または `"3"` のような正の整数を表す数値文字列のみ有効で、0・負数・小数・数字以外の値は `null`（自動検出）として扱われます。
 - `setup-board.sh` は Status 列で並ぶ **Board レイアウトのビュー（既定名 `Kanban`、環境変数 `BOARD_VIEW_NAME` で変更可）** を REST API で自動作成します。Board ビューが既にあれば作成をスキップするため、再実行しても重複しません。
 - API 未対応や権限不足でビューを作れなかった場合は、警告を出して正常終了します。その場合はプロジェクトを開いて **"+ New view" → "Board"** で手動追加してください。
 - **`setup-board.sh` でスクリプト化されている範囲と、GitHub API の仕様制限により手動設定が必要な範囲**:
