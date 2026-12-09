@@ -13,6 +13,7 @@ import { esMessages } from "./messages/es.ts";
 import { frMessages } from "./messages/fr.ts";
 import { jaMessages } from "./messages/ja.ts";
 import { zhCNMessages } from "./messages/zh-CN.ts";
+import { zhTWMessages } from "./messages/zh-TW.ts";
 import { SECTION_HEADINGS, type SectionHeadingSet } from "./SectionHeadings.ts";
 
 export {
@@ -31,6 +32,7 @@ export {
   SUPPORTED_LOCALES,
   type SupportedLocale,
   zhCNMessages,
+  zhTWMessages,
 };
 
 /** カタログ登録済みのロケール。未登録のロケールは `en` へ代替する。 */
@@ -38,6 +40,7 @@ const LOCALE_CATALOGS: Partial<Record<SupportedLocale, MessageCatalog>> = {
   ja: jaMessages,
   en: enMessages,
   "zh-CN": zhCNMessages,
+  "zh-TW": zhTWMessages,
   es: esMessages,
   fr: frMessages,
 };
