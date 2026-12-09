@@ -1,3 +1,5 @@
+type NumStr = number | string;
+
 export interface MessageCatalog {
   readonly none: string;
   readonly noBody: string;
@@ -101,4 +103,30 @@ export interface MessageCatalog {
   readonly releaseDeploySuccessComment: string;
   readonly releaseDeployErrorWaitReason: (logSuffix: string) => string;
   readonly discoveryDefaultFocusAreas: string;
+  readonly noFeedbackBody: string;
+  readonly noDiff: string;
+  readonly noLinkedIssue: string;
+  readonly noLinkedIssueBody: string;
+  readonly allQualityGatesPassed: string;
+  readonly implementResumeReviewSection: (
+    p: NumStr,
+    f: string,
+    d: string,
+  ) => string;
+  readonly implementErrorWaitReason: (log: string) => string;
+  readonly gate2CiFailedWaitComment: (p: NumStr) => string;
+  readonly gate2DisabledEligibleComment: (p: NumStr) => string;
+  readonly gate2SkipAiHardViolationReason: string;
+  readonly gate2SkipAiChecksDisabledReason: string;
+  readonly reviseHoldWaitReason: (p: NumStr, r: string) => string;
+  readonly revisePushedComment: (p: NumStr, i: NumStr, m: NumStr) => string;
+  readonly reviseErrorWaitReason: (p: NumStr, l: string) => string;
+  readonly promoteHoldWaitReason: (p: NumStr, r: string, l: string) => string;
+  readonly promoteDirectMergeFailedNoRebaseReason: string;
+  readonly promoteAutoRebaseMergedComment: (p: NumStr, b: string) => string;
+  readonly advanceIntegrationPrOpenedComment: (
+    r: string,
+    h: string,
+    b: string,
+  ) => string;
 }
