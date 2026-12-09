@@ -316,4 +316,48 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
       "10",
     ]);
   });
+  it("maxBudgetUsd が正の有限数のときのみ --max-budget-usd を付与し、予算超過エラーを明瞭に送出する", async () => {
+    const recorded: (readonly string[])[] = [];
+    let stdout = '{"ok":true}';
+    let code: number | null = 0;
+    const stubAuth = {
+      async prepareAuthEnv(): Promise<PreparedClaudeAuthEnvDto> {
+        return { env: {}, cleanup: () => {} };
+      },
+    } as unknown as IOidcAuthProvider;
+    const runner: ClaudeProcessRunnerFn = async (_cmd, args) => {
+      recorded.push(args);
+      return { code, stdout, stderr: "" };
+    };
+    const repo = new ClaudeRepositoryImpl(
+      stubAuth,
+      new TemplateRenderer(),
+      runner,
+    );
+
+    await repo.runJson({ prompt: "p", maxBudgetUsd: 1.5 });
+    await repo.runAgent({ prompt: "p", maxBudgetUsd: 2 });
+    await repo.runJson({ prompt: "p" });
+    await repo.runJson({ prompt: "p", maxBudgetUsd: null });
+    await repo.runAgent({ prompt: "p", maxBudgetUsd: 0 });
+    const idx = (a: readonly string[]) => a.indexOf("--max-budget-usd");
+    assert.equal(recorded[0]?.[idx(recorded[0]) + 1], "1.5");
+    assert.equal(recorded[1]?.[idx(recorded[1]) + 1], "2");
+    assert.equal(idx(recorded[2] ?? []), -1);
+    assert.equal(idx(recorded[3] ?? []), -1);
+    assert.equal(idx(recorded[4] ?? []), -1);
+
+    stdout = JSON.stringify({
+      type: "result",
+      subtype: "error_max_budget_usd",
+      is_error: true,
+      result: "budget",
+    });
+    await assert.rejects(
+      repo.runJson({ prompt: "p", maxBudgetUsd: 1 }),
+      /budget limit.*error_max_budget_usd/,
+    );
+    code = 1;
+    await assert.rejects(repo.runAgent({ prompt: "p", maxBudgetUsd: 1 }));
+  });
 });

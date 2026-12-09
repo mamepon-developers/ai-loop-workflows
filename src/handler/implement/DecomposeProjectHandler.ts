@@ -111,6 +111,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           config.anthropic?.models?.projectDecomposer ??
           CLAUDE_DEFAULT_MODELS.projectDecomposer,
         effort: config.anthropic?.efforts?.projectDecomposer,
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.projectDecomposer,
         oidcConfig: config.anthropic.oidc,
         variables: {
           ISSUE_TITLE: issue.title,

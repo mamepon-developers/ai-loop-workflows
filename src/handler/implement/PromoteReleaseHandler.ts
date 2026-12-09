@@ -235,6 +235,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
             config.anthropic?.models?.conflictResolver ??
             CLAUDE_DEFAULT_MODELS.conflictResolver,
           effort: config.anthropic?.efforts?.conflictResolver,
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.conflictResolver,
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {

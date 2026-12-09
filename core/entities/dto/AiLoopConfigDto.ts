@@ -59,10 +59,15 @@ type OidcConfigKey =
   | "audience";
 export type AnthropicModelsConfigDto = Readonly<Record<ClaudeRoleKey, string>>;
 export type AnthropicEffortsConfigDto = Readonly<Record<ClaudeRoleKey, string>>;
+/** ロール別の --max-budget-usd 上限（USD）。null は上限なし。 */
+export type AnthropicMaxBudgetUsdConfigDto = Readonly<
+  Record<ClaudeRoleKey, number | null>
+>;
 export interface AnthropicConfigDto {
   readonly oidc: Readonly<Record<OidcConfigKey, string>>;
   readonly models: AnthropicModelsConfigDto;
   readonly efforts: AnthropicEffortsConfigDto;
+  readonly maxBudgetUsd: AnthropicMaxBudgetUsdConfigDto;
 }
 
 export interface LoopConfigDto {

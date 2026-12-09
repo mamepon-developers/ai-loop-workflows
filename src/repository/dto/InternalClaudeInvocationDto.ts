@@ -34,6 +34,7 @@ export interface ClaudeInvocationRequestDto {
   readonly variables?: TemplateVariables;
   readonly allowedTools?: string;
   readonly maxTurns?: number;
+  readonly maxBudgetUsd?: number | null;
   readonly model?: string;
   readonly effort?: string;
   readonly cwd?: string;

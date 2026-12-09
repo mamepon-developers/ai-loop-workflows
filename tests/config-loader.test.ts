@@ -869,3 +869,25 @@ describe("ConfigLogic.buildPromptConfig (#382)", () => {
     );
   });
 });
+
+describe("normalizeConfig anthropic.maxBudgetUsd", () => {
+  it("既定は全ロール null、数値は全ロール共通、オブジェクトはロール別、不正値・0以下は null", () => {
+    assert.equal(normalizeConfig({}).anthropic.maxBudgetUsd.implementer, null);
+    const all = normalizeConfig({ anthropic: { maxBudgetUsd: 3.5 } });
+    assert.equal(all.anthropic.maxBudgetUsd.implementer, 3.5);
+    assert.equal(all.anthropic.maxBudgetUsd.reviewJudge, 3.5);
+    const per = normalizeConfig({
+      anthropic: {
+        maxBudgetUsd: { implementer: "5", prReviser: 0, reviewJudge: -1 },
+      },
+    });
+    assert.equal(per.anthropic.maxBudgetUsd.implementer, 5);
+    assert.equal(per.anthropic.maxBudgetUsd.prReviser, null);
+    assert.equal(per.anthropic.maxBudgetUsd.reviewJudge, null);
+    assert.equal(per.anthropic.maxBudgetUsd.specWriter, null);
+    for (const bad of [0, -2, "abc", Number.NaN, Number.POSITIVE_INFINITY]) {
+      const c = normalizeConfig({ anthropic: { maxBudgetUsd: bad } });
+      assert.equal(c.anthropic.maxBudgetUsd.implementer, null);
+    }
+  });
+});
