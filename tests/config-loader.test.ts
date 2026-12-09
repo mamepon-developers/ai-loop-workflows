@@ -657,6 +657,159 @@ describe("maxChangedFiles normalization", () => {
   });
 });
 
+describe("gate1 / gate2 maxChangedFiles normalization (#401)", () => {
+  function gateFiles(
+    raw: PartialAiLoopConfig,
+  ): [number | null, number | null, number | null] {
+    const g = normalizeConfig(raw).guardrails;
+    return [
+      g.gate1.maxChangedFiles,
+      g.gate2.maxChangedFiles,
+      g.maxChangedFiles,
+    ];
+  }
+
+  it("defaults gate1, gate2, and legacy maxChangedFiles to 12", () => {
+    assert.deepEqual(gateFiles({}), [12, 12, 12]);
+  });
+
+  it("falls back to legacy guardrails.maxChangedFiles for both gates", () => {
+    assert.deepEqual(
+      gateFiles({ guardrails: { maxChangedFiles: 5 } }),
+      [5, 5, 5],
+    );
+    assert.deepEqual(
+      gateFiles({
+        guardrails: { maxChangedFiles: 8, gate1: { maxChangedFiles: 5 } },
+      }),
+      [5, 8, 8],
+    );
+    assert.deepEqual(
+      gateFiles({
+        guardrails: { maxChangedFiles: 5, gate2: { maxChangedFiles: 8 } },
+      }),
+      [8, 8, 8],
+    );
+  });
+
+  it("allows gate1 and gate2 maxChangedFiles to be configured separately", () => {
+    assert.deepEqual(
+      gateFiles({
+        guardrails: {
+          gate1: { maxChangedFiles: 5 },
+          gate2: { maxChangedFiles: 8 },
+        },
+      }),
+      [5, 8, 8],
+    );
+  });
+
+  it("clamps gate1.maxChangedFiles to gate2.maxChangedFiles when gate1 exceeds gate2", () => {
+    assert.deepEqual(
+      gateFiles({
+        guardrails: {
+          gate1: { maxChangedFiles: 20 },
+          gate2: { maxChangedFiles: 8 },
+        },
+      }),
+      [8, 8, 8],
+    );
+  });
+
+  it("inherits gate2.maxChangedFiles when gate1 is omitted", () => {
+    assert.deepEqual(
+      gateFiles({ guardrails: { gate2: { maxChangedFiles: 8 } } }),
+      [8, 8, 8],
+    );
+  });
+
+  it("treats gate2.maxChangedFiles = 0 / null as unlimited and preserves finite gate1", () => {
+    assert.deepEqual(
+      gateFiles({ guardrails: { gate2: { maxChangedFiles: 0 } } }),
+      [null, null, null],
+    );
+    assert.deepEqual(
+      gateFiles({ guardrails: { gate2: { maxChangedFiles: null } } }),
+      [null, null, null],
+    );
+    assert.deepEqual(
+      gateFiles({
+        guardrails: {
+          gate1: { maxChangedFiles: 5 },
+          gate2: { maxChangedFiles: 0 },
+        },
+      }),
+      [5, null, null],
+    );
+    assert.deepEqual(
+      gateFiles({
+        guardrails: {
+          gate1: { maxChangedFiles: 5 },
+          gate2: { maxChangedFiles: null },
+        },
+      }),
+      [5, null, null],
+    );
+  });
+
+  it("clamps gate1.maxChangedFiles to gate2 when gate2 is finite and gate1 is null or 0", () => {
+    assert.deepEqual(
+      gateFiles({
+        guardrails: {
+          gate1: { maxChangedFiles: null },
+          gate2: { maxChangedFiles: 8 },
+        },
+      }),
+      [8, 8, 8],
+    );
+    assert.deepEqual(
+      gateFiles({
+        guardrails: {
+          gate1: { maxChangedFiles: 0 },
+          gate2: { maxChangedFiles: 8 },
+        },
+      }),
+      [8, 8, 8],
+    );
+  });
+
+  it("treats invalid gate*.maxChangedFiles as unspecified without affecting maxChangedLines", () => {
+    for (const invalid of [-1, 1.5, "abc", "", true, {}, []] as unknown[]) {
+      const bad = invalid as number;
+      const g = normalizeConfig({
+        guardrails: {
+          gate1: { maxChangedFiles: bad, maxChangedLines: 300 },
+          gate2: { maxChangedFiles: bad, maxChangedLines: 500 },
+        },
+      }).guardrails;
+      assert.deepEqual(
+        [g.gate1.maxChangedFiles, g.gate2.maxChangedFiles, g.maxChangedFiles],
+        [12, 12, 12],
+      );
+      assert.deepEqual(
+        [g.gate1.maxChangedLines, g.gate2.maxChangedLines, g.maxChangedLines],
+        [300, 500, 500],
+      );
+
+      const fallbackToLegacy = normalizeConfig({
+        guardrails: {
+          maxChangedFiles: 7,
+          gate1: { maxChangedFiles: bad },
+          gate2: { maxChangedFiles: bad },
+        },
+      }).guardrails;
+      assert.deepEqual(
+        [
+          fallbackToLegacy.gate1.maxChangedFiles,
+          fallbackToLegacy.gate2.maxChangedFiles,
+          fallbackToLegacy.maxChangedFiles,
+        ],
+        [7, 7, 7],
+      );
+    }
+  });
+});
+
 describe("board.projectNumber normalization", () => {
   const projectNumberOf = (v: unknown): number | null =>
     normalizeConfig({

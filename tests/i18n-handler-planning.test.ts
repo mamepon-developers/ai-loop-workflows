@@ -173,7 +173,11 @@ describe("Planning handlers i18n", () => {
       guardrails: {
         ...baseCfg.guardrails,
         maxChangedFiles: null,
-        gate1: { ...baseCfg.guardrails.gate1, maxChangedLines: null },
+        gate1: {
+          ...baseCfg.guardrails.gate1,
+          maxChangedFiles: null,
+          maxChangedLines: null,
+        },
       },
       loop: { ...baseCfg.loop, enabled: true, focusAreas: [] },
     };
@@ -226,5 +230,73 @@ describe("Planning handlers i18n", () => {
     );
     assert.equal(hDisc.promptVars[0]?.RECENT_ISSUES_LIST, "(none)");
     assert.equal(hDisc.promptVars[0]?.OUTPUT_LANGUAGE, "English");
+  });
+
+  it("passes gate1.maxChangedFiles to MAX_CHANGED_FILES in WriteSpecHandler and DecomposeProjectHandler (#401)", async () => {
+    const h = buildHarness({
+      impact: "Low",
+      severity: "Low",
+      overview: "spec",
+      decomposition_summary: "1 task",
+      tasks: [{ title: "child", impact: "Low", severity: "Low" }],
+    });
+    const finiteCfg = h.cfg.normalizeConfig({
+      language: "English",
+      guardrails: {
+        gate1: { maxChangedFiles: 5 },
+        gate2: { maxChangedFiles: 15 },
+      },
+    });
+    const specIssue: IssueContextDto = {
+      repository: REPO,
+      issueNumber: new vo.IssueNumber(401),
+      state: "open",
+      title: "Separate gate file limits",
+      body: "",
+      labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],
+      status: vo.KanbanStatus.Backlog,
+      impact: null,
+      severity: null,
+    };
+    const projectIssue: IssueContextDto = {
+      ...specIssue,
+      issueNumber: new vo.IssueNumber(402),
+      body: "Project body",
+      labels: [new vo.LabelName("AI"), new vo.LabelName("status:project")],
+      status: vo.KanbanStatus.Project,
+    };
+
+    await h.spec.handle({
+      eventAction: "labeled",
+      issue: specIssue,
+      config: finiteCfg,
+    });
+    await h.dec.handle({
+      issue: projectIssue,
+      defaultBranch: new vo.BranchName("develop"),
+      config: finiteCfg,
+    });
+    assert.equal(h.promptVars[0]?.MAX_CHANGED_FILES, "5");
+    assert.equal(h.promptVars[1]?.MAX_CHANGED_FILES, "5");
+
+    const unlimitedCfg = h.cfg.normalizeConfig({
+      language: "English",
+      guardrails: {
+        gate1: { maxChangedFiles: 0 },
+        gate2: { maxChangedFiles: null },
+      },
+    });
+    await h.spec.handle({
+      eventAction: "labeled",
+      issue: specIssue,
+      config: unlimitedCfg,
+    });
+    await h.dec.handle({
+      issue: projectIssue,
+      defaultBranch: new vo.BranchName("develop"),
+      config: unlimitedCfg,
+    });
+    assert.equal(h.promptVars[2]?.MAX_CHANGED_FILES, "unlimited");
+    assert.equal(h.promptVars[3]?.MAX_CHANGED_FILES, "unlimited");
   });
 });

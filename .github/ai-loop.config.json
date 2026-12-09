@@ -39,14 +39,15 @@
     },
     "gate1": {
       "enabled": true,
-      "requireRiskLabels": true
+      "requireRiskLabels": true,
+      "maxChangedFiles": 12
     },
     "gate2": {
       "enabled": true,
       "checkRiskMatrix": true,
-      "checkSpecAlignment": true
+      "checkSpecAlignment": true,
+      "maxChangedFiles": 15
     },
-    "maxChangedFiles": 12,
     "maxChangedLines": 400,
     "maxReviewIterations": 3,
     "autoRebaseOnConflict": true,
