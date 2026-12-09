@@ -104,6 +104,9 @@ export const zhCNMessages: MessageCatalog = {
     `> **父 Project**：#${p}（推荐顺序：Step ${s}/${tot}）\n\n`,
   humanHandledBadge: "👤 人工",
   decomposedSubIssuesHeading: "## 已拆分的子 Issue",
+  decomposeCriticalPathHeading: "### 关键路径",
+  decomposeCriticalPathLine: (path, steps): string => `${path}（${steps} 步）`,
+  decomposeDependsOnNote: (refs): string => ` ／ 依赖：${refs}`,
   decomposedCompleteComment: (cnt, note, sum, list): string =>
     `🗂️ **Project 任务拆分完成（已创建 ${cnt} 个子 Issue）**：\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
   decomposePartialChildrenNote: (refs): string =>

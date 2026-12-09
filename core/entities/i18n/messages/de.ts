@@ -111,6 +111,10 @@ export const deMessages: MessageCatalog = {
     `> **Übergeordnetes Project**: #${p} (Empfohlene Reihenfolge: Schritt ${s}/${tot})\n\n`,
   humanHandledBadge: "👤 Mensch",
   decomposedSubIssuesHeading: "## Aufgeteilte Sub-Issues",
+  decomposeCriticalPathHeading: "### Kritischer Pfad",
+  decomposeCriticalPathLine: (path, steps): string =>
+    `${path} (${steps} Schritt(e))`,
+  decomposeDependsOnNote: (refs): string => ` / Hängt ab von: ${refs}`,
   decomposedCompleteComment: (cnt, note, sum, list): string =>
     `🗂️ **Aufteilung der Project-Aufgaben abgeschlossen (${cnt} Sub-Issue(s) erstellt)**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
   decomposePartialChildrenNote: (refs): string =>

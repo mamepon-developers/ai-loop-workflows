@@ -113,6 +113,10 @@ export const ptMessages: MessageCatalog = {
     `> **Project pai**: #${p} (Ordem recomendada: Etapa ${s}/${tot})\n\n`,
   humanHandledBadge: "👤 Humano",
   decomposedSubIssuesHeading: "## Sub-issues decompostas",
+  decomposeCriticalPathHeading: "### Caminho crítico",
+  decomposeCriticalPathLine: (path, steps): string =>
+    `${path} (${steps} etapa(s))`,
+  decomposeDependsOnNote: (refs): string => ` / Depende de: ${refs}`,
   decomposedCompleteComment: (cnt, note, sum, list): string =>
     `🗂️ **Decomposição de tarefas do Project concluída (${cnt} sub-issue(s) criada(s))**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
   decomposePartialChildrenNote: (refs): string =>

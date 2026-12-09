@@ -105,6 +105,10 @@ export const zhTWMessages: MessageCatalog = {
     `> **上層 Project**：#${p}（建議執行順序：步驟 ${s}/${tot}）\n\n`,
   humanHandledBadge: "👤 人工",
   decomposedSubIssuesHeading: "## 已拆分的子 Issue",
+  decomposeCriticalPathHeading: "### 關鍵路徑",
+  decomposeCriticalPathLine: (path, steps): string =>
+    `${path}（${steps} 步驟）`,
+  decomposeDependsOnNote: (refs): string => ` ／ 前置依賴：${refs}`,
   decomposedCompleteComment: (cnt, note, sum, list): string =>
     `🗂️ **Project 任務拆分完成（已建立 ${cnt} 個子 Issue）**：\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
   decomposePartialChildrenNote: (refs): string =>

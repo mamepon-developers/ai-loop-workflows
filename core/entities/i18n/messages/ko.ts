@@ -108,6 +108,9 @@ export const koMessages: MessageCatalog = {
     `> **상위 Project**: #${p} (권장 착수 순서: Step ${s}/${tot})\n\n`,
   humanHandledBadge: "👤 사람",
   decomposedSubIssuesHeading: "## 분할된 하위 Issue",
+  decomposeCriticalPathHeading: "### 크리티컬 패스",
+  decomposeCriticalPathLine: (path, steps): string => `${path} (${steps}단계)`,
+  decomposeDependsOnNote: (refs): string => ` / 선행: ${refs}`,
   decomposedCompleteComment: (cnt, note, sum, list): string =>
     `🗂️ **Project 작업 분할 완료 (하위 Issue ${cnt}개 생성)**:\n\n${note}\n\n${sum ? `${sum}\n\n` : ""}${list}`,
   decomposePartialChildrenNote: (refs): string =>
