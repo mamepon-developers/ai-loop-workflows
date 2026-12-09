@@ -32,6 +32,8 @@ export interface ClaudeInvocationRequestDto {
   readonly prompt?: string;
   readonly promptFileName?: string;
   readonly variables?: TemplateVariables;
+  /** 利用可能ツールセット（`--tools`）。空文字はツール完全無効化（`--allowedTools` は付与しない）。 */
+  readonly tools?: string;
   readonly allowedTools?: string;
   readonly maxTurns?: number;
   readonly maxBudgetUsd?: number | null;

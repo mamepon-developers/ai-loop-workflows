@@ -242,6 +242,26 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
 
     const repo = c.get<IClaudeRepository>(DI_TYPES.ClaudeRepository);
 
+    await repo.runJson({ prompt: "No tools", tools: "", maxTurns: 1 });
+    assert.deepEqual(recordedArgs[0], [
+      "-p",
+      "No tools",
+      "--tools",
+      "",
+      "--max-turns",
+      "1",
+      "--output-format",
+      "json",
+    ]);
+
+    await repo.runJson({ prompt: "Strict", tools: "Read", maxTurns: 2 });
+    assert.deepEqual(recordedArgs[1]?.slice(2, 6), [
+      "--tools",
+      "Read",
+      "--allowedTools",
+      "Read",
+    ]);
+
     await repo.runJson({
       prompt: "Check JSON",
       allowedTools: "Read",
@@ -249,7 +269,7 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
       model: "  haiku  ",
       effort: " low ",
     });
-    assert.deepEqual(recordedArgs[0], [
+    assert.deepEqual(recordedArgs[2], [
       "-p",
       "Check JSON",
       "--allowedTools",
@@ -271,7 +291,7 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
       model: "   ",
       effort: "",
     });
-    assert.deepEqual(recordedArgs[1], [
+    assert.deepEqual(recordedArgs[3], [
       "-p",
       "Check JSON default",
       "--allowedTools",
@@ -289,7 +309,7 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
       model: "sonnet",
       effort: "high",
     });
-    assert.deepEqual(recordedArgs[2], [
+    assert.deepEqual(recordedArgs[4], [
       "-p",
       "Run agent",
       "--allowedTools",
@@ -307,7 +327,7 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
       allowedTools: "Read,Edit",
       maxTurns: 10,
     });
-    assert.deepEqual(recordedArgs[3], [
+    assert.deepEqual(recordedArgs[5], [
       "-p",
       "Run agent default",
       "--allowedTools",
