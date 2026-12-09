@@ -121,4 +121,35 @@ export const enMessages: MessageCatalog = {
   releaseDeployErrorWaitReason: (log): string =>
     `An issue occurred during Release deployment or smoke verification${log}.`,
   discoveryDefaultFocusAreas: "Entire repository (excluding protected paths)",
+  noFeedbackBody: "(no feedback body)",
+  noDiff: "(no diff)",
+  noLinkedIssue: "(no linked Issue)",
+  noLinkedIssueBody: "(no linked Issue body)",
+  allQualityGatesPassed: "All quality gates passed",
+  implementResumeReviewSection: (pr, fb, diff): string =>
+    `## Review Feedback on Existing PR #${pr} (Resumed from Wait)\nContinuing from the existing PR branch. Address all review feedback below.\n\n${fb}\n\n### Current PR Diff\n\`\`\`diff\n${diff}\n\`\`\``,
+  implementErrorWaitReason: (log): string =>
+    `An issue occurred during autonomous implementation or quality gates${log}.`,
+  gate2CiFailedWaitComment: (pr): string =>
+    `❌ **Gate 2 (PR #${pr} CI quality check) failed — moved to \`Wait\`**: Human review and decision are required.`,
+  gate2DisabledEligibleComment: (pr): string =>
+    `✅ **AI Review Gate: Auto-Release Eligible (Gate 2 diff & risk audit skipped by config)**\n\nPassed CI quality checks and added \`auto-release:eligible\` to PR #${pr}.`,
+  gate2SkipAiHardViolationReason:
+    "Skipped AI judgment due to deterministic verdict (hard guardrail violation confirmed `Wait`).",
+  gate2SkipAiChecksDisabledReason:
+    "Skipped AI judgment due to deterministic verdict (both `gate2.checkRiskMatrix` and `gate2.checkSpecAlignment` are disabled).",
+  reviseHoldWaitReason: (pr, r): string =>
+    `Held automatic revision for PR #${pr}: ${r}`,
+  revisePushedComment: (pr, it, mx): string =>
+    `🔄 **PR #${pr} pushed with review fixes (Round ${it}/${mx})**: Returned status to \`InReview\` for re-audit.`,
+  reviseErrorWaitReason: (pr, log): string =>
+    `An issue occurred while revising PR #${pr}${log}.`,
+  promoteHoldWaitReason: (pr, r, log): string =>
+    `Held auto-merge for PR #${pr}: ${r}${log ? `\n${log.trim()}` : ""}`,
+  promoteDirectMergeFailedNoRebaseReason:
+    "Direct merge failed and automatic rebase is disabled.",
+  promoteAutoRebaseMergedComment: (pr, base): string =>
+    `🔄 **PR #${pr} was automatically rebased onto the latest \`${base}\`, passed quality gates & guardrail re-verification, and was auto-merged**.`,
+  advanceIntegrationPrOpenedComment: (prRef, head, base): string =>
+    `🔀 **Integration PR Created**: Because all sub-issues reached \`Release\`, integration PR ${prRef} (\`${head}\` → \`${base}\`) has been opened. After human review and merge, this Project Issue will automatically close and move to \`Done\`.`,
 };

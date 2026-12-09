@@ -119,4 +119,35 @@ export const jaMessages: MessageCatalog = {
   releaseDeployErrorWaitReason: (log): string =>
     `Release デプロイまたは疎通検証で問題が発生しました${log}。`,
   discoveryDefaultFocusAreas: "リポジトリ全体（保護パスを除く）",
+  noFeedbackBody: "(指摘本文なし)",
+  noDiff: "(差分なし)",
+  noLinkedIssue: "(関連Issueなし)",
+  noLinkedIssueBody: "(関連Issue本文なし)",
+  allQualityGatesPassed: "全品質ゲート通過済み",
+  implementResumeReviewSection: (pr, fb, diff): string =>
+    `## 既存 PR #${pr} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${fb}\n\n### 現在の PR 差分\n\`\`\`diff\n${diff}\n\`\`\``,
+  implementErrorWaitReason: (log): string =>
+    `自動実装または品質ゲートで問題が発生しました${log}。`,
+  gate2CiFailedWaitComment: (pr): string =>
+    `❌ **関門②（PR #${pr} CI 品質検証）に失敗したため \`Wait\` へ移動しました**: 人間の確認・判断をお願いします。`,
+  gate2DisabledEligibleComment: (pr): string =>
+    `✅ **AI Review Gate: Auto-Release Eligible（関門② 差分・リスク監査スキップ設定）**\n\nCI 品質検証を通過し PR #${pr} に \`auto-release:eligible\` を付与しました。`,
+  gate2SkipAiHardViolationReason:
+    "決定論的判定のため AI 判定を省略しました（ハード制約違反により `Wait` が確定）。",
+  gate2SkipAiChecksDisabledReason:
+    "決定論的判定のため AI 判定を省略しました（`gate2.checkRiskMatrix` / `gate2.checkSpecAlignment` がいずれも無効）。",
+  reviseHoldWaitReason: (pr, r): string =>
+    `PR #${pr} の自動手直しを保留しました: ${r}`,
+  revisePushedComment: (pr, it, mx): string =>
+    `🔄 **PR #${pr} のレビュー指摘（Round ${it}/${mx}）を反映して Push しました**: ステータスを \`InReview\` へ戻し再監査を実行します。`,
+  reviseErrorWaitReason: (pr, log): string =>
+    `PR #${pr} のレビュー手直し中に問題が発生しました${log}。`,
+  promoteHoldWaitReason: (pr, r, log): string =>
+    `PR #${pr} の自動マージを保留しました: ${r}${log ? `\n${log}` : ""}`,
+  promoteDirectMergeFailedNoRebaseReason:
+    "直接マージに失敗し、自動リベースが無効です。",
+  promoteAutoRebaseMergedComment: (pr, base): string =>
+    `🔄 **PR #${pr} を \`${base}\` 最新コミットへ自動リベースし、品質ゲート＆ガードレール再検証を通過したため自動マージしました**。`,
+  advanceIntegrationPrOpenedComment: (prRef, head, base): string =>
+    `🔀 **統合 PR を作成しました**: 全子 Issue が \`Release\` に到達したため、統合 PR ${prRef}（\`${head}\` → \`${base}\`）を作成しました。人間のレビュー・マージ後に本 Project Issue は自動でクローズされ \`Done\` へ移動します。`,
 };
