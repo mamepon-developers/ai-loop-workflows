@@ -79,6 +79,18 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     });
   });
 
+  it("configures gate1 (12 files / 400 lines) and gate2 (15 files / 500 lines) in .github/ai-loop.config.json (#425)", () => {
+    const config = loadRepoConfig(
+      join(REPO_ROOT, ".github", "ai-loop.config.json"),
+    );
+    assert.equal(config.guardrails.gate1.maxChangedFiles, 12);
+    assert.equal(config.guardrails.gate1.maxChangedLines, 400);
+    assert.equal(config.guardrails.gate2.maxChangedFiles, 15);
+    assert.equal(config.guardrails.gate2.maxChangedLines, 500);
+    assert.equal(config.guardrails.maxChangedFiles, 15);
+    assert.equal(config.guardrails.maxChangedLines, 500);
+  });
+
   it("enables decorator metadata and core/**/*.ts in tsconfig.json", () => {
     const tsconfig = JSON.parse(
       readFileSync(join(REPO_ROOT, "tsconfig.json"), "utf8"),
