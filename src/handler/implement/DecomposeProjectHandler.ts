@@ -2,11 +2,11 @@ import { inject, injectable } from "inversify";
 import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_READONLY,
+  getMessages,
   PROJECT_DECOMPOSED_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
-import { getMessages } from "../../../core/entities/i18n/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";

@@ -44,6 +44,8 @@ const sanitizeTitle = (raw: string): string =>
 
 const OVERVIEW_HEADING_RE =
   /^##\s+(?:\d+\.\s*)?(?:概要(?:・目的)?|Overview(?:\s*(?:&|and)\s*Purpose)?)\s*$/i;
+const SUB_ISSUES_HEADING_RE =
+  /^##\s+(?:分割された子\s*Issue|Decomposed\s+Sub-issues)\b/i;
 
 export function extractOverview(
   body: string | null | undefined,
@@ -60,6 +62,14 @@ export function extractOverview(
     const rest = lines.slice(h + 1),
       end = rest.findIndex((l) => /^#{1,2}\s/.test(l.trim()));
     sec = (end >= 0 ? rest.slice(0, end) : rest).join("\n");
+  } else {
+    const subIdx = lines.findIndex((l) => SUB_ISSUES_HEADING_RE.test(l.trim()));
+    if (subIdx >= 0) {
+      sec = lines
+        .slice(0, subIdx)
+        .join("\n")
+        .replace(/(?:^|\n)---\s*$/, "");
+    }
   }
   const secLines = sec.split("\n");
   let i = 0;

@@ -1,7 +1,10 @@
 import { inject, injectable } from "inversify";
+import {
+  getMessages,
+  PROJECT_INTEGRATION_PR_LINE_MARKER,
+} from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, ok } from "../../../core/entities/errors/index.ts";
-import { getMessages } from "../../../core/entities/i18n/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -36,7 +39,7 @@ export class AdvanceParentProjectHandler
       locale = ctx.config.locale,
       m = getMessages(locale),
       isPendingBody = (body: string): boolean =>
-        !body.includes("<!-- ai-loop:project-integration-pr -->") ||
+        !body.includes(PROJECT_INTEGRATION_PR_LINE_MARKER) ||
         body.includes(
           this.issuePresenter.formatProjectIntegrationPrLine(null, "ja"),
         ) ||
