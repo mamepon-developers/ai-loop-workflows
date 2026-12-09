@@ -45,4 +45,5 @@ export interface IConfigLogic {
     locale?: SupportedLocale,
   ): PullRequestTemplatesDto;
   buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigDto;
+  buildPromptRepoConfigJson(config: AiLoopConfigDto): string;
 }

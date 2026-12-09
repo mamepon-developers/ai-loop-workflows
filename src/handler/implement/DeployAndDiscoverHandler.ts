@@ -150,9 +150,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
       variables: {
         FOCUS_AREAS:
           config.loop.focusAreas.join(", ") || msg.discoveryDefaultFocusAreas,
-        REPO_CONFIG_JSON: JSON.stringify(
-          this.configLogic.buildPromptConfig(config),
-        ),
+        REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
         RECENT_ISSUES_LIST:
           ctx.recentIssueTitles.map((t) => `- ${t}`).join("\n") || msg.none,
         OUTPUT_LANGUAGE: config.language,

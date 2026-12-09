@@ -58,9 +58,7 @@ type OidcConfigKey =
   | "workspaceId"
   | "audience";
 export type AnthropicModelsConfigDto = Readonly<Record<ClaudeRoleKey, string>>;
-export type AnthropicEffortsConfigDto = Readonly<
-  Partial<Record<ClaudeRoleKey, string>>
->;
+export type AnthropicEffortsConfigDto = Readonly<Record<ClaudeRoleKey, string>>;
 export interface AnthropicConfigDto {
   readonly oidc: Readonly<Record<OidcConfigKey, string>>;
   readonly models: AnthropicModelsConfigDto;

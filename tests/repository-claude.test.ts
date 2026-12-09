@@ -199,7 +199,7 @@ describe("Repository layer (IOidcAuthProvider + IClaudeRepository)", () => {
     assert.throws(() => repo.extractJson(""), /empty output/);
   });
 
-  it("passes --model and --effort in runJson and runAgent only when non-empty (#380)", async () => {
+  it("passes --model and --effort to runJson and runAgent only when non-empty", async () => {
     const recordedArgs: Array<readonly string[]> = [];
 
     @injectable()

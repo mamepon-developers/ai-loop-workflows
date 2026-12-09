@@ -257,10 +257,9 @@ export class ConfigLogic implements IConfigLogic {
     raw?: Readonly<Record<string, unknown>>,
   ): AnthropicEffortsConfigDto {
     const s = rec(raw);
-    const out: Partial<Record<ClaudeRoleKey, string>> = {};
+    const out = {} as Record<ClaudeRoleKey, string>;
     for (const role of CLAUDE_ROLE_KEYS) {
-      const val = typeof s[role] === "string" ? s[role].trim() : "";
-      if (val) out[role] = val;
+      out[role] = typeof s[role] === "string" ? s[role].trim() : "";
     }
     return out;
   }
@@ -353,5 +352,18 @@ export class ConfigLogic implements IConfigLogic {
         focusAreas: config.loop?.focusAreas ?? [],
       },
     };
+  }
+
+  buildPromptRepoConfigJson(config: AiLoopConfigDto): string {
+    const aiLabel =
+      typeof config.aiLabel === "string"
+        ? config.aiLabel
+        : config.aiLabel.getValue();
+    return JSON.stringify({
+      aiLabel,
+      language: config.language,
+      commands: config.commands,
+      guardrails: config.guardrails,
+    });
   }
 }

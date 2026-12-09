@@ -140,9 +140,7 @@ export class RevisePrHandler implements IRevisePrHandler {
               cwd: ctx.cwd,
             })
             .slice(0, 35_000),
-          REPO_CONFIG_JSON: JSON.stringify(
-            this.configLogic.buildPromptConfig(config),
-          ),
+          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,

@@ -106,9 +106,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             undefined,
             locale,
           ),
-          REPO_CONFIG_JSON: JSON.stringify(
-            this.configLogic.buildPromptConfig(config),
-          ),
+          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           OUTPUT_LANGUAGE: config.language,
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
             g.riskMatrix,

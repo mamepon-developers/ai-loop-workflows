@@ -258,22 +258,22 @@ describe("Handler Claude model and effort routing (#381)", () => {
     assert.deepEqual(
       h.calls.map((r) => [r.promptFileName, r.model, r.effort]),
       [
-        ["spec-writer.md", "sonnet", undefined],
-        ["project-decomposer.md", "sonnet", undefined],
-        ["implementer.md", "sonnet", undefined],
-        ["acceptance-checker.md", "haiku", undefined],
-        ["revision-summarizer.md", "haiku", undefined],
-        ["review-judge.md", "sonnet", undefined],
-        ["pr-reviser.md", "sonnet", undefined],
-        ["revision-summarizer.md", "haiku", undefined],
-        ["conflict-resolver.md", "sonnet", undefined],
-        ["issue-discoverer.md", "haiku", undefined],
+        ["spec-writer.md", "sonnet", ""],
+        ["project-decomposer.md", "sonnet", ""],
+        ["implementer.md", "sonnet", ""],
+        ["acceptance-checker.md", "haiku", ""],
+        ["revision-summarizer.md", "haiku", ""],
+        ["review-judge.md", "sonnet", ""],
+        ["pr-reviser.md", "sonnet", ""],
+        ["revision-summarizer.md", "haiku", ""],
+        ["conflict-resolver.md", "sonnet", ""],
+        ["issue-discoverer.md", "haiku", ""],
       ],
     );
 
-    const expectedRepoConfigJson = JSON.stringify(
-      h.c.get<IConfigLogic>(DI_TYPES.ConfigLogic).buildPromptConfig(config),
-    );
+    const expectedRepoConfigJson = h.c
+      .get<IConfigLogic>(DI_TYPES.ConfigLogic)
+      .buildPromptRepoConfigJson(config);
     const repoConfigPrompts = [
       "spec-writer.md",
       "project-decomposer.md",
@@ -320,7 +320,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
       h.calls.map((r) => [r.promptFileName, r.model, r.effort]),
       [
         ["implementer.md", "opus", "high"],
-        ["acceptance-checker.md", "sonnet", undefined],
+        ["acceptance-checker.md", "sonnet", ""],
       ],
     );
 

@@ -246,9 +246,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
             CONFLICTED_FILES_LIST: conflicted
               .map((f) => `- \`${f}\``)
               .join("\n"),
-            REPO_CONFIG_JSON: JSON.stringify(
-              this.configLogic.buildPromptConfig(config),
-            ),
+            REPO_CONFIG_JSON:
+              this.configLogic.buildPromptRepoConfigJson(config),
             OUTPUT_LANGUAGE: config.language,
           },
         });

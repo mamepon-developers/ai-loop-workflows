@@ -174,9 +174,7 @@ export class ImplementHandler implements IImplementHandler {
           ISSUE_BODY: issue.body,
           HUMAN_COMMENTS: humanComments,
           REVIEW_FEEDBACK_SECTION: reviewSection,
-          REPO_CONFIG_JSON: JSON.stringify(
-            this.configLogic.buildPromptConfig(config),
-          ),
+          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
           CMD_BUILD: config.commands.build,

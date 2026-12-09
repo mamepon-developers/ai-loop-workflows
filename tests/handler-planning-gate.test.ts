@@ -60,11 +60,13 @@ const createHarness = (startIssueNum: number) => {
     kanbanSynced: KanbanSyncRequestDto[] = [],
     waitComments: string[] = [],
     gateLabels: boolean[] = [],
-    createdBranches: string[] = [];
+    createdBranches: string[] = [],
+    claudeRequests: Array<Parameters<IClaudeRepository["runJson"]>[0]> = [];
 
   const mockClaude: IClaudeRepository = {
     extractJson: <T>(s: string) => JSON.parse(s) as T,
-    runJson: async <T>() => {
+    runJson: async <T>(req: Parameters<IClaudeRepository["runJson"]>[0]) => {
+      claudeRequests.push(req);
       if (state.failClaude) throw new Error("claude failed");
       return state.nextJson as T;
     },
@@ -180,6 +182,7 @@ const createHarness = (startIssueNum: number) => {
     waitComments,
     gateLabels,
     createdBranches,
+    claudeRequests,
     configLogic: c.get<IConfigLogic>(DI_TYPES.ConfigLogic),
     decomposer: c.get<IDecomposeProjectHandler>(
       DI_TYPES.DecomposeProjectHandler,
@@ -690,5 +693,117 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
 
     assert.equal(kanbanSynced.length, 0);
     for (const req of synced) assert.equal("board" in req, false);
+  });
+
+  it("passes role-specific model/effort and slim REPO_CONFIG_JSON across WriteSpec, DecomposeProject, and EvaluateGate (#376)", async () => {
+    const h = createHarness(500);
+    const defaultConfig = h.configLogic.normalizeConfig({
+      board: { owner: "org", projectNumber: 9 },
+    });
+    const blankIssue: IssueContextDto = {
+      ...h.projIssue,
+      issueNumber: new IssueNumber(501),
+      title: "Spec task",
+      body: "",
+      labels: [new LabelName("AI")],
+      status: null,
+    };
+
+    h.state.nextJson = {
+      impact: "Low",
+      severity: "Low",
+      needs_human_decision: false,
+      overview: "Spec",
+    };
+    await h.writer.handle({
+      issue: blankIssue,
+      config: defaultConfig,
+      eventAction: "labeled",
+    });
+
+    h.state.nextJson = {
+      needs_human_decision: false,
+      tasks: [
+        { title: "Step 1", impact: "Low", severity: "Low", ai_eligible: true },
+      ],
+    };
+    await h.decomposer.handle({
+      issue: h.projIssue,
+      config: defaultConfig,
+      defaultBranch: new BranchName("develop"),
+    });
+
+    h.state.nextJson = {
+      impact: "Low",
+      severity: "Low",
+      spec_aligned: true,
+      reason: "OK",
+    };
+    await h.gate.handle({
+      pullRequest: {
+        repository: h.repo,
+        pullRequestNumber: new PullRequestNumber(550),
+        linkedIssueNumber: new IssueNumber(501),
+        headBranch: new BranchName("feature/issue-501"),
+        baseBranch: new BranchName("develop"),
+        title: "feat",
+        body: "Closes #501",
+        labels: [new LabelName("AI")],
+      },
+      linkedIssue: { ...blankIssue, status: KanbanStatus.InReview },
+      config: defaultConfig,
+      numstatOutput: "2\t1\tsrc/a.ts",
+      rawDiffOutput: "",
+    });
+
+    assert.equal(h.claudeRequests.length, 3);
+    assert.equal(h.claudeRequests[0]?.promptFileName, "spec-writer.md");
+    assert.equal(h.claudeRequests[0]?.model, "sonnet");
+    assert.equal(h.claudeRequests[0]?.effort, "");
+
+    assert.equal(h.claudeRequests[1]?.promptFileName, "project-decomposer.md");
+    assert.equal(h.claudeRequests[1]?.model, "sonnet");
+    assert.equal(h.claudeRequests[1]?.effort, "");
+
+    assert.equal(h.claudeRequests[2]?.promptFileName, "review-judge.md");
+    assert.equal(h.claudeRequests[2]?.model, "sonnet");
+    assert.equal(h.claudeRequests[2]?.effort, "");
+
+    const expectedRepoConfigJson =
+      h.configLogic.buildPromptRepoConfigJson(defaultConfig);
+    for (const req of [h.claudeRequests[0], h.claudeRequests[1]]) {
+      const repoConfigJson = String(req?.variables?.REPO_CONFIG_JSON ?? "");
+      assert.equal(repoConfigJson, expectedRepoConfigJson);
+      const parsed = JSON.parse(repoConfigJson) as Record<string, unknown>;
+      for (const excluded of [
+        "board",
+        "anthropic",
+        "branches",
+        "pullRequest",
+      ]) {
+        assert.equal(excluded in parsed, false);
+      }
+    }
+
+    const customConfig = h.configLogic.normalizeConfig({
+      anthropic: {
+        models: {
+          specWriter: "opus",
+          projectDecomposer: "opus",
+          reviewJudge: "haiku",
+        },
+        efforts: {
+          specWriter: "high",
+          reviewJudge: "low",
+        },
+      },
+    });
+    await h.writer.handle({
+      issue: blankIssue,
+      config: customConfig,
+      eventAction: "labeled",
+    });
+    assert.equal(h.claudeRequests[3]?.model, "opus");
+    assert.equal(h.claudeRequests[3]?.effort, "high");
   });
 });
