@@ -11,6 +11,7 @@ import type { MessageCatalog } from "./MessageCatalog.ts";
 import { enMessages } from "./messages/en.ts";
 import { esMessages } from "./messages/es.ts";
 import { jaMessages } from "./messages/ja.ts";
+import { zhCNMessages } from "./messages/zh-CN.ts";
 import { SECTION_HEADINGS, type SectionHeadingSet } from "./SectionHeadings.ts";
 
 export {
@@ -27,12 +28,14 @@ export {
   type SectionHeadingSet,
   SUPPORTED_LOCALES,
   type SupportedLocale,
+  zhCNMessages,
 };
 
 /** カタログ登録済みのロケール。未登録のロケールは `en` へ代替する。 */
 const LOCALE_CATALOGS: Partial<Record<SupportedLocale, MessageCatalog>> = {
   ja: jaMessages,
   en: enMessages,
+  "zh-CN": zhCNMessages,
   es: esMessages,
 };
 
