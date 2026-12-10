@@ -69,8 +69,16 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
     filePath: string,
     globs: readonly string[],
   ): readonly string[] {
-    const clean = filePath.replace(/^\/+/, "");
-    return globs.filter((g) => this.globToRegExp(g).test(clean));
+    const stack: string[] = [];
+    for (const seg of filePath.replace(/\\/g, "/").split("/")) {
+      if (seg === "" || seg === ".") continue;
+      if (seg === "..") stack.pop();
+      else stack.push(seg);
+    }
+    const clean = stack.join("/").toLowerCase();
+    return globs.filter((g) =>
+      new RegExp(this.globToRegExp(g).source, "i").test(clean),
+    );
   }
 
   parseNumstat(numstatOutput: string): readonly DiffFileStatDto[] {
