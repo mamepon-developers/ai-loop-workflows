@@ -702,7 +702,7 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 
 ### Step 2. プロダクト用の設定（3ファイル）
 
-- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: **`orchestratorRepo`（エンジンのリポジトリ。テンプレートは仮値 `<orchestrator-owner>/toheros` なので、公開エンジンを使う場合は `mamepon-developers/toheros`、private fork の場合は fork の `owner/repo` に必ず書き換えてください。仮値のままだと各ワークフローの `resolve-config` ジョブが失敗します）**、`board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
+- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: **`orchestratorRepo`（エンジンのリポジトリ。テンプレートは仮値 `<orchestrator-owner>/toheros` なので、公開エンジンを使う場合は `mamepon-developers/toheros`、private fork の場合は fork の `owner/repo` に必ず書き換えてください。仮値のままだと各ワークフローの `resolve-config` ジョブが失敗します。キー自体を省略した場合は `mamepon-developers/toheros` が使われます）**、`board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
 - **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守らせる開発ルールを記述します。
 - **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認や `/health` 疎通チェックなど）を記述します。終了コードが 0 以外になると対象 Issue が `Wait` に退避します。
 

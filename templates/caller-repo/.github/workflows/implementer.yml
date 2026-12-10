@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - id: read
         run: |
-          repo="$(jq -r '.orchestratorRepo // empty' .github/toheros.config.json)"
+          repo="$(jq -r '.orchestratorRepo // "mamepon-developers/toheros"' .github/toheros.config.json)"
           if ! [[ "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
             echo "::error::.github/toheros.config.json の orchestratorRepo (owner/repo) が未設定または不正です"
             exit 1
