@@ -62,12 +62,12 @@ flowchart LR
         Claude["🧠 Claude OIDC"]
     end
 
-    Human -->|"1 Issue 起票<br/>3 仕様承認<br/>7 人間レビュー<br/>11 統合 PR マージ・完了"| Repo
-    Repo -->|"workflow_call<br/>2 仕様作成 / 4 実装 / 6 差分監査 (Gate 2)<br/>8 マージ / 9 スモークテストとクローズ"| Engine
-    Repo <-->|"PR/ Labels<br/>0 Project 分割 / 5 PR 作成<br/>10 統合 PR 作成"| Bot
-    Bot -->|"GraphQL<br/>0〜11 ステータス更新"| Board
-    Bot -.->|"Review Request<br/>7 人間レビュー / 11 統合 PR マージ・完了"| Human
-    Repo -->|"OIDC JWT<br/>0 Project 分割 / 2 仕様作成 / 4 実装"| Claude
+    Human -->|"Issue/ Review / Close"| Repo
+    Repo -->|"workflow_call"| Engine
+    Repo <-->|"PR/ Labels"| Bot
+    Bot -->|"GraphQL"| Board
+    Bot -.->|"Review Request"| Human
+    Repo -->|"OIDC JWT"| Claude
 ```
 
 | 登場するもの | 置き場所 | 役割 |
@@ -91,15 +91,15 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PRJ["Project"] -->|"🤖 AI付与で子Issue分割"| B["Backlog"]
-    B -->|"👤 AI + status:ready"| RD["Ready"]
-    RD -->|"🤖領域"| IP["InProgress"]
-    IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
-    IR -->|"👤 Request changes"| IP
-    IR -->|"👤 Approve"| REL["Release (タスク完了)"]
-    PRJ -->|"🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
-    IPR -->|"👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
-    REL -.->|"↺ 次Issue起票"| B
+    PRJ["Project"] -->|"0 Project 分割<br/>🤖 AI付与で子Issue分割"| B["Backlog"]
+    B -->|"3 仕様承認<br/>👤 AI + status:ready"| RD["Ready"]
+    RD -->|"4 実装<br/>🤖領域"| IP["InProgress"]
+    IP -->|"5 PR 作成 / 6 差分監査 (Gate 2)<br/>🤖 PR作成 / 修正Push"| IR["InReview"]
+    IR -->|"7 人間レビュー<br/>👤 Request changes"| IP
+    IR -->|"7 人間レビュー<br/>8 マージ / 9 スモークテストとクローズ<br/>👤 Approve"| REL["Release (タスク完了)"]
+    PRJ -->|"10 統合 PR 作成<br/>🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
+    IPR -->|"11 統合 PR マージ・完了<br/>👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
+    REL -.->|"1 Issue 起票 / 2 仕様作成<br/>↺ 次Issue起票"| B
 
     PRJ -.->|"⚠️ 要判断"| W["Wait"]
     RD -.->|"⚠️ 要判断 / 人間領域"| W
