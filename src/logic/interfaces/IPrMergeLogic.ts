@@ -1,6 +1,7 @@
 import type {
   LoopConfigDto,
   ReleasePromotionDecisionDto,
+  RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
@@ -54,7 +55,51 @@ export type DiscoveryQuotaDecisionDto = {
   readonly shouldDiscover: boolean;
   readonly reason: string;
 };
+export type Gate3ReasonCode =
+  | "ok"
+  | "disabled"
+  | "missing_ai_label"
+  | "missing_eligible_label"
+  | "blocked_label"
+  | "wait_label"
+  | "missing_risk_labels"
+  | "risk_not_allowed"
+  | "too_many_files"
+  | "too_many_lines"
+  | "protected_path_changed"
+  | "ci_not_success"
+  | "not_mergeable"
+  | "dirty"
+  | "unresolved_review_comments"
+  | "parent_project_pr";
+export type Gate3AutoMergeInputDto = {
+  readonly gate3: {
+    readonly enabled?: boolean;
+    readonly riskMatrix?: RiskMatrixDto;
+    /** 0 は無制限 */
+    readonly maxChangedFiles?: number;
+    /** 0 は無制限 */
+    readonly maxChangedLines?: number;
+  };
+  readonly prLabels: readonly (LabelName | string)[];
+  readonly changedFiles: number;
+  readonly changedLines: number;
+  readonly protectedPathChanged: boolean;
+  readonly mergeable: boolean | null;
+  readonly mergeableState?: string | null;
+  readonly ciSucceeded: boolean;
+  readonly unresolvedReviewComments: number;
+  readonly isParentProjectPr: boolean;
+  readonly aiLabel?: LabelName | string;
+};
+export type Gate3AutoMergeDecisionDto = {
+  readonly shouldMerge: boolean;
+  readonly reasonCode: Gate3ReasonCode;
+};
 export interface IPrMergeLogic {
+  evaluateGate3AutoMerge(
+    input: Gate3AutoMergeInputDto,
+  ): Gate3AutoMergeDecisionDto;
   extractLinkedIssueNumber(
     text?: string | null,
     issueKeyPrefix?: string,
