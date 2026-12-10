@@ -367,6 +367,38 @@ The actual diff is inspected, and if any of the following applies, the PR gets `
 | **The risk turned out to be high on re-review of the diff** (the AI re-evaluates `Impact × Severity` from the actual diff and judges it with the risk table) | Enabled (`checkRiskMatrix`) | `false` |
 | **Deviates from the Issue's spec** | Enabled (`checkSpecAlignment`) | `false` |
 
+#### Check 3: Auto-merge (`guardrails.gate3`)
+
+An **opt-in** mechanism that automatically squash-merges a PR that passed Check 2 (`auto-release:eligible`) without waiting for a human Approve. **It is disabled by default (`enabled: false`).**
+
+| Setting key | Default | Description |
+| :--- | :--- | :--- |
+| `gate3.enabled` | `false` | Set to `true` to enable auto-merge |
+| `gate3.riskMatrix` | Only `Low × Low` allowed | The `Impact × Severity` cells allowed for auto-merge. A stricter table, independent of `gate1` / `gate2` |
+| `gate3.maxChangedFiles` | `12` | Upper limit on changed files (`null` or `0` means unlimited) |
+| `gate3.maxChangedLines` | `400` | Upper limit on changed lines (additions + deletions) (`null` or `0` means unlimited) |
+
+**Trigger**: A separate workflow, `auto-merge-gate3.yml` (`reusable-auto-merge-gate3.yml`), starts when the `auto-release:eligible` label is added (`labeled`) to a PR.
+
+**Required conditions for auto-merge** (merged only if all are met):
+
+- `gate3.enabled: true`, the PR has the `AI` and `auto-release:eligible` labels, and does not have `auto-release:blocked`
+- No `status:wait` (`Wait`) label
+- The PR's `Impact` / `Severity` is allowed by `gate3.riskMatrix`
+- Changed files and lines are within `gate3.maxChangedFiles` / `gate3.maxChangedLines`
+- No changes to `protectedGlobs` (protected paths)
+- CI has succeeded
+- No conflicts (mergeable)
+- No unresolved review comments
+- Not a parent `Project` integration PR (parent integration PRs are excluded from auto-merge)
+
+**Notes**:
+
+- **Opt-in**: It is disabled by default, so operation stays as before until you enable it.
+- **Protected paths excluded**: A PR that changes files matching `protectedGlobs` is not auto-merged.
+- **Waits for human Approve when not allowed**: If the conditions are not met, the PR is not merged and waits for a human Approve as before.
+- **Existing Approve path unchanged**: Merging by `approve-release.yml` when a human approves is unchanged.
+
 ### Reliability, safety, and performance
 
 | Category | Item | Description |
@@ -1044,6 +1076,17 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
       "checkSpecAlignment": true, // boolean (default: true) — whether to check for deviation from the Issue's spec
       "maxChangedFiles": 15,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
       "maxChangedLines": 500      // number | null (default: 400) — the limit on changed lines (added + deleted) in the actual diff (null / 0 means unlimited; when unspecified, falls back to the legacy key guardrails.maxChangedLines)
+    },
+    // Check 3 (auto-merge; disabled by default)
+    "gate3": {
+      "enabled": false,           // boolean (default: false) — whether to use auto-merge (opt-in)
+      "riskMatrix": {             // Impact × Severity allowed for auto-merge (default: Low × Low only)
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 12,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
+      "maxChangedLines": 400      // number | null (default: 400) — changed line count limit for auto-merge (null / 0 means unlimited)
     },
     // number | null (default: 12) — legacy key for compatibility (the fallback when maxChangedFiles is unspecified in gate2 / gate1; an invalid value is treated as unspecified)
     // "maxChangedFiles": 12,
