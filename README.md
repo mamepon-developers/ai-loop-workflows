@@ -25,16 +25,11 @@ Issueにラベルを付けるだけでAIが、実装 → PR 作成 → 修正 �
 
 ---
 
+The English-language README.en.md is automatically translated from README.md.
+
 [English](README.en.md)
 
-### README の自動翻訳について
-
-英語版 `README.en.md` は、`README.md` から自動翻訳されます。
-
-- **対象ブランチ**: `develop` への push を契機に翻訳ステージが起動します。
-- **変更行のみ再翻訳**: `README.md` の差分（変更された行範囲）に対応する箇所だけを再翻訳し、それ以外の英語版の内容は維持します。
-- **bot の直接コミット**: 翻訳結果は `github-actions[bot]` が `develop` に直接コミットします。コミットメッセージには `[skip ci]` を付与し、bot のコミットが再度ワークフローを起動する無限ループを防ぎます。
-- **保護ブランチの場合**: `develop` にブランチ保護（PR 必須など）が設定されていると bot の直接 push が拒否されます。その場合は、リポジトリの Settings → Branches（または Rulesets）で `develop` のルールに、`github-actions[bot]`（GitHub App を使っている場合はその App）を「Allow specified actors to bypass required pull requests」（バイパス許可リスト）に追加してください。
+---
 
 ## 目次
 
@@ -84,7 +79,7 @@ flowchart LR
 | 登場するもの | 置き場所 | 役割 |
 | :--- | :--- | :--- |
 | **このリポジトリ** | Public | ワークフロー本体・TypeScript コード・プロンプト・テンプレートを保持します。Public のため、別 Org の Private リポジトリからもトークンなしで呼び出せます。 |
-| **プロダクトのリポジトリ** | Private / Public | 呼び出し用のワークフロー（8本）と設定ファイル `.github/ai-loop.config.json` を配置するだけです。 |
+| **プロダクトのリポジトリ** | Private / Public | 呼び出し用のワークフロー（8本）と設定ファイル `.github/toheros.config.json` を配置するだけです。 |
 | **カンバン（GitHub Projects v2）** | Organization | プロダクト側の Org に作成します。Org 所有にすることで GitHub App の権限のみで更新でき、個人の PAT が不要になります。 |
 | **GitHub App（Bot）** | プロダクト側の Org | AI 操作を行う Bot アカウントです。ジョブごとに1時間有効なトークンを発行し、PR やコミットが Bot 名義になるため**人が自分で PR を Approve できます**。 |
 | **Anthropic（OIDC 認証）** | Anthropic Console | GitHub Actions の一時トークンを Anthropic 側で検証して認証情報を発行する仕組みです。固定 API キーの管理やローテーションが不要になります。 |
@@ -325,7 +320,7 @@ block-beta
 
 ### 安全のための仕組み（2段階ガードレール）
 
-AI が危険な変更をそのままマージしないよう、**実装開始前（チェック①）** と **PR 作成後（チェック②）** の2段階で検査します。すべてのチェックは `.github/ai-loop.config.json` の `guardrails` で調整・無効化できます。
+AI が危険な変更をそのままマージしないよう、**実装開始前（チェック①）** と **PR 作成後（チェック②）** の2段階で検査します。すべてのチェックは `.github/toheros.config.json` の `guardrails` で調整・無効化できます。
 
 チェック①・②だけを切り出した判定フローは次のとおりです。
 
@@ -385,7 +380,7 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 | 安全性（認証・権限） | **トークンの最小権限化** | GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests、およびカンバン利用時のみ Organization Projects）だけで発行します。App のインストールも `Only select repositories` で対象リポジトリに限定します（[Step 4](#step-4-github-appbotの準備)）。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。 |
 | 安全性（実行環境） | **デプロイ時の秘密情報の扱い** | smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。 |
 | 安全性（改ざん防止） | **エンジン参照の固定** | スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。 |
-| 安全性（改ざん防止） | **保護領域とガードレール設定の改ざん防止** | `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `ai-loop.config.json` を読み込みます（取得できない場合は安全側の既定値）。 |
+| 安全性（改ざん防止） | **保護領域とガードレール設定の改ざん防止** | `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `toheros.config.json` を読み込みます（取得できない場合は安全側の既定値）。 |
 
 > [!WARNING]
 > AI エージェントは GitHub ホストランナー上で、エンジン本体と同じ OS ユーザーとして動きます。そのため、上記の対策だけではシークレットを完全には隔離できません（親プロセスの `/proc/<pid>/environ` を読む等の経路が残ります）。Public リポジトリでは、`develop` のブランチ保護（書き込み権限者の承認を必須にし、App にバイパスさせない）と、GitHub App の `workflows` 権限を付与しない設定も併せて行ってください。
@@ -404,7 +399,7 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 ### 1. GitHub Projects v2（カンバン）標準 Workflows でやるべき機能
 
-リポジトリ固有の設定（`.github/ai-loop.config.json`）やラベル体系を参照する必要がない、カンバンへの初期登録と初期ステータス配置だけを担います。
+リポジトリ固有の設定（`.github/toheros.config.json`）やラベル体系を参照する必要がない、カンバンへの初期登録と初期ステータス配置だけを担います。
 
 | トリガー | ビルトイン Workflow 名 | 設定 | 処理内容・責務（OFF の場合は無効化理由） |
 | :--- | :--- | :---: | :--- |
@@ -463,14 +458,14 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 - **ビルド不要の直接実行**: TypeScript は `tsx`（InversifyJS デコレータ対応）で直接実行するため、事前トランスパイルは不要です。
 - **Core と6レイヤーの分離**: 独立した `core/`（VO・DTO・定数・エラー／結果型・共通ユーティリティ）と、`src/` 配下の 6 レイヤー（`router` / `handler` / `presenter` / `client` / `repository` / `logic`）＋起動シム `stages/` で構成されています。
-- **ドッグフーディング構成**: このリポジトリ自身にも呼び出し用ワークフロー（8本）・`.github/ai-loop.config.json`・`CLAUDE.md` を配置しており、`.github/workflows/` 内で `reusable-*.yml` と呼び出し用 `*.yml` が共存しています。
+- **ドッグフーディング構成**: このリポジトリ自身にも呼び出し用ワークフロー（8本）・`.github/toheros.config.json`・`CLAUDE.md` を配置しており、`.github/workflows/` 内で `reusable-*.yml` と呼び出し用 `*.yml` が共存しています。
 
 ### ディレクトリツリー
 
 ```text
 toheros/
 ├── .github/
-│   ├── ai-loop.config.json            # このリポジトリ自身のドッグフーディング設定
+│   ├── toheros.config.json            # このリポジトリ自身のドッグフーディング設定
 │   ├── scripts/                       # このリポジトリ自身のラベル・カンバン・スモークテスト
 │   ├── ISSUE_TEMPLATE/                # このリポジトリ自身の Issueテンプレート
 │   └── workflows/                     # 再利用ワークフロー（8本）＋ 自己呼び出し用（8本）＋ CI（3本）
@@ -536,7 +531,7 @@ toheros/
 │   │   └── pull-request/project-body.md
 │   └── caller-repo/                   # プロダクト側にコピーするファイル一式
 │       ├── .github/ISSUE_TEMPLATE/    # Issueテンプレート
-│       ├── .github/ai-loop.config.json
+│       ├── .github/toheros.config.json
 │       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（8本）
 │       ├── .github/scripts/setup-board.sh   # カンバン作成（8ステータス）
 │       ├── .github/scripts/setup-labels.sh  # ラベル作成（19個）
@@ -673,7 +668,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | `.github/workflows/approve-release.yml` | PR を Approve |
 | `.github/workflows/deploy-and-loop.yml` | デフォルトブランチへの push・手動実行（`discover_only` で次の Issue 起票のみ） |
 | `.github/ISSUE_TEMPLATE/{task-spec.md,config.yml}` | Issue テンプレート |
-| `.github/ai-loop.config.json` / `.github/scripts/*.sh` / `CLAUDE.md` | 設定・初期構築／スモークテスト用スクリプト・開発ルール |
+| `.github/toheros.config.json` / `.github/scripts/*.sh` / `CLAUDE.md` | 設定・初期構築／スモークテスト用スクリプト・開発ルール |
 
 > [!NOTE]
 > - デフォルトブランチが `develop` 以外（`main` など）の場合は、`deploy-and-loop.yml` の `on.push.branches: [develop]` を書き換えてください。
@@ -682,9 +677,32 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 > [!IMPORTANT]
 > スターターワークフローは、エンジンを **リリースタグ（例: `v1.0.0`）で固定** して呼び出します（`uses: ...@v1.0.0` と `orchestrator-ref: "v1.0.0"`）。可変ブランチ（`develop`）を参照すると、エンジン側の変更が導入先のシークレット付きで即座に実行されてしまうためです。より厳密にするなら、タグの代わりに **コミット SHA（40桁）** で固定してください。更新するときは、`uses:` の `@ref` と `orchestrator-ref` を必ず同じ値に揃えてください。`orchestrator-ref` が可変ブランチだと、ワークフローのログに警告が出ます。
 
+### プライベート運用（orchestrator-repo と `uses:` の置換）
+
+導入先とエンジンの公開範囲により、次の 3 パターンがあります。
+
+| パターン | 構成 | 必要な対応 |
+| :--- | :--- | :--- |
+| (a) 導入先のみ private | エンジンは公開の `mamepon-developers/toheros` をそのまま利用 | 追加対応は不要です（`uses:` / `orchestrator-repo` は既定のまま）。 |
+| (b) エンジンを private fork | 導入先は public、エンジンは自組織の private fork | `uses:` と `orchestrator-repo` を fork に置換し、fork 側の Actions アクセス許可を設定します。 |
+| (c) 両方 private | 導入先もエンジンも private | (b) と同じ置換・許可設定を行います。 |
+
+**`orchestrator-repo` の渡し方**: `orchestrator-repo` はエンジンを checkout するために **checkout 前に必要な値** で、エンジン側の設定ローダーでは読めないため、caller 側で先に解決します。値は設定ファイルの `orchestratorRepo`（既定 `mamepon-developers/toheros`）に書きます。各 caller ワークフローは先頭の `resolve-config` ジョブでデフォルトブランチの設定ファイルからこの値を読み、`with: orchestrator-repo:` に渡します（PR 側で書き換えられないよう、PR ブランチの設定は参照しません）。
+
+**`uses:` の置換**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` は `${{ }}` で変数化できません。private fork を使う場合は、導入先ごとに次の 8 ファイルの `uses:` と `orchestrator-repo` を置換してください（`@ref` と `orchestrator-ref` は同じ値に揃えます）。
+
+- `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml`（いずれも `.github/workflows/` 配下）
+
+```bash
+# 例: <your-org>/toheros-private に置換する
+sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workflows/*.yml
+```
+
+**Actions アクセス許可**: private なエンジン fork 側で **Settings → Actions → General → Access** を開き、「Accessible from repositories in the organization（または user）」を選んで導入先リポジトリからの reusable workflow 呼び出しを許可してください。
+
 ### Step 2. プロダクト用の設定（3ファイル）
 
-- **`.github/ai-loop.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: `board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
+- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: **`orchestratorRepo`（エンジンのリポジトリ。テンプレートは仮値 `<orchestrator-owner>/toheros` なので、公開エンジンを使う場合は `mamepon-developers/toheros`、private fork の場合は fork の `owner/repo` に必ず書き換えてください。仮値のままだと各ワークフローの `resolve-config` ジョブが失敗します。キー自体を省略した場合は `mamepon-developers/toheros` が使われます）**、`board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
 - **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守らせる開発ルールを記述します。
 - **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認や `/health` 疎通チェックなど）を記述します。終了コードが 0 以外になると対象 Issue が `Wait` に退避します。
 
@@ -712,7 +730,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 bash .github/scripts/setup-board.sh --check-workflows <product-org>/<product-repo>
 ```
 
-- **`board.projectNumber` の記録**: `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を `.github/ai-loop.config.json` の `board.projectNumber` に記載します（`null` でも自動検出しますが、Org 内に複数カンバンがある場合は固定が確実です。1 以上の整数または `"3"` のような正の整数文字列のみ有効で、それ以外は `null` 扱いになります）。
+- **`board.projectNumber` の記録**: `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を `.github/toheros.config.json` の `board.projectNumber` に記載します（`null` でも自動検出しますが、Org 内に複数カンバンがある場合は固定が確実です。1 以上の整数または `"3"` のような正の整数文字列のみ有効で、それ以外は `null` 扱いになります）。
 - **Board ビューの自動作成**: Status 列で並ぶ **Board レイアウトのビュー（既定名 `Kanban`、環境変数 `BOARD_VIEW_NAME` で変更可）** を REST API で自動作成します（既存があればスキップ、権限不足等で未作成の場合は警告を出して正常終了するため **"+ New view" → "Board"** で手動追加してください）。
 
 #### スクリプトの自動化範囲と Web UI での手動設定範囲
@@ -756,7 +774,7 @@ bash .github/scripts/setup-board.sh --check-workflows <product-org>/<product-rep
 
 | ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
-| `AI` | `#7057ff` | 👤🤖 | 👤 仕様確認後に付与。🤖 子 Issue 起票時（`project-decomposer.yml`）・PR 作成時（`implementer.yml`）・改善 Issue 起票時（`deploy-and-loop.yml`） | AI に任せる Issue に付ける（`.github/ai-loop.config.json` の `aiLabel` で変更可） |
+| `AI` | `#7057ff` | 👤🤖 | 👤 仕様確認後に付与。🤖 子 Issue 起票時（`project-decomposer.yml`）・PR 作成時（`implementer.yml`）・改善 Issue 起票時（`deploy-and-loop.yml`） | AI に任せる Issue に付ける（`.github/toheros.config.json` の `aiLabel` で変更可） |
 
 ##### ステータス（1つだけ）
 
@@ -809,7 +827,7 @@ AI 操作用の Bot アカウントを、**プロダクト側の Organization** 
 > 新規作成は不要です。`https://github.com/organizations/<product-org>/settings/installations` から既存 App の **Configure > Repository access** に対象リポジトリを追加するだけで、同じ `GH_APP_ID` と `.pem` 秘密鍵を使い回せます。
 
 1. **`https://github.com/organizations/<product-org>/settings/apps/new`** を開き、基本情報を入力します。
-   - **GitHub App name**: 一意な任意の名前（例: `<product>-ai-loop`。PR には `<product>-ai-loop[bot]` と表示されます）
+   - **GitHub App name**: 一意な任意の名前（例: `<product>-toheros`。PR には `<product>-toheros[bot]` と表示されます）
    - **Homepage URL**: `https://github.com/<product-org>/<product-repo>`
    - **Webhook**: **`Active` のチェックを外す**（イベントは GitHub Actions で受け取るため不要）
 2. 権限（Permissions）を最小権限で設定して作成します。必要なのは次の表の権限だけです。
@@ -885,7 +903,7 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイも実行したい場合 |
 | `DEPLOY_SSH_KNOWN_HOSTS` | 任意（SSH デプロイ時は推奨） | デプロイ先のホスト鍵（`ssh-keyscan -H <host>` の出力などを確認したもの）。設定するとホスト鍵を厳密に検証します（未設定時は初回接続を信頼する `accept-new` になり、警告が出ます） |
-| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT（`repo` + `project`）を使う場合。可能なら **Fine-grained PAT** で対象リポジトリだけに限定してください |
+| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
 | `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要） |
 
 <details>
@@ -929,7 +947,8 @@ gh secret list   --repo "$TARGET_REPO"
 個人アカウントのカンバン（`users/<username>/projects/<N>`）には GitHub App 権限を付与できないため、**自動化専用の GitHub アカウント**を用意して PAT で運用します。
 
 1. 自動化専用の GitHub アカウントを作成し、対象リポジトリの **Collaborators** とカンバンの **Manage access（Write）** に招待する。
-2. そのアカウントで `repo` と `project` 権限を持つ Personal Access Token（Classic）を発行する。
+2. そのアカウントで **Fine-grained PAT（対象リポジトリ限定・最小権限）** を発行する。Repository access は `Only select repositories` で対象リポジトリだけを選び、権限は Contents / Issues / Pull requests（Read and write）と、カンバン利用時の Projects（Read and write）に絞ります（GitHub App の最小権限と同じ範囲）。
+   - **Classic PAT や全リポジトリ対象の PAT など、リポジトリ横断の権限を持つ PAT は使わないでください**（漏えい時に無関係なリポジトリまで操作される恐れがあります）。
 3. `GH_APP_ID` / `GH_APP_PRIVATE_KEY` の代わりに Secret **`PROJECT_PAT`** へ登録する（ワークフローの書き換えは不要）。
 
 </details>
@@ -938,13 +957,16 @@ gh secret list   --repo "$TARGET_REPO"
 
 ## 8. 設定リファレンス
 
-`.github/ai-loop.config.json` の設定一覧です。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます。
+`.github/toheros.config.json` の設定一覧です。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます。
 
 > [!NOTE]
-> 実際の `.github/ai-loop.config.json` は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) を参照してください。
+> 実際の設定ファイル `.github/toheros.config.json`（旧名 `.github/toheros.config.json` も後方互換で読み込まれます）は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/toheros.config.json`](./templates/caller-repo/.github/toheros.config.json) を参照してください。
 
 ```jsonc
 {
+  // string (必須。テンプレートは仮値 "<orchestrator-owner>/toheros") — エンジンのリポジトリ（owner/repo）。caller の resolve-config ジョブがデフォルトブランチのこの値を読む
+  "orchestratorRepo": "mamepon-developers/toheros",
+
   // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
 
@@ -1133,11 +1155,11 @@ gh secret list   --repo "$TARGET_REPO"
   "pullRequest": {
     "issue": {
       "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
-      "bodyTemplatePath": ".github/ai-loop/pr-body.md"
+      "bodyTemplatePath": ".github/toheros/pr-body.md"
     },
     "projectIntegration": {
       "titleTemplate": "Project #{{ISSUE_NUMBER}}: {{ISSUE_TITLE}}",
-      "bodyTemplatePath": ".github/ai-loop/project-pr-body.md"
+      "bodyTemplatePath": ".github/toheros/project-pr-body.md"
     }
   }
 }
@@ -1147,7 +1169,7 @@ gh secret list   --repo "$TARGET_REPO"
 
 #### カスタム本文テンプレートの配置とフォールバック
 
-- **相対パス指定**: `bodyTemplatePath` には導入先リポジトリのルートからの相対パス（例: `.github/ai-loop/pr-body.md`）を指定し、プレースホルダーを含む Markdown を配置します。
+- **相対パス指定**: `bodyTemplatePath` には導入先リポジトリのルートからの相対パス（例: `.github/toheros/pr-body.md`）を指定し、プレースホルダーを含む Markdown を配置します。
 - **安全なフォールバック**: 絶対パス、`..` を含むパス、リポジトリ外へのシンボリックリンク、未存在・読み込み失敗時はエラーで停止せず、警告を出して内蔵テンプレート（`templates/github/pull-request/body.md` / `project-body.md`）を使用します。
 - **Issue 参照の自動補完**: 本文に関連 Issue 参照が含まれない場合は先頭に自動付与されるため（実装 PR は `Refs #<番号>`、統合 PR は `Closes #<親Project番号>`）、カスタムテンプレートでもチェック②や親 Project クローズが正常に動作します。
 
@@ -1164,7 +1186,7 @@ gh secret list   --repo "$TARGET_REPO"
 
 ### 多言語化（i18n: `language` と `locale`）
 
-Issue / PR 本文テンプレート、エンジンが投稿する進行・保留・監査コメント、および Claude の自然文応答言語は、`.github/ai-loop.config.json` の統合キー `language` 1つで制御できます（スターター設定は `"language": "ja"`）。
+Issue / PR 本文テンプレート、エンジンが投稿する進行・保留・監査コメント、および Claude の自然文応答言語は、`.github/toheros.config.json` の統合キー `language` 1つで制御できます（スターター設定は `"language": "ja"`）。
 
 | 正規値 | `{{OUTPUT_LANGUAGE}}` | 主な別名 |
 | :--- | :--- | :--- |
@@ -1189,7 +1211,7 @@ Issue / PR 本文テンプレート、エンジンが投稿する進行・保留
 
 ## 9. このリポジトリの開発
 
-このリポジトリ（`mamepon-developers/toheros`）自身も、自分自身のワークフローとカンバンで自律運用（ドッグフーディング）しています。実運用設定の例として [`.github/ai-loop.config.json`](./.github/ai-loop.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます。
+このリポジトリ（`mamepon-developers/toheros`）自身も、自分自身のワークフローとカンバンで自律運用（ドッグフーディング）しています。実運用設定の例として [`.github/toheros.config.json`](./.github/toheros.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます。
 
 ```bash
 pnpm install --frozen-lockfile                        # 依存パッケージのインストール

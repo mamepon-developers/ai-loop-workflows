@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const zhCNMessages: MessageCatalog = {
@@ -127,8 +128,8 @@ export const zhCNMessages: MessageCatalog = {
     `## 现有 PR #${pr} 的审查反馈（从 Wait 恢复）\n在现有 PR 分支上继续工作。请处理以下所有审查反馈。\n\n${fb}\n\n### 当前 PR 差异\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自主实现或质量门禁过程中发生问题${log}。`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2（PR #${pr} 的 CI 质量检查）失败，已移至 \`Wait\`**：需要人工审查和判断。`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2（PR #${pr} 的 CI 质量检查）失败，已移至 \`Wait\`**：需要人工审查和判断。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI 审查门禁：可自动发布（根据配置跳过了 Gate 2 差异与风险审计）**\n\n已通过 CI 质量检查，并为 PR #${pr} 添加了 \`auto-release:eligible\`。`,
   gate2SkipAiHardViolationReason:

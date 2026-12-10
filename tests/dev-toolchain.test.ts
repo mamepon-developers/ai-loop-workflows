@@ -120,11 +120,11 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
     }
   });
 
-  it("uses pnpm commands and disables lint in .github/ai-loop.config.json", () => {
+  it("uses pnpm commands and disables lint in .github/toheros.config.json", () => {
     const config = readJson<{
       packageManager?: string;
       commands?: Record<string, string>;
-    }>(".github", "ai-loop.config.json");
+    }>(".github", "toheros.config.json");
 
     assert.match(String(config.packageManager), /^pnpm(@|$)/);
     assert.match(String(config.commands?.install), /^pnpm install\b/);

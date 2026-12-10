@@ -83,7 +83,7 @@ describe("スターター設定と README の統合キー記載", () => {
           "templates",
           "caller-repo",
           ".github",
-          "ai-loop.config.json",
+          "toheros.config.json",
         ),
         "utf8",
       ),

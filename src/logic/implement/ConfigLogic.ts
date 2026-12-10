@@ -50,6 +50,13 @@ export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = {
   High: { Low: false, Medium: false, High: false },
 };
 
+/** Gate 3 専用の既定リスクマトリクス（Low×Low のみ許可）。 */
+export const DEFAULT_GATE3_RISK_MATRIX_DTO: RiskMatrixDto = {
+  Low: { Low: true, Medium: false, High: false },
+  Medium: { Low: false, Medium: false, High: false },
+  High: { Low: false, Medium: false, High: false },
+};
+
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 const rec = (v: unknown): Readonly<Record<string, unknown>> =>
@@ -89,6 +96,11 @@ const parseMaxLimit = (
   return n !== undefined && n >= 0
     ? { valid: true, value: n === 0 ? null : n }
     : { valid: false };
+};
+// 0 は無制限（null）、不正値（文字列・負数等）は既定値へフォールバックする
+const gate3Limit = (v: unknown, defaultLimit: number): number | null => {
+  const p = parseMaxLimit(v);
+  return p.valid ? p.value : defaultLimit;
 };
 const resolveGateLimits = (
   g1RawVal: unknown,
@@ -135,12 +147,15 @@ export class ConfigLogic implements IConfigLogic {
     return parsed;
   }
 
-  normalizeRiskMatrix(raw?: Readonly<Record<string, unknown>>): RiskMatrixDto {
+  normalizeRiskMatrix(
+    raw?: Readonly<Record<string, unknown>>,
+    defaults: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+  ): RiskMatrixDto {
     const s = rec(raw),
       row = (k: "Low" | "Medium" | "High") => ({
-        Low: bool(rec(s[k]).Low, DEFAULT_RISK_MATRIX_DTO[k].Low),
-        Medium: bool(rec(s[k]).Medium, DEFAULT_RISK_MATRIX_DTO[k].Medium),
-        High: bool(rec(s[k]).High, DEFAULT_RISK_MATRIX_DTO[k].High),
+        Low: bool(rec(s[k]).Low, defaults[k].Low),
+        Medium: bool(rec(s[k]).Medium, defaults[k].Medium),
+        High: bool(rec(s[k]).High, defaults[k].High),
       });
     return { Low: row("Low"), Medium: row("Medium"), High: row("High") };
   }
@@ -161,6 +176,7 @@ export class ConfigLogic implements IConfigLogic {
     const s = rec(raw),
       g1 = rec(s.gate1),
       g2 = rec(s.gate2),
+      g3 = rec(s.gate3),
       files = resolveGateLimits(
         g1.maxChangedFiles,
         g2.maxChangedFiles,
@@ -187,6 +203,21 @@ export class ConfigLogic implements IConfigLogic {
         checkSpecAlignment: bool(g2.checkSpecAlignment, true),
         maxChangedFiles: files.gate2,
         maxChangedLines: lines.gate2,
+      },
+      gate3: {
+        enabled: bool(g3.enabled, false),
+        riskMatrix: this.normalizeRiskMatrix(
+          rec(g3.riskMatrix),
+          DEFAULT_GATE3_RISK_MATRIX_DTO,
+        ),
+        maxChangedFiles: gate3Limit(
+          g3.maxChangedFiles,
+          DEFAULT_MAX_CHANGED_FILES,
+        ),
+        maxChangedLines: gate3Limit(
+          g3.maxChangedLines,
+          DEFAULT_MAX_CHANGED_LINES,
+        ),
       },
       maxChangedFiles: files.gate2,
       maxChangedLines: lines.gate2,

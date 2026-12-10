@@ -33,4 +33,8 @@ export interface IPromoteReleaseHandler {
   handle(
     context: PromoteReleaseContextDto,
   ): Promise<LogicResult<PromoteReleaseResultDto>>;
+  /** 昇格可否の判定を済ませた PR を、競合処理を含めてマージし Release へ進める。 */
+  mergeEligible(
+    context: PromoteReleaseContextDto,
+  ): Promise<LogicResult<PromoteReleaseResultDto>>;
 }

@@ -79,7 +79,10 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         await this.issuePresenter.postComment(
           repo,
           linkedIssue.issueNumber,
-          m.gate2CiFailedWaitComment(prNum.getValue()),
+          m.gate2CiFailedWaitComment(
+            prNum.getValue(),
+            ciErr instanceof Error ? ciErr.message : String(ciErr),
+          ),
         );
       }
       return fail(

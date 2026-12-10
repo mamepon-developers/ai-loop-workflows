@@ -11,7 +11,7 @@
 ## Issue コメント欄での人間の補足・指示（時系列）
 {{HUMAN_COMMENTS}}
 
-## リポジトリのリスクガードレール設定 (`ai-loop.config.json`)
+## リポジトリのリスクガードレール設定 (`toheros.config.json`)
 ```json
 {{REPO_CONFIG_JSON}}
 ```

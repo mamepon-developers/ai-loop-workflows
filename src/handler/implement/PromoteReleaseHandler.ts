@@ -173,6 +173,19 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         advancedParent: false,
       });
     }
+    return this.mergeEligible(ctx);
+  }
+  /**
+   * 昇格可否判定済みの PR をマージして Release へ進める（人間 Approve 経路と Gate 3 自動マージで共有）。
+   */
+  async mergeEligible(
+    ctx: PromoteReleaseContextDto,
+  ): Promise<LogicResult<PromoteReleaseResultDto>> {
+    const { pullRequest: pr, linkedIssue, config } = ctx,
+      locale = config.locale,
+      m = getMessages(locale),
+      repo = pr.repository,
+      prNum = pr.pullRequestNumber;
     const action = this.prMergeLogic.evaluateMergeConflictAction({
       mergeable: ctx.mergeable,
       mergeableState: ctx.mergeableState,
@@ -203,8 +216,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       headRef = pr.headBranch.getValue();
     try {
       const author = ctx.commitAuthor ?? {
-        name: "ai-loop-bot",
-        email: "ai-loop-bot@users.noreply.github.com",
+        name: "toheros-bot",
+        email: "toheros-bot@users.noreply.github.com",
       };
       this.shell.run(
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git fetch origin ${shellQuote(baseRef)} ${shellQuote(headRef)} && git checkout -B ${shellQuote(headRef)} ${shellQuote(`origin/${headRef}`)}`,

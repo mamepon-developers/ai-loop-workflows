@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { inject, injectable, optional } from "inversify";
 import {
   AI_BACKLOG_ISSUES_QUERY_LIMIT,
-  DEFAULT_CONFIG_PATH,
+  CONFIG_PATH_CANDIDATES,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
@@ -75,6 +75,8 @@ const TRACKED_PREFIXES = [
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
 ] as const;
+/** 未信頼の作成者の Issue 本文・タイトルの代わりにプロンプトへ渡す固定文言。 */
+export const UNTRUSTED_ISSUE_PLACEHOLDER = "(未信頼の作成者のため本文を除外)";
 const toState = (s?: string): ClientItemStateDto =>
   String(s ?? "open").toLowerCase() === "closed" ? "closed" : "open";
 const extractNames = (
@@ -119,7 +121,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     this.env = env ?? {};
   }
   private loadConfig(): AiLoopConfigDto {
-    const p = this.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
+    const explicit = this.env.STAGE_CONFIG_PATH;
+    const p = explicit
+      ? explicit
+      : (CONFIG_PATH_CANDIDATES.find((c) => existsSync(c)) ??
+        CONFIG_PATH_CANDIDATES[0]);
     return existsSync(p)
       ? this.configLogic.normalizeConfig(
           this.configLogic.parseConfigJson(readFileSync(p, "utf8"), p),
@@ -129,27 +135,33 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   /**
    * PR を対象とするステージ（review-gate / revise-pr / approve-release）用に、
    * PR の head ではなく **ベースブランチ** 上の設定ファイルを読み込む。
-   * PR 自身が `.github/ai-loop.config.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
-   * 品質ゲートのコマンドを改変できないようにするため。取得できない場合は既定値（安全側）を使う。
+   * PR 自身が `.github/toheros.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
+   * 品質ゲートのコマンドを改変できないようにするため。新パスが取得できない場合のみ旧パスを試し、
+   * どれも取得できない場合は既定値（安全側）を使う。
    */
   private loadConfigFromBaseRef(baseRef: string): AiLoopConfigDto {
-    const p = (this.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH).replace(
-      /^\.\//,
-      "",
-    );
-    try {
-      const raw = this.shell.capture(
-        `git fetch --no-tags --quiet origin ${shellQuote(baseRef)} && git show ${shellQuote(`FETCH_HEAD:${p}`)}`,
-      );
-      return this.configLogic.normalizeConfig(
-        this.configLogic.parseConfigJson(raw, `${baseRef}:${p}`),
-      );
-    } catch (err) {
-      console.warn(
-        `[config] Could not load ${p} from base branch "${baseRef}" (${err instanceof Error ? err.message : String(err)}); falling back to default configuration.`,
-      );
-      return this.configLogic.normalizeConfig({});
+    const candidates = (
+      this.env.STAGE_CONFIG_PATH
+        ? [this.env.STAGE_CONFIG_PATH]
+        : CONFIG_PATH_CANDIDATES
+    ).map((c) => c.replace(/^\.\//, ""));
+    let lastErr: unknown;
+    for (const p of candidates) {
+      try {
+        const raw = this.shell.capture(
+          `git fetch --no-tags --quiet origin ${shellQuote(baseRef)} && git show ${shellQuote(`FETCH_HEAD:${p}`)}`,
+        );
+        return this.configLogic.normalizeConfig(
+          this.configLogic.parseConfigJson(raw, `${baseRef}:${p}`),
+        );
+      } catch (err) {
+        lastErr = err;
+      }
     }
+    console.warn(
+      `[config] Could not load ${candidates.join(" / ")} from base branch "${baseRef}" (${lastErr instanceof Error ? lastErr.message : String(lastErr)}); falling back to default configuration.`,
+    );
+    return this.configLogic.normalizeConfig({});
   }
   /** PR のベースブランチ名を解決する（イベントペイロード優先、無ければ API で取得）。 */
   private async resolvePrBaseRef(
@@ -182,7 +194,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const slug = (this.env.GH_APP_SLUG ?? "").trim();
     return slug
       ? { name: `${slug}[bot]`, email: `${slug}[bot]@users.noreply.github.com` }
-      : { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" };
+      : { name: "toheros-bot", email: "toheros-bot@users.noreply.github.com" };
   }
   private toIssueDto(
     repo: RepositorySlug,
@@ -192,18 +204,29 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       body?: string | null;
       state?: string;
       labels: readonly string[];
+      /** 指定時のみ作成者の信頼判定を行い、未信頼なら title / body をプレースホルダーへ置換する。 */
+      author?: {
+        readonly author_association?: string | null;
+        readonly user?: {
+          readonly login?: string | null;
+          readonly type?: string | null;
+        };
+      };
     },
     events?: readonly IssueEventInputDto[],
     triggerLabel = "",
   ): IssueContextDto {
     const labels = raw.labels.map((n) => new LabelName(n)),
       risk = this.riskLogic.extractRiskFromLabels(labels);
+    const untrusted =
+      raw.author !== undefined &&
+      this.kanbanLogic.filterTrustedAuthors([raw.author]).length === 0;
     return {
       repository: repo,
       issueNumber: new IssueNumber(raw.number),
       state: toState(raw.state),
-      title: raw.title ?? "",
-      body: raw.body ?? "",
+      title: untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.title ?? ""),
+      body: untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.body ?? ""),
       labels,
       status: this.kanbanLogic.resolveLatestStatus(
         labels,
@@ -231,6 +254,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     num: IssueNumber,
     events?: readonly IssueEventInputDto[],
     triggerLabel = "",
+    screenAuthor = false,
   ): Promise<{ dto: IssueContextDto; raw: ClientIssueDto }> {
     const raw = await this.issueApi.getIssue(repo, num);
     return {
@@ -243,6 +267,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           body: raw.body,
           state: raw.state,
           labels: raw.labels,
+          author: screenAuthor ? raw : undefined,
         },
         events,
         triggerLabel,
@@ -291,6 +316,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
             body: ev.issue.body,
             state: ev.issue.state,
             labels: names,
+            author: ev.issue,
           },
           events,
           triggerLabel,
@@ -298,7 +324,13 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       };
     }
     const events = await this.fetchIssueEvents(repo, num),
-      { dto, raw } = await this.fetchIssue(repo, num, events, triggerLabel);
+      { dto, raw } = await this.fetchIssue(
+        repo,
+        num,
+        events,
+        triggerLabel,
+        true,
+      );
     return { dto, raw, events, fromEvent: false };
   }
   private fetchIssueEvents(
