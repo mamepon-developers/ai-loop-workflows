@@ -111,6 +111,28 @@ describe("isValidGitBranchName", () => {
     }
   });
 
+  it("引数インジェクション・コマンドインジェクション用の文字列を拒否する", () => {
+    for (const name of [
+      "-x",
+      "--upload-pack=touch /tmp/pwn",
+      "--upload-pack=evil",
+      "-fmain",
+      "a;rm -rf /",
+      "a; rm -rf /",
+      "$(id)",
+      "a$(id)",
+      "`id`",
+      "a`id`b",
+      "a\nb",
+      "a\rb",
+      "a\x00b",
+      "a b",
+      "a\tb",
+    ]) {
+      assert.equal(isValidGitBranchName(name), false, JSON.stringify(name));
+    }
+  });
+
   it("rejects reserved names and shell metacharacters", () => {
     for (const name of [
       "@",
