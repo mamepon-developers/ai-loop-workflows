@@ -29,12 +29,13 @@ jobs:
           startsWith(github.event.label.name, 'severity:')
         )
       )
+    # private fork を使う場合は uses: と orchestrator-repo（vars.ORCHESTRATOR_REPO）を置換する。手順は README「プライベート運用（orchestrator-repo と uses: の置換）」を参照。
     uses: mamepon-developers/toheros/.github/workflows/reusable-kanban-sync.yml@v1.0.0
     with:
       issue-number: ${{ github.event.issue.number }}
       event-action: ${{ github.event.action }}
       trigger-label: ${{ github.event.label.name || '' }}
-      orchestrator-repo: "mamepon-developers/toheros"
+      orchestrator-repo: ${{ vars.ORCHESTRATOR_REPO || 'mamepon-developers/toheros' }}
       orchestrator-ref: "v1.0.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
     secrets:

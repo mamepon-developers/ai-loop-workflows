@@ -30,10 +30,11 @@ jobs:
           (github.event.label.name == 'status:project' && contains(github.event.issue.labels.*.name, 'AI'))
         )
       )
+    # private fork を使う場合は uses: と orchestrator-repo（vars.ORCHESTRATOR_REPO）を置換する。手順は README「プライベート運用（orchestrator-repo と uses: の置換）」を参照。
     uses: mamepon-developers/toheros/.github/workflows/reusable-project-decomposer.yml@v1.0.0
     with:
       issue-number: ${{ github.event.issue.number }}
-      orchestrator-repo: "mamepon-developers/toheros"
+      orchestrator-repo: ${{ vars.ORCHESTRATOR_REPO || 'mamepon-developers/toheros' }}
       orchestrator-ref: "v1.0.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}

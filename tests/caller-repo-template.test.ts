@@ -260,7 +260,7 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
       );
       assert.match(
         starterContent,
-        /orchestrator-repo:\s+"mamepon-developers\/toheros"/,
+        /orchestrator-repo:\s+\$\{\{ vars\.ORCHESTRATOR_REPO \|\| 'mamepon-developers\/toheros' \}\}/,
         `${file} should set orchestrator-repo to mamepon-developers/toheros`,
       );
       assert.equal(
