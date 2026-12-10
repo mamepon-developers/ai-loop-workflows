@@ -47,12 +47,12 @@ jobs:
         (github.event.label.name == 'status:backlog' && contains(github.event.issue.labels.*.name, 'AI'))
       )
     needs: resolve-config
-    uses: mamepon-developers/toheros/.github/workflows/reusable-spec-writer.yml@v1.1.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-spec-writer.yml@v1.2.0
     with:
       issue-number: ${{ github.event.issue.number }}
       event-action: ${{ github.event.action }}
       orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
-      orchestrator-ref: "v1.1.0"
+      orchestrator-ref: "v1.2.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
