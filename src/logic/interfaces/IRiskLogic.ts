@@ -66,9 +66,7 @@ export interface IRiskLogic {
     input: {
       readonly labels: readonly (LabelName | string)[];
       readonly aiLabel?: LabelName | string;
-      readonly guardrails?: Partial<
-        Pick<GuardrailsConfigDto, "riskMatrix" | "gate1">
-      >;
+      readonly guardrails?: Partial<Pick<GuardrailsConfigDto, "gate1">>;
       readonly locale?: SupportedLocale;
     },
     locale?: SupportedLocale,
@@ -77,9 +75,7 @@ export interface IRiskLogic {
     input: {
       readonly guardrailResult: Pick<GuardrailEvaluationDto, "passed">;
       readonly aiJudgeResult: AiJudgeResultInputDto;
-      readonly guardrails?: Partial<
-        Pick<GuardrailsConfigDto, "riskMatrix" | "gate2">
-      >;
+      readonly guardrails?: Partial<Pick<GuardrailsConfigDto, "gate2">>;
       readonly locale?: SupportedLocale;
     },
     locale?: SupportedLocale,

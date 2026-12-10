@@ -339,7 +339,7 @@ flowchart LR
 
 #### リスク表（`Impact × Severity`）
 
-Issue には **Impact（システムへの影響の大きさ）** と **Severity（機能・ビジネス上の深刻さ）** をそれぞれ Low / Medium / High で付与し、その組み合わせで AI に任せるかを判定します（既定値。`guardrails.riskMatrix` で変更可。`gate1.riskMatrix` / `gate2.riskMatrix` で gate ごとに個別指定もでき、省略時は `guardrails.riskMatrix` を使います）。
+Issue には **Impact（システムへの影響の大きさ）** と **Severity（機能・ビジネス上の深刻さ）** をそれぞれ Low / Medium / High で付与し、その組み合わせで AI に任せるかを判定します（既定値。`gate1.riskMatrix` / `gate2.riskMatrix` で gate ごとに個別指定でき、省略時は既定値 `Low×Low` / `Low×Medium` / `Medium×Low` を使います。旧トップレベルの `guardrails.riskMatrix` は廃止され無視されます。カスタマイズしていた場合は `gate1.riskMatrix` / `gate2.riskMatrix` へ移してください）。
 
 | Impact ＼ Severity | **Low** | **Medium** | **High** |
 | :---: | :---: | :---: | :---: |
@@ -350,7 +350,7 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 #### チェック①: 実装を始める前（`guardrails.gate1`）
 
 - **リスク表と必須ラベルの検査**: Issue の `Impact × Severity` が上の表で「人間」の場合、または Impact / Severity ラベルが未付与の場合は、実装を開始せず `Wait` へ移します。
-- **リスク表（`gate1.riskMatrix`）**: 省略時はトップレベルの `guardrails.riskMatrix` を使います。`gate2.riskMatrix` / `gate3.riskMatrix` も同じ形式です（gate3 の既定は `Low × Low` のみ）。
+- **リスク表（`gate1.riskMatrix`）**: 省略時は既定値（`Low×Low` / `Low×Medium` / `Medium×Low`）を使います。トップレベルの `guardrails.riskMatrix` は廃止されたため、移行する場合は `gate1.riskMatrix` / `gate2.riskMatrix` に移してください。`gate2.riskMatrix` / `gate3.riskMatrix` も同じ形式です（gate3 の既定は `Low × Low` のみ）。
 - **無効化オプション**: チェック①自体を止める場合は `gate1.enabled: false`、リスクラベル未付与でも進めたい場合は `gate1.requireRiskLabels: false` に設定します。
 - **見積もりファイル数上限（`gate1.maxChangedFiles`）**: 仕様作成・Project 分割時の見積もり基準（既定 12 ファイル）として使用します。見込み変更ファイル数がこれを超える場合は Impact / Severity を引き上げ、Project の子 Issue はこのファイル数以内に分割します。
 - **見積もり行数上限（`gate1.maxChangedLines`）**: 仕様作成・Project 分割時の見積もり基準（既定 400 行）として使用します。見込み変更行数がこれを超える場合は Impact / Severity を引き上げ、Project の子 Issue はこの行数以内に分割します。
@@ -368,7 +368,7 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 | **変更ファイル数が多すぎる** | 15 ファイルまで（`gate2.maxChangedFiles`。未指定時は旧キー `maxChangedFiles`） | `null` または `0` |
 | **変更行数が多すぎる** | 500 行まで（`gate2.maxChangedLines`。未指定時は旧キー `maxChangedLines`） | `null` または `0` |
 | **既存のテストを消した**（テストファイル削除、`it()` / `test()` 数の減少） | 禁止（`forbidTestDeletion: true`） | `false` |
-| **差分を見直すとリスクが高かった**（AI が実差分から `Impact × Severity` を再評価し `gate2.riskMatrix` で判定。省略時は `guardrails.riskMatrix`） | 有効（`checkRiskMatrix`） | `false` |
+| **差分を見直すとリスクが高かった**（AI が実差分から `Impact × Severity` を再評価し `gate2.riskMatrix` で判定。省略時は既定値） | 有効（`checkRiskMatrix`） | `false` |
 | **Issue の仕様からずれている** | 有効（`checkSpecAlignment`） | `false` |
 
 #### チェック③: 自動マージ（`guardrails.gate3`）
@@ -1104,7 +1104,7 @@ gh secret list   --repo "$TARGET_REPO"
     // チェック①（実装開始前のリスク表チェック）
     "gate1": {
       "enabled": true,            // boolean (default: true) — チェック①を使うか
-      "riskMatrix": {             // object (default: トップレベルの guardrails.riskMatrix) — チェック①のリスク表
+      "riskMatrix": {             // object (default: Low×Low / Low×Medium / Medium×Low) — チェック①のリスク表
         "Low": { "Low": true, "Medium": true, "High": false },
         "Medium": { "Low": true, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
@@ -1116,7 +1116,7 @@ gh secret list   --repo "$TARGET_REPO"
     // チェック②（PR 作成後の実差分チェック）
     "gate2": {
       "enabled": true,            // boolean (default: true) — チェック②を使うか
-      "riskMatrix": {             // object (default: トップレベルの guardrails.riskMatrix) — チェック②のリスク表（再評価した Impact × Severity に使用）
+      "riskMatrix": {             // object (default: Low×Low / Low×Medium / Medium×Low) — チェック②のリスク表（再評価した Impact × Severity に使用）
         "Low": { "Low": true, "Medium": true, "High": false },
         "Medium": { "Low": true, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }

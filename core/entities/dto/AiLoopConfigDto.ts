@@ -31,7 +31,6 @@ export type RepoCommandsDto = Readonly<
 >;
 
 export interface GuardrailsConfigDto {
-  readonly riskMatrix: RiskMatrixDto;
   readonly gate1: {
     readonly enabled: boolean;
     readonly riskMatrix: RiskMatrixDto;

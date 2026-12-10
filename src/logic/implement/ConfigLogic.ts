@@ -188,20 +188,18 @@ export class ConfigLogic implements IConfigLogic {
         g2.maxChangedLines,
         s.maxChangedLines,
         DEFAULT_MAX_CHANGED_LINES,
-      ),
-      topMatrix = this.normalizeRiskMatrix(rec(s.riskMatrix));
+      );
     return {
-      riskMatrix: topMatrix,
       gate1: {
         enabled: bool(g1.enabled, true),
-        riskMatrix: this.normalizeRiskMatrix(rec(g1.riskMatrix), topMatrix),
+        riskMatrix: this.normalizeRiskMatrix(rec(g1.riskMatrix)),
         requireRiskLabels: bool(g1.requireRiskLabels, true),
         maxChangedFiles: files.gate1,
         maxChangedLines: lines.gate1,
       },
       gate2: {
         enabled: bool(g2.enabled, true),
-        riskMatrix: this.normalizeRiskMatrix(rec(g2.riskMatrix), topMatrix),
+        riskMatrix: this.normalizeRiskMatrix(rec(g2.riskMatrix)),
         checkRiskMatrix: bool(g2.checkRiskMatrix, true),
         checkSpecAlignment: bool(g2.checkSpecAlignment, true),
         maxChangedFiles: files.gate2,

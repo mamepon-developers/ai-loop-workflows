@@ -110,7 +110,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           OUTPUT_LANGUAGE: config.language,
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
-            g.riskMatrix,
+            g.gate1.riskMatrix,
             locale,
           ),
           MAX_CHANGED_FILES:
