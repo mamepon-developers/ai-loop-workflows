@@ -152,8 +152,8 @@ export const loadRepoConfig = (configPath?: string): PlainAiLoopConfig => {
   const p = String(configPath ?? "").trim();
   return p && existsSync(p)
     ? normalizeConfig(
-      parseConfigJson(readFileSync(p, "utf8"), p) as Record<string, unknown>,
-    )
+        parseConfigJson(readFileSync(p, "utf8"), p) as Record<string, unknown>,
+      )
     : normalizeConfig({});
 };
 export const normalizeMaxReviewIterations = (raw: unknown): number =>
@@ -219,9 +219,9 @@ export function ensureClaudeCliInstalled(
     prefix,
     cachedBinaryExists: Boolean(
       prefix &&
-      (deps.fileExists
-        ? deps.fileExists(`${prefix}/bin/claude`)
-        : existsSync(`${prefix}/bin/claude`)),
+        (deps.fileExists
+          ? deps.fileExists(`${prefix}/bin/claude`)
+          : existsSync(`${prefix}/bin/claude`)),
     ),
     packageName: CLAUDE_CLI_NPM_PACKAGE,
   });
@@ -398,8 +398,8 @@ export function extractProjectOverview(
   maxChars: number = PROJECT_OVERVIEW_MAX_CHARS,
 ): string {
   const cleaned = String(body ?? "")
-    .replace(/\r\n?/g, "\n")
-    .replace(/<!--[\s\S]*?-->/g, ""),
+      .replace(/\r\n?/g, "\n")
+      .replace(/<!--[\s\S]*?-->/g, ""),
     lines = cleaned.split("\n");
   const h = lines.findIndex((l) =>
     /^##\s+(?:\d+\.\s*)?概要(?:・目的)?\s*$/.test(l.trim()),
@@ -422,9 +422,9 @@ export function extractProjectOverview(
     : chars.length <= maxChars
       ? text
       : `${chars
-        .slice(0, maxChars - 1)
-        .join("")
-        .trimEnd()}…`;
+          .slice(0, maxChars - 1)
+          .join("")
+          .trimEnd()}…`;
 }
 export function formatSubIssueList(
   subIssues?: ReadonlyArray<{ number: number; title?: string | null }> | null,
@@ -433,13 +433,13 @@ export function formatSubIssueList(
   return items.length === 0
     ? "(子 Issue なし)"
     : items
-      .map((s) => {
-        const t = String(s.title ?? "")
-          .replace(/\s+/g, " ")
-          .trim();
-        return t ? `- #${s.number} ${t}` : `- #${s.number}`;
-      })
-      .join("\n");
+        .map((s) => {
+          const t = String(s.title ?? "")
+            .replace(/\s+/g, " ")
+            .trim();
+          return t ? `- #${s.number} ${t}` : `- #${s.number}`;
+        })
+        .join("\n");
 }
 export const buildProjectIntegrationPrVariables = (inp: {
   parentNumber: number;
@@ -531,12 +531,12 @@ export const isAiAllowedRiskMatrix = (
 ): boolean =>
   Boolean(
     imp &&
-    sev &&
-    riskLogic.isAllowedInMatrix(
-      riskLogic.normalizeImpact(imp),
-      riskLogic.normalizeSeverity(sev),
-      matrix ? configLogic.normalizeRiskMatrix(matrix) : undefined,
-    ),
+      sev &&
+      riskLogic.isAllowedInMatrix(
+        riskLogic.normalizeImpact(imp),
+        riskLogic.normalizeSeverity(sev),
+        matrix ? configLogic.normalizeRiskMatrix(matrix) : undefined,
+      ),
   );
 export const formatAllowedRiskCells = (
   matrix?: Record<string, unknown>,
@@ -939,17 +939,17 @@ export const selectRevisionReplyTargetComments = (
   inlineComments: GitHubPullRequestReviewComment[] = [],
   targetReviewId?: number | null,
 ): GitHubPullRequestReviewComment[] => [
-    ...prMergeLogic.selectRevisionReplyTargetComments(
-      inlineComments,
-      targetReviewId,
-    ),
-  ];
+  ...prMergeLogic.selectRevisionReplyTargetComments(
+    inlineComments,
+    targetReviewId,
+  ),
+];
 export const sanitizeRevisionReplies = (
   replies: unknown,
   allowedIds: Iterable<number>,
 ): RevisionReplyDto[] => [
-    ...prMergeLogic.sanitizeRevisionReplies(replies, allowedIds),
-  ];
+  ...prMergeLogic.sanitizeRevisionReplies(replies, allowedIds),
+];
 export const selectPendingRevisionReview = (inp: {
   reviews?: GitHubPullRequestReview[];
   prComments?: GitHubComment[];
@@ -1029,11 +1029,11 @@ export async function postRevisionSummary(p: {
         (await (p.deps?.runClaudeJson
           ? p.deps.runClaudeJson(prompt)
           : claudeRepo.runJson<RevisionSummaryOutput>({
-            prompt,
-            allowedTools: CLAUDE_TOOLS_JUDGE,
-            maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
-            oidcConfig: p.config.anthropic.oidc,
-          }))) ?? {};
+              prompt,
+              allowedTools: CLAUDE_TOOLS_JUDGE,
+              maxTurns: CLAUDE_MAX_TURNS.REVISION_SUMMARIZER,
+              oidcConfig: p.config.anthropic.oidc,
+            }))) ?? {};
     } catch {
       /* fallback summary */
     }
@@ -1059,7 +1059,7 @@ export async function postRevisionSummary(p: {
         replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id;
       await p.gh
         .replyToPullRequestReviewComment(p.repo, p.prNumber, rootId, reply)
-        .catch(() => { });
+        .catch(() => {});
     }
   } catch {
     /* best-effort */

@@ -427,7 +427,7 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
     const created = await api.create(repo, input);
     assert.equal(
       created.kind === "created" &&
-      created.pullRequest.pullRequestNumber.getValue() === 270,
+        created.pullRequest.pullRequestNumber.getValue() === 270,
       true,
     );
     createMode = "conflict";
@@ -558,7 +558,7 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
 describe("Client layer — GitHubProjectBoardApi board resolution & field updates", () => {
   it("resolveBoard falls back across repository -> user -> organization and updateSingleSelectField issues mutation", async () => {
     const gql: Array<{ query: string; variables?: Record<string, unknown> }> =
-      [],
+        [],
       boardNode = (id: string, num: number) => ({
         id,
         number: num,
@@ -737,13 +737,13 @@ describe("Client layer — GitHubProjectBoardApi board resolution & field update
 describe("Client layer — GitHubActionsRunContext", () => {
   it("resolves event payload, repository, runUrl, outputFilePath, and skips REST when event has default_branch", async () => {
     const outSrc = readFileSync(
-      join(
-        import.meta.dirname,
-        "..",
-        "src/presenter/implement/ActionOutputPresenter.ts",
+        join(
+          import.meta.dirname,
+          "..",
+          "src/presenter/implement/ActionOutputPresenter.ts",
+        ),
+        "utf8",
       ),
-      "utf8",
-    ),
       loaderSrc = readFileSync(
         join(
           import.meta.dirname,

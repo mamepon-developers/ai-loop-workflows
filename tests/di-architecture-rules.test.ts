@@ -259,7 +259,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         });
       container.rebind(DI_TYPES.ShellExecutor).toConstantValue(
         new ShellExecutor({
-          runFn: () => { },
+          runFn: () => {},
           captureFn: () => "/usr/bin/claude",
         }),
       );

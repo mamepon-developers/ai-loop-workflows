@@ -1017,8 +1017,8 @@ describe("ConfigLogic.buildPromptConfig (#382)", () => {
     }
     assert.ok(
       serialized.length <
-      JSON.stringify({ ...config, aiLabel: config.aiLabel.getValue() })
-        .length,
+        JSON.stringify({ ...config, aiLabel: config.aiLabel.getValue() })
+          .length,
     );
   });
 });

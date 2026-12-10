@@ -52,7 +52,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     @inject(DI_TYPES.AdvanceParentProjectHandler)
     private readonly advanceParentHandler: IAdvanceParentProjectHandler,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
-  ) { }
+  ) {}
   private async escalateWait(
     ctx: PromoteReleaseContextDto,
     reason: string,

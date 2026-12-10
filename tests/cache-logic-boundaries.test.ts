@@ -137,7 +137,7 @@ describe("CacheLogic.computeCacheOutputs (disable conditions and key layout)", (
   it("only invalidates claude-key on ISO week change across the year boundary", () => {
     const keyAt = (iso: string): string | undefined =>
       logic.computeCacheOutputs({ ...baseInput, date: new Date(iso) })[
-      "claude-key"
+        "claude-key"
       ];
     assert.equal(keyAt("2027-01-03T00:00:00Z"), keyAt("2026-12-31T00:00:00Z"));
     assert.equal(

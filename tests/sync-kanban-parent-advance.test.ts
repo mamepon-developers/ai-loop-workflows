@@ -78,7 +78,7 @@ function setup() {
       .to(impl as never)
       .inSingletonScope();
   c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
-    async ensureLabel() { },
+    async ensureLabel() {},
     async syncIssueKanban(req: KanbanSyncRequestDto) {
       events.push(`sync:${req.status?.getValue() ?? "none"}`);
       return { projectItemId: "PVTI_1" };
@@ -96,12 +96,12 @@ function setup() {
         htmlUrl: "https://github.com/o/r/pull/300",
       };
     },
-    requestReviewers: async () => { },
+    requestReviewers: async () => {},
   } as unknown as IPullRequestPresenter);
   c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
     upsertProjectIntegrationPrLine: (body: string) => body,
-    updateIssueBody: async () => { },
-    postComment: async () => { },
+    updateIssueBody: async () => {},
+    postComment: async () => {},
   } as unknown as IIssuePresenter);
   const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
     branches: {
