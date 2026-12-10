@@ -23,6 +23,10 @@ export interface IGitWorkspace {
   ): string;
   /** `origin/<base>...HEAD` で変更されたファイルパス一覧。 */
   changedFiles(base: string, options?: GitWorkspaceOptions): string[];
+  /** `origin/<base>...HEAD` の `git diff --numstat` 出力。 */
+  numstatAgainst(base: string, options?: GitWorkspaceOptions): string;
+  /** rebase 競合中（unmerged）のファイルパス一覧。 */
+  conflictedFiles(options?: GitWorkspaceOptions): string[];
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean;
   headSha(options?: GitWorkspaceOptions): CommitSha;
   /** 作業ツリーの `base` からの差分（binary / full-index）をパッチ成果物として出力する。 */
