@@ -12,7 +12,6 @@
 {{HUMAN_COMMENTS}}
 
 ## リポジトリのリスクガードレール設定 (`toheros.config.json`)
-
 ```json
 {{REPO_CONFIG_JSON}}
 ```
