@@ -11,6 +11,48 @@ import type {
   IDiffGuardrailLogic,
 } from "../interfaces/IDiffGuardrailLogic.ts";
 
+function unquoteCPath(path: string): string {
+  const t = path.trim();
+  const inner =
+    t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1) : t;
+  if (!inner.includes("\\")) return inner;
+  const bytes: number[] = [];
+  const simple: Record<string, number> = {
+    n: 10,
+    t: 9,
+    r: 13,
+    '"': 34,
+    "\\": 92,
+  };
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i];
+    if (c !== "\\") {
+      bytes.push(...Buffer.from(c, "utf8"));
+      continue;
+    }
+    const oct = /^[0-7]{3}/.exec(inner.slice(i + 1));
+    if (oct) {
+      bytes.push(Number.parseInt(oct[0], 8));
+      i += 3;
+    } else if (inner[i + 1] in simple) {
+      bytes.push(simple[inner[i + 1]]);
+      i += 1;
+    } else bytes.push(92);
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+
+/** クォート解除・`./` 除去・重複スラッシュ圧縮・`..` 解決を行い比較用に正規化する */
+export function normalizeGuardPath(path: string): string {
+  const out: string[] = [];
+  for (const seg of unquoteCPath(path).replace(/\\/g, "/").split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") out.pop();
+    else out.push(seg);
+  }
+  return out.join("/");
+}
+
 function resolveRenamedPath(path: string): string {
   const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(path);
   if (braced)
@@ -69,8 +111,11 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
     filePath: string,
     globs: readonly string[],
   ): readonly string[] {
-    const clean = filePath.replace(/^\/+/, "");
-    return globs.filter((g) => this.globToRegExp(g).test(clean));
+    const clean = normalizeGuardPath(filePath);
+    // 大文字小文字を区別しない FS（macOS/Windows）での回避を防ぐため case-insensitive で照合する
+    return globs.filter((g) =>
+      new RegExp(this.globToRegExp(g).source, "i").test(clean),
+    );
   }
 
   parseNumstat(numstatOutput: string): readonly DiffFileStatDto[] {
@@ -81,7 +126,7 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
       .map((line) => {
         const [a, d, ...rest] = line.split("\t");
         return {
-          filePath: resolveRenamedPath(rest.join("\t")),
+          filePath: normalizeGuardPath(resolveRenamedPath(rest.join("\t"))),
           added: a === "-" ? 0 : Number(a) || 0,
           deleted: d === "-" ? 0 : Number(d) || 0,
         };
@@ -180,6 +225,14 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
           `Protected path modified: \`${oldPath}\` (renamed to \`${f.filePath}\`, matched: ${om.join(", ")})`,
         );
     });
+    if (
+      /^(?:new file mode|new mode|old mode|index \S+) ?.*120000/m.test(
+        rawDiffOutput,
+      )
+    )
+      violations.push(
+        "Symbolic link added or changed (mode 120000) is not allowed.",
+      );
     if ((guardrails.forbidTestDeletion ?? true) && rawDiffOutput)
       violations.push(...this.detectTestDeletions(rawDiffOutput));
     return {
