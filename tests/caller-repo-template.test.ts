@@ -21,8 +21,8 @@ function readRepoFile(...segments: string[]): string {
   return readFileSync(join(...segments), "utf8");
 }
 
-describe("templates/caller-repo starter ai-loop.config.json", () => {
-  const raw = readRepoFile(CALLER_GITHUB_DIR, "ai-loop.config.json");
+describe("templates/caller-repo starter toheros.json", () => {
+  const raw = readRepoFile(CALLER_GITHUB_DIR, "toheros.json");
 
   it("is valid JSON and contains branches / pullRequest settings", () => {
     const parsed = JSON.parse(raw) as PartialAiLoopConfig;
@@ -363,5 +363,33 @@ describe("kanban-sync concurrency (#423)", () => {
       jobHeader,
       /^ {4}concurrency:\n {6}group: kanban-sync-\$\{\{ github\.repository \}\}-issue-\$\{\{ inputs\.issue-number \}\}\n {6}cancel-in-progress: true$/m,
     );
+  });
+});
+
+describe("toheros.json 前提のドキュメント", () => {
+  it("README が toheros.json・旧名フォールバック・private 運用の置換手順を記載している", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const expected of [
+      ".github/toheros.json",
+      "旧名 `.github/ai-loop.config.json` も後方互換で読み込まれます",
+      "で変数化できません",
+      "vars.ORCHESTRATOR_REPO",
+    ]) {
+      assert.ok(readme.includes(expected), `README should mention ${expected}`);
+    }
+  });
+
+  it("導入先 CLAUDE.md が toheros.json と private 運用の置換手順を記載している", () => {
+    const doc = readRepoFile(
+      REPO_ROOT,
+      "templates",
+      "caller-repo",
+      "CLAUDE.md",
+    );
+    assert.ok(doc.includes(".github/toheros.json"));
+    assert.ok(!doc.includes("ai-loop.config.json の"));
+    assert.ok(doc.includes("`uses:`"));
+    assert.ok(doc.includes("orchestrator-repo"));
+    assert.ok(doc.includes("vars.*"));
   });
 });

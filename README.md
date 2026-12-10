@@ -525,7 +525,7 @@ toheros/
 │   │   └── pull-request/project-body.md
 │   └── caller-repo/                   # プロダクト側にコピーするファイル一式
 │       ├── .github/ISSUE_TEMPLATE/    # Issueテンプレート
-│       ├── .github/ai-loop.config.json
+│       ├── .github/toheros.json
 │       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（8本）
 │       ├── .github/scripts/setup-board.sh   # カンバン作成（8ステータス）
 │       ├── .github/scripts/setup-labels.sh  # ラベル作成（19個）
@@ -953,7 +953,7 @@ gh secret list   --repo "$TARGET_REPO"
 `.github/toheros.json` の設定一覧です。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます。
 
 > [!NOTE]
-> 実際の設定ファイル `.github/toheros.json`（旧名 `.github/ai-loop.config.json` も後方互換で読み込まれます）は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) を参照してください。
+> 実際の設定ファイル `.github/toheros.json`（旧名 `.github/ai-loop.config.json` も後方互換で読み込まれます）は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/toheros.json`](./templates/caller-repo/.github/toheros.json) を参照してください。
 
 ```jsonc
 {
