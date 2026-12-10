@@ -867,7 +867,7 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイも実行したい場合 |
 | `DEPLOY_SSH_KNOWN_HOSTS` | 任意（SSH デプロイ時は推奨） | デプロイ先のホスト鍵（`ssh-keyscan -H <host>` の出力などを確認したもの）。設定するとホスト鍵を厳密に検証します（未設定時は初回接続を信頼する `accept-new` になり、警告が出ます） |
-| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT（`repo` + `project`）を使う場合。可能なら **Fine-grained PAT** で対象リポジトリだけに限定してください |
+| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
 | `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要） |
 
 <details>
@@ -911,7 +911,8 @@ gh secret list   --repo "$TARGET_REPO"
 個人アカウントのカンバン（`users/<username>/projects/<N>`）には GitHub App 権限を付与できないため、**自動化専用の GitHub アカウント**を用意して PAT で運用します。
 
 1. 自動化専用の GitHub アカウントを作成し、対象リポジトリの **Collaborators** とカンバンの **Manage access（Write）** に招待する。
-2. そのアカウントで `repo` と `project` 権限を持つ Personal Access Token（Classic）を発行する。
+2. そのアカウントで **Fine-grained PAT（対象リポジトリ限定・最小権限）** を発行する。Repository access は `Only select repositories` で対象リポジトリだけを選び、権限は Contents / Issues / Pull requests（Read and write）と、カンバン利用時の Projects（Read and write）に絞ります（GitHub App の最小権限と同じ範囲）。
+   - **Classic PAT や全リポジトリ対象の PAT など、リポジトリ横断の権限を持つ PAT は使わないでください**（漏えい時に無関係なリポジトリまで操作される恐れがあります）。
 3. `GH_APP_ID` / `GH_APP_PRIVATE_KEY` の代わりに Secret **`PROJECT_PAT`** へ登録する（ワークフローの書き換えは不要）。
 
 </details>
