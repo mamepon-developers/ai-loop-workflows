@@ -936,7 +936,7 @@ GitHub App permissions cannot be granted on a personal account's Kanban board (`
 This is the list of settings in `.github/toheros.config.json`. Every key is optional, and when omitted the default value stated in the comment is used.
 
 > [!NOTE]
-> The actual `.github/toheros.config.json` is standard JSON, so comments (`// ...`) cannot be written in it. For a template you can use as is, see [`templates/caller-repo/.github/toheros.config.json`](./templates/caller-repo/.github/toheros.config.json).
+> The actual `.github/toheros.config.json` is standard JSON, so comments (`// ...`) cannot be written in it. For a template you can use as is, see [`templates/caller-repo/.github/toheros.json`](./templates/caller-repo/.github/toheros.json).
 
 ```jsonc
 {

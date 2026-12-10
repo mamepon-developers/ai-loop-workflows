@@ -11,9 +11,9 @@ import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 const ROOT = resolve(import.meta.dirname, "..");
 
 describe("README and templates/caller-repo i18n documentation & starter templates", () => {
-  it("configures locale: ja in templates/caller-repo/.github/toheros.config.json and normalizes via ConfigLogic", () => {
+  it("configures locale: ja in templates/caller-repo/.github/toheros.json and normalizes via ConfigLogic", () => {
     const raw = readFileSync(
-      join(ROOT, "templates", "caller-repo", ".github", "toheros.config.json"),
+      join(ROOT, "templates", "caller-repo", ".github", "toheros.json"),
       "utf8",
     );
     const configLogic = createContainer({}).get<IConfigLogic>(

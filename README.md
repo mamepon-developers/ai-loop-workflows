@@ -937,7 +937,7 @@ gh secret list   --repo "$TARGET_REPO"
 `.github/toheros.config.json` の設定一覧です。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます。
 
 > [!NOTE]
-> 実際の `.github/toheros.config.json` は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/toheros.config.json`](./templates/caller-repo/.github/toheros.config.json) を参照してください。
+> 実際の `.github/toheros.config.json` は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/toheros.json`](./templates/caller-repo/.github/toheros.json) を参照してください。
 
 ```jsonc
 {
