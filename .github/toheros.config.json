@@ -1,10 +1,9 @@
 {
-  "orchestratorRepo": "mamepon-developers/toheros",
+  "orchestratorRepo": "<orchestrator-owner>/toheros",
   "aiLabel": "AI",
-  "language": "Japanese",
-  "locale": "ja",
+  "language": "ja",
   "board": {
-    "owner": "mamepon-developers",
+    "owner": "<github-owner>",
     "projectNumber": 1,
     "fields": {
       "status": "Status",
@@ -26,56 +25,78 @@
   "packageManager": "pnpm@10.11.0",
   "commands": {
     "install": "pnpm install --frozen-lockfile",
-    "lint": "",
+    "lint": "pnpm lint",
     "typecheck": "pnpm typecheck",
-    "build": "",
+    "build": "pnpm build",
     "test": "pnpm test",
     "smokeTest": "bash .github/scripts/smoke-test.sh"
   },
   "guardrails": {
-    "riskMatrix": {
-      "Low": { "Low": true, "Medium": true, "High": false },
-      "Medium": { "Low": true, "Medium": false, "High": false },
-      "High": { "Low": false, "Medium": false, "High": false }
-    },
     "gate1": {
       "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
       "requireRiskLabels": true,
       "maxChangedFiles": 12,
       "maxChangedLines": 400
     },
     "gate2": {
       "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
       "checkRiskMatrix": true,
       "checkSpecAlignment": true,
       "maxChangedFiles": 15,
       "maxChangedLines": 500
+    },
+    "gate3": {
+      "enabled": false,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 12,
+      "maxChangedLines": 400
     },
     "maxReviewIterations": 3,
     "autoRebaseOnConflict": true,
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
+      "migrations/**",
+      "src/auth/**",
       "package.json",
       "pnpm-lock.yaml",
-      "package-lock.json",
-      "templates/caller-repo/.github/workflows/**",
-      "core/entities/utility/ShellExecutor.ts",
-      "core/entities/utility/UntrustedExecution.ts",
-      "src/repository/**",
-      "src/router/implement/WorkflowRouter.ts"
+      "package-lock.json"
     ],
     "forbidTestDeletion": true
   },
-  "reviewers": ["mamepone"],
-  "branches": {
-    "projectBase": "feature/base-issue-{{ISSUE_NUMBER}}",
-    "issue": "feature/issue-{{ISSUE_NUMBER}}",
-    "childIssue": "feature/issue-{{ISSUE_NUMBER}}"
-  },
+  "reviewers": ["<github-username>"],
   "loop": {
     "enabled": true,
     "maxOpenAiBacklogIssues": 2,
-    "focusAreas": ["core", "src", "prompts", "templates", "tests"]
+    "focusAreas": ["src"]
+  },
+  "branches": {
+    "projectBase": "ai/project-{{ISSUE_NUMBER}}",
+    "issue": "ai/issue-{{ISSUE_NUMBER}}",
+    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"
+  },
+  "pullRequest": {
+    "issue": {
+      "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+      "bodyTemplatePath": ""
+    },
+    "projectIntegration": {
+      "titleTemplate": "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ",
+      "bodyTemplatePath": ""
+    }
   }
 }
