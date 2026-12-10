@@ -5,6 +5,7 @@ import { inject, injectable, optional } from "inversify";
 import {
   AI_BACKLOG_ISSUES_QUERY_LIMIT,
   CONFIG_PATH_CANDIDATES,
+  LABEL_AUTO_RELEASE_ELIGIBLE,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
@@ -40,6 +41,7 @@ import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullR
 import type { IClientRunContext } from "../../client/interfaces/IClientRunContext.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { AdvanceParentProjectContextDto } from "../../handler/interfaces/IAdvanceParentProjectHandler.ts";
+import type { AutoMergeGate3ContextDto } from "../../handler/interfaces/IAutoMergeGate3Handler.ts";
 import type { DecomposeProjectContextDto } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
 import type {
   DeployAndDiscoverContextDto,
@@ -98,6 +100,13 @@ const needsEventsForDisambiguation = (
       !(trig.startsWith(p) && lowers.includes(trig)),
   );
 };
+
+/** Gate 3 のラベル付与者として許可するリポジトリ権限（OWNER / MEMBER / COLLABORATOR 相当の書き込み権限）。 */
+const TRUSTED_COLLABORATOR_PERMISSIONS: readonly string[] = [
+  "admin",
+  "maintain",
+  "write",
+];
 
 @injectable()
 export class WorkflowContextLoader implements IWorkflowContextLoader {
@@ -829,6 +838,90 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
             )
           : Promise.resolve(null),
     };
+  }
+  /**
+   * `auto-merge-gate3` ステージの信頼境界検査。許可する場合は null、拒否する場合は理由を返す。
+   * - `labeled` イベントで `auto-release:eligible` が付与された場合のみ許可（それ以外・イベント情報なしは拒否）
+   * - ラベル付与者が Bot、またはリポジトリ書き込み権限（OWNER / MEMBER / COLLABORATOR 相当）を持つ場合のみ許可
+   * 判定できない場合は常に拒否する（fail closed）。
+   */
+  async rejectUntrustedLabelTrigger(): Promise<string | null> {
+    const ev = this.readEventPayload();
+    if (ev?.action !== "labeled" || !ev.label)
+      return "Ignored: not a `labeled` event.";
+    if (ev.label.name !== LABEL_AUTO_RELEASE_ELIGIBLE)
+      return `Ignored label "${ev.label.name ?? "unknown"}" (only \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` triggers Gate 3).`;
+    const login = String(ev.sender?.login ?? "").trim();
+    if (!login) return "Ignored: label sender is unknown.";
+    if (this.kanbanLogic.isBotLogin(login, ev.sender?.type)) return null;
+    const permission = await this.prApi.getCollaboratorPermission(
+      this.repo(),
+      login,
+    );
+    return TRUSTED_COLLABORATOR_PERMISSIONS.includes(permission)
+      ? null
+      : `Ignored label by untrusted user "${login}" (permission=${permission}).`;
+  }
+  async loadAutoMergeGate3Context(): Promise<AutoMergeGate3ContextDto> {
+    const repo = this.repo(),
+      ev = this.readEventPayload(),
+      config = await this.loadPrStageConfig(repo, ev),
+      [b, defaultBranch] = await Promise.all([
+        this.resolvePrBundle(repo, ev, config.issueKeyPrefix, {
+          requireMergeable: true,
+          includeLinkedComments: false,
+        }),
+        this.resolveDefaultBranch(repo, ev),
+      ]),
+      prNum = b.pr.pullRequestNumber,
+      [files, ciSucceeded, unresolvedReviewComments] = await Promise.all([
+        this.prApi.listChangedFiles(repo, prNum),
+        this.prApi.isHeadCiSucceeded(repo, prNum),
+        this.prApi.countUnresolvedReviewThreads(repo, prNum),
+      ]),
+      // 設定ファイル自体は protectedGlobs の内容に関わらず常に保護対象とする。
+      protectedChanged = this.prMergeLogic.findProtectedPathChanges(
+        files.map((f) => f.filename).join("\n"),
+        [...config.guardrails.protectedGlobs, ...CONFIG_PATH_CANDIDATES],
+      );
+    return {
+      pullRequest: b.pr,
+      prState: b.prState,
+      linkedIssue: b.linkedIssue,
+      config,
+      defaultBranch,
+      mergeable: b.mergeable,
+      mergeableState: b.mergeableState,
+      commitAuthor: this.commitAuthor(),
+      runUrl: this.runUrl(repo),
+      changedFiles: files.length,
+      changedLines: files.reduce((s, f) => s + f.additions + f.deletions, 0),
+      protectedPathChanged: protectedChanged.length > 0,
+      ciSucceeded,
+      unresolvedReviewComments,
+      isParentProjectPr: this.isProjectIntegrationBranch(
+        config.branches.projectBase,
+        b.pr.headBranch.getValue(),
+      ),
+      loadParentAdvanceContext: () =>
+        b.linkedIssue
+          ? this.buildParentAdvanceContext(
+              repo,
+              config,
+              b.linkedIssue.issueNumber,
+              defaultBranch,
+              ev,
+            )
+          : Promise.resolve(null),
+    };
+  }
+  /** `branches.projectBase`（例: `feature/base-issue-{{ISSUE_NUMBER}}`）に一致するブランチか。 */
+  private isProjectIntegrationBranch(pattern: string, branch: string): boolean {
+    const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      re = new RegExp(
+        `^${pattern.split("{{ISSUE_NUMBER}}").map(esc).join("\\d+")}$`,
+      );
+    return re.test(branch);
   }
   async loadDeployAndDiscoverContext(): Promise<DeployAndDiscoverContextDto> {
     const repo = this.repo(),

@@ -48,8 +48,9 @@ import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullReq
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
 
-const setup = (gate3Enabled: boolean) => {
-  const merges: number[] = [],
+const setup = (gate3Enabled: boolean, failMerge = false) => {
+  const shellCmds: string[] = [],
+    merges: number[] = [],
     prComments: string[] = [],
     closedIssues: number[] = [],
     labelSyncs: string[] = [],
@@ -99,11 +100,20 @@ const setup = (gate3Enabled: boolean) => {
       prComments.push(b);
     },
     squashMerge: async (_r: RepositorySlug, p: PullRequestNumber) => {
+      if (failMerge) throw new Error("merge failed");
       merges.push(p.getValue());
     },
   } as unknown as IPullRequestPresenter);
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(
-    new ShellExecutor({ runFn: () => {}, captureFn: () => "" }),
+    new ShellExecutor({
+      runFn: (cmd) => {
+        shellCmds.push(cmd);
+      },
+      captureFn: (cmd) => {
+        shellCmds.push(cmd);
+        return "";
+      },
+    }),
   );
   const base = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
       guardrails: { gate3: { enabled: gate3Enabled } },
@@ -154,6 +164,7 @@ const setup = (gate3Enabled: boolean) => {
   return {
     handler: c.get<IAutoMergeGate3Handler>(DI_TYPES.AutoMergeGate3Handler),
     merges,
+    shellCmds,
     prComments,
     closedIssues,
     labelSyncs,
@@ -222,5 +233,13 @@ describe("AutoMergeGate3Handler", () => {
     assert.equal(r.data?.outcome, "held");
     assert.equal(r.data?.reasonCode, "risk_not_allowed");
     assert.equal(t.merges.length, 0);
+  });
+  it("never falls back to rebase / PR-head code execution when the direct merge fails", async () => {
+    const t = setup(true, true),
+      r = await t.handler.handle(t.ctx());
+    assert.ok(r.success);
+    assert.equal(r.data?.outcome, "escalated_wait");
+    assert.equal(t.merges.length, 0);
+    assert.deepEqual(t.shellCmds, []);
   });
 });

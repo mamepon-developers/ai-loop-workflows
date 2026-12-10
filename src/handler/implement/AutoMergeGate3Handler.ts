@@ -111,7 +111,10 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
         reasonCode: decision.reasonCode,
       });
     }
-    const merged = await this.promoteRelease.mergeEligible(ctx),
+    const merged = await this.promoteRelease.mergeEligible(ctx, {
+        // Gate 3 は人間レビューなしで動くため、PR ヘッドのコードを実行する rebase 経路は使わない。
+        allowRebase: false,
+      }),
       release = merged.success ? merged.data : undefined,
       isMerged = release?.outcome === "merged";
     if (isMerged)

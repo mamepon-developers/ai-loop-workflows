@@ -36,6 +36,12 @@ export interface ClientLinkSubIssueInputDto {
 /** Result of creating a remote branch from a base branch via `IClientPullRequestApi.createBranchFromBase`. */
 export type ClientBranchCreateResultDto = "created" | "exists";
 
+export interface ClientPullRequestFileDto {
+  readonly filename: string;
+  readonly additions: number;
+  readonly deletions: number;
+}
+
 export interface ClientPullRequestRefDto {
   readonly pullRequestNumber: PullRequestNumber;
   readonly htmlUrl: string;
@@ -212,6 +218,11 @@ export interface ClientEventPullRequestDto {
 export interface ClientEventPayloadDto {
   readonly action?: string;
   readonly label?: { readonly name?: string };
+  /** イベントを発生させたユーザー（`labeled` ではラベル付与者）。 */
+  readonly sender?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
   readonly issue?: ClientEventIssueDto;
   readonly pull_request?: ClientEventPullRequestDto;
   readonly repository?: { readonly default_branch?: string };

@@ -6,6 +6,7 @@ import type {
   ClientCreatePullRequestResultDto,
   ClientIssueCommentDto,
   ClientPullRequestDto,
+  ClientPullRequestFileDto,
   ClientPullRequestRefDto,
   ClientPullRequestReviewDto,
   ClientReviewCommentDto,
@@ -259,6 +260,110 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments/${commentId}/replies`,
       { method: "POST", body: JSON.stringify({ body }) },
     );
+  }
+
+  async listChangedFiles(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientPullRequestFileDto[]> {
+    const out: ClientPullRequestFileDto[] = [];
+    // GitHub の上限は 3000 ファイル（30 ページ）。
+    for (let page = 1; page <= 30; page++) {
+      const rows = await this.http.rest<
+        Array<{ filename?: string; additions?: number; deletions?: number }>
+      >(
+        `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/files?per_page=${GITHUB_MAX_PER_PAGE}&page=${page}`,
+      );
+      for (const r of rows ?? [])
+        out.push({
+          filename: String(r.filename ?? ""),
+          additions: Number(r.additions ?? 0),
+          deletions: Number(r.deletions ?? 0),
+        });
+      if (!rows || rows.length < GITHUB_MAX_PER_PAGE) break;
+    }
+    return out;
+  }
+
+  async isHeadCiSucceeded(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<boolean> {
+    const slug = repository.getValue(),
+      pr = await this.http.rest<{ head?: { sha?: string } }>(
+        `/repos/${slug}/pulls/${pullRequestNumber.getValue()}`,
+      ),
+      sha = pr?.head?.sha;
+    if (!sha) return false;
+    const runs = await this.http.rest<{
+        total_count?: number;
+        check_runs?: Array<{ status?: string; conclusion?: string | null }>;
+      }>(
+        `/repos/${slug}/commits/${sha}/check-runs?per_page=${GITHUB_MAX_PER_PAGE}`,
+      ),
+      status = await this.http.rest<{
+        state?: string;
+        total_count?: number;
+      }>(`/repos/${slug}/commits/${sha}/status`),
+      checkRuns = runs?.check_runs ?? [];
+    // ページングで取り切れない場合は成功と断定しない（安全側）。
+    if ((runs?.total_count ?? checkRuns.length) > checkRuns.length)
+      return false;
+    const runsOk = checkRuns.every(
+        (c) =>
+          c.status === "completed" &&
+          ["success", "neutral", "skipped"].includes(String(c.conclusion)),
+      ),
+      statusOk =
+        (status?.total_count ?? 0) === 0 || status?.state === "success";
+    return (
+      checkRuns.length + (status?.total_count ?? 0) > 0 && runsOk && statusOk
+    );
+  }
+
+  async countUnresolvedReviewThreads(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<number> {
+    const [owner, name] = repository.getValue().split("/");
+    let cursor: string | null = null,
+      count = 0;
+    for (let i = 0; i < 20; i++) {
+      const res: {
+        repository?: {
+          pullRequest?: {
+            reviewThreads?: {
+              nodes?: Array<{ isResolved?: boolean; isOutdated?: boolean }>;
+              pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+            };
+          };
+        };
+      } = await this.http.graphql(
+        `query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved isOutdated}pageInfo{hasNextPage endCursor}}}}}`,
+        { owner, name, number: pullRequestNumber.getValue(), cursor },
+      );
+      const threads = res?.repository?.pullRequest?.reviewThreads;
+      for (const n of threads?.nodes ?? [])
+        if (n.isResolved !== true && n.isOutdated !== true) count += 1;
+      if (!threads?.pageInfo?.hasNextPage) return count;
+      cursor = threads.pageInfo.endCursor ?? null;
+    }
+    // 取り切れない場合は未解決ありとして扱う（安全側）。
+    return count + 1;
+  }
+
+  async getCollaboratorPermission(
+    repository: RepositorySlug,
+    login: string,
+  ): Promise<string> {
+    try {
+      const r = await this.http.rest<{ permission?: string }>(
+        `/repos/${repository.getValue()}/collaborators/${encodeURIComponent(login)}/permission`,
+      );
+      return String(r?.permission ?? "none").toLowerCase();
+    } catch {
+      return "none";
+    }
   }
 
   async squashMerge(

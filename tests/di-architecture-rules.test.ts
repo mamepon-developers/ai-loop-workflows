@@ -88,13 +88,16 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     }
   });
 
-  it("dispatches all 9 workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
+  it("dispatches all 10 workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
     const container = createContainer({}),
       dispatched: string[] = [];
     container
       .rebind<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .toConstantValue({
         rejectUntrustedReviewTrigger: () => null,
+        rejectUntrustedLabelTrigger: async () => null,
+        loadAutoMergeGate3Context: async () =>
+          ({ tag: "auto-merge-gate3" }) as never,
         loadSyncKanbanContext: async () => ({ tag: "sync-kanban" }) as never,
         loadResolveCacheContext: async () =>
           ({ tag: "resolve-cache" }) as never,
@@ -119,6 +122,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.EvaluateGateHandler,
       DI_TYPES.RevisePrHandler,
       DI_TYPES.PromoteReleaseHandler,
+      DI_TYPES.AutoMergeGate3Handler,
       DI_TYPES.DeployAndDiscoverHandler,
     ] as const) {
       container.rebind(token).toConstantValue({
