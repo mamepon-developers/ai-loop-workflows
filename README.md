@@ -25,7 +25,7 @@ Issueにラベルを付けるだけでAIが、実装 → PR 作成 → 修正 �
 
 ---
 
-英語版 `README.en.md` は、`README.md` から自動翻訳されます。
+The English-language README.en.md is automatically translated from README.md.
 
 [English](README.en.md)
 
