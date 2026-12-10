@@ -60,7 +60,7 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const writtenOutputs: Array<Readonly<Record<string, string>>> = [];
 
     const mockKanbanPres = {
-      async ensureLabel() { },
+      async ensureLabel() {},
       async syncIssueKanban(req: KanbanSyncRequestDto) {
         syncCalls.push(req);
         return { projectItemId: "PVTI_1" };

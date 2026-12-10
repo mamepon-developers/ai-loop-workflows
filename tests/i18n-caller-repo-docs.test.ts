@@ -29,7 +29,7 @@ describe("README and templates/caller-repo i18n documentation & starter template
 
   it("configures explicit locale: ja in .github/toheros.config.json and normalizes via ConfigLogic", () => {
     const raw = readFileSync(
-      join(ROOT, ".github", "toheros.config.json"),
+      join(ROOT, ".github", "ai-loop.config.json"),
       "utf8",
     );
     const configLogic = createContainer({}).get<IConfigLogic>(

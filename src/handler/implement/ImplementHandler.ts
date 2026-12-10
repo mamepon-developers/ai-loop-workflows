@@ -59,7 +59,7 @@ export class ImplementHandler implements IImplementHandler {
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
-  ) { }
+  ) {}
   async handle(
     ctx: ImplementContextDto,
   ): Promise<LogicResult<ImplementResultDto>> {
@@ -133,7 +133,7 @@ export class ImplementHandler implements IImplementHandler {
       if (resume) {
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
-          .catch(() => { });
+          .catch(() => {});
         this.shell.run(
           `git fetch origin ${shellQuote(baseVal)} ${shellQuote(workVal)} && git checkout -B ${shellQuote(workVal)} ${shellQuote(`origin/${workVal}`)}`,
           { cwd: ctx.cwd },
@@ -155,10 +155,10 @@ export class ImplementHandler implements IImplementHandler {
       );
       const reviewSection = resume
         ? m.implementResumeReviewSection(
-          resume.pullRequestNumber.getValue(),
-          resume.reviewFeedbackMarkdown || m.noFeedbackBody,
-          resumeDiff || m.noDiff,
-        )
+            resume.pullRequestNumber.getValue(),
+            resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+            resumeDiff || m.noDiff,
+          )
         : "";
       await this.claudeRepo.runAgent({
         promptFileName: "implementer.md",
@@ -200,9 +200,9 @@ export class ImplementHandler implements IImplementHandler {
       )
         throw new Error("No code changes were produced by Claude Code.");
       const author = ctx.commitAuthor ?? {
-        name: "toheros-bot",
-        email: "toheros-bot@users.noreply.github.com",
-      },
+          name: "toheros-bot",
+          email: "toheros-bot@users.noreply.github.com",
+        },
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
           : `feat: implement #${num.getValue()} (${issue.title})`;
@@ -343,7 +343,7 @@ export class ImplementHandler implements IImplementHandler {
               locale,
             }),
           )
-          .catch(() => { });
+          .catch(() => {});
         for (const {
           comment_id: id,
           reply,
@@ -358,7 +358,7 @@ export class ImplementHandler implements IImplementHandler {
               replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id,
               reply,
             )
-            .catch(() => { });
+            .catch(() => {});
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
@@ -421,7 +421,7 @@ export class ImplementHandler implements IImplementHandler {
           issueNumber: num,
           status: KanbanStatus.Wait,
         })
-        .catch(() => { });
+        .catch(() => {});
       await this.issuePresenter
         .postWaitComment(
           repo,
@@ -429,7 +429,7 @@ export class ImplementHandler implements IImplementHandler {
           m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
           locale,
         )
-        .catch(() => { });
+        .catch(() => {});
       return fail(
         ErrorCode.ExternalServiceError,
         err instanceof Error ? err.message : String(err),
