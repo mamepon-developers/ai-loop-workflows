@@ -82,7 +82,7 @@
   "loop": {
     "enabled": true,
     "maxOpenAiBacklogIssues": 2,
-    "focusAreas": ["src"]
+    "focusAreas": ["core", "src", "prompts", "templates", "tests"]
   },
   "branches": {
     "projectBase": "feature/base-issue-{{ISSUE_NUMBER}}",
