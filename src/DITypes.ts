@@ -10,6 +10,7 @@ export const DI_TYPES = {
   BranchLogic: Symbol.for("DI.BranchLogic"),
   CacheLogic: Symbol.for("DI.CacheLogic"),
   DiffGuardrailLogic: Symbol.for("DI.DiffGuardrailLogic"),
+  PatchVerificationLogic: Symbol.for("DI.PatchVerificationLogic"),
   RiskLogic: Symbol.for("DI.RiskLogic"),
   KanbanLogic: Symbol.for("DI.KanbanLogic"),
   ProjectLogic: Symbol.for("DI.ProjectLogic"),

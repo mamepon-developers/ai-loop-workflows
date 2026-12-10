@@ -37,6 +37,7 @@ import { CacheLogic } from "./logic/implement/CacheLogic.ts";
 import { ConfigLogic } from "./logic/implement/ConfigLogic.ts";
 import { DiffGuardrailLogic } from "./logic/implement/DiffGuardrailLogic.ts";
 import { KanbanLogic } from "./logic/implement/KanbanLogic.ts";
+import { PatchVerificationLogic } from "./logic/implement/PatchVerificationLogic.ts";
 import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
 import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "./logic/implement/RiskLogic.ts";
@@ -135,6 +136,7 @@ export function createContainer(
     [DI_TYPES.CacheLogic, CacheLogic],
     [DI_TYPES.ConfigLogic, ConfigLogic],
     [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
+    [DI_TYPES.PatchVerificationLogic, PatchVerificationLogic],
     [DI_TYPES.KanbanLogic, KanbanLogic],
     [DI_TYPES.RiskLogic, RiskLogic],
     [DI_TYPES.ProjectLogic, ProjectLogic],
