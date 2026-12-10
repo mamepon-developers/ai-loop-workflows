@@ -36,5 +36,5 @@ pnpm test          # 単体テスト実行
 - 新しく追加するコードコメントやテスト名はリポジトリの既存の慣習または `language` 設定に合わせ、既存コードの識別子・コメント・型名・ファイルパスの言語はスコープ外で勝手に変更しないでください。
 
 ## 6. 設定ファイルとプライベート運用
-- 設定ファイルは `.github/toheros.config.json` です。旧名 `.github/ai-loop.config.json` も後方互換のフォールバックとして読み込まれますが、新規導入では `toheros.config.json` を使用してください。
+- 設定ファイルは `.github/toheros.config.json` です。旧名 `.github/toheros.config.json` も後方互換のフォールバックとして読み込まれますが、新規導入では `toheros.config.json` を使用してください。
 - エンジンを private fork で運用する場合、`uses:` は `${{ }}` で変数化できないため、導入先ごとに `.github/workflows/*.yml` の `uses:` を fork に書き換えてください。`orchestrator-repo` は caller の `with:` または `vars.*` で渡す方式を維持し、private 側の Actions アクセス許可（Settings → Actions → General → Access）も設定してください。

@@ -370,7 +370,7 @@ describe("toheros.config.json 前提のドキュメント", () => {
     const readme = readRepoFile(REPO_ROOT, "README.md");
     for (const expected of [
       ".github/toheros.config.json",
-      "旧名 `.github/ai-loop.config.json` も後方互換で読み込まれます",
+      "旧名 `.github/toheros.config.json` も後方互換で読み込まれます",
       "で変数化できません",
       "vars.ORCHESTRATOR_REPO",
     ]) {
@@ -386,7 +386,7 @@ describe("toheros.config.json 前提のドキュメント", () => {
       "CLAUDE.md",
     );
     assert.ok(doc.includes(".github/toheros.config.json"));
-    assert.ok(!doc.includes("ai-loop.config.json の"));
+    assert.ok(!doc.includes("toheros.config.json の"));
     assert.ok(doc.includes("`uses:`"));
     assert.ok(doc.includes("orchestrator-repo"));
     assert.ok(doc.includes("vars.*"));

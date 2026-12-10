@@ -3,7 +3,7 @@
  * Values mirror `src/core/constants.ts` exactly; this module must not depend on `src/`.
  */
 export const DEFAULT_CONFIG_PATH = ".github/toheros.config.json";
-export const LEGACY_CONFIG_PATH = ".github/ai-loop.config.json";
+export const LEGACY_CONFIG_PATH = ".github/toheros.config.json";
 export const DEFAULT_BASE_BRANCH = "develop";
 export const DEFAULT_NODE_VERSION = "24";
 export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";

@@ -48,13 +48,13 @@ const prEvent = (
   },
   ...(reviewAssociation !== undefined
     ? {
-        review: {
-          id: 500,
-          state: reviewState,
-          author_association: reviewAssociation,
-          user: { login: "someone", type: "User" },
-        },
-      }
+      review: {
+        id: 500,
+        state: reviewState,
+        author_association: reviewAssociation,
+        user: { login: "someone", type: "User" },
+      },
+    }
     : {}),
 });
 
@@ -93,7 +93,7 @@ function buildContainer(opts: {
   } as unknown as IClientPullRequestApi);
   c.rebind(DI_TYPES.ShellExecutor).toConstantValue(
     new ShellExecutor({
-      runFn: () => {},
+      runFn: () => { },
       captureFn: (cmd) => {
         captured.push(cmd);
         return opts.capture ? opts.capture(cmd) : "";
@@ -231,9 +231,9 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
       capture: (cmd) =>
         cmd.includes("git show")
           ? JSON.stringify({
-              guardrails: { protectedGlobs: ["base-only/**"] },
-              commands: { test: "echo base" },
-            })
+            guardrails: { protectedGlobs: ["base-only/**"] },
+            commands: { test: "echo base" },
+          })
           : "",
     });
     const ctx = await c
@@ -252,13 +252,13 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
     assert.equal(ctx.config.commands.test, "echo base");
   });
 
-  it("新パスがベースブランチに無い場合は旧 ai-loop.config.json を git show で読む", async () => {
+  it("新パスがベースブランチに無い場合は旧 toheros.config.json を git show で読む", async () => {
     const { c, captured } = buildContainer({
       ev: prEvent(undefined),
       capture: (cmd) => {
         if (cmd.includes("FETCH_HEAD:.github/toheros.config.json"))
           throw new Error("not found");
-        return cmd.includes("FETCH_HEAD:.github/ai-loop.config.json")
+        return cmd.includes("FETCH_HEAD:.github/toheros.config.json")
           ? JSON.stringify({ guardrails: { protectedGlobs: ["legacy/**"] } })
           : "";
       },
@@ -268,7 +268,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
       .loadEvaluateGateContext();
     assert.ok(
       captured.some((cmd) =>
-        cmd.includes("FETCH_HEAD:.github/ai-loop.config.json"),
+        cmd.includes("FETCH_HEAD:.github/toheros.config.json"),
       ),
       captured.join("\n"),
     );
@@ -286,7 +286,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
     const ctx = await c
       .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .loadEvaluateGateContext();
-    assert.ok(!captured.some((cmd) => cmd.includes("ai-loop.config.json")));
+    assert.ok(!captured.some((cmd) => cmd.includes("toheros.config.json")));
     assert.deepEqual(ctx.config.guardrails.protectedGlobs, ["new/**"]);
   });
 
