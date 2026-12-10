@@ -114,8 +114,8 @@ describe("CacheLogic.computeCacheOutputs (disable conditions and key layout)", (
       lockfileHash: "abc",
     });
     assert.equal(out["pm-enabled"], "true");
-    assert.equal(out["pm-key"], "ai-loop-pm-linux-pnpm-abc");
-    assert.equal(out["pm-restore-key"], "ai-loop-pm-linux-pnpm-");
+    assert.equal(out["pm-key"], "toheros-pm-linux-pnpm-abc");
+    assert.equal(out["pm-restore-key"], "toheros-pm-linux-pnpm-");
     assert.deepEqual(out["pm-paths"]?.split("\n"), [
       "/h/.local/share/pnpm/store",
       "/h/.cache/node/corepack",
@@ -129,20 +129,20 @@ describe("CacheLogic.computeCacheOutputs (disable conditions and key layout)", (
     });
     assert.equal(
       out["claude-key"],
-      "ai-loop-claude-cli-linux-x64-node24-2026-W53",
+      "toheros-claude-cli-linux-x64-node24-2026-W53",
     );
-    assert.equal(out["claude-prefix"], "/h/.cache/ai-loop/claude-cli");
+    assert.equal(out["claude-prefix"], "/h/.cache/toheros/claude-cli");
   });
 
   it("only invalidates claude-key on ISO week change across the year boundary", () => {
     const keyAt = (iso: string): string | undefined =>
       logic.computeCacheOutputs({ ...baseInput, date: new Date(iso) })[
-        "claude-key"
+      "claude-key"
       ];
     assert.equal(keyAt("2027-01-03T00:00:00Z"), keyAt("2026-12-31T00:00:00Z"));
     assert.equal(
       keyAt("2027-01-04T00:00:00Z"),
-      "ai-loop-claude-cli-linux-x64-node24-2027-W01",
+      "toheros-claude-cli-linux-x64-node24-2027-W01",
     );
   });
 

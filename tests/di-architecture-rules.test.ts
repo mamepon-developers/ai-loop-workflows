@@ -191,7 +191,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
   });
 
   it("uses GITHUB_EVENT_PATH in WorkflowContextLoader to skip redundant Issue / PR / default_branch API calls", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-event-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-event-"));
     try {
       const eventPath = join(dir, "event.json");
       writeFileSync(
@@ -259,7 +259,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         });
       container.rebind(DI_TYPES.ShellExecutor).toConstantValue(
         new ShellExecutor({
-          runFn: () => {},
+          runFn: () => { },
           captureFn: () => "/usr/bin/claude",
         }),
       );
@@ -361,7 +361,10 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     const files = readdirSync(stagesDir)
       .filter((f) => f.endsWith(".ts"))
       .sort();
-    assert.deepEqual(files, [...WORKFLOW_STAGES].map((s) => `${s}.ts`).sort());
+    assert.deepEqual(
+      files,
+      [...WORKFLOW_STAGES, "translate-readme"].map((s) => `${s}.ts`).sort(),
+    );
     for (const file of files) {
       const stageName = file.replace(/\.ts$/, "");
       const src = readFileSync(join(stagesDir, file), "utf8");

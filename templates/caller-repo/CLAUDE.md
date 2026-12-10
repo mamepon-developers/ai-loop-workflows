@@ -32,5 +32,9 @@ pnpm test          # 単体テスト実行
 - すべての子 Issue が `Release` になると統合 PR（統合ブランチ → ベースブランチ）が作成されます。**統合 PR は人間がレビューしてマージします**（マージされた時点で親 Issue が `Done` になります）。
 
 ## 5. 言語・ロケール設定（i18n）
+<<<<<<< HEAD
 - Claude の出力言語（仕様書・PR 説明・監査コメントなどの自然文応答）と、エンジンの定型コメントおよび Issue / PR 内蔵テンプレートの表示言語は、`.github/toheros.json` の統合キー `language`（既定: `"ja"`）で決まります。`language` には 9 ロケール（`ja` / `en` / `zh-CN` / `zh-TW` / `es` / `fr` / `de` / `ko` / `pt`）の正規値または別名（`Japanese` / `日本語` / `en-US` / `Traditional Chinese` など）を指定でき、Claude には自然言語名（例: `ja` → `Japanese`）が渡されます。それ以外の自由記述の言語名（例: `Italian`）はそのまま Claude の出力言語になり、表示言語は英語（`en`）になります。旧キー `locale` は非推奨の互換キーで、有効な値なら表示言語として優先されます。
+=======
+- Claude の出力言語（仕様書・PR 説明・監査コメントなどの自然文応答）と、エンジンの定型コメントおよび Issue / PR 内蔵テンプレートの表示言語は、`.github/toheros.config.json` の統合キー `language`（既定: `"ja"`）で決まります。`language` には 9 ロケール（`ja` / `en` / `zh-CN` / `zh-TW` / `es` / `fr` / `de` / `ko` / `pt`）の正規値または別名（`Japanese` / `日本語` / `en-US` / `Traditional Chinese` など）を指定でき、Claude には自然言語名（例: `ja` → `Japanese`）が渡されます。それ以外の自由記述の言語名（例: `Italian`）はそのまま Claude の出力言語になり、表示言語は英語（`en`）になります。旧キー `locale` は非推奨の互換キーで、有効な値なら表示言語として優先されます。
+>>>>>>> develop
 - 新しく追加するコードコメントやテスト名はリポジトリの既存の慣習または `language` 設定に合わせ、既存コードの識別子・コメント・型名・ファイルパスの言語はスコープ外で勝手に変更しないでください。

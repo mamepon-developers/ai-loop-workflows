@@ -25,6 +25,17 @@ Issueにラベルを付けるだけでAIが、実装 → PR 作成 → 修正 �
 
 ---
 
+[English](README.en.md)
+
+### README の自動翻訳について
+
+英語版 `README.en.md` は、`README.md` から自動翻訳されます。
+
+- **対象ブランチ**: `develop` への push を契機に翻訳ステージが起動します。
+- **変更行のみ再翻訳**: `README.md` の差分（変更された行範囲）に対応する箇所だけを再翻訳し、それ以外の英語版の内容は維持します。
+- **bot の直接コミット**: 翻訳結果は `github-actions[bot]` が `develop` に直接コミットします。コミットメッセージには `[skip ci]` を付与し、bot のコミットが再度ワークフローを起動する無限ループを防ぎます。
+- **保護ブランチの場合**: `develop` にブランチ保護（PR 必須など）が設定されていると bot の直接 push が拒否されます。その場合は、リポジトリの Settings → Branches（または Rulesets）で `develop` のルールに、`github-actions[bot]`（GitHub App を使っている場合はその App）を「Allow specified actors to bypass required pull requests」（バイパス許可リスト）に追加してください。
+
 ## 目次
 
 1. [全体の構成](#1-全体の構成)
@@ -91,15 +102,15 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PRJ["Project"] -->|"🤖 AI付与で子Issue分割"| B["Backlog"]
-    B -->|"👤 AI + status:ready"| RD["Ready"]
-    RD -->|"🤖領域"| IP["InProgress"]
-    IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
-    IR -->|"👤 Request changes"| IP
-    IR -->|"👤 Approve"| REL["Release (タスク完了)"]
-    PRJ -->|"🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
-    IPR -->|"👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
-    REL -.->|"↺ 次Issue起票"| B
+    PRJ["Project"] -->|"0 Project 分割<br/>🤖 AI付与で子Issue分割"| B["Backlog"]
+    B -->|"3 仕様承認<br/>👤 AI + status:ready"| RD["Ready"]
+    RD -->|"4 実装<br/>🤖領域"| IP["InProgress"]
+    IP -->|"5 PR 作成 / 6 差分監査 (Gate 2)<br/>🤖 PR作成 / 修正Push"| IR["InReview"]
+    IR -->|"7 人間レビュー<br/>👤 Request changes"| IP
+    IR -->|"7 人間レビュー<br/>8 マージ / 9 スモークテストとクローズ<br/>👤 Approve"| REL["Release (タスク完了)"]
+    PRJ -->|"10 統合 PR 作成<br/>🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
+    IPR -->|"11 統合 PR マージ・完了<br/>👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
+    REL -.->|"1 Issue 起票 / 2 仕様作成<br/>↺ 次Issue起票"| B
 
     PRJ -.->|"⚠️ 要判断"| W["Wait"]
     RD -.->|"⚠️ 要判断 / 人間領域"| W
@@ -111,20 +122,20 @@ flowchart LR
 
 ### 1つの Issue（または Project）が完了するまで
 
-| # | 誰が | やること | ステータス |
-| :---: | :---: | :--- | :--- |
-| 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` を作成（親 Issue 本文に「統合 PR: 未作成」行を追記） | `Project` → 子は `Backlog` |
-| 1 | 👤 | （単体タスクの場合）本文を空にして Issue を作り（補足内容はコメントに書き）、`AI` ラベルを付ける | `Backlog` |
-| 2 | 🤖 | コードと Issue コメントを読んで、仕様・受け入れ条件を Issue 本文に追記し、`status:backlog` と Impact / Severity ラベルを付ける | `Backlog` |
-| 3 | 👤 | 内容を確認し、`status:ready` ラベルを付ける（`AI` ラベルは付いたまま） | `Ready` |
-| 4 | 🤖 | ブランチ `ai/issue-<番号>`（`branches.issue` / `branches.childIssue` で変更可）で実装し、`lint` / `typecheck` / `build` / `test` を実行 | `InProgress` |
-| 5 | 🤖 | PR を作って `AI` ラベルを付け、レビュアーを指定（子 Issue の PR base は `ai/project-<N>`）。受け入れ条件のチェックと PR リンクを Issue に反映 | `InReview` |
-| 6 | 🤖 | 差分をチェック（[3. 非機能要件](#3-非機能要件)）。問題なければ PR に `auto-release:eligible` ラベルを付ける | `InReview` |
-| 7 | 👤 | PR をレビューする。<br/>・**Request changes** → AI が修正し、サマリー＆スレッド返信を投稿して再レビュー依頼（最大 `guardrails.maxReviewIterations` 回、既定3回）<br/>・**Approve** → 次へ | `InReview` |
-| 8 | 🤖 | PR を Squash Merge する（子 Issue の PR は統合ブランチへマージ） | `Release` |
-| 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issue を完了クローズ（次の改善案も起票）。子 Issue は自動クローズが働かないため明示的にクローズ | `Release` |
-| 10 | 🤖 | 親 `Project` の全子 Issue が `Release` になったら統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定し、親 Issue 本文のリンクを更新 | `Project` |
-| 11 | 👤 | 統合 PR をレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
+| # | タイトル | 誰が | やること | ステータス |
+| :---: | :--- | :---: | :--- | :--- |
+| 0 | **Project 分割** | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` を作成（親 Issue 本文に「統合 PR: 未作成」行を追記） | `Project` → 子は `Backlog` |
+| 1 | **Issue 起票** | 👤 | （単体タスクの場合）本文を空にして Issue を作り（補足内容はコメントに書き）、`AI` ラベルを付ける | `Backlog` |
+| 2 | **仕様作成** | 🤖 | コードと Issue コメントを読んで、仕様・受け入れ条件を Issue 本文に追記し、`status:backlog` と Impact / Severity ラベルを付ける | `Backlog` |
+| 3 | **仕様承認** | 👤 | 内容を確認し、`status:ready` ラベルを付ける（`AI` ラベルは付いたまま） | `Ready` |
+| 4 | **実装** | 🤖 | ブランチ `ai/issue-<番号>`（`branches.issue` / `branches.childIssue` で変更可）で実装し、`lint` / `typecheck` / `build` / `test` を実行 | `InProgress` |
+| 5 | **PR 作成** | 🤖 | PR を作って `AI` ラベルを付け、レビュアーを指定（子 Issue の PR base は `ai/project-<N>`）。受け入れ条件のチェックと PR リンクを Issue に反映 | `InReview` |
+| 6 | **差分監査 (Gate 2)** | 🤖 | 差分をチェック（[3. 非機能要件](#3-非機能要件)）。問題なければ PR に `auto-release:eligible` ラベルを付ける | `InReview` |
+| 7 | **人間レビュー** | 👤 | PR をレビューする。<br/>・**Request changes** → AI が修正し、サマリー＆スレッド返信を投稿して再レビュー依頼（最大 `guardrails.maxReviewIterations` 回、既定3回）<br/>・**Approve** → 次へ | `InReview` |
+| 8 | **マージ** | 🤖 | PR を Squash Merge する（子 Issue の PR は統合ブランチへマージ） | `Release` |
+| 9 | **スモークテストとクローズ** | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issue を完了クローズ（次の改善案も起票）。子 Issue は自動クローズが働かないため明示的にクローズ | `Release` |
+| 10 | **統合 PR 作成** | 🤖 | 親 `Project` の全子 Issue が `Release` になったら統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定し、親 Issue 本文のリンクを更新 | `Project` |
+| 11 | **統合 PR マージ・完了** | 👤 | 統合 PR をレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
 
 - **途中で問題が起きた場合の再開フロー**: AI は `Wait` に移して Issue に理由をコメントします。人が Issue コメントで回答して `status:ready` を付け直すと、そのコメントを読んだうえで再開します（レビュー手直し中の `Wait` 再開時は既存 PR ブランチを引き継ぎ、未対応指摘の反映とサマリー・インライン返信を行って再レビューを依頼します）。
 
@@ -314,7 +325,11 @@ block-beta
 
 ### 安全のための仕組み（2段階ガードレール）
 
+<<<<<<< HEAD
 AI が危険な変更をそのままマージしないよう、**実装開始前（チェック①）** と **PR 作成後（チェック②）** の2段階で検査します。すべてのチェックは `.github/toheros.json` の `guardrails` で調整・無効化できます。
+=======
+AI が危険な変更をそのままマージしないよう、**実装開始前（チェック①）** と **PR 作成後（チェック②）** の2段階で検査します。すべてのチェックは `.github/toheros.config.json` の `guardrails` で調整・無効化できます。
+>>>>>>> develop
 
 チェック①・②だけを切り出した判定フローは次のとおりです。
 
@@ -374,7 +389,11 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 | 安全性（認証・権限） | **トークンの最小権限化** | GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests、およびカンバン利用時のみ Organization Projects）だけで発行します。App のインストールも `Only select repositories` で対象リポジトリに限定します（[Step 4](#step-4-github-appbotの準備)）。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。 |
 | 安全性（実行環境） | **デプロイ時の秘密情報の扱い** | smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。 |
 | 安全性（改ざん防止） | **エンジン参照の固定** | スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。 |
+<<<<<<< HEAD
 | 安全性（改ざん防止） | **保護領域とガードレール設定の改ざん防止** | `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `toheros.json` を読み込みます（取得できない場合は安全側の既定値）。 |
+=======
+| 安全性（改ざん防止） | **保護領域とガードレール設定の改ざん防止** | `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `toheros.config.json` を読み込みます（取得できない場合は安全側の既定値）。 |
+>>>>>>> develop
 
 > [!WARNING]
 > AI エージェントは GitHub ホストランナー上で、エンジン本体と同じ OS ユーザーとして動きます。そのため、上記の対策だけではシークレットを完全には隔離できません（親プロセスの `/proc/<pid>/environ` を読む等の経路が残ります）。Public リポジトリでは、`develop` のブランチ保護（書き込み権限者の承認を必須にし、App にバイパスさせない）と、GitHub App の `workflows` 権限を付与しない設定も併せて行ってください。
@@ -393,7 +412,11 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 ### 1. GitHub Projects v2（カンバン）標準 Workflows でやるべき機能
 
+<<<<<<< HEAD
 リポジトリ固有の設定（`.github/toheros.json`）やラベル体系を参照する必要がない、カンバンへの初期登録と初期ステータス配置だけを担います。
+=======
+リポジトリ固有の設定（`.github/toheros.config.json`）やラベル体系を参照する必要がない、カンバンへの初期登録と初期ステータス配置だけを担います。
+>>>>>>> develop
 
 | トリガー | ビルトイン Workflow 名 | 設定 | 処理内容・責務（OFF の場合は無効化理由） |
 | :--- | :--- | :---: | :--- |
@@ -452,14 +475,18 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 - **ビルド不要の直接実行**: TypeScript は `tsx`（InversifyJS デコレータ対応）で直接実行するため、事前トランスパイルは不要です。
 - **Core と6レイヤーの分離**: 独立した `core/`（VO・DTO・定数・エラー／結果型・共通ユーティリティ）と、`src/` 配下の 6 レイヤー（`router` / `handler` / `presenter` / `client` / `repository` / `logic`）＋起動シム `stages/` で構成されています。
+<<<<<<< HEAD
 - **ドッグフーディング構成**: このリポジトリ自身にも呼び出し用ワークフロー（8本）・`.github/toheros.json`・`CLAUDE.md` を配置しており、`.github/workflows/` 内で `reusable-*.yml` と呼び出し用 `*.yml` が共存しています。
+=======
+- **ドッグフーディング構成**: このリポジトリ自身にも呼び出し用ワークフロー（8本）・`.github/toheros.config.json`・`CLAUDE.md` を配置しており、`.github/workflows/` 内で `reusable-*.yml` と呼び出し用 `*.yml` が共存しています。
+>>>>>>> develop
 
 ### ディレクトリツリー
 
 ```text
 toheros/
 ├── .github/
-│   ├── ai-loop.config.json            # このリポジトリ自身のドッグフーディング設定
+│   ├── toheros.config.json            # このリポジトリ自身のドッグフーディング設定
 │   ├── scripts/                       # このリポジトリ自身のラベル・カンバン・スモークテスト
 │   ├── ISSUE_TEMPLATE/                # このリポジトリ自身の Issueテンプレート
 │   └── workflows/                     # 再利用ワークフロー（8本）＋ 自己呼び出し用（8本）＋ CI（3本）
@@ -525,7 +552,7 @@ toheros/
 │   │   └── pull-request/project-body.md
 │   └── caller-repo/                   # プロダクト側にコピーするファイル一式
 │       ├── .github/ISSUE_TEMPLATE/    # Issueテンプレート
-│       ├── .github/ai-loop.config.json
+│       ├── .github/toheros.config.json
 │       ├── .github/workflows/*.yml    # 呼び出し用ワークフロー（8本）
 │       ├── .github/scripts/setup-board.sh   # カンバン作成（8ステータス）
 │       ├── .github/scripts/setup-labels.sh  # ラベル作成（19個）
@@ -662,7 +689,11 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | `.github/workflows/approve-release.yml` | PR を Approve |
 | `.github/workflows/deploy-and-loop.yml` | デフォルトブランチへの push・手動実行（`discover_only` で次の Issue 起票のみ） |
 | `.github/ISSUE_TEMPLATE/{task-spec.md,config.yml}` | Issue テンプレート |
+<<<<<<< HEAD
 | `.github/toheros.json` / `.github/scripts/*.sh` / `CLAUDE.md` | 設定・初期構築／スモークテスト用スクリプト・開発ルール |
+=======
+| `.github/toheros.config.json` / `.github/scripts/*.sh` / `CLAUDE.md` | 設定・初期構築／スモークテスト用スクリプト・開発ルール |
+>>>>>>> develop
 
 > [!NOTE]
 > - デフォルトブランチが `develop` 以外（`main` など）の場合は、`deploy-and-loop.yml` の `on.push.branches: [develop]` を書き換えてください。
@@ -696,7 +727,11 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 
 ### Step 2. プロダクト用の設定（3ファイル）
 
+<<<<<<< HEAD
 - **`.github/toheros.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: `board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
+=======
+- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: `board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
+>>>>>>> develop
 - **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守らせる開発ルールを記述します。
 - **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認や `/health` 疎通チェックなど）を記述します。終了コードが 0 以外になると対象 Issue が `Wait` に退避します。
 
@@ -724,7 +759,11 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 bash .github/scripts/setup-board.sh --check-workflows <product-org>/<product-repo>
 ```
 
+<<<<<<< HEAD
 - **`board.projectNumber` の記録**: `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を `.github/toheros.json` の `board.projectNumber` に記載します（`null` でも自動検出しますが、Org 内に複数カンバンがある場合は固定が確実です。1 以上の整数または `"3"` のような正の整数文字列のみ有効で、それ以外は `null` 扱いになります）。
+=======
+- **`board.projectNumber` の記録**: `setup-board.sh` が最後に表示する `projectNumber`（例: `1`）を `.github/toheros.config.json` の `board.projectNumber` に記載します（`null` でも自動検出しますが、Org 内に複数カンバンがある場合は固定が確実です。1 以上の整数または `"3"` のような正の整数文字列のみ有効で、それ以外は `null` 扱いになります）。
+>>>>>>> develop
 - **Board ビューの自動作成**: Status 列で並ぶ **Board レイアウトのビュー（既定名 `Kanban`、環境変数 `BOARD_VIEW_NAME` で変更可）** を REST API で自動作成します（既存があればスキップ、権限不足等で未作成の場合は警告を出して正常終了するため **"+ New view" → "Board"** で手動追加してください）。
 
 #### スクリプトの自動化範囲と Web UI での手動設定範囲
@@ -768,7 +807,11 @@ bash .github/scripts/setup-board.sh --check-workflows <product-org>/<product-rep
 
 | ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
 | :--- | :---: | :---: | :--- | :--- |
+<<<<<<< HEAD
 | `AI` | `#7057ff` | 👤🤖 | 👤 仕様確認後に付与。🤖 子 Issue 起票時（`project-decomposer.yml`）・PR 作成時（`implementer.yml`）・改善 Issue 起票時（`deploy-and-loop.yml`） | AI に任せる Issue に付ける（`.github/toheros.json` の `aiLabel` で変更可） |
+=======
+| `AI` | `#7057ff` | 👤🤖 | 👤 仕様確認後に付与。🤖 子 Issue 起票時（`project-decomposer.yml`）・PR 作成時（`implementer.yml`）・改善 Issue 起票時（`deploy-and-loop.yml`） | AI に任せる Issue に付ける（`.github/toheros.config.json` の `aiLabel` で変更可） |
+>>>>>>> develop
 
 ##### ステータス（1つだけ）
 
@@ -821,7 +864,7 @@ AI 操作用の Bot アカウントを、**プロダクト側の Organization** 
 > 新規作成は不要です。`https://github.com/organizations/<product-org>/settings/installations` から既存 App の **Configure > Repository access** に対象リポジトリを追加するだけで、同じ `GH_APP_ID` と `.pem` 秘密鍵を使い回せます。
 
 1. **`https://github.com/organizations/<product-org>/settings/apps/new`** を開き、基本情報を入力します。
-   - **GitHub App name**: 一意な任意の名前（例: `<product>-ai-loop`。PR には `<product>-ai-loop[bot]` と表示されます）
+   - **GitHub App name**: 一意な任意の名前（例: `<product>-toheros`。PR には `<product>-toheros[bot]` と表示されます）
    - **Homepage URL**: `https://github.com/<product-org>/<product-repo>`
    - **Webhook**: **`Active` のチェックを外す**（イベントは GitHub Actions で受け取るため不要）
 2. 権限（Permissions）を最小権限で設定して作成します。必要なのは次の表の権限だけです。
@@ -950,10 +993,17 @@ gh secret list   --repo "$TARGET_REPO"
 
 ## 8. 設定リファレンス
 
+<<<<<<< HEAD
 `.github/toheros.json` の設定一覧です。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます。
 
 > [!NOTE]
 > 実際の設定ファイル `.github/toheros.json`（旧名 `.github/ai-loop.config.json` も後方互換で読み込まれます）は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/ai-loop.config.json`](./templates/caller-repo/.github/ai-loop.config.json) を参照してください。
+=======
+`.github/toheros.config.json` の設定一覧です。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます。
+
+> [!NOTE]
+> 実際の `.github/toheros.config.json` は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/toheros.config.json`](./templates/caller-repo/.github/toheros.config.json) を参照してください。
+>>>>>>> develop
 
 ```jsonc
 {
@@ -1145,11 +1195,11 @@ gh secret list   --repo "$TARGET_REPO"
   "pullRequest": {
     "issue": {
       "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
-      "bodyTemplatePath": ".github/ai-loop/pr-body.md"
+      "bodyTemplatePath": ".github/toheros/pr-body.md"
     },
     "projectIntegration": {
       "titleTemplate": "Project #{{ISSUE_NUMBER}}: {{ISSUE_TITLE}}",
-      "bodyTemplatePath": ".github/ai-loop/project-pr-body.md"
+      "bodyTemplatePath": ".github/toheros/project-pr-body.md"
     }
   }
 }
@@ -1159,7 +1209,7 @@ gh secret list   --repo "$TARGET_REPO"
 
 #### カスタム本文テンプレートの配置とフォールバック
 
-- **相対パス指定**: `bodyTemplatePath` には導入先リポジトリのルートからの相対パス（例: `.github/ai-loop/pr-body.md`）を指定し、プレースホルダーを含む Markdown を配置します。
+- **相対パス指定**: `bodyTemplatePath` には導入先リポジトリのルートからの相対パス（例: `.github/toheros/pr-body.md`）を指定し、プレースホルダーを含む Markdown を配置します。
 - **安全なフォールバック**: 絶対パス、`..` を含むパス、リポジトリ外へのシンボリックリンク、未存在・読み込み失敗時はエラーで停止せず、警告を出して内蔵テンプレート（`templates/github/pull-request/body.md` / `project-body.md`）を使用します。
 - **Issue 参照の自動補完**: 本文に関連 Issue 参照が含まれない場合は先頭に自動付与されるため（実装 PR は `Refs #<番号>`、統合 PR は `Closes #<親Project番号>`）、カスタムテンプレートでもチェック②や親 Project クローズが正常に動作します。
 
@@ -1176,7 +1226,11 @@ gh secret list   --repo "$TARGET_REPO"
 
 ### 多言語化（i18n: `language` と `locale`）
 
+<<<<<<< HEAD
 Issue / PR 本文テンプレート、エンジンが投稿する進行・保留・監査コメント、および Claude の自然文応答言語は、`.github/toheros.json` の統合キー `language` 1つで制御できます（スターター設定は `"language": "ja"`）。
+=======
+Issue / PR 本文テンプレート、エンジンが投稿する進行・保留・監査コメント、および Claude の自然文応答言語は、`.github/toheros.config.json` の統合キー `language` 1つで制御できます（スターター設定は `"language": "ja"`）。
+>>>>>>> develop
 
 | 正規値 | `{{OUTPUT_LANGUAGE}}` | 主な別名 |
 | :--- | :--- | :--- |
@@ -1201,7 +1255,7 @@ Issue / PR 本文テンプレート、エンジンが投稿する進行・保留
 
 ## 9. このリポジトリの開発
 
-このリポジトリ（`mamepon-developers/toheros`）自身も、自分自身のワークフローとカンバンで自律運用（ドッグフーディング）しています。実運用設定の例として [`.github/ai-loop.config.json`](./.github/ai-loop.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます。
+このリポジトリ（`mamepon-developers/toheros`）自身も、自分自身のワークフローとカンバンで自律運用（ドッグフーディング）しています。実運用設定の例として [`.github/toheros.config.json`](./.github/toheros.config.json) と [`CLAUDE.md`](./CLAUDE.md) をそのまま参照できます。
 
 ```bash
 pnpm install --frozen-lockfile                        # 依存パッケージのインストール
