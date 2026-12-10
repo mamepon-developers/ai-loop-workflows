@@ -86,7 +86,7 @@ describe("templates/caller-repo starter spec-writer.yml", () => {
   it("self-hosted .github/workflows/spec-writer.yml omits opened and matches starter trigger", () => {
     assert.match(selfWorkflow, /types:\s*\[labeled\]/);
     assert.doesNotMatch(selfWorkflow, /\bopened\b/);
-    assert.equal(selfWorkflow, toSelfHosted(workflow));
+    assert.equal(selfWorkflow, workflow);
   });
 });
 
@@ -237,7 +237,7 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
       const selfContent = readFileSync(join(selfWorkflowsDir, file), "utf8");
       assert.equal(
         selfContent,
-        toSelfHosted(starterContent),
+        starterContent,
         `self-hosted ${file} should match starter template`,
       );
       const usesRef = starterContent.match(
@@ -260,7 +260,7 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
       );
       assert.match(
         starterContent,
-        /orchestrator-repo:\s+\$\{\{ vars\.ORCHESTRATOR_REPO \|\| 'mamepon-developers\/toheros' \}\}/,
+        /orchestrator-repo:\s+mamepon-developers\/toheros\s*$/m,
         `${file} should set orchestrator-repo to mamepon-developers/toheros`,
       );
       assert.equal(
@@ -313,7 +313,7 @@ describe("kanban-sync concurrency (#423)", () => {
       .filter((l) => !/^\s*#/.test(l));
 
   it("keeps the self-hosted and starter kanban-sync.yml identical", () => {
-    assert.equal(callerWorkflow, toSelfHosted(starterWorkflow));
+    assert.equal(callerWorkflow, starterWorkflow);
   });
 
   it("does not declare concurrency in the caller kanban-sync.yml so skipped non-target label runs cannot cancel an in-flight sync", () => {
@@ -412,7 +412,6 @@ describe("starter workflows security posture (#444)", () => {
       ".github/toheros.config.json",
       "旧名 `.github/toheros.config.json` も後方互換で読み込まれます",
       "で変数化できません",
-      "vars.ORCHESTRATOR_REPO",
     ]) {
       assert.ok(readme.includes(expected), `README should mention ${expected}`);
     }
@@ -429,20 +428,5 @@ describe("starter workflows security posture (#444)", () => {
     assert.ok(!doc.includes("toheros.config.json の"));
     assert.ok(doc.includes("`uses:`"));
     assert.ok(doc.includes("orchestrator-repo"));
-    assert.ok(doc.includes("vars.*"));
   });
 });
-
-/**
- * self-hosted（本リポジトリ自身）の呼び出し側は orchestrator-repo を
- * `mamepon-developers/toheros` に固定している（vars による上書き分岐なし・private fork 用コメントなし）。
- * スターターを同じ形に正規化して比較する。
- */
-function toSelfHosted(starter: string): string {
-  return starter
-    .replace(
-      /orchestrator-repo:\s+\$\{\{ vars\.ORCHESTRATOR_REPO \|\| 'mamepon-developers\/toheros' \}\}/g,
-      "orchestrator-repo: mamepon-developers/toheros",
-    )
-    .replace(/^ *# private fork を使う場合は.*\r?\n/gm, "");
-}

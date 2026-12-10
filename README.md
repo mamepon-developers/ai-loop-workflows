@@ -687,7 +687,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | (b) エンジンを private fork | 導入先は public、エンジンは自組織の private fork | `uses:` と `orchestrator-repo` を fork に置換し、fork 側の Actions アクセス許可を設定します。 |
 | (c) 両方 private | 導入先もエンジンも private | (b) と同じ置換・許可設定を行います。 |
 
-**`orchestrator-repo` の渡し方**: `orchestrator-repo` はエンジンを checkout するために **checkout 前に必要な値** なので、`.github/toheros.config.json` からは読めません。caller の `with: orchestrator-repo:` に直接書くか、`vars.*`（例: `${{ vars.ORCHESTRATOR_REPO }}`）で渡す方式を維持してください。
+**`orchestrator-repo` の渡し方**: `orchestrator-repo` はエンジンを checkout するために **checkout 前に必要な値** なので、`.github/toheros.config.json` からは読めません。caller の `with: orchestrator-repo:` に直接書いてください（既定は `mamepon-developers/toheros` の固定値で、`vars.*` による上書き分岐は持ちません）。
 
 **`uses:` の置換**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` は `${{ }}` で変数化できません。private fork を使う場合は、導入先ごとに次の 8 ファイルの `uses:` と `orchestrator-repo` を置換してください（`@ref` と `orchestrator-ref` は同じ値に揃えます）。
 

@@ -20,10 +20,9 @@ permissions:
 # 更新時は uses: の @ref と orchestrator-ref を同じタグ（またはコミット SHA）に揃えて変更する。
 jobs:
   call-deploy-and-loop:
-    # private fork を使う場合は uses: と orchestrator-repo（vars.ORCHESTRATOR_REPO）を置換する。手順は README「プライベート運用（orchestrator-repo と uses: の置換）」を参照。
     uses: mamepon-developers/toheros/.github/workflows/reusable-deploy-and-loop.yml@v1.0.0
     with:
-      orchestrator-repo: ${{ vars.ORCHESTRATOR_REPO || 'mamepon-developers/toheros' }}
+      orchestrator-repo: mamepon-developers/toheros
       orchestrator-ref: "v1.0.0"
       discover-only: ${{ inputs.discover_only || false }}
       gh-app-id: ${{ vars.GH_APP_ID }}
