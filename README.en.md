@@ -25,16 +25,11 @@ Just add a label to an Issue, and the AI carries it through implementation → P
 
 ---
 
-[English](README.en.md) | [日本語](README.md)
-
-### About automatic translation of the README
-
 This English `README.en.md` is automatically translated from `README.md`.
 
-- **Target branch**: The translation stage starts on a push to `develop`.
-- **Only changed lines are re-translated**: Only the parts corresponding to the diff of `README.md` (the changed line ranges) are re-translated; the rest of the English version is kept as is.
-- **Direct bot commits**: The translation result is committed directly to `develop` by `github-actions[bot]`. The commit message carries `[skip ci]` to prevent the bot's commit from starting the workflow again in an infinite loop.
-- **When the branch is protected**: If branch protection (such as required PRs) is configured on `develop`, the bot's direct push is rejected. In that case, add `github-actions[bot]` (or the GitHub App, if you use one) to the bypass list ("Allow specified actors to bypass required pull requests") in the `develop` rule under Settings → Branches (or Rulesets) of the repository.
+[English](README.en.md) | [日本語](README.md)
+
+---
 
 ## Table of Contents
 
