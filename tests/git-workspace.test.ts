@@ -1,0 +1,97 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type IShellExecutor,
+  shellQuote,
+} from "../core/entities/utility/index.ts";
+import { CommitSha } from "../core/entities/vo/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
+
+const SHA = "a".repeat(40);
+
+function fake(responses: Record<string, string> = {}) {
+  const runs: string[] = [];
+  const captures: string[] = [];
+  const shell = {
+    run: (c: string) => void runs.push(c),
+    capture: (c: string) => {
+      captures.push(c);
+      return responses[c] ?? "";
+    },
+  } as unknown as IShellExecutor;
+  return { ws: new GitWorkspace(shell), runs, captures };
+}
+
+describe("GitWorkspace", () => {
+  it("checkoutBranch が base / work 起点で shellQuote 済みコマンドを発行する", () => {
+    const a = fake();
+    a.ws.checkoutBranch("main", "feature/x'y", "base");
+    assert.equal(
+      a.runs[0],
+      `git fetch origin 'main' && git checkout -B ${shellQuote("feature/x'y")} 'origin/main'`,
+    );
+    const b = fake();
+    b.ws.checkoutBranch("main", "feature/x", "work");
+    assert.equal(
+      b.runs[0],
+      "git fetch origin 'main' 'feature/x' && git checkout -B 'feature/x' 'origin/feature/x'",
+    );
+  });
+
+  it("diffAgainst / changedFiles / hasUncommittedChanges / headSha が期待コマンドを発行する", () => {
+    const { ws, captures } = fake({
+      "git diff 'origin/main...HEAD'": "abcdef",
+      "git diff --name-only --no-renames 'origin/main...HEAD'": "a.ts\nb.ts\n",
+      "git status --porcelain": " M a.ts\n",
+      "git rev-parse HEAD": `${SHA}\n`,
+    });
+    assert.equal(ws.diffAgainst("main", 3), "abc");
+    assert.deepEqual(ws.changedFiles("main"), ["a.ts", "b.ts"]);
+    assert.equal(ws.hasUncommittedChanges(), true);
+    assert.equal(ws.headSha().getValue(), SHA);
+    assert.equal(captures.length, 4);
+  });
+
+  it("exportPatch が baseSha・changedFiles・mode/symlink/submodule 変更を返す", () => {
+    const raw = [
+      `:100644 100755 ${SHA} ${SHA} M`,
+      "run.sh",
+      `:000000 120000 ${SHA} ${SHA} A`,
+      "link",
+      `:160000 160000 ${SHA} ${SHA} M`,
+      "sub",
+      `:100644 100644 ${SHA} ${SHA} M`,
+      "plain.ts",
+      "",
+    ].join("\0");
+    const { ws, runs, captures } = fake({
+      [`git diff --binary --full-index '${SHA}'`]: "PATCH",
+      [`git diff --raw --no-renames -z '${SHA}'`]: raw,
+    });
+    const art = ws.exportPatch(CommitSha.of(SHA));
+    assert.equal(runs[0], "git add -N .");
+    assert.equal(captures.length, 2);
+    assert.equal(art.baseSha.getValue(), SHA);
+    assert.equal(art.patch, "PATCH");
+    assert.deepEqual(art.changedFiles, ["run.sh", "link", "sub", "plain.ts"]);
+    assert.deepEqual(
+      art.modeChanges.map((m) => [m.path, m.oldMode, m.newMode]),
+      [
+        ["run.sh", "100644", "100755"],
+        ["link", "000000", "120000"],
+        ["sub", "160000", "160000"],
+      ],
+    );
+  });
+
+  it("不正な base SHA は拒否し、IGitWorkspace は書き込み系メソッドを持たず DI で解決できる", () => {
+    assert.throws(() => fake().ws.exportPatch(CommitSha.of("zz")));
+    const ws = createContainer({}).get<IGitWorkspace>(DI_TYPES.GitWorkspace);
+    assert.ok(ws instanceof GitWorkspace);
+    for (const m of ["commit", "push", "rebase"]) assert.equal(m in ws, false);
+  });
+});
