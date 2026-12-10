@@ -23,6 +23,10 @@ export interface IGitWorkspace {
   ): string;
   /** `origin/<base>...HEAD` で変更されたファイルパス一覧。 */
   changedFiles(base: string, options?: GitWorkspaceOptions): string[];
+  /** 直近コミット（`HEAD~1 HEAD`）の差分を最大 `maxBytes` 文字に切り詰めて返す。 */
+  diffLastCommit(maxBytes: number, options?: GitWorkspaceOptions): string;
+  /** 直近コミット（`HEAD~1 HEAD`）で変更されたファイルパス一覧。 */
+  changedFilesInLastCommit(options?: GitWorkspaceOptions): string[];
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean;
   headSha(options?: GitWorkspaceOptions): CommitSha;
   /** 作業ツリーの `base` からの差分（binary / full-index）をパッチ成果物として出力する。 */

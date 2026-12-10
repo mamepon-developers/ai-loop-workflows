@@ -29,6 +29,7 @@ import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
 import type {
   IImplementHandler,
   ImplementContextDto,
@@ -59,6 +60,7 @@ export class ImplementHandler implements IImplementHandler {
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+    @inject(DI_TYPES.GitWorkspace) private readonly git: IGitWorkspace,
   ) {}
   async handle(
     ctx: ImplementContextDto,
@@ -134,20 +136,10 @@ export class ImplementHandler implements IImplementHandler {
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
           .catch(() => {});
-        this.shell.run(
-          `git fetch origin ${shellQuote(baseVal)} ${shellQuote(workVal)} && git checkout -B ${shellQuote(workVal)} ${shellQuote(`origin/${workVal}`)}`,
-          { cwd: ctx.cwd },
-        );
-        resumeDiff = this.shell
-          .capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, {
-            cwd: ctx.cwd,
-          })
-          .slice(0, 35_000);
+        this.git.checkoutBranch(baseVal, workVal, "work", { cwd: ctx.cwd });
+        resumeDiff = this.git.diffAgainst(baseVal, 35_000, { cwd: ctx.cwd });
       } else
-        this.shell.run(
-          `git fetch origin ${shellQuote(baseVal)} && git checkout -B ${shellQuote(workVal)} ${shellQuote(`origin/${baseVal}`)}`,
-          { cwd: ctx.cwd },
-        );
+        this.git.checkoutBranch(baseVal, workVal, "base", { cwd: ctx.cwd });
       const humanComments = this.kanbanLogic.formatHumanIssueComments(
         ctx.issueComments ?? [],
         undefined,
@@ -195,9 +187,7 @@ export class ImplementHandler implements IImplementHandler {
       } catch (gateErr) {
         qualityGateError = gateErr;
       }
-      if (
-        !this.shell.capture("git status --porcelain", { cwd: ctx.cwd }).trim()
-      )
+      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
         throw new Error("No code changes were produced by Claude Code.");
       const author = ctx.commitAuthor ?? {
           name: "ai-loop-bot",
@@ -206,6 +196,7 @@ export class ImplementHandler implements IImplementHandler {
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
           : `feat: implement #${num.getValue()} (${issue.title})`;
+      // commit は後続タスクで IGitPublisher 化するまで従来の shell 実行を維持する。
       this.shell.run(
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(msg)}`,
         { cwd: ctx.cwd },
@@ -237,11 +228,9 @@ export class ImplementHandler implements IImplementHandler {
             HUMAN_COMMENTS: humanComments,
             CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
-            IMPLEMENTED_DIFF: this.shell
-              .capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, {
-                cwd: ctx.cwd,
-              })
-              .slice(0, 35_000),
+            IMPLEMENTED_DIFF: this.git.diffAgainst(baseVal, 35_000, {
+              cwd: ctx.cwd,
+            }),
             OUTPUT_LANGUAGE: config.language,
           },
         });
@@ -265,10 +254,7 @@ export class ImplementHandler implements IImplementHandler {
       // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
       // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.shell.capture(
-          `git diff --name-only --no-renames ${shellQuote(`origin/${baseVal}...HEAD`)}`,
-          { cwd: ctx.cwd },
-        ),
+        this.git.changedFiles(baseVal, { cwd: ctx.cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -281,14 +267,8 @@ export class ImplementHandler implements IImplementHandler {
       });
       if (resume) {
         const prVal = resume.pullRequestNumber.getValue(),
-          sha =
-            this.shell.capture("git rev-parse HEAD", { cwd: ctx.cwd }).trim() ||
-            "HEAD",
-          changedFiles = this.shell
-            .capture("git diff --name-only HEAD~1 HEAD", { cwd: ctx.cwd })
-            .split("\n")
-            .map((f) => f.trim())
-            .filter(Boolean);
+          sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
+          changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd });
         const replyTargets =
           this.prMergeLogic.selectRevisionReplyTargetComments(
             resume.inlineComments,
@@ -320,9 +300,7 @@ export class ImplementHandler implements IImplementHandler {
                   body: c.body,
                 })),
               ),
-              REVISION_DIFF: this.shell
-                .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
-                .slice(0, 35_000),
+              REVISION_DIFF: this.git.diffLastCommit(35_000, { cwd: ctx.cwd }),
               OUTPUT_LANGUAGE: config.language,
             },
           })
