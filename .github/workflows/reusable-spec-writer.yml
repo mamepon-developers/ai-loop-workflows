@@ -112,10 +112,10 @@ jobs:
           git config --local credential.helper ''
           git config --local --add credential.helper '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
 
-      - name: Setup Node.js 24
+      - name: Setup Node.js 26.15.0
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24"
+          node-version: "26.15.0"
 
       - name: Checkout AI Loop Engine Modules
         env:
