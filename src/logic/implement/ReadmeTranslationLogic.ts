@@ -8,7 +8,7 @@ import type {
 
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 
-const SWITCH_LINKS = ["[English](README.en.md)", "[日本語](README.md)"];
+const TRANSLATED_SWITCH_LINK = "[日本語](README.md)";
 const FENCE_LINE = /^\s*(```|~~~)/gm;
 const URL_PATTERN = /https?:\/\/[^\s)>\]"'`]+/g;
 
@@ -44,10 +44,10 @@ export class ReadmeTranslationLogic implements IReadmeTranslationLogic {
     const dst = String(translated ?? "");
     const errors: string[] = [];
 
-    for (const link of SWITCH_LINKS) {
-      if (src.includes(link) && !dst.includes(link)) {
-        errors.push(`切り替えリンク行が欠落しています: ${link}`);
-      }
+    if (!dst.includes(TRANSLATED_SWITCH_LINK)) {
+      errors.push(
+        `切り替えリンク行が欠落しています: ${TRANSLATED_SWITCH_LINK}`,
+      );
     }
 
     const srcFences = (src.match(FENCE_LINE) ?? []).length;

@@ -48,13 +48,13 @@ const prEvent = (
   },
   ...(reviewAssociation !== undefined
     ? {
-      review: {
-        id: 500,
-        state: reviewState,
-        author_association: reviewAssociation,
-        user: { login: "someone", type: "User" },
-      },
-    }
+        review: {
+          id: 500,
+          state: reviewState,
+          author_association: reviewAssociation,
+          user: { login: "someone", type: "User" },
+        },
+      }
     : {}),
 });
 
@@ -93,7 +93,7 @@ function buildContainer(opts: {
   } as unknown as IClientPullRequestApi);
   c.rebind(DI_TYPES.ShellExecutor).toConstantValue(
     new ShellExecutor({
-      runFn: () => { },
+      runFn: () => {},
       captureFn: (cmd) => {
         captured.push(cmd);
         return opts.capture ? opts.capture(cmd) : "";
@@ -231,9 +231,9 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
       capture: (cmd) =>
         cmd.includes("git show")
           ? JSON.stringify({
-            guardrails: { protectedGlobs: ["base-only/**"] },
-            commands: { test: "echo base" },
-          })
+              guardrails: { protectedGlobs: ["base-only/**"] },
+              commands: { test: "echo base" },
+            })
           : "",
     });
     const ctx = await c

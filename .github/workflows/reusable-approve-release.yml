@@ -80,7 +80,7 @@ jobs:
       - name: Generate GitHub App Installation Token
         id: app-token
         if: ${{ inputs.gh-app-id != '' }}
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ inputs.gh-app-id }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -94,7 +94,7 @@ jobs:
           permission-organization-projects: ${{ inputs.gh-app-organization-projects-permission }}
 
       - name: Checkout Caller Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           token: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT || github.token }}
@@ -109,7 +109,7 @@ jobs:
           git config --local --add credential.helper '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 

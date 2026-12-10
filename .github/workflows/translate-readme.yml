@@ -1,0 +1,132 @@
+name: "Translate README (README.md -> README.en.md)"
+
+# develop への README.md の push を契機に、翻訳ステージ（src/stages/translate-readme.ts）で
+# README.en.md を差分翻訳し、github-actions[bot] が [skip ci] 付きで develop へ直接コミットする。
+#
+# - 起動条件: develop への push かつ README.md を含む変更のみ（main / README.en.md のみの変更では起動しない）
+# - 認証: Anthropic OIDC（Workload Identity Federation）のみ。API キーのシークレットは使わない
+# - 無限ループ防止: bot 自身の push では起動しない（if:）。コミットメッセージにも [skip ci] を付ける
+# - 連続 push: concurrency で直列化する。待機中の実行は最新 1 件に置き換わるため、翻訳の基点は
+#   push の before ではなく「最後に翻訳したコミット（Translated-From トレーラー）」から求め、取りこぼしを防ぐ
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - README.md
+
+permissions:
+  contents: read
+
+concurrency:
+  group: translate-readme
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    name: "Translate README.md -> README.en.md"
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 翻訳済みコミットの基点（Translated-From）まで遡れるよう全履歴を取得する。
+          fetch-depth: 0
+          # トークンを .git/config に残さない（AI エージェントから読めないようにする）。
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --prod
+
+      - name: Resolve Translation Base Commit
+        id: base
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          # 空ツリー（初回翻訳・基点が取れない場合のフォールバック。全文が差分として扱われる）
+          EMPTY_TREE="$(git hash-object -t tree /dev/null)"
+          BASE=""
+          # 1. 前回の翻訳コミットに記録した Translated-From（取りこぼし防止）
+          CANDIDATE="$(git log -n 50 --format=%B -- README.en.md | sed -n 's/^Translated-From: \([0-9a-f]\{40\}\)$/\1/p' | head -n 1)"
+          if [ -n "${CANDIDATE}" ] && git cat-file -e "${CANDIDATE}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "${CANDIDATE}" "${HEAD_SHA}"; then
+            BASE="${CANDIDATE}"
+          # 2. push イベントの before（新規ブランチの 000... や force push で消えた SHA は除く）
+          elif [ -n "${EVENT_BEFORE}" ] && ! [[ "${EVENT_BEFORE}" =~ ^0+$ ]] \
+            && git cat-file -e "${EVENT_BEFORE}^{commit}" 2>/dev/null; then
+            BASE="${EVENT_BEFORE}"
+          else
+            BASE="${EMPTY_TREE}"
+          fi
+          echo "Translation base: ${BASE} -> ${HEAD_SHA}"
+          echo "sha=${BASE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Translate README.md
+        env:
+          # 認証は Anthropic OIDC のみ。GH_TOKEN などの GitHub トークンはこのステップに渡さない。
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_OIDC_AUDIENCE: "https://api.anthropic.com"
+          TRANSLATE_README_BEFORE: ${{ steps.base.outputs.sha }}
+          TRANSLATE_README_SHA: ${{ github.sha }}
+        run: node_modules/.bin/tsx src/stages/translate-readme.ts
+
+      - name: Commit and Push README.en.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          # 翻訳ステージが変更してよいのは README.en.md のみ。それ以外が変わっていたら中断する。
+          UNEXPECTED="$(git status --porcelain | grep -v -E '^( M|\?\?|A ) README\.en\.md$' || true)"
+          if [ -n "${UNEXPECTED}" ]; then
+            echo "::error::Unexpected changes outside README.en.md:"
+            echo "${UNEXPECTED}"
+            exit 1
+          fi
+          git add README.en.md
+          if git diff --cached --quiet; then
+            echo "README.en.md is already up to date; nothing to commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # フックは無効化する（エージェントが仕込んだ hooks を実行しない）。
+          git -c core.hooksPath=/dev/null commit -q \
+            -m "docs(readme): update README.en.md from README.md [skip ci]" \
+            -m "Translated-From: ${HEAD_SHA}"
+
+          # トークンは URL / .git/config に残さず、このコマンド限りの credential helper で渡す。
+          git_auth() {
+            git -c core.hooksPath=/dev/null \
+              -c credential.helper= \
+              -c 'credential.helper=!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f' \
+              "$@"
+          }
+          for attempt in 1 2 3; do
+            if git_auth push origin HEAD:develop; then
+              echo "Pushed README.en.md to develop."
+              exit 0
+            fi
+            echo "Push failed (attempt ${attempt}/3); rebasing onto latest develop."
+            git_auth fetch -q origin develop
+            git -c core.hooksPath=/dev/null rebase -q origin/develop
+          done
+          echo "::error::Failed to push README.en.md to develop. If develop is protected, allow github-actions[bot] to bypass the rule (see README)."
+          exit 1

@@ -194,7 +194,7 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
         callerChildEnv = { ...opts.env };
         return { status: 0 };
       }) as never,
-      exitFn: () => { },
+      exitFn: () => {},
     });
     assert.ok(callerChildEnv);
     assert.equal(callerChildEnv.TSX_TSCONFIG_PATH, ENGINE_TSCONFIG_PATH);
@@ -221,7 +221,7 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
         respawned = true;
         return { status: 0 };
       }) as never,
-      exitFn: () => { },
+      exitFn: () => {},
     });
     assert.equal(respawned, false);
     assert.equal("TSX_TSCONFIG_PATH" in preconfiguredEnv, false);

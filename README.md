@@ -25,16 +25,11 @@ Issueにラベルを付けるだけでAIが、実装 → PR 作成 → 修正 �
 
 ---
 
+The English-language README.en.md is automatically translated from README.md.
+
 [English](README.en.md)
 
-### README の自動翻訳について
-
-英語版 `README.en.md` は、`README.md` から自動翻訳されます。
-
-- **対象ブランチ**: `develop` への push を契機に翻訳ステージが起動します。
-- **変更行のみ再翻訳**: `README.md` の差分（変更された行範囲）に対応する箇所だけを再翻訳し、それ以外の英語版の内容は維持します。
-- **bot の直接コミット**: 翻訳結果は `github-actions[bot]` が `develop` に直接コミットします。コミットメッセージには `[skip ci]` を付与し、bot のコミットが再度ワークフローを起動する無限ループを防ぎます。
-- **保護ブランチの場合**: `develop` にブランチ保護（PR 必須など）が設定されていると bot の直接 push が拒否されます。その場合は、リポジトリの Settings → Branches（または Rulesets）で `develop` のルールに、`github-actions[bot]`（GitHub App を使っている場合はその App）を「Allow specified actors to bypass required pull requests」（バイパス許可リスト）に追加してください。
+---
 
 ## 目次
 
@@ -908,7 +903,7 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイも実行したい場合 |
 | `DEPLOY_SSH_KNOWN_HOSTS` | 任意（SSH デプロイ時は推奨） | デプロイ先のホスト鍵（`ssh-keyscan -H <host>` の出力などを確認したもの）。設定するとホスト鍵を厳密に検証します（未設定時は初回接続を信頼する `accept-new` になり、警告が出ます） |
-| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT（`repo` + `project`）を使う場合。可能なら **Fine-grained PAT** で対象リポジトリだけに限定してください |
+| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
 | `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要） |
 
 <details>
@@ -952,7 +947,8 @@ gh secret list   --repo "$TARGET_REPO"
 個人アカウントのカンバン（`users/<username>/projects/<N>`）には GitHub App 権限を付与できないため、**自動化専用の GitHub アカウント**を用意して PAT で運用します。
 
 1. 自動化専用の GitHub アカウントを作成し、対象リポジトリの **Collaborators** とカンバンの **Manage access（Write）** に招待する。
-2. そのアカウントで `repo` と `project` 権限を持つ Personal Access Token（Classic）を発行する。
+2. そのアカウントで **Fine-grained PAT（対象リポジトリ限定・最小権限）** を発行する。Repository access は `Only select repositories` で対象リポジトリだけを選び、権限は Contents / Issues / Pull requests（Read and write）と、カンバン利用時の Projects（Read and write）に絞ります（GitHub App の最小権限と同じ範囲）。
+   - **Classic PAT や全リポジトリ対象の PAT など、リポジトリ横断の権限を持つ PAT は使わないでください**（漏えい時に無関係なリポジトリまで操作される恐れがあります）。
 3. `GH_APP_ID` / `GH_APP_PRIVATE_KEY` の代わりに Secret **`PROJECT_PAT`** へ登録する（ワークフローの書き換えは不要）。
 
 </details>

@@ -4,6 +4,10 @@ on:
   issues:
     types: [labeled, closed]
 
+# セキュリティ: GITHUB_TOKEN は最小権限（読み取りのみ）に固定する。ボード更新は GitHub App / PAT で行う。
+permissions:
+  contents: read
+
 # NOTE: ワークフローレベルの concurrency は jobs.*.if より先に評価されるため、
 # 同期対象外ラベル（human-decision-required, AI 等）の付与で起動した Run が
 # 実行中の正規同期 Run をキャンセルしてしまう（#423）。

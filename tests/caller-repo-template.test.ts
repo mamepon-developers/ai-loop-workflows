@@ -365,7 +365,47 @@ describe("kanban-sync concurrency (#423)", () => {
   });
 });
 
-describe("toheros.config.json 前提のドキュメント", () => {
+describe("starter workflows security posture (#444)", () => {
+  const dir = join(CALLER_GITHUB_DIR, "workflows");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
+
+  it("covers all 8 starter workflows", () => {
+    assert.equal(files.length, 8);
+  });
+
+  for (const f of files) {
+    const text = readRepoFile(dir, f);
+    it(`${f}: does not use privileged triggers (pull_request_target / issue_comment / workflow_run)`, () => {
+      assert.doesNotMatch(
+        text,
+        /^\s*(pull_request_target|issue_comment|workflow_run)\s*:/m,
+      );
+    });
+    it(`${f}: declares least-privilege top-level permissions (no write except id-token)`, () => {
+      const m = /^permissions:\n((?: {2}.+\n)+)/m.exec(text);
+      assert.ok(m, "top-level permissions block is required");
+      const writes = m[1]
+        .split("\n")
+        .filter((l) => /:\s*write\s*$/.test(l))
+        .map((l) => l.trim());
+      assert.ok(
+        writes.every((l) => l === "id-token: write"),
+        `unexpected write permissions: ${writes.join(", ")}`,
+      );
+      assert.match(m[1], /contents:\s*read/);
+    });
+    it(`${f}: never interpolates \${{ }} expressions inside run: scripts`, () => {
+      const lines = text.split("\n");
+      lines.forEach((line, i) => {
+        if (/^\s*run:/.test(line))
+          assert.doesNotMatch(
+            `${line}\n${lines.slice(i + 1, i + 6).join("\n")}`,
+            /\$\{\{\s*github\.event\./,
+          );
+      });
+    });
+  }
+
   it("README が toheros.config.json・旧名フォールバック・private 運用の置換手順を記載している", () => {
     const readme = readRepoFile(REPO_ROOT, "README.md");
     for (const expected of [
