@@ -140,6 +140,29 @@ export const jaMessages: MessageCatalog = {
     "決定論的判定のため AI 判定を省略しました（ハード制約違反により `Wait` が確定）。",
   gate2SkipAiChecksDisabledReason:
     "決定論的判定のため AI 判定を省略しました（`gate2.checkRiskMatrix` / `gate2.checkSpecAlignment` がいずれも無効）。",
+  gate3ReasonOk: "Gate 3 の全条件を満たしています。",
+  gate3ReasonDisabled: "Gate 3 自動マージは無効です。",
+  gate3ReasonMissingAiLabel: "`AI` ラベルがありません。",
+  gate3ReasonMissingEligibleLabel:
+    "`auto-release:eligible` ラベルがありません。",
+  gate3ReasonBlockedLabel: "マージを阻害するラベルが付与されています。",
+  gate3ReasonWaitLabel: "`Wait` ラベルが付与されています。",
+  gate3ReasonMissingRiskLabels:
+    "リスクラベル（Impact / Severity）がありません。",
+  gate3ReasonRiskNotAllowed: "リスクマトリクスで許可されていないリスクです。",
+  gate3ReasonTooManyFiles: "変更ファイル数が上限を超えています。",
+  gate3ReasonTooManyLines: "変更行数が上限を超えています。",
+  gate3ReasonProtectedPathChanged: "保護パスが変更されています。",
+  gate3ReasonCiNotSuccess: "CI が成功していません。",
+  gate3ReasonNotMergeable: "PR がマージ可能な状態ではありません。",
+  gate3ReasonDirty: "ベースブランチと競合しています。",
+  gate3ReasonUnresolvedReviewComments:
+    "未解決のレビューコメントが残っています。",
+  gate3ReasonParentProjectPr: "親 Project 統合 PR です。",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: PR #${pr} を自動マージしました。**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: PR #${pr} は自動マージされませんでした**（${reason}）\n\n人間の Approve とマージを待っています。`,
   reviseHoldWaitReason: (pr, r): string =>
     `PR #${pr} の自動手直しを保留しました: ${r}`,
   revisePushedComment: (pr, it, mx): string =>
