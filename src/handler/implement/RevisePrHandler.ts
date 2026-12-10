@@ -26,6 +26,7 @@ import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
 import type {
   IRevisePrHandler,
   RevisePrContextDto,
@@ -49,6 +50,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+    @inject(DI_TYPES.GitWorkspace) private readonly git: IGitWorkspace,
   ) {}
   async handle(
     ctx: RevisePrContextDto,
@@ -109,10 +111,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       );
       const baseRef = pr.baseBranch.getValue(),
         headRef = pr.headBranch.getValue();
-      this.shell.run(
-        `git fetch origin ${shellQuote(baseRef)} ${shellQuote(headRef)} && git checkout -B ${shellQuote(headRef)} ${shellQuote(`origin/${headRef}`)}`,
-        { cwd: ctx.cwd },
-      );
+      this.git.checkoutBranch(baseRef, headRef, "work", { cwd: ctx.cwd });
       await this.claudeRepo.runAgent({
         promptFileName: "pr-reviser.md",
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
@@ -137,11 +136,9 @@ export class RevisePrHandler implements IRevisePrHandler {
           ITERATION: dec.iteration,
           MAX_ITERATIONS: dec.maxIterations,
           REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown,
-          CURRENT_PR_DIFF: this.shell
-            .capture(`git diff ${shellQuote(`origin/${baseRef}...HEAD`)}`, {
-              cwd: ctx.cwd,
-            })
-            .slice(0, 35_000),
+          CURRENT_PR_DIFF: this.git.diffAgainst(baseRef, 35_000, {
+            cwd: ctx.cwd,
+          }),
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
@@ -154,9 +151,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         restoreFormatterChanges: true,
         cwd: ctx.cwd,
       });
-      if (
-        !this.shell.capture("git status --porcelain", { cwd: ctx.cwd }).trim()
-      )
+      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
         throw new Error(
           "No code changes were produced to address the review feedback.",
         );
@@ -171,10 +166,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
       // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.shell.capture(
-          `git diff --name-only --no-renames ${shellQuote(`origin/${baseRef}...HEAD`)}`,
-          { cwd: ctx.cwd },
-        ),
+        this.git.changedFiles(baseRef, { cwd: ctx.cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -196,14 +188,8 @@ export class RevisePrHandler implements IRevisePrHandler {
               !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
           )
           .at(-1);
-      const sha =
-          this.shell.capture("git rev-parse HEAD", { cwd: ctx.cwd }).trim() ||
-          "HEAD",
-        changedFiles = this.shell
-          .capture("git diff --name-only HEAD~1 HEAD", { cwd: ctx.cwd })
-          .split("\n")
-          .map((f) => f.trim())
-          .filter(Boolean);
+      const sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
+        changedFiles = this.git.lastCommitChangedFiles({ cwd: ctx.cwd });
       const replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
         ctx.inlineComments,
         targetRev?.id ?? ctx.targetReviewId,
@@ -233,9 +219,9 @@ export class RevisePrHandler implements IRevisePrHandler {
                 body: c.body,
               })),
             ),
-            REVISION_DIFF: this.shell
-              .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
-              .slice(0, 35_000),
+            REVISION_DIFF: this.git.lastCommitDiff(35_000, {
+              cwd: ctx.cwd,
+            }),
             OUTPUT_LANGUAGE: config.language,
           },
         })

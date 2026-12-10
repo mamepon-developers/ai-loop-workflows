@@ -63,6 +63,33 @@ export class GitWorkspace implements IGitWorkspace {
       .filter(Boolean);
   }
 
+  fetchBase(base: string, options?: GitWorkspaceOptions): void {
+    this.shell.run(`git fetch origin ${shellQuote(base)}`, {
+      cwd: options?.cwd,
+    });
+  }
+
+  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
+    return this.shell.capture(
+      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
+      { cwd: options?.cwd },
+    );
+  }
+
+  lastCommitDiff(maxBytes: number, options?: GitWorkspaceOptions): string {
+    return this.shell
+      .capture("git diff HEAD~1 HEAD", { cwd: options?.cwd })
+      .slice(0, maxBytes);
+  }
+
+  lastCommitChangedFiles(options?: GitWorkspaceOptions): string[] {
+    return this.shell
+      .capture("git diff --name-only HEAD~1 HEAD", { cwd: options?.cwd })
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+  }
+
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean {
     return (
       this.shell

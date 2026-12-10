@@ -56,6 +56,20 @@ describe("GitWorkspace", () => {
     assert.equal(captures.length, 4);
   });
 
+  it("fetchBase / numstatAgainst / lastCommitDiff / lastCommitChangedFiles が置換前と同一のコマンドを発行する", () => {
+    const { ws, runs, captures } = fake({
+      "git diff --numstat 'origin/main...HEAD'": "1\t2\ta.ts\n",
+      "git diff HEAD~1 HEAD": "abcdef",
+      "git diff --name-only HEAD~1 HEAD": "a.ts\n b.ts \n",
+    });
+    ws.fetchBase("main");
+    assert.deepEqual(runs, ["git fetch origin 'main'"]);
+    assert.equal(ws.numstatAgainst("main"), "1\t2\ta.ts\n");
+    assert.equal(ws.lastCommitDiff(3), "abc");
+    assert.deepEqual(ws.lastCommitChangedFiles(), ["a.ts", "b.ts"]);
+    assert.equal(captures.length, 3);
+  });
+
   it("exportPatch が baseSha・changedFiles・mode/symlink/submodule 変更を返す", () => {
     const raw = [
       `:100644 100755 ${SHA} ${SHA} M`,
