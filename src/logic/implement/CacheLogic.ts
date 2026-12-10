@@ -13,10 +13,10 @@ const LOCKFILES: ReadonlyArray<{
   readonly manager: PackageManagerCacheName;
   readonly lockfile: string;
 }> = [
-    { manager: "pnpm", lockfile: "pnpm-lock.yaml" },
-    { manager: "yarn", lockfile: "yarn.lock" },
-    { manager: "npm", lockfile: "package-lock.json" },
-  ];
+  { manager: "pnpm", lockfile: "pnpm-lock.yaml" },
+  { manager: "yarn", lockfile: "yarn.lock" },
+  { manager: "npm", lockfile: "package-lock.json" },
+];
 
 @injectable()
 export class CacheLogic implements ICacheLogic {
@@ -58,10 +58,10 @@ export class CacheLogic implements ICacheLogic {
     return input.cachedBinaryExists
       ? { action: "use-cache", binDir }
       : {
-        action: "install",
-        command: `npm install -g --prefix "${prefix}" ${input.packageName}`,
-        binDir,
-      };
+          action: "install",
+          command: `npm install -g --prefix "${prefix}" ${input.packageName}`,
+          binDir,
+        };
   }
 
   formatIsoWeekBucket(date: Date = new Date()): string {

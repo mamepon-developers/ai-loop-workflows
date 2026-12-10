@@ -17,8 +17,8 @@ import {
 
 const existsOnly =
   (...files: string[]) =>
-    (path: string) =>
-      files.includes(path);
+  (path: string) =>
+    files.includes(path);
 
 describe("resolvePackageManagerCache", () => {
   it("enables pnpm cache when pnpm-lock.yaml exists", () => {
