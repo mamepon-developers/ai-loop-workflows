@@ -1,5 +1,6 @@
+import "reflect-metadata";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -8,6 +9,9 @@ import {
   DEFAULT_MAX_REVIEW_ITERATIONS,
   DEFAULT_OUTPUT_LANGUAGE,
 } from "../core/entities/constants/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   DEFAULT_CONFIG,
   formatLimitForPrompt,
@@ -1052,5 +1056,65 @@ describe("normalizeConfig loop.discoverOnPush", () => {
       normalizeConfig({ loop: { discoverOnPush: false } }).loop.discoverOnPush,
       false,
     );
+  });
+});
+
+describe("設定ファイル既定パスのフォールバック", () => {
+  it("新パス・旧パス・両方無しの探索順が定数どおりである", async () => {
+    const c = await import("../core/entities/constants/index.ts");
+    assert.equal(c.DEFAULT_CONFIG_PATH, ".github/toheros.json");
+    assert.equal(c.LEGACY_CONFIG_PATH, ".github/ai-loop.config.json");
+    assert.deepEqual(
+      [...c.CONFIG_PATH_CANDIDATES],
+      [c.DEFAULT_CONFIG_PATH, c.PREVIOUS_CONFIG_PATH, c.LEGACY_CONFIG_PATH],
+    );
+  });
+
+  const withCwd = (
+    files: Record<string, string>,
+    fn: (load: () => string) => void,
+  ): void => {
+    const dir = mkdtempSync(join(tmpdir(), "toheros-cwd-"));
+    const prev = process.cwd();
+    try {
+      mkdirSync(join(dir, ".github"));
+      for (const [name, label] of Object.entries(files))
+        writeFileSync(
+          join(dir, ".github", name),
+          JSON.stringify({ aiLabel: label }),
+        );
+      process.chdir(dir);
+      const loader = createContainer({}).get<IWorkflowContextLoader>(
+        DI_TYPES.WorkflowContextLoader,
+      );
+      fn(() =>
+        (
+          loader as unknown as {
+            loadConfig(): { aiLabel: { getValue(): string } };
+          }
+        )
+          .loadConfig()
+          .aiLabel.getValue(),
+      );
+    } finally {
+      process.chdir(prev);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("新パスがあれば新旧両方あっても新パスを読む", () => {
+    withCwd({ "toheros.json": "NEW", "ai-loop.config.json": "OLD" }, (load) =>
+      assert.equal(load(), "NEW"),
+    );
+  });
+
+  it("新パスが無く旧パスのみある場合は旧パスを読む", () => {
+    withCwd({ "ai-loop.config.json": "OLD" }, (load) =>
+      assert.equal(load(), "OLD"),
+    );
+  });
+
+  it("両方無い場合は既定値を使う", () => {
+    withCwd({}, (load) => assert.equal(load(), "AI"));
   });
 });

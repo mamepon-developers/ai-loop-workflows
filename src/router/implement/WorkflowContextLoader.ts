@@ -4,13 +4,12 @@ import { homedir } from "node:os";
 import { inject, injectable, optional } from "inversify";
 import {
   AI_BACKLOG_ISSUES_QUERY_LIMIT,
-  DEFAULT_CONFIG_PATH,
+  CONFIG_PATH_CANDIDATES,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
   LABEL_STATUS_BACKLOG,
   LABEL_STATUS_RELEASE,
-  LEGACY_CONFIG_PATH,
   RECENT_ISSUES_DISCOVERY_LIMIT,
   RELEASE_ISSUES_QUERY_LIMIT,
 } from "../../../core/entities/constants/index.ts";
@@ -121,17 +120,13 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   ) {
     this.env = env ?? {};
   }
-  /**
-   * 設定ファイルの候補パスを優先順に返す。`STAGE_CONFIG_PATH` 明示時はそれのみ、
-   * 未指定時は `.github/toheros.config.json` → 旧 `.github/ai-loop.config.json` の順。
-   */
-  private configPathCandidates(): string[] {
-    const explicit = this.env.STAGE_CONFIG_PATH;
-    return explicit ? [explicit] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
-  }
   private loadConfig(): AiLoopConfigDto {
-    const p = this.configPathCandidates().find((c) => existsSync(c));
-    return p
+    const explicit = this.env.STAGE_CONFIG_PATH;
+    const p = explicit
+      ? explicit
+      : (CONFIG_PATH_CANDIDATES.find((c) => existsSync(c)) ??
+        CONFIG_PATH_CANDIDATES[0]);
+    return existsSync(p)
       ? this.configLogic.normalizeConfig(
           this.configLogic.parseConfigJson(readFileSync(p, "utf8"), p),
         )
@@ -140,14 +135,16 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   /**
    * PR を対象とするステージ（review-gate / revise-pr / approve-release）用に、
    * PR の head ではなく **ベースブランチ** 上の設定ファイルを読み込む。
-   * PR 自身が `.github/toheros.config.json`（旧 `.github/ai-loop.config.json`）を書き換えてガードレール
-   * （protectedGlobs・riskMatrix 等）や品質ゲートのコマンドを改変できないようにするため。
-   * 新パスが取得できない場合は旧パスを試し、どちらも取得できない場合は既定値（安全側）を使う。
+   * PR 自身が `.github/toheros.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
+   * 品質ゲートのコマンドを改変できないようにするため。新パスが取得できない場合のみ旧パスを試し、
+   * どれも取得できない場合は既定値（安全側）を使う。
    */
   private loadConfigFromBaseRef(baseRef: string): AiLoopConfigDto {
-    const candidates = this.configPathCandidates().map((c) =>
-      c.replace(/^\.\//, ""),
-    );
+    const candidates = (
+      this.env.STAGE_CONFIG_PATH
+        ? [this.env.STAGE_CONFIG_PATH]
+        : CONFIG_PATH_CANDIDATES
+    ).map((c) => c.replace(/^\.\//, ""));
     let lastErr: unknown;
     for (const p of candidates) {
       try {

@@ -173,10 +173,7 @@ test("ClientItemStateDto is exported from core/entities/dto and compatible with 
   }
 });
 
-test("設定ファイルの既定パスは .github/toheros.config.json で、旧パスが LEGACY_CONFIG_PATH に定義されている", () => {
-  assert.equal(
-    coreConstants.DEFAULT_CONFIG_PATH,
-    ".github/toheros.config.json",
-  );
+test("設定ファイルの既定パスは .github/toheros.json で、旧パスが LEGACY_CONFIG_PATH に定義されている", () => {
+  assert.equal(coreConstants.DEFAULT_CONFIG_PATH, ".github/toheros.json");
   assert.equal(coreConstants.LEGACY_CONFIG_PATH, ".github/ai-loop.config.json");
 });

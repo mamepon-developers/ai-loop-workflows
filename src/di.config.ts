@@ -6,7 +6,7 @@ import { Container } from "inversify";
 import {
   CLAUDE_CLI_CACHE_DIR_SUFFIX,
   CLAUDE_CODE_NPM_PACKAGE,
-  DEFAULT_CONFIG_PATH,
+  CONFIG_PATH_CANDIDATES,
 } from "../core/entities/constants/index.ts";
 import type { LogicResult } from "../core/entities/errors/index.ts";
 import {
@@ -200,7 +200,10 @@ function loadTranslateReadmeContext(
   env: NodeJS.ProcessEnv,
 ): TranslateReadmeContextDto {
   const configLogic = container.get<IConfigLogic>(DI_TYPES.ConfigLogic);
-  const p = env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
+  const p =
+    env.STAGE_CONFIG_PATH ||
+    (CONFIG_PATH_CANDIDATES.find((c) => existsSync(c)) ??
+      CONFIG_PATH_CANDIDATES[0]);
   const config = configLogic.normalizeConfig(
     existsSync(p)
       ? configLogic.parseConfigJson(readFileSync(p, "utf8"), p)
