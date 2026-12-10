@@ -258,7 +258,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
       capture: (cmd) => {
         if (cmd.includes("FETCH_HEAD:.github/toheros.config.json"))
           throw new Error("not found");
-        return cmd.includes("FETCH_HEAD:.github/toheros.config.json")
+        return cmd.includes("FETCH_HEAD:.github/ai-loop.config.json")
           ? JSON.stringify({ guardrails: { protectedGlobs: ["legacy/**"] } })
           : "";
       },
@@ -268,7 +268,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
       .loadEvaluateGateContext();
     assert.ok(
       captured.some((cmd) =>
-        cmd.includes("FETCH_HEAD:.github/toheros.config.json"),
+        cmd.includes("FETCH_HEAD:.github/ai-loop.config.json"),
       ),
       captured.join("\n"),
     );
@@ -286,7 +286,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
     const ctx = await c
       .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .loadEvaluateGateContext();
-    assert.ok(!captured.some((cmd) => cmd.includes("toheros.config.json")));
+    assert.ok(!captured.some((cmd) => cmd.includes("ai-loop.config.json")));
     assert.deepEqual(ctx.config.guardrails.protectedGlobs, ["new/**"]);
   });
 
