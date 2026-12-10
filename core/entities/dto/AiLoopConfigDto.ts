@@ -45,6 +45,12 @@ export interface GuardrailsConfigDto {
     readonly maxChangedFiles: number | null;
     readonly maxChangedLines: number | null;
   };
+  readonly gate3: {
+    readonly enabled: boolean;
+    readonly riskMatrix: RiskMatrixDto;
+    readonly maxChangedFiles: number | null;
+    readonly maxChangedLines: number | null;
+  };
   readonly maxChangedFiles: number | null;
   readonly maxChangedLines: number | null;
   readonly maxReviewIterations: number;
