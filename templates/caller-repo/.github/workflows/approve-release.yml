@@ -46,11 +46,11 @@ jobs:
       github.event.review.state == 'approved' &&
       (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
     needs: resolve-config
-    uses: mamepon-developers/toheros/.github/workflows/reusable-approve-release.yml@v1.0.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-approve-release.yml@v1.0.1
     with:
       pr-number: ${{ github.event.pull_request.number }}
       orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
-      orchestrator-ref: "v1.0.0"
+      orchestrator-ref: "v1.0.1"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}

@@ -52,13 +52,13 @@ jobs:
         )
       )
     needs: resolve-config
-    uses: mamepon-developers/toheros/.github/workflows/reusable-kanban-sync.yml@v1.0.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-kanban-sync.yml@v1.0.1
     with:
       issue-number: ${{ github.event.issue.number }}
       event-action: ${{ github.event.action }}
       trigger-label: ${{ github.event.label.name || '' }}
       orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
-      orchestrator-ref: "v1.0.0"
+      orchestrator-ref: "v1.0.1"
       gh-app-id: ${{ vars.GH_APP_ID }}
     secrets:
       GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
