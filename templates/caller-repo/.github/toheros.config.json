@@ -1,5 +1,5 @@
 {
-  "orchestratorRepo": "mamepon-developers/toheros",
+  "orchestratorRepo": "<orchestrator-owner>/toheros",
   "aiLabel": "AI",
   "language": "ja",
   "board": {

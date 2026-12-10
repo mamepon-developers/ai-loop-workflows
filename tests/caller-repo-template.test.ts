@@ -265,16 +265,22 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
       );
       assert.match(starterContent, /needs:\s+resolve-config/);
       assert.ok(!starterContent.includes("vars.ORCHESTRATOR_REPO"));
-      for (const configPath of [
-        join(REPO_ROOT, ".github", "toheros.config.json"),
-        join(CALLER_GITHUB_DIR, "toheros.config.json"),
-      ]) {
-        assert.equal(
-          JSON.parse(readFileSync(configPath, "utf8")).orchestratorRepo,
-          "mamepon-developers/toheros",
-          `${configPath} should declare orchestratorRepo`,
-        );
-      }
+      assert.equal(
+        JSON.parse(
+          readFileSync(
+            join(REPO_ROOT, ".github", "toheros.config.json"),
+            "utf8",
+          ),
+        ).orchestratorRepo,
+        "mamepon-developers/toheros",
+      );
+      // テンプレートは仮値（導入時に書き換える。README に手順あり）
+      assert.equal(
+        JSON.parse(
+          readFileSync(join(CALLER_GITHUB_DIR, "toheros.config.json"), "utf8"),
+        ).orchestratorRepo,
+        "<orchestrator-owner>/toheros",
+      );
       assert.equal(
         starterContent.includes(legacyRepoName),
         false,
@@ -426,6 +432,14 @@ describe("starter workflows security posture (#444)", () => {
       "で変数化できません",
     ]) {
       assert.ok(readme.includes(expected), `README should mention ${expected}`);
+    }
+  });
+
+  it("README がテンプレートの orchestratorRepo 仮値の書き換えを案内している", () => {
+    for (const name of ["README.md", "README.en.md"]) {
+      const readme = readRepoFile(REPO_ROOT, name);
+      assert.ok(readme.includes("<orchestrator-owner>/toheros"), name);
+      assert.ok(readme.includes("orchestratorRepo"), name);
     }
   });
 
