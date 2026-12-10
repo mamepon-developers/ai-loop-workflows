@@ -85,9 +85,9 @@
     "focusAreas": ["src"]
   },
   "branches": {
-    "projectBase": "ai/project-{{ISSUE_NUMBER}}",
-    "issue": "ai/issue-{{ISSUE_NUMBER}}",
-    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"
+    "projectBase": "feature/base-issue-{{ISSUE_NUMBER}}",
+    "issue": "feature/issue-{{ISSUE_NUMBER}}",
+    "childIssue": "feature/issue-{{ISSUE_NUMBER}}"
   },
   "pullRequest": {
     "issue": {
