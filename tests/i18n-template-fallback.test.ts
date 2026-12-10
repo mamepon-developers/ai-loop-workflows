@@ -24,7 +24,7 @@ function withTempTemplates(
   files: Record<string, string>,
   fn: (renderer: TemplateRenderer) => void,
 ): void {
-  const dir = mkdtempSync(join(tmpdir(), "ai-loop-tpl-fallback-"));
+  const dir = mkdtempSync(join(tmpdir(), "toheros-tpl-fallback-"));
   try {
     for (const [rel, content] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, rel)), { recursive: true });

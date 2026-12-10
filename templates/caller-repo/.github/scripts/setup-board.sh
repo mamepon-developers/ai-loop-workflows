@@ -43,7 +43,7 @@ if [ "${1:-}" = "--check-workflows" ]; then
   shift
 fi
 
-CONFIG_FILE=".github/ai-loop.config.json"
+CONFIG_FILE=".github/toheros.config.json"
 REPO="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)}"
 
 if [ -z "$REPO" ]; then
@@ -491,7 +491,7 @@ console.log(
     `    - "Code review approved"\n` +
     `    - "Code changes requested"\n` +
     `    - "Item reopened"\n` +
-    `    (If left ON, they overwrite the Status set by ai-loop's label sync,\n` +
+    `    (If left ON, they overwrite the Status set by toheros's label sync,\n` +
     `     e.g. "Release" on issue close or "Wait" on errors, or close issues prematurely.)\n` +
     `  After updating in Web UI, run: bash .github/scripts/setup-board.sh --check-workflows ${repoOwner}/${repoName} ${project.number}`,
 );

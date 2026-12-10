@@ -21,9 +21,9 @@ import {
 } from "./helpers/di-policy-adapters.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "ai-loop-config-"));
+  const dir = mkdtempSync(join(tmpdir(), "toheros-config-"));
   try {
-    const path = join(dir, "ai-loop.config.json");
+    const path = join(dir, "toheros.config.json");
     writeFileSync(path, content, "utf8");
     fn(path);
   } finally {
@@ -116,7 +116,7 @@ describe("loadRepoConfig", () => {
   });
 
   it("returns defaults for a missing path or empty string", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-config-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-config-"));
     try {
       const missing = join(dir, "does-not-exist.json");
       assert.deepEqual(loadRepoConfig(missing), normalizeConfig({}));
@@ -277,7 +277,7 @@ describe("normalizeConfig pullRequest", () => {
       pullRequest: {
         issue: {
           titleTemplate: "fix: {{ISSUE_TITLE}}",
-          bodyTemplatePath: "  .github/ai-loop/pr-body.md  ",
+          bodyTemplatePath: "  .github/toheros/pr-body.md  ",
         },
         projectIntegration: {
           titleTemplate: "Integrate #{{ISSUE_NUMBER}}",
@@ -291,7 +291,7 @@ describe("normalizeConfig pullRequest", () => {
     );
     assert.equal(
       config.pullRequest.issue.bodyTemplatePath,
-      ".github/ai-loop/pr-body.md",
+      ".github/toheros/pr-body.md",
     );
     assert.equal(
       config.pullRequest.projectIntegration.titleTemplate,
@@ -1017,8 +1017,8 @@ describe("ConfigLogic.buildPromptConfig (#382)", () => {
     }
     assert.ok(
       serialized.length <
-        JSON.stringify({ ...config, aiLabel: config.aiLabel.getValue() })
-          .length,
+      JSON.stringify({ ...config, aiLabel: config.aiLabel.getValue() })
+        .length,
     );
   });
 });

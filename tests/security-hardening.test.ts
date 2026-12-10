@@ -48,13 +48,13 @@ const prEvent = (
   },
   ...(reviewAssociation !== undefined
     ? {
-        review: {
-          id: 500,
-          state: reviewState,
-          author_association: reviewAssociation,
-          user: { login: "someone", type: "User" },
-        },
-      }
+      review: {
+        id: 500,
+        state: reviewState,
+        author_association: reviewAssociation,
+        user: { login: "someone", type: "User" },
+      },
+    }
     : {}),
 });
 
@@ -93,7 +93,7 @@ function buildContainer(opts: {
   } as unknown as IClientPullRequestApi);
   c.rebind(DI_TYPES.ShellExecutor).toConstantValue(
     new ShellExecutor({
-      runFn: () => {},
+      runFn: () => { },
       captureFn: (cmd) => {
         captured.push(cmd);
         return opts.capture ? opts.capture(cmd) : "";
@@ -225,15 +225,15 @@ describe("Security: untrusted input filtering (author_association)", () => {
 });
 
 describe("Security: PR-stage config is loaded from the base branch", () => {
-  it("evaluate-gate reads ai-loop.config.json via git show on the base branch", async () => {
+  it("evaluate-gate reads toheros.config.json via git show on the base branch", async () => {
     const { c, captured } = buildContainer({
       ev: prEvent(undefined),
       capture: (cmd) =>
         cmd.includes("git show")
           ? JSON.stringify({
-              guardrails: { protectedGlobs: ["base-only/**"] },
-              commands: { test: "echo base" },
-            })
+            guardrails: { protectedGlobs: ["base-only/**"] },
+            commands: { test: "echo base" },
+          })
           : "",
     });
     const ctx = await c
@@ -244,7 +244,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
         (cmd) =>
           cmd.includes("git fetch") &&
           cmd.includes("'develop'") &&
-          cmd.includes("FETCH_HEAD:.github/ai-loop.config.json"),
+          cmd.includes("FETCH_HEAD:.github/toheros.config.json"),
       ),
       captured.join("\n"),
     );
@@ -272,12 +272,12 @@ describe("Security: protected paths are rejected before push", () => {
   it("findProtectedPathChanges detects workflow / config edits", () => {
     assert.deepEqual(
       logic.findProtectedPathChanges(
-        "src/a.ts\n.github/workflows/evil.yml\n.github/ai-loop.config.json\npackage.json\n",
+        "src/a.ts\n.github/workflows/evil.yml\n.github/toheros.config.json\npackage.json\n",
         [".github/**", "package.json"],
       ),
       [
         ".github/workflows/evil.yml",
-        ".github/ai-loop.config.json",
+        ".github/toheros.config.json",
         "package.json",
       ],
     );

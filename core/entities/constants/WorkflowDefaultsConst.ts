@@ -2,7 +2,7 @@
  * Workflow default values (config, branches, PR titles, Markdown markers, guardrails, Claude CLI, GitHub API).
  * Values mirror `src/core/constants.ts` exactly; this module must not depend on `src/`.
  */
-export const DEFAULT_CONFIG_PATH = ".github/ai-loop.config.json";
+export const DEFAULT_CONFIG_PATH = ".github/toheros.config.json";
 export const DEFAULT_BASE_BRANCH = "develop";
 export const DEFAULT_NODE_VERSION = "24";
 export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";
@@ -27,9 +27,9 @@ export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";
 export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
 export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
 export const REVISION_SUMMARY_COMMENT_MARKER =
-  "<!-- ai-loop:revision-summary -->";
+  "<!-- toheros:revision-summary -->";
 export const PROJECT_INTEGRATION_PR_LINE_MARKER =
-  "<!-- ai-loop:project-integration-pr -->";
+  "<!-- toheros:project-integration-pr -->";
 
 /**
  * PR 本文から紐づく Issue 参照を検出する共通パターン。
@@ -174,5 +174,5 @@ export const MAX_GRAPHQL_ERROR_PREVIEW_CHARS = 500;
 export const COREPACK_NPM_PACKAGE = "corepack@latest";
 export const CLAUDE_CODE_NPM_PACKAGE = "@anthropic-ai/claude-code";
 /** Claude Code CLI のキャッシュ先（`$HOME` からの相対サフィックス）。 */
-export const CLAUDE_CLI_CACHE_DIR_SUFFIX = "/.cache/ai-loop/claude-cli";
+export const CLAUDE_CLI_CACHE_DIR_SUFFIX = "/.cache/toheros/claude-cli";
 export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;

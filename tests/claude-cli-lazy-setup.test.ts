@@ -35,7 +35,7 @@ const buildRepoContainer = (
     resolveAuth: () => ({ mode: "api-key", apiKey: "k" }),
     prepareAuthEnv: async () => {
       order.push("auth");
-      return { env: { PATH: "/x" }, cleanup: () => {} };
+      return { env: { PATH: "/x" }, cleanup: () => { } };
     },
   } as unknown as IOidcAuthProvider);
   const runner: ClaudeProcessRunnerFn = async (_cmd, _args, opts) => {
@@ -84,7 +84,7 @@ describe("Lazy Claude CLI setup (ClaudeRepositoryImpl + DI_TYPES.ClaudeCliSetup)
   });
 
   it("does not run setup (nor `command -v claude`) when only Contexts are loaded", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-lazy-cli-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-lazy-cli-"));
     try {
       const eventPath = join(dir, "event.json");
       writeFileSync(
@@ -209,7 +209,7 @@ describe("Lazy Claude CLI setup (ClaudeRepositoryImpl + DI_TYPES.ClaudeCliSetup)
   it("prefers AI_LOOP_CLAUDE_CLI_PREFIX (set by reusable-*.yml) over CLAUDE_CLI_CACHE_PREFIX", () => {
     const run = (env: NodeJS.ProcessEnv) => {
       const pathEnv: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
-      const shell = new ShellExecutor({ runFn: () => {}, captureFn: () => "" });
+      const shell = new ShellExecutor({ runFn: () => { }, captureFn: () => "" });
       createClaudeCliSetup(new CacheLogic(), shell, env, () => true, pathEnv)();
       return pathEnv.PATH;
     };
@@ -239,7 +239,7 @@ describe("Lazy Claude CLI setup (ClaudeRepositoryImpl + DI_TYPES.ClaudeCliSetup)
       .rebind<IOidcAuthProvider>(DI_TYPES.OidcAuthProvider)
       .toConstantValue({
         resolveAuth: () => ({ mode: "api-key", apiKey: "k" }),
-        prepareAuthEnv: async () => ({ env: {}, cleanup: () => {} }),
+        prepareAuthEnv: async () => ({ env: {}, cleanup: () => { } }),
       } as unknown as IOidcAuthProvider);
     const runner: ClaudeProcessRunnerFn = async () => ({
       code: 0,
