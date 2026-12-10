@@ -1,5 +1,6 @@
 import { injectable } from "inversify";
 import {
+  DEFAULT_CONFIG_PATH,
   DEFAULT_MAX_CHANGED_FILES,
   DEFAULT_MAX_CHANGED_LINES,
   DEFAULT_PROTECTED_GLOBS,
@@ -153,9 +154,14 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
         : guardrails.maxChangedLines !== undefined
           ? guardrails.maxChangedLines
           : DEFAULT_MAX_CHANGED_LINES;
-    const globs = Array.isArray(guardrails.protectedGlobs)
-      ? guardrails.protectedGlobs
-      : DEFAULT_PROTECTED_GLOBS;
+    // 設定ファイル自体は protectedGlobs の設定内容に関わらず常に保護する
+    // （PR が自分でガードレール・品質ゲートコマンドを緩和できないようにするため）。
+    const globs = [
+      ...(Array.isArray(guardrails.protectedGlobs)
+        ? guardrails.protectedGlobs
+        : DEFAULT_PROTECTED_GLOBS),
+      DEFAULT_CONFIG_PATH,
+    ];
     const files = this.parseNumstat(numstatOutput);
     const totalLinesChanged = files.reduce(
       (s, f) => s + f.added + f.deleted,
