@@ -119,6 +119,33 @@ describe("TranslateReadmeHandler (#414)", () => {
     assert.equal(existsSync(workDir), false);
   });
 
+  it("README.en.md を最後に更新したコミットを差分の起点にする", async () => {
+    const s = setup({ en: `${TRANSLATED_LINK}\n`, diff: "" });
+    const cmds: string[] = [];
+    const lastSha = "1234567890abcdef1234567890abcdef12345678";
+    const shell = {
+      capture: (cmd: string) => {
+        cmds.push(cmd);
+        return cmd.startsWith("git log") ? `${lastSha}\n` : "";
+      },
+    } as unknown as IShellExecutor;
+    const handler = new TranslateReadmeHandler(
+      new ReadmeTranslationLogic(),
+      { runAgent: async () => {} } as unknown as IClaudeRepository,
+      shell,
+    );
+    await handler.handle({
+      config,
+      beforeSha: "abcdef1",
+      headSha: "abcdef2",
+      readmePath: s.ctx.readmePath,
+      englishReadmePath: s.en,
+    });
+    assert.ok(
+      cmds.some((c) => c.includes(`git diff --unified=0 ${lastSha} abcdef2`)),
+    );
+  });
+
   it("README.en.md が無い場合は README_EN_PATH が空ファイルで FULL_TRANSLATION が true", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tr-noen-"));
     const ja = join(dir, "README.md");

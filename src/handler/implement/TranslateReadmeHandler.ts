@@ -51,8 +51,19 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
           `Invalid before/sha for README diff: "${ctx.beforeSha}" / "${ctx.headSha}"`,
         );
       try {
+        // 前回の翻訳が失敗していても取りこぼさないよう、README.en.md を最後に更新したコミット
+        // （= 最後に成功した翻訳）を差分の起点にする。取得できなければ beforeSha にフォールバック。
+        let baseSha = ctx.beforeSha;
+        try {
+          const lastEn = this.shell
+            .capture(`git log -1 --format=%H -- ${englishReadmePath}`)
+            .trim();
+          if (SHA_PATTERN.test(lastEn)) baseSha = lastEn;
+        } catch {
+          // フォールバック: beforeSha を使用
+        }
         diff = this.shell.capture(
-          `git diff --unified=0 ${ctx.beforeSha} ${ctx.headSha} -- ${readmePath}`,
+          `git diff --unified=0 ${baseSha} ${ctx.headSha} -- ${readmePath}`,
         );
       } catch (err) {
         return fail(
