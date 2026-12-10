@@ -36,6 +36,7 @@ export const DI_TYPES = {
   RevisePrHandler: Symbol.for("DI.RevisePrHandler"),
   PromoteReleaseHandler: Symbol.for("DI.PromoteReleaseHandler"),
   DeployAndDiscoverHandler: Symbol.for("DI.DeployAndDiscoverHandler"),
+  GitWorkspace: Symbol.for("DI.GitWorkspace"),
   ProcessEnv: Symbol.for("DI.ProcessEnv"),
   WorkflowContextLoader: Symbol.for("DI.WorkflowContextLoader"),
   WorkflowRouter: Symbol.for("DI.WorkflowRouter"),

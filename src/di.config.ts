@@ -55,6 +55,7 @@ import type {
   IWorkflowRouter,
   WorkflowStageName,
 } from "./router/interfaces/IWorkflowRouter.ts";
+import { GitWorkspace } from "./workspace/implement/GitWorkspace.ts";
 
 /**
  * Builds the lazy Claude Code CLI setup: detects `claude` on PATH, plans via
@@ -162,6 +163,7 @@ export function createContainer(
     [DI_TYPES.RevisePrHandler, RevisePrHandler],
     [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
     [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
+    [DI_TYPES.GitWorkspace, GitWorkspace],
     [DI_TYPES.WorkflowContextLoader, WorkflowContextLoader],
     [DI_TYPES.WorkflowRouter, WorkflowRouter],
   ] as const)

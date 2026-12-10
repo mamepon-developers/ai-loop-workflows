@@ -1,0 +1,30 @@
+import type { PatchArtifactDto } from "../../../core/entities/dto/index.ts";
+import type { CommitSha } from "../../../core/entities/vo/index.ts";
+
+export type GitWorkspaceOptions = { readonly cwd?: string };
+
+/**
+ * Prepare / Think 用の Git 読み取り・作業ツリー操作。
+ * commit / push / rebase などの書き込み系操作は含まない（IGitPublisher の責務）。
+ */
+export interface IGitWorkspace {
+  /** `origin/<from の指す ref>` から作業ブランチ `work` を作り直してチェックアウトする。 */
+  checkoutBranch(
+    base: string,
+    work: string,
+    from: "base" | "work",
+    options?: GitWorkspaceOptions,
+  ): void;
+  /** `origin/<base>...HEAD` の差分を最大 `maxBytes` 文字に切り詰めて返す。 */
+  diffAgainst(
+    base: string,
+    maxBytes: number,
+    options?: GitWorkspaceOptions,
+  ): string;
+  /** `origin/<base>...HEAD` で変更されたファイルパス一覧。 */
+  changedFiles(base: string, options?: GitWorkspaceOptions): string[];
+  hasUncommittedChanges(options?: GitWorkspaceOptions): boolean;
+  headSha(options?: GitWorkspaceOptions): CommitSha;
+  /** 作業ツリーの `base` からの差分（binary / full-index）をパッチ成果物として出力する。 */
+  exportPatch(base: CommitSha, options?: GitWorkspaceOptions): PatchArtifactDto;
+}
