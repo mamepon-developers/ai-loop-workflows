@@ -336,7 +336,7 @@ flowchart LR
 
 #### Risk table (`Impact × Severity`)
 
-Each Issue is given an **Impact (the magnitude of its effect on the system)** and a **Severity (how serious it is functionally and for the business)**, each as Low / Medium / High, and the combination decides whether to leave it to the AI (default values; changeable via `guardrails.riskMatrix`).
+Each Issue is given an **Impact (the magnitude of its effect on the system)** and a **Severity (how serious it is functionally and for the business)**, each as Low / Medium / High, and the combination decides whether to leave it to the AI (default values; changeable via `guardrails.riskMatrix`; `gate1.riskMatrix` / `gate2.riskMatrix` can override it per gate, and when omitted `guardrails.riskMatrix` is used).
 
 | Impact ＼ Severity | **Low** | **Medium** | **High** |
 | :---: | :---: | :---: | :---: |
@@ -347,6 +347,7 @@ Each Issue is given an **Impact (the magnitude of its effect on the system)** an
 #### Check 1: Before implementation starts (`guardrails.gate1`)
 
 - **Risk table and required-label check**: If an Issue's `Impact × Severity` is "Human" in the table above, or the Impact / Severity labels are missing, implementation does not start and the Issue is moved to `Wait`.
+- **Risk table (`gate1.riskMatrix`)**: when omitted, the top-level `guardrails.riskMatrix` is used. `gate2.riskMatrix` / `gate3.riskMatrix` have the same shape (gate3 defaults to `Low × Low` only).
 - **Disable options**: To turn off Check 1 itself, set `gate1.enabled: false`; to proceed even without risk labels, set `gate1.requireRiskLabels: false`.
 - **Estimated file count limit (`gate1.maxChangedFiles`)**: Used as the estimation criterion for spec writing and Project splitting (default 12 files). If the expected number of changed files exceeds it, Impact / Severity is raised, and the child Issues of a Project are split to stay within this number of files.
 - **Estimated line count limit (`gate1.maxChangedLines`)**: Used as the estimation criterion for spec writing and Project splitting (default 400 lines). If the expected number of changed lines exceeds it, Impact / Severity is raised, and the child Issues of a Project are split to stay within this number of lines.
@@ -374,7 +375,7 @@ An **opt-in** mechanism that automatically squash-merges a PR that passed Check 
 | Setting key | Default | Description |
 | :--- | :--- | :--- |
 | `gate3.enabled` | `false` | Set to `true` to enable auto-merge |
-| `gate3.riskMatrix` | Only `Low × Low` allowed | The `Impact × Severity` cells allowed for auto-merge. A stricter table, independent of `gate1` / `gate2` |
+| `gate3.riskMatrix` | Only `Low × Low` allowed | The `Impact × Severity` cells allowed for auto-merge. Same shape as `gate1` / `gate2`, but with a stricter default |
 | `gate3.maxChangedFiles` | `12` | Upper limit on changed files (`null` or `0` means unlimited) |
 | `gate3.maxChangedLines` | `400` | Upper limit on changed lines (additions + deletions) (`null` or `0` means unlimited) |
 
@@ -1065,6 +1066,11 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
     // Check 1 (the risk table check before implementation starts)
     "gate1": {
       "enabled": true,            // boolean (default: true) — whether to use Check 1
+      "riskMatrix": {             // object (default: top-level guardrails.riskMatrix) — risk table for Check 1
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
       "requireRiskLabels": true,  // boolean (default: true) — whether to move Issues without Impact / Severity labels to Wait
       "maxChangedFiles": 12,      // number | null (default: the gate2 value) — the estimated file count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
       "maxChangedLines": 400      // number | null (default: the gate2 value) — the estimated line count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
@@ -1072,6 +1078,11 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
     // Check 2 (the actual-diff check after the PR is created)
     "gate2": {
       "enabled": true,            // boolean (default: true) — whether to use Check 2
+      "riskMatrix": {             // object (default: top-level guardrails.riskMatrix) — risk table for Check 2 (re-evaluated Impact × Severity)
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
       "checkRiskMatrix": true,    // boolean (default: true) — whether to also judge the risk table with the Impact × Severity the AI re-evaluated from the diff
       "checkSpecAlignment": true, // boolean (default: true) — whether to check for deviation from the Issue's spec
       "maxChangedFiles": 15,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
