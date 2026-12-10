@@ -12,7 +12,7 @@ describe("All 9 Claude prompts {{OUTPUT_LANGUAGE}} coverage and handler wiring",
     .sort();
 
   it("includes {{OUTPUT_LANGUAGE}} in all 9 prompt files and renders cleanly without residual placeholders", () => {
-    assert.equal(promptFiles.length, 9);
+    assert.equal(promptFiles.length, 10);
     for (const file of promptFiles) {
       const raw = readFileSync(join(ROOT, "prompts", file), "utf8");
       assert.ok(
@@ -87,6 +87,10 @@ describe("All 9 Claude prompts {{OUTPUT_LANGUAGE}} coverage and handler wiring",
         `expected handler invocation for ${target}`,
       );
     }
-    assert.deepEqual([...seenPrompts].sort(), promptFiles);
+    // translate-readme.md は親 Project #372 の後続タスクでハンドラに配線されるため、現時点では除外する
+    assert.deepEqual(
+      [...seenPrompts].sort(),
+      promptFiles.filter((f) => f !== "translate-readme.md"),
+    );
   });
 });
