@@ -79,7 +79,7 @@ flowchart LR
 | Component | Location | Role |
 | :--- | :--- | :--- |
 | **This repository** | Public | Holds the workflow engine, TypeScript code, prompts, and templates. Because it is Public, it can be called without a token even from a Private repository in a different Org. |
-| **Product repository** | Private / Public | Only holds the calling workflows (8 files) and the configuration file `.github/toheros.config.json`. |
+| **Product repository** | Private / Public | Only holds the calling workflows (8 files) and the configuration file `.github/toheros.json`. |
 | **Kanban board (GitHub Projects v2)** | Organization | Created in the product-side Org. Owning it at the Org level lets it be updated with GitHub App permissions alone, so no personal PAT is needed. |
 | **GitHub App (Bot)** | Product-side Org | A bot account that performs the AI's operations. It issues a token valid for one hour per job, and because PRs and commits are made under the bot's name, **a human can Approve the PRs themselves**. |
 | **Anthropic (OIDC authentication)** | Anthropic Console | A mechanism in which Anthropic verifies the temporary GitHub Actions token and issues credentials. No fixed API key management or rotation is needed. |
@@ -320,7 +320,7 @@ The main cases that transition to `Wait` (an Issue in `Backlog` is not moved to 
 
 ### Safety mechanisms (two-stage guardrails)
 
-To keep the AI from merging dangerous changes as is, inspection happens in two stages: **before implementation starts (Check 1)** and **after the PR is created (Check 2)**. Every check can be tuned or disabled through `guardrails` in `.github/toheros.config.json`.
+To keep the AI from merging dangerous changes as is, inspection happens in two stages: **before implementation starts (Check 1)** and **after the PR is created (Check 2)**. Every check can be tuned or disabled through `guardrails` in `.github/toheros.json`.
 
 The decision flow for Check 1 and Check 2 alone is as follows.
 
@@ -380,7 +380,7 @@ The actual diff is inspected, and if any of the following applies, the PR gets `
 | Safety (authentication / permissions) | **Least-privilege tokens** | The GitHub App token is issued limited to the calling repository and only the necessary permissions (Contents / Issues / Pull requests, plus Organization Projects only when using the Kanban board). The App installation is also limited to the target repositories with `Only select repositories` ([Step 4](#step-4-prepare-the-github-app-bot)). Even when fetching the engine with a PAT, the PAT is not left in the URL or in `.git/config`. |
 | Safety (execution environment) | **Handling secrets during deployment** | The smoke test / build run in an environment with tokens and deploy keys removed. The SSH private key is placed in a temporary file only while ssh runs and deleted immediately afterwards. Setting `DEPLOY_SSH_KNOWN_HOSTS` makes the host key verified strictly. Setting `DEPLOY_ENVIRONMENT` lets you apply a GitHub Environment's approval rules to the deployment. |
 | Safety (tamper prevention) | **Pinning the engine reference** | The starter workflows call the engine pinned to a release tag (see Step 1). |
-| Safety (tamper prevention) | **Preventing tampering with protected areas and guardrail settings** | Changes to `protectedGlobs` (`.github/**` and the like) are rejected before the push. review-gate / revise-pr / approve-release read `toheros.config.json` from the **base branch** rather than the PR side (falling back to safe defaults if it cannot be fetched). |
+| Safety (tamper prevention) | **Preventing tampering with protected areas and guardrail settings** | Changes to `protectedGlobs` (`.github/**` and the like) are rejected before the push. review-gate / revise-pr / approve-release read `toheros.json` from the **base branch** rather than the PR side (falling back to safe defaults if it cannot be fetched). |
 
 > [!WARNING]
 > The AI agent runs on a GitHub-hosted runner as the same OS user as the engine itself. The measures above therefore cannot fully isolate secrets on their own (paths such as reading the parent process's `/proc/<pid>/environ` remain). For Public repositories, also set up branch protection on `develop` (require approval from someone with write access, and do not let the App bypass it) and do not grant the GitHub App the `workflows` permission.
@@ -399,7 +399,7 @@ To prevent unnecessary runner launches, double updates of the Kanban board, LLM 
 
 ### 1. Features that should be handled by the standard GitHub Projects v2 (Kanban) Workflows
 
-These only take care of the initial registration on the Kanban board and the initial status placement, which need no reference to repository-specific settings (`.github/toheros.config.json`) or the label scheme.
+These only take care of the initial registration on the Kanban board and the initial status placement, which need no reference to repository-specific settings (`.github/toheros.json`) or the label scheme.
 
 | Trigger | Built-in Workflow name | Setting | What it does / responsibility (reason for disabling when OFF) |
 | :--- | :--- | :---: | :--- |
@@ -458,14 +458,14 @@ Only the **9 reasoning and editing tasks (`prompts/*.md`)** that deterministic c
 
 - **Direct execution with no build step**: TypeScript runs directly with `tsx` (which supports InversifyJS decorators), so no pre-transpilation is needed.
 - **Separation of Core and 6 layers**: Composed of a standalone `core/` (VOs, DTOs, constants, error / result types, common utilities) and the 6 layers under `src/` (`router` / `handler` / `presenter` / `client` / `repository` / `logic`) plus the launch shims in `stages/`.
-- **Dogfooding setup**: This repository itself also contains the calling workflows (8 files), `.github/toheros.config.json`, and `CLAUDE.md`, and the `reusable-*.yml` files and the calling `*.yml` files coexist in `.github/workflows/`.
+- **Dogfooding setup**: This repository itself also contains the calling workflows (8 files), `.github/toheros.json`, and `CLAUDE.md`, and the `reusable-*.yml` files and the calling `*.yml` files coexist in `.github/workflows/`.
 
 ### Directory tree
 
 ```text
 toheros/
 ├── .github/
-│   ├── toheros.config.json            # Dogfooding configuration for this repository itself
+│   ├── toheros.json            # Dogfooding configuration for this repository itself
 │   ├── scripts/                       # Labels, Kanban, and smoke test for this repository itself
 │   ├── ISSUE_TEMPLATE/                # Issue templates for this repository itself
 │   └── workflows/                     # Reusable workflows (8) + self-calling (8) + CI (3)
@@ -531,7 +531,7 @@ toheros/
 │   │   └── pull-request/project-body.md
 │   └── caller-repo/                   # The set of files to copy into the product side
 │       ├── .github/ISSUE_TEMPLATE/    # Issue templates
-│       ├── .github/toheros.config.json
+│       ├── .github/toheros.json
 │       ├── .github/workflows/*.yml    # Calling workflows (8)
 │       ├── .github/scripts/setup-board.sh   # Create the Kanban board (8 statuses)
 │       ├── .github/scripts/setup-labels.sh  # Create labels (19)
@@ -668,7 +668,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 | `.github/workflows/approve-release.yml` | When a PR is Approved |
 | `.github/workflows/deploy-and-loop.yml` | Push to the default branch / manual run (`discover_only` files only the next Issue) |
 | `.github/ISSUE_TEMPLATE/{task-spec.md,config.yml}` | Issue templates |
-| `.github/toheros.config.json` / `.github/scripts/*.sh` / `CLAUDE.md` | Configuration, initial-setup / smoke-test scripts, development rules |
+| `.github/toheros.json` / `.github/scripts/*.sh` / `CLAUDE.md` | Configuration, initial-setup / smoke-test scripts, development rules |
 
 > [!NOTE]
 > - If your default branch is not `develop` (for example `main`), rewrite `on.push.branches: [develop]` in `deploy-and-loop.yml`.
@@ -679,7 +679,7 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 ### Step 2. Product settings (3 files)
 
-- **`.github/toheros.config.json`** (see [8. Configuration Reference](#8-configuration-reference) for details): Set `board.owner` (the Org name), `packageManager` / `nodeVersion` / `commands` (skip unneeded steps with `""`), `guardrails.protectedGlobs` (protected paths), `reviewers`, `branches` / `pullRequest` (see [Branch naming and PR templates](#branch-naming-and-pr-templates)), and `loop.focusAreas` (directories to explore for improvements).
+- **`.github/toheros.json`** (see [8. Configuration Reference](#8-configuration-reference) for details): Set `board.owner` (the Org name), `packageManager` / `nodeVersion` / `commands` (skip unneeded steps with `""`), `guardrails.protectedGlobs` (protected paths), `reviewers`, `branches` / `pullRequest` (see [Branch naming and PR templates](#branch-naming-and-pr-templates)), and `loop.focusAreas` (directories to explore for improvements).
 - **`CLAUDE.md`**: Write the development rules you want Claude Code to follow, such as the architecture, the role of each directory, coding conventions, and the testing policy.
 - **`.github/scripts/smoke-test.sh`**: Write the post-release checks (build / test verification, a `/health` connectivity check, and so on). If the exit code is non-zero, the target Issue falls back to `Wait`.
 
@@ -707,7 +707,7 @@ bash .github/scripts/setup-board.sh <product-org>/<product-repo>
 bash .github/scripts/setup-board.sh --check-workflows <product-org>/<product-repo>
 ```
 
-- **Recording `board.projectNumber`**: Put the `projectNumber` (for example `1`) printed at the end by `setup-board.sh` into `board.projectNumber` in `.github/toheros.config.json` (it is auto-detected even with `null`, but pinning it is safer when the Org has multiple Kanban boards. Only an integer of 1 or more, or a positive-integer string such as `"3"`, is valid; anything else is treated as `null`).
+- **Recording `board.projectNumber`**: Put the `projectNumber` (for example `1`) printed at the end by `setup-board.sh` into `board.projectNumber` in `.github/toheros.json` (it is auto-detected even with `null`, but pinning it is safer when the Org has multiple Kanban boards. Only an integer of 1 or more, or a positive-integer string such as `"3"`, is valid; anything else is treated as `null`).
 - **Automatic creation of the Board view**: A **Board-layout view arranged by the Status column (default name `Kanban`, changeable with the `BOARD_VIEW_NAME` environment variable)** is created automatically via the REST API (it is skipped if one already exists; if it could not be created because of insufficient permissions or the like, a warning is shown and the script still exits normally, so add it manually with **"+ New view" → "Board"**).
 
 #### What the script automates and what is set manually in the Web UI
@@ -751,7 +751,7 @@ This is the list of labels created by `setup-labels.sh`. The names, colors, and 
 
 | Label | Color | Applied by | Main timing / workflow | Purpose |
 | :--- | :---: | :---: | :--- | :--- |
-| `AI` | `#7057ff` | 👤🤖 | 👤 Added after confirming the spec. 🤖 When filing child Issues (`project-decomposer.yml`), creating a PR (`implementer.yml`), and filing improvement Issues (`deploy-and-loop.yml`) | Attach to Issues you want to hand to the AI (changeable with `aiLabel` in `.github/toheros.config.json`) |
+| `AI` | `#7057ff` | 👤🤖 | 👤 Added after confirming the spec. 🤖 When filing child Issues (`project-decomposer.yml`), creating a PR (`implementer.yml`), and filing improvement Issues (`deploy-and-loop.yml`) | Attach to Issues you want to hand to the AI (changeable with `aiLabel` in `.github/toheros.json`) |
 
 ##### Status (exactly one)
 
@@ -933,10 +933,10 @@ GitHub App permissions cannot be granted on a personal account's Kanban board (`
 
 ## 8. Configuration Reference
 
-This is the list of settings in `.github/toheros.config.json`. Every key is optional, and when omitted the default value stated in the comment is used.
+This is the list of settings in `.github/toheros.json`. Every key is optional, and when omitted the default value stated in the comment is used.
 
 > [!NOTE]
-> The actual `.github/toheros.config.json` is standard JSON, so comments (`// ...`) cannot be written in it. For a template you can use as is, see [`templates/caller-repo/.github/toheros.config.json`](./templates/caller-repo/.github/toheros.config.json).
+> The actual `.github/toheros.json` is standard JSON, so comments (`// ...`) cannot be written in it. For a template you can use as is, see [`templates/caller-repo/.github/toheros.json`](./templates/caller-repo/.github/toheros.json).
 
 ```jsonc
 {
@@ -1159,7 +1159,7 @@ With this configuration, the integration branch of parent Project #10 becomes `f
 
 ### Multilingual support (i18n: `language` and `locale`)
 
-Issue / PR body templates, the progress, hold, and audit comments posted by the engine, and the language of Claude's natural-language responses can all be controlled with the single unified key `language` in `.github/toheros.config.json` (the starter configuration has `"language": "ja"`).
+Issue / PR body templates, the progress, hold, and audit comments posted by the engine, and the language of Claude's natural-language responses can all be controlled with the single unified key `language` in `.github/toheros.json` (the starter configuration has `"language": "ja"`).
 
 | Canonical value | `{{OUTPUT_LANGUAGE}}` | Main aliases |
 | :--- | :--- | :--- |
@@ -1184,7 +1184,7 @@ Issue / PR body templates, the progress, hold, and audit comments posted by the 
 
 ## 9. Developing This Repository
 
-This repository (`mamepon-developers/toheros`) itself also runs autonomously (dogfooding) with its own workflows and Kanban board. As an example of real-world operation settings, you can refer directly to [`.github/toheros.config.json`](./.github/toheros.config.json) and [`CLAUDE.md`](./CLAUDE.md).
+This repository (`mamepon-developers/toheros`) itself also runs autonomously (dogfooding) with its own workflows and Kanban board. As an example of real-world operation settings, you can refer directly to [`.github/toheros.json`](./.github/toheros.json) and [`CLAUDE.md`](./CLAUDE.md).
 
 ```bash
 pnpm install --frozen-lockfile                        # Install dependency packages

@@ -131,7 +131,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   /**
    * PR を対象とするステージ（review-gate / revise-pr / approve-release）用に、
    * PR の head ではなく **ベースブランチ** 上の設定ファイルを読み込む。
-   * PR 自身が `.github/toheros.config.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
+   * PR 自身が `.github/toheros.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
    * 品質ゲートのコマンドを改変できないようにするため。取得できない場合は既定値（安全側）を使う。
    */
   private loadConfigFromBaseRef(baseRef: string): AiLoopConfigDto {

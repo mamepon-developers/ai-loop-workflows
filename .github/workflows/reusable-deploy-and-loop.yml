@@ -5,19 +5,18 @@ on:
     inputs:
       orchestrator-repo:
         description: "Repository hosting toheros (owner/repo)"
-        required: false
+        required: true
         type: string
-        default: "mamepon-developers/toheros"
       orchestrator-ref:
         description: "Git ref of toheros"
         required: false
         type: string
         default: "develop"
       config-path:
-        description: "Path to toheros.config.json (containing board & guardrail config) in caller repo"
+        description: "Path to toheros.json (containing board & guardrail config) in caller repo"
         required: false
         type: string
-        default: ".github/toheros.config.json"
+        default: ".github/toheros.json"
       discover-only:
         description: "When true, skips deployment and only runs autonomous backlog issue discovery"
         required: false

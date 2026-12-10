@@ -68,10 +68,8 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     assert.equal(handler.greet("toheros"), "Hello, toheros!");
   });
 
-  it("configures feature/base-issue-* and feature/issue-* in .github/toheros.config.json", () => {
-    const config = loadRepoConfig(
-      join(REPO_ROOT, ".github", "toheros.config.json"),
-    );
+  it("configures feature/base-issue-* and feature/issue-* in .github/toheros.json", () => {
+    const config = loadRepoConfig(join(REPO_ROOT, ".github", "toheros.json"));
     assert.deepEqual(config.branches, {
       projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
       issue: "feature/issue-{{ISSUE_NUMBER}}",
@@ -79,10 +77,8 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     });
   });
 
-  it("configures gate1 (12 files / 400 lines) and gate2 (15 files / 500 lines) in .github/toheros.config.json (#425)", () => {
-    const config = loadRepoConfig(
-      join(REPO_ROOT, ".github", "toheros.config.json"),
-    );
+  it("configures gate1 (12 files / 400 lines) and gate2 (15 files / 500 lines) in .github/toheros.json (#425)", () => {
+    const config = loadRepoConfig(join(REPO_ROOT, ".github", "toheros.json"));
     assert.equal(config.guardrails.gate1.maxChangedFiles, 12);
     assert.equal(config.guardrails.gate1.maxChangedLines, 400);
     assert.equal(config.guardrails.gate2.maxChangedFiles, 15);

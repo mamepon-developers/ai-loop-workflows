@@ -23,7 +23,7 @@ import {
 function withTempConfig(content: string, fn: (path: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "toheros-config-"));
   try {
-    const path = join(dir, "toheros.config.json");
+    const path = join(dir, "toheros.json");
     writeFileSync(path, content, "utf8");
     fn(path);
   } finally {

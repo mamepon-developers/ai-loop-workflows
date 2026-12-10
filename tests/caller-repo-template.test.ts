@@ -21,8 +21,8 @@ function readRepoFile(...segments: string[]): string {
   return readFileSync(join(...segments), "utf8");
 }
 
-describe("templates/caller-repo starter toheros.config.json", () => {
-  const raw = readRepoFile(CALLER_GITHUB_DIR, "toheros.config.json");
+describe("templates/caller-repo starter toheros.json", () => {
+  const raw = readRepoFile(CALLER_GITHUB_DIR, "toheros.json");
 
   it("is valid JSON and contains branches / pullRequest settings", () => {
     const parsed = JSON.parse(raw) as PartialAiLoopConfig;
@@ -272,7 +272,7 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
     }
   });
 
-  it("defaults orchestrator-repo to mamepon-developers/toheros across all 8 reusable-*.yml workflows", () => {
+  it("requires orchestrator-repo (no hardcoded default) across all 8 reusable-*.yml workflows", () => {
     const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
     const reusableFiles = readdirSync(selfWorkflowsDir)
       .filter((f) => f.startsWith("reusable-") && f.endsWith(".yml"))
@@ -283,8 +283,13 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
       const content = readFileSync(join(selfWorkflowsDir, file), "utf8");
       assert.match(
         content,
-        /default:\s+"mamepon-developers\/toheros"/,
-        `${file} should default orchestrator-repo to mamepon-developers/toheros`,
+        /orchestrator-repo:\n\s+description:[^\n]*\n\s+required: true/,
+        `${file} should require orchestrator-repo`,
+      );
+      assert.equal(
+        content.includes('default: "mamepon-developers/toheros"'),
+        false,
+        `${file} must not hardcode the orchestrator-repo default`,
       );
       assert.equal(
         content.includes(legacyRepoName),

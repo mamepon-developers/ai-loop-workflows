@@ -8,16 +8,16 @@ import {
 describe("PR 経由の設定ファイル書き換え対策 (#440)", () => {
   it("設定ファイルの変更は protectedGlobs が空でもガードレール違反になる", () => {
     const res = evaluateDiffGuardrails({
-      numstatOutput: "3\t1\t.github/toheros.config.json",
+      numstatOutput: "3\t1\t.github/toheros.json",
       config: { guardrails: { protectedGlobs: [] } },
     });
     assert.equal(res.passed, false);
-    assert.match(res.violations.join("\n"), /toheros\.config\.json/);
+    assert.match(res.violations.join("\n"), /toheros\.json/);
   });
 
   it("protectedGlobs をカスタマイズしても設定ファイルの変更は検出される", () => {
     const res = evaluateDiffGuardrails({
-      numstatOutput: "1\t1\t.github/toheros.config.json",
+      numstatOutput: "1\t1\t.github/toheros.json",
       config: { guardrails: { protectedGlobs: ["docs/**"] } },
     });
     assert.equal(res.passed, false);
@@ -25,7 +25,7 @@ describe("PR 経由の設定ファイル書き換え対策 (#440)", () => {
 
   it("設定ファイルのリネーム元も検出される", () => {
     const res = evaluateDiffGuardrails({
-      numstatOutput: "0\t0\t.github/{toheros.config.json => x.json}",
+      numstatOutput: "0\t0\t.github/{toheros.json => x.json}",
       config: { guardrails: { protectedGlobs: [] } },
     });
     assert.equal(res.passed, false);

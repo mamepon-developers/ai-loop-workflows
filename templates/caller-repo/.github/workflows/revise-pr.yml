@@ -24,11 +24,11 @@ jobs:
       (github.event.review.state == 'changes_requested' || github.event.review.state == 'CHANGES_REQUESTED') &&
       !endsWith(github.event.review.user.login, '[bot]') &&
       (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
-    uses: mamepon-developers/toheros/.github/workflows/reusable-revise-pr.yml@v1.0.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-revise-pr.yml@v1.0.0 # [FORK-REPLACE] uses: は変数化不可。private fork では owner/repo を自分の fork に書き換える
     with:
       pr-number: ${{ github.event.pull_request.number }}
       review-id: ${{ github.event.review.id }}
-      orchestrator-repo: "mamepon-developers/toheros"
+      orchestrator-repo: "mamepon-developers/toheros" # [FORK-REPLACE] 上の uses: と同じ owner/repo に揃える
       orchestrator-ref: "v1.0.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}

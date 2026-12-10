@@ -20,10 +20,10 @@ jobs:
     if: >-
       (github.event.label.name == 'status:ready' && contains(github.event.issue.labels.*.name, 'AI')) ||
       (github.event.label.name == 'AI' && contains(github.event.issue.labels.*.name, 'status:ready'))
-    uses: mamepon-developers/toheros/.github/workflows/reusable-implementer.yml@v1.0.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-implementer.yml@v1.0.0 # [FORK-REPLACE] uses: は変数化不可。private fork では owner/repo を自分の fork に書き換える
     with:
       issue-number: ${{ github.event.issue.number }}
-      orchestrator-repo: "mamepon-developers/toheros"
+      orchestrator-repo: "mamepon-developers/toheros" # [FORK-REPLACE] 上の uses: と同じ owner/repo に揃える
       orchestrator-ref: "v1.0.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}

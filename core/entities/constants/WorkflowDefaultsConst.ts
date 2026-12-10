@@ -2,7 +2,7 @@
  * Workflow default values (config, branches, PR titles, Markdown markers, guardrails, Claude CLI, GitHub API).
  * Values mirror `src/core/constants.ts` exactly; this module must not depend on `src/`.
  */
-export const DEFAULT_CONFIG_PATH = ".github/toheros.config.json";
+export const DEFAULT_CONFIG_PATH = ".github/toheros.json";
 export const DEFAULT_BASE_BRANCH = "develop";
 export const DEFAULT_NODE_VERSION = "24";
 export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";

@@ -19,19 +19,18 @@ on:
         default: ""
       orchestrator-repo:
         description: "Repository hosting toheros (owner/repo)"
-        required: false
+        required: true
         type: string
-        default: "mamepon-developers/toheros"
       orchestrator-ref:
         description: "Git ref of toheros"
         required: false
         type: string
         default: "develop"
       config-path:
-        description: "Path to toheros.config.json in caller repo"
+        description: "Path to toheros.json in caller repo"
         required: false
         type: string
-        default: ".github/toheros.config.json"
+        default: ".github/toheros.json"
       gh-app-id:
         description: "GitHub App ID for short-lived installation token generation (recommended)"
         required: false

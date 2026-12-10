@@ -29,12 +29,12 @@ jobs:
           startsWith(github.event.label.name, 'severity:')
         )
       )
-    uses: mamepon-developers/toheros/.github/workflows/reusable-kanban-sync.yml@v1.0.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-kanban-sync.yml@v1.0.0 # [FORK-REPLACE] uses: は変数化不可。private fork では owner/repo を自分の fork に書き換える
     with:
       issue-number: ${{ github.event.issue.number }}
       event-action: ${{ github.event.action }}
       trigger-label: ${{ github.event.label.name || '' }}
-      orchestrator-repo: "mamepon-developers/toheros"
+      orchestrator-repo: "mamepon-developers/toheros" # [FORK-REPLACE] 上の uses: と同じ owner/repo に揃える
       orchestrator-ref: "v1.0.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
     secrets:
