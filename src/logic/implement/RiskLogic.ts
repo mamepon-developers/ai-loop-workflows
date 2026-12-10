@@ -190,10 +190,7 @@ export class RiskLogic implements IRiskLogic {
         nextStatusOnReject: null,
         reason: "Missing risk labels allowed.",
       };
-    const matrix =
-        guardrails?.gate1?.riskMatrix ??
-        guardrails?.riskMatrix ??
-        DEFAULT_RISK_MATRIX_DTO,
+    const matrix = guardrails?.gate1?.riskMatrix ?? DEFAULT_RISK_MATRIX_DTO,
       eligible = this.isAllowedInMatrix(impact, severity, matrix);
     return {
       eligible,
@@ -228,7 +225,7 @@ export class RiskLogic implements IRiskLogic {
         : this.isAllowedInMatrix(
             impact,
             severity,
-            g2?.riskMatrix ?? guardrails?.riskMatrix ?? DEFAULT_RISK_MATRIX_DTO,
+            g2?.riskMatrix ?? DEFAULT_RISK_MATRIX_DTO,
           );
     const eligible =
       g2?.enabled === false

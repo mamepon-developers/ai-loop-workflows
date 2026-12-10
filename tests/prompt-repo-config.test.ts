@@ -84,8 +84,8 @@ describe("ConfigLogic.buildPromptRepoConfigJson", () => {
       config.guardrails.protectedGlobs,
     );
     assert.deepEqual(
-      parsed.guardrails.riskMatrix,
-      config.guardrails.riskMatrix,
+      parsed.guardrails.gate1.riskMatrix,
+      config.guardrails.gate1.riskMatrix,
     );
     assert.equal(
       parsed.guardrails.maxChangedFiles,

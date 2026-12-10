@@ -11,6 +11,7 @@ import {
 } from "../core/entities/constants/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
+import { DEFAULT_RISK_MATRIX_DTO } from "../src/logic/implement/ConfigLogic.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   DEFAULT_CONFIG,
@@ -1194,28 +1195,41 @@ describe("guardrails gate1/gate2 riskMatrix (#549)", () => {
     High: { Low: false, Medium: false, High: false },
   };
 
+  it("トップレベル riskMatrix は無視され、gate1 / gate2 に継承されず既定値になる", () => {
+    const g = cfg({
+      riskMatrix: {
+        Low: { Low: true, Medium: true, High: false },
+        Medium: { Low: false, Medium: false, High: false },
+        High: { Low: false, Medium: false, High: false },
+      },
+    });
+    assert.equal("riskMatrix" in g, false);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+  });
+
   it("{} では gate1 / gate2 がトップレベル既定と等しく、gate3 は Low×Low のみ", () => {
     const g = cfg({});
-    assert.deepEqual(g.gate1.riskMatrix, g.riskMatrix);
-    assert.deepEqual(g.gate2.riskMatrix, g.riskMatrix);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
     assert.deepEqual(g.gate3.riskMatrix, Y);
   });
 
-  it("トップレベルのみ指定なら gate1 / gate2 に継承される", () => {
+  it("トップレベルのみ指定なら gate1 / gate2 に継承されず既定値になる", () => {
     const g = cfg({ riskMatrix: X });
-    assert.deepEqual(g.gate1.riskMatrix, X);
-    assert.deepEqual(g.gate2.riskMatrix, X);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
   });
 
   it("gate1.riskMatrix の個別指定は gate1 のみに効く", () => {
     const g = cfg({ riskMatrix: X, gate1: { riskMatrix: Y } });
     assert.deepEqual(g.gate1.riskMatrix, Y);
-    assert.deepEqual(g.gate2.riskMatrix, X);
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
   });
 
   it("gate2.riskMatrix の個別指定は gate2 のみに効く", () => {
     const g = cfg({ riskMatrix: X, gate2: { riskMatrix: Y } });
-    assert.deepEqual(g.gate1.riskMatrix, X);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
     assert.deepEqual(g.gate2.riskMatrix, Y);
   });
 

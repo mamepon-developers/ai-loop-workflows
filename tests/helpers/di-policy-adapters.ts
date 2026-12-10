@@ -563,8 +563,10 @@ export function evaluateImplementationEligibility(
     labels,
     aiLabel,
     guardrails: configLogic.normalizeGuardrails({
-      riskMatrix: opts.riskMatrix,
-      gate1: opts.gate1,
+      gate1: {
+        ...(opts.riskMatrix ? { riskMatrix: opts.riskMatrix } : {}),
+        ...opts.gate1,
+      },
     }),
   });
   return {
@@ -590,7 +592,9 @@ export function evaluateReviewGateVerdict({
   const v = riskLogic.evaluateGate2({
     guardrailResult,
     aiJudgeResult,
-    guardrails: configLogic.normalizeGuardrails({ riskMatrix, gate2 }),
+    guardrails: configLogic.normalizeGuardrails({
+      gate2: { ...(riskMatrix ? { riskMatrix } : {}), ...gate2 },
+    }),
   });
   return {
     eligible: v.eligible,

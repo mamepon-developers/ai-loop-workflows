@@ -336,7 +336,7 @@ flowchart LR
 
 #### Risk table (`Impact × Severity`)
 
-Each Issue is given an **Impact (the magnitude of its effect on the system)** and a **Severity (how serious it is functionally and for the business)**, each as Low / Medium / High, and the combination decides whether to leave it to the AI (default values; changeable via `guardrails.riskMatrix`; `gate1.riskMatrix` / `gate2.riskMatrix` can override it per gate, and when omitted `guardrails.riskMatrix` is used).
+Each Issue is given an **Impact (the magnitude of its effect on the system)** and a **Severity (how serious it is functionally and for the business)**, each as Low / Medium / High, and the combination decides whether to leave it to the AI (default values; `gate1.riskMatrix` / `gate2.riskMatrix` can override it per gate, and when omitted the default `Low×Low` / `Low×Medium` / `Medium×Low` is used. The former top-level `guardrails.riskMatrix` has been removed and is ignored; if you customized it, move it to `gate1.riskMatrix` / `gate2.riskMatrix`).
 
 | Impact ＼ Severity | **Low** | **Medium** | **High** |
 | :---: | :---: | :---: | :---: |
@@ -347,7 +347,7 @@ Each Issue is given an **Impact (the magnitude of its effect on the system)** an
 #### Check 1: Before implementation starts (`guardrails.gate1`)
 
 - **Risk table and required-label check**: If an Issue's `Impact × Severity` is "Human" in the table above, or the Impact / Severity labels are missing, implementation does not start and the Issue is moved to `Wait`.
-- **Risk table (`gate1.riskMatrix`)**: when omitted, the top-level `guardrails.riskMatrix` is used. `gate2.riskMatrix` / `gate3.riskMatrix` have the same shape (gate3 defaults to `Low × Low` only).
+- **Risk table (`gate1.riskMatrix`)**: when omitted, the default (`Low×Low` / `Low×Medium` / `Medium×Low`) is used. The top-level `guardrails.riskMatrix` has been removed; migrate it to `gate1.riskMatrix` / `gate2.riskMatrix`. `gate2.riskMatrix` / `gate3.riskMatrix` have the same shape (gate3 defaults to `Low × Low` only).
 - **Disable options**: To turn off Check 1 itself, set `gate1.enabled: false`; to proceed even without risk labels, set `gate1.requireRiskLabels: false`.
 - **Estimated file count limit (`gate1.maxChangedFiles`)**: Used as the estimation criterion for spec writing and Project splitting (default 12 files). If the expected number of changed files exceeds it, Impact / Severity is raised, and the child Issues of a Project are split to stay within this number of files.
 - **Estimated line count limit (`gate1.maxChangedLines`)**: Used as the estimation criterion for spec writing and Project splitting (default 400 lines). If the expected number of changed lines exceeds it, Impact / Severity is raised, and the child Issues of a Project are split to stay within this number of lines.
@@ -1057,16 +1057,10 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
   },
 
   "guardrails": {
-    // object — the risk table. For each Impact (row) × Severity (column), true: the AI may run / false: go to Wait (partial specification is allowed)
-    "riskMatrix": {
-      "Low": { "Low": true, "Medium": true, "High": false },
-      "Medium": { "Low": true, "Medium": false, "High": false },
-      "High": { "Low": false, "Medium": false, "High": false }
-    },
     // Check 1 (the risk table check before implementation starts)
     "gate1": {
       "enabled": true,            // boolean (default: true) — whether to use Check 1
-      "riskMatrix": {             // object (default: top-level guardrails.riskMatrix) — risk table for Check 1
+      "riskMatrix": {             // object (default: Low×Low / Low×Medium / Medium×Low) — risk table for Check 1
         "Low": { "Low": true, "Medium": true, "High": false },
         "Medium": { "Low": true, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
@@ -1078,7 +1072,7 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
     // Check 2 (the actual-diff check after the PR is created)
     "gate2": {
       "enabled": true,            // boolean (default: true) — whether to use Check 2
-      "riskMatrix": {             // object (default: top-level guardrails.riskMatrix) — risk table for Check 2 (re-evaluated Impact × Severity)
+      "riskMatrix": {             // object (default: Low×Low / Low×Medium / Medium×Low) — risk table for Check 2 (re-evaluated Impact × Severity)
         "Low": { "Low": true, "Medium": true, "High": false },
         "Medium": { "Low": true, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }

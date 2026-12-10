@@ -46,7 +46,7 @@ describe("evaluateDiffGuardrails", () => {
     assert.equal(cfg.guardrails.gate2.enabled, true);
     assert.equal(cfg.guardrails.gate2.checkRiskMatrix, true);
     assert.equal(cfg.guardrails.gate2.checkSpecAlignment, true);
-    assert.deepEqual(cfg.guardrails.riskMatrix, {
+    assert.deepEqual(cfg.guardrails.gate1.riskMatrix, {
       Low: { Low: true, Medium: true, High: false },
       Medium: { Low: true, Medium: false, High: false },
       High: { Low: false, Medium: false, High: false },
