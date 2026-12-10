@@ -1,8 +1,8 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import type { AiLoopConfigDto } from "../core/entities/dto/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
@@ -75,6 +75,78 @@ describe("TranslateReadmeHandler (#414)", () => {
     assert.ok(r.success);
     assert.equal(r.success && r.data?.fullTranslation, true);
     assert.equal(readFileSync(s.en, "utf8"), out);
+  });
+
+  it("runAgent の variables は小さく README 本文を含まず、一時ファイル経由で渡す", async () => {
+    const big = `${LINK}\n\n# 見出し\n\n${"あ".repeat(40000)}\n`;
+    const bigEn = `${TRANSLATED_LINK}\n\n# Heading\n\n${"a".repeat(115000)}\n`;
+    const dir = mkdtempSync(join(tmpdir(), "tr-big-"));
+    const ja = join(dir, "README.md");
+    const en = join(dir, "README.en.md");
+    writeFileSync(ja, big);
+    writeFileSync(en, bigEn);
+    let vars: Record<string, string> = {};
+    let jaFile = "";
+    let workDir = "";
+    const claude = {
+      extractJson: () => ({}),
+      runJson: async () => ({}),
+      runAgent: async (req: { variables: Record<string, string> }) => {
+        vars = req.variables;
+        jaFile = readFileSync(req.variables.README_JA_PATH, "utf8");
+        workDir = dirname(req.variables.README_JA_PATH);
+        writeFileSync(req.variables.OUTPUT_PATH, "# Heading\n");
+      },
+    } as unknown as IClaudeRepository;
+    const shell = {
+      capture: () => "@@ -5 +5 @@\n-旧\n+新\n",
+    } as unknown as IShellExecutor;
+    const handler = new TranslateReadmeHandler(
+      new ReadmeTranslationLogic(),
+      claude,
+      shell,
+    );
+    await handler.handle({
+      config,
+      beforeSha: "abcdef1",
+      headSha: "abcdef2",
+      readmePath: ja,
+      englishReadmePath: en,
+    });
+    for (const v of Object.values(vars)) assert.ok(v.length < 4096);
+    assert.ok(!("README_JA" in vars) && !("README_EN" in vars));
+    assert.equal(jaFile, big);
+    assert.equal(existsSync(workDir), false);
+  });
+
+  it("README.en.md が無い場合は README_EN_PATH が空ファイルで FULL_TRANSLATION が true", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tr-noen-"));
+    const ja = join(dir, "README.md");
+    writeFileSync(ja, SRC);
+    let vars: Record<string, string> = {};
+    let enContent = "x";
+    const claude = {
+      extractJson: () => ({}),
+      runJson: async () => ({}),
+      runAgent: async (req: { variables: Record<string, string> }) => {
+        vars = req.variables;
+        enContent = readFileSync(req.variables.README_EN_PATH, "utf8");
+      },
+    } as unknown as IClaudeRepository;
+    const handler = new TranslateReadmeHandler(
+      new ReadmeTranslationLogic(),
+      claude,
+      { capture: () => "" } as unknown as IShellExecutor,
+    );
+    await handler.handle({
+      config,
+      beforeSha: "abcdef1",
+      headSha: "abcdef2",
+      readmePath: ja,
+      englishReadmePath: join(dir, "README.en.md"),
+    });
+    assert.equal(enContent, "");
+    assert.equal(vars.FULL_TRANSLATION, "true");
   });
 
   it("検証失敗時は README.en.md を書き換えずエラー終了する", async () => {
