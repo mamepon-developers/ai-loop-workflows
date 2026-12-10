@@ -16,6 +16,7 @@ import {
   renderPrompt,
   renderTemplateString,
   resolveRepoTemplatePath,
+  upsertChildPullRequestLink,
   upsertPullRequestSection,
 } from "./helpers/di-policy-adapters.ts";
 
@@ -156,6 +157,24 @@ describe("template-engine & claude JSON parser", () => {
     assert.equal(second.includes("/pull/45"), true);
     assert.equal((second.match(/## Pull Request/g) ?? []).length, 1);
     assert.equal(hasSpecMarker(second), true);
+  });
+
+  it("親Issue本文の子PRリンク区間を冪等に追記・更新し、別の子と共存させる", () => {
+    const u1 = "https://github.com/o/r/pull/1",
+      u2 = "https://github.com/o/r/pull/2",
+      u1b = "https://github.com/o/r/pull/3";
+    assert.ok(upsertChildPullRequestLink("", 10, u1).includes(`- #10: ${u1}`));
+    const body = "<!-- ai-spec-generated -->\n本文",
+      a = upsertChildPullRequestLink(body, 10, u1);
+    assert.ok(a.startsWith(body));
+    const b = upsertChildPullRequestLink(a, 11, u2),
+      c = upsertChildPullRequestLink(b, 10, u1b);
+    assert.ok(c.includes(`- #11: ${u2}`));
+    assert.ok(c.includes(`- #10: ${u1b}`));
+    assert.equal(c.includes(u1), false);
+    assert.equal((c.match(/- #10:/g) ?? []).length, 1);
+    assert.equal(upsertChildPullRequestLink(c, 10, u1b), c);
+    assert.ok(c.includes("<!-- ai-spec-generated -->"));
   });
 
   it("extracts and checks off acceptance criteria checkboxes while ignoring fenced code blocks", () => {

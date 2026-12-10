@@ -1,5 +1,7 @@
 import { inject, injectable } from "inversify";
 import {
+  CHILD_PR_LINKS_END_MARKER,
+  CHILD_PR_LINKS_START_MARKER,
   LABEL_HUMAN_DECISION_REQUIRED,
   PR_SECTION_END_MARKER,
   PR_SECTION_START_MARKER,
@@ -104,6 +106,48 @@ export class IssuePresenter implements IIssuePresenter {
     }
     const rest = cur.replace(/^\r?\n+/, "");
     return rest ? `${block}\n\n${rest}` : block;
+  }
+  upsertChildPullRequestLink(
+    parentBody: string,
+    childIssueNumber: number,
+    prUrl: string,
+  ): string {
+    const cur = String(parentBody ?? ""),
+      linePrefix = `- #${childIssueNumber}:`,
+      line = `${linePrefix} ${prUrl.trim()}`,
+      s = cur.indexOf(CHILD_PR_LINKS_START_MARKER),
+      e = cur.indexOf(CHILD_PR_LINKS_END_MARKER);
+    if (s !== -1 && e !== -1 && e > s) {
+      const inner = cur
+          .slice(s + CHILD_PR_LINKS_START_MARKER.length, e)
+          .split(/\r?\n/)
+          .filter(
+            (l) => l.trim() !== "" && l.trim() !== "## Child Pull Requests",
+          ),
+        idx = inner.findIndex((l) => l.trim().startsWith(linePrefix));
+      if (idx === -1) inner.push(line);
+      else inner[idx] = line;
+      return `${cur.slice(0, s)}${CHILD_PR_LINKS_START_MARKER}\n## Child Pull Requests\n${inner.join("\n")}\n${cur.slice(e)}`;
+    }
+    const block = `${CHILD_PR_LINKS_START_MARKER}\n## Child Pull Requests\n${line}\n${CHILD_PR_LINKS_END_MARKER}`,
+      trimmed = cur.replace(/\s+$/, "");
+    return trimmed ? `${trimmed}\n\n${block}` : block;
+  }
+  async linkChildPullRequestToParent(
+    repository: RepositorySlug,
+    parentIssueNumber: IssueNumber,
+    childIssueNumber: IssueNumber,
+    prUrl: string,
+  ): Promise<void> {
+    const parent = await this.issueApi.getIssue(repository, parentIssueNumber),
+      current = String(parent.body ?? ""),
+      next = this.upsertChildPullRequestLink(
+        current,
+        childIssueNumber.getValue(),
+        prUrl,
+      );
+    if (next !== current)
+      await this.issueApi.updateBody(repository, parentIssueNumber, next);
   }
   extractUncheckedChecklist(markdown: string): readonly ChecklistItemDto[] {
     const lines = String(markdown ?? "").split(/\r?\n/),

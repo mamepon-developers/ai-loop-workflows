@@ -352,6 +352,12 @@ export const resolveRepoTemplatePath = (
 ): string | null => resolveSafeFilePath(repoRoot, relPath);
 export const upsertPullRequestSection = (body: string, url: string): string =>
   issuePresenter.upsertPullRequestSection(body, url);
+export const upsertChildPullRequestLink = (
+  body: string,
+  childIssueNumber: number,
+  url: string,
+): string =>
+  issuePresenter.upsertChildPullRequestLink(body, childIssueNumber, url);
 export const extractUncheckedChecklistItems = (md: string) => [
   ...issuePresenter.extractUncheckedChecklist(md),
 ];

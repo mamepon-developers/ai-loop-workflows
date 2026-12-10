@@ -46,6 +46,9 @@ type Scenario = {
   gateFail?: boolean;
   noChanges?: boolean;
   pushFail?: boolean;
+  parent?: number;
+  noProjectBranch?: boolean;
+  linkFail?: boolean;
 };
 
 const runImplement = async (scenario: Scenario) => {
@@ -79,6 +82,15 @@ const runImplement = async (scenario: Scenario) => {
         md,
       ),
     upsertPullRequestSection: (md: string, url: string) => `${md}\nPR: ${url}`,
+    linkChildPullRequestToParent: async (
+      _r: RepositorySlug,
+      parent: IssueNumber,
+      _child: IssueNumber,
+      url: string,
+    ) => {
+      calls.push(`linkParent:${parent.getValue()}:${url}`);
+      if (scenario.linkFail) throw new Error("parent update failed");
+    },
     postComment: async () => {
       calls.push("postComment");
     },
@@ -187,6 +199,13 @@ const runImplement = async (scenario: Scenario) => {
     issue,
     config,
     defaultBranch: new BranchName("develop"),
+    ...(scenario.parent
+      ? {
+          parentIssueNumber: new IssueNumber(scenario.parent),
+          parentLabels: [`status:${KanbanStatus.Project.getValue()}`],
+          projectBranchExists: !scenario.noProjectBranch,
+        }
+      : {}),
     ...(scenario.resume
       ? {
           detectReviewResume: async () => ({
@@ -346,5 +365,49 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
     assert.equal(res.success, false);
     assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
     assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("親 Project の子 Issue PR 作成後に親 Issue へ PR リンクを追記する", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      parent: 200,
+    });
+    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(
+      count(calls, "linkParent:200:https://github.com/o/r/pull/500"),
+      1,
+    );
+  });
+
+  it("親が無い単体 Issue の PR では親 Issue を更新しない", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+    });
+    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(calls.filter((c) => c.startsWith("linkParent")).length, 0);
+  });
+
+  it("親が Project でも統合ブランチが無い場合は親 Issue を更新しない", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      parent: 200,
+      noProjectBranch: true,
+    });
+    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(calls.filter((c) => c.startsWith("linkParent")).length, 0);
+  });
+
+  it("親 Issue の更新に失敗しても実装フローは継続する", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      parent: 200,
+      linkFail: true,
+    });
+    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.ok(calls.includes(`sync:${KanbanStatus.InReview.getValue()}`));
   });
 });

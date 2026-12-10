@@ -91,6 +91,8 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       ],
       applyVerifiedChecklist: (md: string) => md.replace("[ ]", "[x]"),
       upsertPullRequestSection: (md: string, url: string) => `${url}\n${md}`,
+      upsertChildPullRequestLink: (b: string) => b,
+      linkChildPullRequestToParent: async () => {},
       upsertProjectIntegrationPrLine: (b: string) => `${b}\n統合 PR: #300`,
       postComment: async () => {},
       postWaitComment: async () => {},

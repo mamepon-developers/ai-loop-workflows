@@ -402,6 +402,15 @@ export class ImplementHandler implements IImplementHandler {
       );
       if (nextBody !== currentBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
+      if (baseDec.isProjectBranch && ctx.parentIssueNumber)
+        await this.issuePresenter
+          .linkChildPullRequestToParent(
+            repo,
+            ctx.parentIssueNumber,
+            num,
+            pr.htmlUrl,
+          )
+          .catch(() => {});
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,

@@ -36,6 +36,8 @@ export const SPEC_GENERATED_MARKER = "<!-- ai-spec-generated -->";
 export const PROJECT_DECOMPOSED_MARKER = "<!-- ai-project-decomposed -->";
 export const PR_SECTION_START_MARKER = "<!-- ai-pr-link-start -->";
 export const PR_SECTION_END_MARKER = "<!-- ai-pr-link-end -->";
+export const CHILD_PR_LINKS_START_MARKER = "<!-- ai-child-pr-links-start -->";
+export const CHILD_PR_LINKS_END_MARKER = "<!-- ai-child-pr-links-end -->";
 export const REVISION_SUMMARY_COMMENT_MARKER =
   "<!-- toheros:revision-summary -->";
 export const PROJECT_INTEGRATION_PR_LINE_MARKER =
