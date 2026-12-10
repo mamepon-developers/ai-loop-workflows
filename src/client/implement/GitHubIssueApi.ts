@@ -36,6 +36,8 @@ type RawGitHubIssue = {
   pull_request?: unknown;
   parent_issue_url?: string | null;
   sub_issues_summary?: { total?: number };
+  author_association?: string | null;
+  user?: { login?: string | null; type?: string | null };
   labels?: ReadonlyArray<{ readonly name?: string } | string>;
 };
 
@@ -70,6 +72,8 @@ const toClientIssueDto = (
       ? undefined
       : Boolean(issue.parent_issue_url),
   subIssueCount: issue.sub_issues_summary?.total,
+  author_association: issue.author_association,
+  user: issue.user,
 });
 
 @injectable()

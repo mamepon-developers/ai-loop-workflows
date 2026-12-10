@@ -75,6 +75,8 @@ const TRACKED_PREFIXES = [
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
 ] as const;
+/** 未信頼の作成者の Issue 本文・タイトルの代わりにプロンプトへ渡す固定文言。 */
+export const UNTRUSTED_ISSUE_PLACEHOLDER = "(未信頼の作成者のため本文を除外)";
 const toState = (s?: string): ClientItemStateDto =>
   String(s ?? "open").toLowerCase() === "closed" ? "closed" : "open";
 const extractNames = (
@@ -192,18 +194,29 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       body?: string | null;
       state?: string;
       labels: readonly string[];
+      /** 指定時のみ作成者の信頼判定を行い、未信頼なら title / body をプレースホルダーへ置換する。 */
+      author?: {
+        readonly author_association?: string | null;
+        readonly user?: {
+          readonly login?: string | null;
+          readonly type?: string | null;
+        };
+      };
     },
     events?: readonly IssueEventInputDto[],
     triggerLabel = "",
   ): IssueContextDto {
     const labels = raw.labels.map((n) => new LabelName(n)),
       risk = this.riskLogic.extractRiskFromLabels(labels);
+    const untrusted =
+      raw.author !== undefined &&
+      this.kanbanLogic.filterTrustedAuthors([raw.author]).length === 0;
     return {
       repository: repo,
       issueNumber: new IssueNumber(raw.number),
       state: toState(raw.state),
-      title: raw.title ?? "",
-      body: raw.body ?? "",
+      title: untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.title ?? ""),
+      body: untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.body ?? ""),
       labels,
       status: this.kanbanLogic.resolveLatestStatus(
         labels,
@@ -231,6 +244,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     num: IssueNumber,
     events?: readonly IssueEventInputDto[],
     triggerLabel = "",
+    screenAuthor = false,
   ): Promise<{ dto: IssueContextDto; raw: ClientIssueDto }> {
     const raw = await this.issueApi.getIssue(repo, num);
     return {
@@ -243,6 +257,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           body: raw.body,
           state: raw.state,
           labels: raw.labels,
+          author: screenAuthor ? raw : undefined,
         },
         events,
         triggerLabel,
@@ -291,6 +306,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
             body: ev.issue.body,
             state: ev.issue.state,
             labels: names,
+            author: ev.issue,
           },
           events,
           triggerLabel,
@@ -298,7 +314,13 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       };
     }
     const events = await this.fetchIssueEvents(repo, num),
-      { dto, raw } = await this.fetchIssue(repo, num, events, triggerLabel);
+      { dto, raw } = await this.fetchIssue(
+        repo,
+        num,
+        events,
+        triggerLabel,
+        true,
+      );
     return { dto, raw, events, fromEvent: false };
   }
   private fetchIssueEvents(
