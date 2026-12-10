@@ -91,15 +91,15 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PRJ["Project"] -->|"🤖 AI付与で子Issue分割"| B["Backlog"]
-    B -->|"👤 AI + status:ready"| RD["Ready"]
-    RD -->|"🤖領域"| IP["InProgress"]
-    IP -->|"🤖 PR作成 / 修正Push"| IR["InReview"]
-    IR -->|"👤 Request changes"| IP
-    IR -->|"👤 Approve"| REL["Release (タスク完了)"]
-    PRJ -->|"🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
-    IPR -->|"👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
-    REL -.->|"↺ 次Issue起票"| B
+    PRJ["Project"] -->|"0 Project 分割<br/>🤖 AI付与で子Issue分割"| B["Backlog"]
+    B -->|"3 仕様承認<br/>👤 AI + status:ready"| RD["Ready"]
+    RD -->|"4 実装<br/>🤖領域"| IP["InProgress"]
+    IP -->|"5 PR 作成 / 6 差分監査 (Gate 2)<br/>🤖 PR作成 / 修正Push"| IR["InReview"]
+    IR -->|"7 人間レビュー<br/>👤 Request changes"| IP
+    IR -->|"7 人間レビュー<br/>8 マージ / 9 スモークテストとクローズ<br/>👤 Approve"| REL["Release (タスク完了)"]
+    PRJ -->|"10 統合 PR 作成<br/>🤖 全子IssueがRelease到達"| IPR{{"統合PR (ai/project-N → ベース)"}}
+    IPR -->|"11 統合 PR マージ・完了<br/>👤 統合PRをレビューしてマージ"| DN["Done (Project完了)"]
+    REL -.->|"1 Issue 起票 / 2 仕様作成<br/>↺ 次Issue起票"| B
 
     PRJ -.->|"⚠️ 要判断"| W["Wait"]
     RD -.->|"⚠️ 要判断 / 人間領域"| W
@@ -111,20 +111,20 @@ flowchart LR
 
 ### 1つの Issue（または Project）が完了するまで
 
-| # | 誰が | やること | ステータス |
-| :---: | :---: | :--- | :--- |
-| 0 | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` を作成（親 Issue 本文に「統合 PR: 未作成」行を追記） | `Project` → 子は `Backlog` |
-| 1 | 👤 | （単体タスクの場合）本文を空にして Issue を作り（補足内容はコメントに書き）、`AI` ラベルを付ける | `Backlog` |
-| 2 | 🤖 | コードと Issue コメントを読んで、仕様・受け入れ条件を Issue 本文に追記し、`status:backlog` と Impact / Severity ラベルを付ける | `Backlog` |
-| 3 | 👤 | 内容を確認し、`status:ready` ラベルを付ける（`AI` ラベルは付いたまま） | `Ready` |
-| 4 | 🤖 | ブランチ `ai/issue-<番号>`（`branches.issue` / `branches.childIssue` で変更可）で実装し、`lint` / `typecheck` / `build` / `test` を実行 | `InProgress` |
-| 5 | 🤖 | PR を作って `AI` ラベルを付け、レビュアーを指定（子 Issue の PR base は `ai/project-<N>`）。受け入れ条件のチェックと PR リンクを Issue に反映 | `InReview` |
-| 6 | 🤖 | 差分をチェック（[3. 非機能要件](#3-非機能要件)）。問題なければ PR に `auto-release:eligible` ラベルを付ける | `InReview` |
-| 7 | 👤 | PR をレビューする。<br/>・**Request changes** → AI が修正し、サマリー＆スレッド返信を投稿して再レビュー依頼（最大 `guardrails.maxReviewIterations` 回、既定3回）<br/>・**Approve** → 次へ | `InReview` |
-| 8 | 🤖 | PR を Squash Merge する（子 Issue の PR は統合ブランチへマージ） | `Release` |
-| 9 | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issue を完了クローズ（次の改善案も起票）。子 Issue は自動クローズが働かないため明示的にクローズ | `Release` |
-| 10 | 🤖 | 親 `Project` の全子 Issue が `Release` になったら統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定し、親 Issue 本文のリンクを更新 | `Project` |
-| 11 | 👤 | 統合 PR をレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
+| # | タイトル | 誰が | やること | ステータス |
+| :---: | :--- | :---: | :--- | :--- |
+| 0 | **Project 分割** | 👤🤖 | （大きな開発の場合）`status:project` 付きで親 Issue を作り `AI` を付ける → AI が複数の子 Issue（Sub-issues）に自動分割し、統合ブランチ `ai/project-<親Issue番号>` を作成（親 Issue 本文に「統合 PR: 未作成」行を追記） | `Project` → 子は `Backlog` |
+| 1 | **Issue 起票** | 👤 | （単体タスクの場合）本文を空にして Issue を作り（補足内容はコメントに書き）、`AI` ラベルを付ける | `Backlog` |
+| 2 | **仕様作成** | 🤖 | コードと Issue コメントを読んで、仕様・受け入れ条件を Issue 本文に追記し、`status:backlog` と Impact / Severity ラベルを付ける | `Backlog` |
+| 3 | **仕様承認** | 👤 | 内容を確認し、`status:ready` ラベルを付ける（`AI` ラベルは付いたまま） | `Ready` |
+| 4 | **実装** | 🤖 | ブランチ `ai/issue-<番号>`（`branches.issue` / `branches.childIssue` で変更可）で実装し、`lint` / `typecheck` / `build` / `test` を実行 | `InProgress` |
+| 5 | **PR 作成** | 🤖 | PR を作って `AI` ラベルを付け、レビュアーを指定（子 Issue の PR base は `ai/project-<N>`）。受け入れ条件のチェックと PR リンクを Issue に反映 | `InReview` |
+| 6 | **差分監査 (Gate 2)** | 🤖 | 差分をチェック（[3. 非機能要件](#3-非機能要件)）。問題なければ PR に `auto-release:eligible` ラベルを付ける | `InReview` |
+| 7 | **人間レビュー** | 👤 | PR をレビューする。<br/>・**Request changes** → AI が修正し、サマリー＆スレッド返信を投稿して再レビュー依頼（最大 `guardrails.maxReviewIterations` 回、既定3回）<br/>・**Approve** → 次へ | `InReview` |
+| 8 | **マージ** | 🤖 | PR を Squash Merge する（子 Issue の PR は統合ブランチへマージ） | `Release` |
+| 9 | **スモークテストとクローズ** | 🤖 | マージ後にスモークテストを実行し、通過したら対象 Issue を完了クローズ（次の改善案も起票）。子 Issue は自動クローズが働かないため明示的にクローズ | `Release` |
+| 10 | **統合 PR 作成** | 🤖 | 親 `Project` の全子 Issue が `Release` になったら統合 PR（`ai/project-<N>` → ベースブランチ）を作成してレビュアーを指定し、親 Issue 本文のリンクを更新 | `Project` |
+| 11 | **統合 PR マージ・完了** | 👤 | 統合 PR をレビューしてマージする → 親 `Project` が `Done` へ移動し完了クローズ | `Done` |
 
 - **途中で問題が起きた場合の再開フロー**: AI は `Wait` に移して Issue に理由をコメントします。人が Issue コメントで回答して `status:ready` を付け直すと、そのコメントを読んだうえで再開します（レビュー手直し中の `Wait` 再開時は既存 PR ブランチを引き継ぎ、未対応指摘の反映とサマリー・インライン返信を行って再レビューを依頼します）。
 
