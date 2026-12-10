@@ -2,7 +2,9 @@
  * Workflow default values (config, branches, PR titles, Markdown markers, guardrails, Claude CLI, GitHub API).
  * Values mirror `src/core/constants.ts` exactly; this module must not depend on `src/`.
  */
-export const DEFAULT_CONFIG_PATH = ".github/ai-loop.config.json";
+export const DEFAULT_CONFIG_PATH = ".github/toheros.json";
+/** 旧名の設定ファイルパス（`DEFAULT_CONFIG_PATH` が無い場合のフォールバック読み込み用）。 */
+export const LEGACY_CONFIG_PATH = ".github/ai-loop.config.json";
 export const DEFAULT_BASE_BRANCH = "develop";
 export const DEFAULT_NODE_VERSION = "24";
 export const DEFAULT_OUTPUT_LANGUAGE = "Japanese";
