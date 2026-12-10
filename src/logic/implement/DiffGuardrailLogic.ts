@@ -1,6 +1,6 @@
 import { injectable } from "inversify";
 import {
-  DEFAULT_CONFIG_PATH,
+  CONFIG_PATH_CANDIDATES,
   DEFAULT_MAX_CHANGED_FILES,
   DEFAULT_MAX_CHANGED_LINES,
   DEFAULT_PROTECTED_GLOBS,
@@ -160,7 +160,7 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
       ...(Array.isArray(guardrails.protectedGlobs)
         ? guardrails.protectedGlobs
         : DEFAULT_PROTECTED_GLOBS),
-      DEFAULT_CONFIG_PATH,
+      ...CONFIG_PATH_CANDIDATES,
     ];
     const files = this.parseNumstat(numstatOutput);
     const totalLinesChanged = files.reduce(
