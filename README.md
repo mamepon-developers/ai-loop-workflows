@@ -677,9 +677,32 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 > [!IMPORTANT]
 > スターターワークフローは、エンジンを **リリースタグ（例: `v1.0.0`）で固定** して呼び出します（`uses: ...@v1.0.0` と `orchestrator-ref: "v1.0.0"`）。可変ブランチ（`develop`）を参照すると、エンジン側の変更が導入先のシークレット付きで即座に実行されてしまうためです。より厳密にするなら、タグの代わりに **コミット SHA（40桁）** で固定してください。更新するときは、`uses:` の `@ref` と `orchestrator-ref` を必ず同じ値に揃えてください。`orchestrator-ref` が可変ブランチだと、ワークフローのログに警告が出ます。
 
+### プライベート運用（orchestrator-repo と `uses:` の置換）
+
+導入先とエンジンの公開範囲により、次の 3 パターンがあります。
+
+| パターン | 構成 | 必要な対応 |
+| :--- | :--- | :--- |
+| (a) 導入先のみ private | エンジンは公開の `mamepon-developers/toheros` をそのまま利用 | 追加対応は不要です（`uses:` / `orchestrator-repo` は既定のまま）。 |
+| (b) エンジンを private fork | 導入先は public、エンジンは自組織の private fork | `uses:` と `orchestrator-repo` を fork に置換し、fork 側の Actions アクセス許可を設定します。 |
+| (c) 両方 private | 導入先もエンジンも private | (b) と同じ置換・許可設定を行います。 |
+
+**`orchestrator-repo` の渡し方**: `orchestrator-repo` はエンジンを checkout するために **checkout 前に必要な値** で、エンジン側の設定ローダーでは読めないため、caller 側で先に解決します。値は設定ファイルの `orchestratorRepo`（既定 `mamepon-developers/toheros`）に書きます。各 caller ワークフローは先頭の `resolve-config` ジョブでデフォルトブランチの設定ファイルからこの値を読み、`with: orchestrator-repo:` に渡します（PR 側で書き換えられないよう、PR ブランチの設定は参照しません）。
+
+**`uses:` の置換**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` は `${{ }}` で変数化できません。private fork を使う場合は、導入先ごとに次の 8 ファイルの `uses:` と `orchestrator-repo` を置換してください（`@ref` と `orchestrator-ref` は同じ値に揃えます）。
+
+- `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml`（いずれも `.github/workflows/` 配下）
+
+```bash
+# 例: <your-org>/toheros-private に置換する
+sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workflows/*.yml
+```
+
+**Actions アクセス許可**: private なエンジン fork 側で **Settings → Actions → General → Access** を開き、「Accessible from repositories in the organization（または user）」を選んで導入先リポジトリからの reusable workflow 呼び出しを許可してください。
+
 ### Step 2. プロダクト用の設定（3ファイル）
 
-- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: `board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
+- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: **`orchestratorRepo`（エンジンのリポジトリ。テンプレートは仮値 `<orchestrator-owner>/toheros` なので、公開エンジンを使う場合は `mamepon-developers/toheros`、private fork の場合は fork の `owner/repo` に必ず書き換えてください。仮値のままだと各ワークフローの `resolve-config` ジョブが失敗します。キー自体を省略した場合は `mamepon-developers/toheros` が使われます）**、`board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
 - **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守らせる開発ルールを記述します。
 - **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認や `/health` 疎通チェックなど）を記述します。終了コードが 0 以外になると対象 Issue が `Wait` に退避します。
 
@@ -937,10 +960,13 @@ gh secret list   --repo "$TARGET_REPO"
 `.github/toheros.config.json` の設定一覧です。各キーはすべて省略可能で、省略時はコメントに記載のデフォルト値が使われます。
 
 > [!NOTE]
-> 実際の `.github/toheros.config.json` は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/toheros.config.json`](./templates/caller-repo/.github/toheros.config.json) を参照してください。
+> 実際の設定ファイル `.github/toheros.config.json`（旧名 `.github/toheros.config.json` も後方互換で読み込まれます）は標準 JSON のためコメント（`// ...`）は記述できません。そのまま使えるひな形は [`templates/caller-repo/.github/toheros.config.json`](./templates/caller-repo/.github/toheros.config.json) を参照してください。
 
 ```jsonc
 {
+  // string (必須。テンプレートは仮値 "<orchestrator-owner>/toheros") — エンジンのリポジトリ（owner/repo）。caller の resolve-config ジョブがデフォルトブランチのこの値を読む
+  "orchestratorRepo": "mamepon-developers/toheros",
+
   // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
 
