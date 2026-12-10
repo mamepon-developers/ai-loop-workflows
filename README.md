@@ -298,13 +298,15 @@ block-beta
 
 ### 自律ループの主な機能・挙動
 
-- **`AI` ラベルによる実行対象の限定**: `AI` ラベル（名前は `aiLabel` で変更可）がない Issue には、どのステータスにしても AI は手を出しません（カンバン同期のみ行います）。
-- **ラベル正本によるカンバンへの一方向自動同期**: ステータスは変更履歴が Issue に残る `status:*` ラベルを唯一の正本とし、ラベル変更・Issue Close 時に `kanban-sync.yml` がラベル → カンバンの一方向のみで反映します（カンバン側のカード移動は逆同期しません）。同種プレフィックス（`status:*` / `impact:*` / `severity:*`）が重複した場合は後から付けた1つだけを残し、Issue Close 時は単体・子 Issue を `status:release`（`Release`）、親 `Project` を `status:done`（`Done`）へ移します。
-- **Projects v2 標準 Workflows との競合防止**: Projects v2 標準の Workflows（`Item closed` / `Pull request merged` / `Pull request linked to issue` / `Auto-close issue` / `Code review approved` / `Code changes requested` / `Item reopened`）は **OFF** にしてください。ON のままだとカンバンを独自に書き換えたり Issue を自動 Close したりして、AI ループが設定した `Release`（単体・子 Issue の完了）や `Wait`（エラー時の退避）が上書きされます（必須 ON は `Auto-add to project` と `Item added to project` の2つのみ、`Auto-add sub-issues to project` は ON 可。[Step 3](#step-3-ラベルとカンバンの作成) 参照）。
-- **統合ブランチ上での Project 段階開発**: 親 `Project` を分割すると統合ブランチ `ai/project-<親Issue番号>` が作られ、子 Issue の作業ブランチ・PR はすべてこの統合ブランチ向けに積み上がります（ブランチ名は [`branches.*`](#ブランチ命名と-pr-テンプレート) で変更可）。統合ブランチへのマージでは `Closes #<番号>` の自動クローズが働かないため AI が子 Issue を明示的にクローズし、全子 Issue の `Release` 到達後に統合 PR を作成します（統合ブランチがない親 Issue は即 `Done` に移ります）。
-- **PR 間の競合の自動リベース・解消**: 複数 PR の並行進行で Approve 時にベースブランチが進んでいた場合、最新のベースブランチへ順番に自動リベースします。競合があれば保護対象ファイルを除き AI が解消し、テストとチェック②を再実行してからマージします（解消不可なら競合ファイルを記載して `Wait` へ移します）。
-- **Issue コメントによる人間からの指示反映**: `Wait` への回答や追加指示を Issue コメントに書けば、AI は次の作業（仕様作成・実装・チェック・修正）でそれを参照するため Issue 本文を書き直す必要はありません（Bot の自動コメントは読み飛ばします）。
-- **`pnpm` / `yarn` / `npm` 対応と不要ステップのスキップ**: `packageManager` に `"pnpm@10.11.0"` や `"yarn@4.5.0"` を指定した場合は Corepack でバージョンを揃え、`"npm"`（または `"npm@..."`）指定時は Corepack を自動スキップして Node.js 同梱の `npm` を使用します。不要なコマンドは `commands.lint: ""` / `commands.build: ""` のように空文字にするとスキップされます。
+| 機能 | 概要・挙動 |
+| :--- | :--- |
+| **`AI` ラベルによる実行対象の限定** | `AI` ラベル（名前は `aiLabel` で変更可）がない Issue には、どのステータスにしても AI は手を出しません（カンバン同期のみ行います）。 |
+| **ラベル正本によるカンバンへの一方向自動同期** | ステータスは変更履歴が Issue に残る `status:*` ラベルを唯一の正本とし、ラベル変更・Issue Close 時に `kanban-sync.yml` がラベル → カンバンの一方向のみで反映します（カンバン側のカード移動は逆同期しません）。同種プレフィックス（`status:*` / `impact:*` / `severity:*`）が重複した場合は後から付けた1つだけを残し、Issue Close 時は単体・子 Issue を `status:release`（`Release`）、親 `Project` を `status:done`（`Done`）へ移します。 |
+| **Projects v2 標準 Workflows との競合防止** | Projects v2 標準の Workflows（`Item closed` / `Pull request merged` / `Pull request linked to issue` / `Auto-close issue` / `Code review approved` / `Code changes requested` / `Item reopened`）は **OFF** にしてください。ON のままだとカンバンを独自に書き換えたり Issue を自動 Close したりして、AI ループが設定した `Release`（単体・子 Issue の完了）や `Wait`（エラー時の退避）が上書きされます（必須 ON は `Auto-add to project` と `Item added to project` の2つのみ、`Auto-add sub-issues to project` は ON 可。[Step 3](#step-3-ラベルとカンバンの作成) 参照）。 |
+| **統合ブランチ上での Project 段階開発** | 親 `Project` を分割すると統合ブランチ `ai/project-<親Issue番号>` が作られ、子 Issue の作業ブランチ・PR はすべてこの統合ブランチ向けに積み上がります（ブランチ名は [`branches.*`](#ブランチ命名と-pr-テンプレート) で変更可）。統合ブランチへのマージでは `Closes #<番号>` の自動クローズが働かないため AI が子 Issue を明示的にクローズし、全子 Issue の `Release` 到達後に統合 PR を作成します（統合ブランチがない親 Issue は即 `Done` に移ります）。 |
+| **PR 間の競合の自動リベース・解消** | 複数 PR の並行進行で Approve 時にベースブランチが進んでいた場合、最新のベースブランチへ順番に自動リベースします。競合があれば保護対象ファイルを除き AI が解消し、テストとチェック②を再実行してからマージします（解消不可なら競合ファイルを記載して `Wait` へ移します）。 |
+| **Issue コメントによる人間からの指示反映** | `Wait` への回答や追加指示を Issue コメントに書けば、AI は次の作業（仕様作成・実装・チェック・修正）でそれを参照するため Issue 本文を書き直す必要はありません（Bot の自動コメントは読み飛ばします）。 |
+| **`pnpm` / `yarn` / `npm` 対応と不要ステップのスキップ** | `packageManager` に `"pnpm@10.11.0"` や `"yarn@4.5.0"` を指定した場合は Corepack でバージョンを揃え、`"npm"`（または `"npm@..."`）指定時は Corepack を自動スキップして Node.js 同梱の `npm` を使用します。不要なコマンドは `commands.lint: ""` / `commands.build: ""` のように空文字にするとスキップされます。 |
 
 ---
 
@@ -361,16 +363,18 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 
 ### 信頼性・安全性・パフォーマンス
 
-- **フォーマッタによる無関係な差分の除外**: Biome / Prettier 等が AI 未編集のファイルまで書き換えてチェック②に引っかかるのを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存差分を記録し、AI が編集していないファイルの差分はコミット前に巻き戻します。
-- **GitHub API 一時エラーの自動リトライ**: レート制限（`403` / `429`）、サーバーエラー（`5xx`）、ネットワーク切断などの一時的障害は、待機時間を段階的に延ばす指数バックオフで自動再実行します。
-- **依存関係と Claude Code CLI のキャッシュ**: 各 Reusable Workflow 先頭の `src/stages/resolve-cache.ts`（`CacheLogic`）がロックファイル（`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`）の有無を判定してパッケージストアを `actions/cache` で保存・復元します（ロックファイルなしでもエラーにならずスキップ）。あわせて `AI_LOOP_CLAUDE_CLI_PREFIX` ディレクトリを週次キャッシュし、ヒット時は Claude Code CLI の再インストールを省略します。
-- **短命トークンと OIDC による認証セキュリティ**: GitHub 側は GitHub App のジョブ単位トークン（有効期限1時間・Bot 名義）で権限を最小化し、Anthropic 側は Workload Identity Federation（OIDC）で長期 API キーの保管を不要にしています。
-- **外部ユーザー入力の遮断**: Issue / PR のコメントやレビューのうち、AI のプロンプトに渡すのは `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のもの（と Bot）だけです。`revise-pr` / `approve-release` も、これらのユーザーのレビューでのみ起動します（ワークフローの `if:` とエンジン側の二重チェック）。
-- **AI 実行環境からのシークレット隔離**: Claude Code と品質ゲート（AI が書いたコードを実行するコマンド）には `GH_TOKEN` / `PROJECT_PAT` / OIDC 発行用トークン / デプロイ用シークレット等を渡しません。checkout は `persist-credentials: false` で、git の認証はエンジン本体が持つ `GH_TOKEN` から実行時にだけ解決します。実行後は Git 設定・フックの改ざんを元に戻します。
-- **トークンの最小権限化**: GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests、およびカンバン利用時のみ Organization Projects）だけで発行します。App のインストールも `Only select repositories` で対象リポジトリに限定します（[Step 4](#step-4-github-appbotの準備)）。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。
-- **デプロイ時の秘密情報の扱い**: smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。
-- **エンジン参照の固定**: スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。
-- **保護領域とガードレール設定の改ざん防止**: `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `ai-loop.config.json` を読み込みます（取得できない場合は安全側の既定値）。
+| 分類 | 項目 | 内容 |
+| :--- | :--- | :--- |
+| 信頼性 | **フォーマッタによる無関係な差分の除外** | Biome / Prettier 等が AI 未編集のファイルまで書き換えてチェック②に引っかかるのを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存差分を記録し、AI が編集していないファイルの差分はコミット前に巻き戻します。 |
+| 信頼性 | **GitHub API 一時エラーの自動リトライ** | レート制限（`403` / `429`）、サーバーエラー（`5xx`）、ネットワーク切断などの一時的障害は、待機時間を段階的に延ばす指数バックオフで自動再実行します。 |
+| パフォーマンス | **依存関係と Claude Code CLI のキャッシュ** | 各 Reusable Workflow 先頭の `src/stages/resolve-cache.ts`（`CacheLogic`）がロックファイル（`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`）の有無を判定してパッケージストアを `actions/cache` で保存・復元します（ロックファイルなしでもエラーにならずスキップ）。あわせて `AI_LOOP_CLAUDE_CLI_PREFIX` ディレクトリを週次キャッシュし、ヒット時は Claude Code CLI の再インストールを省略します。 |
+| 安全性（認証・権限） | **短命トークンと OIDC による認証セキュリティ** | GitHub 側は GitHub App のジョブ単位トークン（有効期限1時間・Bot 名義）で権限を最小化し、Anthropic 側は Workload Identity Federation（OIDC）で長期 API キーの保管を不要にしています。 |
+| 安全性（認証・権限） | **外部ユーザー入力の遮断** | Issue / PR のコメントやレビューのうち、AI のプロンプトに渡すのは `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のもの（と Bot）だけです。`revise-pr` / `approve-release` も、これらのユーザーのレビューでのみ起動します（ワークフローの `if:` とエンジン側の二重チェック）。 |
+| 安全性（実行環境） | **AI 実行環境からのシークレット隔離** | Claude Code と品質ゲート（AI が書いたコードを実行するコマンド）には `GH_TOKEN` / `PROJECT_PAT` / OIDC 発行用トークン / デプロイ用シークレット等を渡しません。checkout は `persist-credentials: false` で、git の認証はエンジン本体が持つ `GH_TOKEN` から実行時にだけ解決します。実行後は Git 設定・フックの改ざんを元に戻します。 |
+| 安全性（認証・権限） | **トークンの最小権限化** | GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests、およびカンバン利用時のみ Organization Projects）だけで発行します。App のインストールも `Only select repositories` で対象リポジトリに限定します（[Step 4](#step-4-github-appbotの準備)）。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。 |
+| 安全性（実行環境） | **デプロイ時の秘密情報の扱い** | smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。 |
+| 安全性（改ざん防止） | **エンジン参照の固定** | スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。 |
+| 安全性（改ざん防止） | **保護領域とガードレール設定の改ざん防止** | `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `ai-loop.config.json` を読み込みます（取得できない場合は安全側の既定値）。 |
 
 > [!WARNING]
 > AI エージェントは GitHub ホストランナー上で、エンジン本体と同じ OS ユーザーとして動きます。そのため、上記の対策だけではシークレットを完全には隔離できません（親プロセスの `/proc/<pid>/environ` を読む等の経路が残ります）。Public リポジトリでは、`develop` のブランチ保護（書き込み権限者の承認を必須にし、App にバイパスさせない）と、GitHub App の `workflows` 権限を付与しない設定も併せて行ってください。
