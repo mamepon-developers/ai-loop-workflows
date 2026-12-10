@@ -126,12 +126,12 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     }
   });
 
-  it("all 9 src/stages/*.ts entrypoints bootstrap via ensureEngineTsconfig without leaking TSX_TSCONFIG_PATH", () => {
+  it("all 10 src/stages/*.ts entrypoints bootstrap via ensureEngineTsconfig without leaking TSX_TSCONFIG_PATH", () => {
     const stagesDir = join(REPO_ROOT, "src", "stages");
     const stageFiles = readdirSync(stagesDir)
       .filter((f) => f.endsWith(".ts"))
       .sort();
-    assert.equal(stageFiles.length, 9);
+    assert.equal(stageFiles.length, 10);
     for (const file of stageFiles) {
       const content = readFileSync(join(stagesDir, file), "utf8");
       assert.match(

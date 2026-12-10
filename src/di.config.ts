@@ -1,11 +1,12 @@
 import "reflect-metadata";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter } from "node:path";
 import { Container } from "inversify";
 import {
   CLAUDE_CLI_CACHE_DIR_SUFFIX,
   CLAUDE_CODE_NPM_PACKAGE,
+  DEFAULT_CONFIG_PATH,
 } from "../core/entities/constants/index.ts";
 import type { LogicResult } from "../core/entities/errors/index.ts";
 import {
@@ -31,7 +32,12 @@ import { PromoteReleaseHandler } from "./handler/implement/PromoteReleaseHandler
 import { ResolveCacheHandler } from "./handler/implement/ResolveCacheHandler.ts";
 import { RevisePrHandler } from "./handler/implement/RevisePrHandler.ts";
 import { SyncKanbanHandler } from "./handler/implement/SyncKanbanHandler.ts";
+import { TranslateReadmeHandler } from "./handler/implement/TranslateReadmeHandler.ts";
 import { WriteSpecHandler } from "./handler/implement/WriteSpecHandler.ts";
+import type {
+  ITranslateReadmeHandler,
+  TranslateReadmeContextDto,
+} from "./handler/interfaces/ITranslateReadmeHandler.ts";
 import { BranchLogic } from "./logic/implement/BranchLogic.ts";
 import { CacheLogic } from "./logic/implement/CacheLogic.ts";
 import { ConfigLogic } from "./logic/implement/ConfigLogic.ts";
@@ -42,6 +48,7 @@ import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
 import { ReadmeTranslationLogic } from "./logic/implement/ReadmeTranslationLogic.ts";
 import { RiskLogic } from "./logic/implement/RiskLogic.ts";
 import type { ICacheLogic } from "./logic/interfaces/ICacheLogic.ts";
+import type { IConfigLogic } from "./logic/interfaces/IConfigLogic.ts";
 import { ActionOutputPresenter } from "./presenter/implement/ActionOutputPresenter.ts";
 import { IssuePresenter } from "./presenter/implement/IssuePresenter.ts";
 import { KanbanPresenter } from "./presenter/implement/KanbanPresenter.ts";
@@ -162,6 +169,7 @@ export function createContainer(
     [DI_TYPES.RevisePrHandler, RevisePrHandler],
     [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
     [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
+    [DI_TYPES.TranslateReadmeHandler, TranslateReadmeHandler],
     [DI_TYPES.WorkflowContextLoader, WorkflowContextLoader],
     [DI_TYPES.WorkflowRouter, WorkflowRouter],
   ] as const)
@@ -179,20 +187,55 @@ export type RunWorkflowStageOptions = {
   exitFn?: (code: number) => void;
 };
 
+/** README 差分翻訳ステージ（Router を経由しない単独ステージ）の名前。 */
+export const TRANSLATE_README_STAGE = "translate-readme";
+
+export type ComposedStageName =
+  | WorkflowStageName
+  | typeof TRANSLATE_README_STAGE;
+
+/** 環境変数（`TRANSLATE_README_BEFORE` / `TRANSLATE_README_SHA` 等）から翻訳ステージの入力を組み立てる。 */
+function loadTranslateReadmeContext(
+  container: Container,
+  env: NodeJS.ProcessEnv,
+): TranslateReadmeContextDto {
+  const configLogic = container.get<IConfigLogic>(DI_TYPES.ConfigLogic);
+  const p = env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
+  const config = configLogic.normalizeConfig(
+    existsSync(p)
+      ? configLogic.parseConfigJson(readFileSync(p, "utf8"), p)
+      : {},
+  );
+  return {
+    config,
+    beforeSha: (env.TRANSLATE_README_BEFORE ?? "").trim(),
+    headSha: (env.TRANSLATE_README_SHA ?? "").trim(),
+    readmePath: env.TRANSLATE_README_PATH?.trim() || "README.md",
+    englishReadmePath: env.TRANSLATE_README_EN_PATH?.trim() || "README.en.md",
+  };
+}
+
 /**
  * Composition Root entrypoint for executing a named workflow stage.
  * Resolves `IWorkflowRouter` from the DI container, dispatches `stage`,
  * and logs + exits with status `1` on failure.
  */
 export async function runWorkflowStage(
-  stage: WorkflowStageName,
+  stage: ComposedStageName,
   options: RunWorkflowStageOptions = {},
 ): Promise<LogicResult<unknown>> {
   const container =
     options.container ?? createContainer(options.env ?? process.env);
-  const res = await container
-    .get<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
-    .run(stage);
+  const res =
+    stage === TRANSLATE_README_STAGE
+      ? await container
+          .get<ITranslateReadmeHandler>(DI_TYPES.TranslateReadmeHandler)
+          .handle(
+            loadTranslateReadmeContext(container, options.env ?? process.env),
+          )
+      : await container
+          .get<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
+          .run(stage);
   if (!res.success) {
     (options.logError ?? console.error)(
       `[${stage}] ${res.message ?? res.code}`,

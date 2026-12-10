@@ -1,0 +1,125 @@
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inject, injectable } from "inversify";
+import {
+  CLAUDE_DEFAULT_MODELS,
+  CLAUDE_MAX_TURNS,
+  CLAUDE_TOOLS_AGENT_WRITE,
+} from "../../../core/entities/constants/index.ts";
+import type { LogicResult } from "../../../core/entities/errors/index.ts";
+import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
+import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type { IReadmeTranslationLogic } from "../../logic/interfaces/IReadmeTranslationLogic.ts";
+import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type {
+  ITranslateReadmeHandler,
+  TranslateReadmeContextDto,
+  TranslateReadmeResultDto,
+} from "../interfaces/ITranslateReadmeHandler.ts";
+
+const SHA_PATTERN = /^[0-9a-fA-F]{7,64}$/;
+
+@injectable()
+export class TranslateReadmeHandler implements ITranslateReadmeHandler {
+  constructor(
+    @inject(DI_TYPES.ReadmeTranslationLogic)
+    private readonly logic: IReadmeTranslationLogic,
+    @inject(DI_TYPES.ClaudeRepository)
+    private readonly claudeRepo: IClaudeRepository,
+    @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+  ) {}
+
+  async handle(
+    ctx: TranslateReadmeContextDto,
+  ): Promise<LogicResult<TranslateReadmeResultDto>> {
+    const { config, readmePath, englishReadmePath } = ctx;
+    const enExists = existsSync(englishReadmePath);
+    let diff = "";
+    if (enExists) {
+      if (!SHA_PATTERN.test(ctx.beforeSha) || !SHA_PATTERN.test(ctx.headSha))
+        return fail(
+          ErrorCode.ValidationError,
+          `Invalid before/sha for README diff: "${ctx.beforeSha}" / "${ctx.headSha}"`,
+        );
+      try {
+        diff = this.shell.capture(
+          `git diff --unified=0 ${ctx.beforeSha} ${ctx.headSha} -- ${readmePath}`,
+        );
+      } catch (err) {
+        return fail(
+          ErrorCode.ValidationError,
+          `Failed to obtain README diff: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+    const changed = this.logic.extractChangedRanges(diff, enExists);
+    if (
+      !changed.fullTranslation &&
+      changed.ranges.length === 0 &&
+      changed.deletedAt.length === 0
+    )
+      return ok(ErrorCode.Success, {
+        outcome: "unchanged",
+        fullTranslation: false,
+      });
+
+    const source = readFileSync(readmePath, "utf8");
+    const current = enExists ? readFileSync(englishReadmePath, "utf8") : "";
+    const rangeText = [
+      ...changed.ranges.map((r) => `${r.start}-${r.end}`),
+      ...changed.deletedAt.map((n) => `deleted-after:${n}`),
+    ].join(", ");
+
+    const workDir = mkdtempSync(join(tmpdir(), "translate-readme-"));
+    try {
+      const outputPath = join(workDir, "README.en.md");
+      await this.claudeRepo.runAgent({
+        promptFileName: "translate-readme.md",
+        allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
+        maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
+        model:
+          config.anthropic?.models?.implementer ??
+          CLAUDE_DEFAULT_MODELS.implementer,
+        effort: config.anthropic?.efforts?.implementer,
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.implementer,
+        oidcConfig: config.anthropic.oidc,
+        variables: {
+          FULL_TRANSLATION: String(changed.fullTranslation),
+          CHANGED_RANGES: rangeText || "(none)",
+          README_DIFF: diff || "(none)",
+          README_JA: source,
+          README_EN: current,
+          OUTPUT_PATH: outputPath,
+          OUTPUT_LANGUAGE: config.language,
+        },
+      });
+      if (!existsSync(outputPath))
+        return fail(
+          ErrorCode.ValidationError,
+          "Translation output was not produced; README.en.md was left unchanged.",
+        );
+      const translated = readFileSync(outputPath, "utf8");
+      const verdict = this.logic.validateTranslation(source, translated);
+      if (!verdict.ok)
+        return fail(
+          ErrorCode.ValidationError,
+          `Translation validation failed: ${verdict.errors.join("; ")}`,
+        );
+      writeFileSync(englishReadmePath, translated, "utf8");
+      return ok(ErrorCode.Success, {
+        outcome: "translated",
+        fullTranslation: changed.fullTranslation,
+      });
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  }
+}

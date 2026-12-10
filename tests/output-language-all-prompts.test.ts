@@ -87,10 +87,6 @@ describe("All 9 Claude prompts {{OUTPUT_LANGUAGE}} coverage and handler wiring",
         `expected handler invocation for ${target}`,
       );
     }
-    // translate-readme.md は親 Project #372 の後続タスクでハンドラに配線されるため、現時点では除外する
-    assert.deepEqual(
-      [...seenPrompts].sort(),
-      promptFiles.filter((f) => f !== "translate-readme.md"),
-    );
+    assert.deepEqual([...seenPrompts].sort(), promptFiles);
   });
 });
