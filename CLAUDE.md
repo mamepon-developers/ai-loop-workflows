@@ -40,15 +40,9 @@ Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/li
   - 仕様書（Issue 本文）に記載されたスコープ外のファイルのリファクタリングや無関係なフォーマット変更を含めないこと。
 
 ## 3. ブランチ運用・自動実装のリスク判定と保護領域（変更禁止パス）
-<<<<<<< HEAD
+
 - **ブランチ命名規則**: `.github/toheros.config.json` の `branches.*` に従い、親 `Project` の統合ブランチは `feature/base-issue-<親Issue番号>`、単体／子 Issue の作業ブランチは `feature/issue-<Issue番号>` とします。
 - AI 自動実装の対象は **`AI` ラベルが付与され、かつ `(Impact, Severity)` が `.github/toheros.config.json` の `guardrails.riskMatrix` で許可されたセル（デフォルト: `Low×Low` / `Low×Medium` / `Medium×Low`）のタスクのみ** です。
 - 1 PR あたりの変更規模上限（仕様作成・Project 分割の見積もり基準 `gate1`: `maxChangedFiles: 12` / `maxChangedLines: 400`、PR 実差分監査 `gate2`: `maxChangedFiles: 15` / `maxChangedLines: 500`）を厳守してください。
 - `.github/toheros.config.json` の `guardrails.protectedGlobs` に指定された保護領域（本リポジトリ自身の `.github/**`、`**/Dockerfile`、`package.json`、ロックファイル）は **絶対に変更しないでください**（加えて、本リポジトリでは導入先が実行するスターターワークフロー `templates/caller-repo/.github/workflows/**` と、AI 実行環境のセキュリティ境界を担うコード（`core/entities/utility/ShellExecutor.ts` / `core/entities/utility/UntrustedExecution.ts` / `src/repository/**` / `src/router/implement/WorkflowRouter.ts`）も保護対象です。`templates/caller-repo/.github/` 配下のそれ以外のファイルは編集可能です）。
-=======
-- **ブランチ命名規則**: `.github/toheros.config.json` の `branches.*` に従い、親 `Project` の統合ブランチは `feature/base-issue-<親Issue番号>`、単体／子 Issue の作業ブランチは `feature/issue-<Issue番号>` とします。
-- AI 自動実装の対象は **`AI` ラベルが付与され、かつ `(Impact, Severity)` が `.github/toheros.config.json` の `guardrails.riskMatrix` で許可されたセル（デフォルト: `Low×Low` / `Low×Medium` / `Medium×Low`）のタスクのみ** です。
-- 1 PR あたりの変更規模上限（仕様作成・Project 分割の見積もり基準 `gate1`: `maxChangedFiles: 12` / `maxChangedLines: 400`、PR 実差分監査 `gate2`: `maxChangedFiles: 15` / `maxChangedLines: 500`）を厳守してください。
-- `.github/toheros.config.json` の `guardrails.protectedGlobs` に指定された保護領域（本リポジトリ自身の `.github/**`、`**/Dockerfile`、`package.json`、ロックファイル）は **絶対に変更しないでください**（加えて、本リポジトリでは導入先が実行するスターターワークフロー `templates/caller-repo/.github/workflows/**` と、AI 実行環境のセキュリティ境界を担うコード（`core/entities/utility/ShellExecutor.ts` / `core/entities/utility/UntrustedExecution.ts` / `src/repository/**` / `src/router/implement/WorkflowRouter.ts`）も保護対象です。`templates/caller-repo/.github/` 配下のそれ以外のファイルは編集可能です）。
->>>>>>> develop
 - 既存のテストファイルや既存テストケース（`it()` / `test()`）を削除しないでください（新規テストケースの追加を必須とします）。
