@@ -244,12 +244,50 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
         (cmd) =>
           cmd.includes("git fetch") &&
           cmd.includes("'develop'") &&
-          cmd.includes("FETCH_HEAD:.github/ai-loop.config.json"),
+          cmd.includes("FETCH_HEAD:.github/toheros.json"),
       ),
       captured.join("\n"),
     );
     assert.deepEqual(ctx.config.guardrails.protectedGlobs, ["base-only/**"]);
     assert.equal(ctx.config.commands.test, "echo base");
+  });
+
+  it("新パスがベースブランチに無い場合は旧 ai-loop.config.json を git show で読む", async () => {
+    const { c, captured } = buildContainer({
+      ev: prEvent(undefined),
+      capture: (cmd) => {
+        if (cmd.includes("FETCH_HEAD:.github/toheros.json"))
+          throw new Error("not found");
+        return cmd.includes("FETCH_HEAD:.github/ai-loop.config.json")
+          ? JSON.stringify({ guardrails: { protectedGlobs: ["legacy/**"] } })
+          : "";
+      },
+    });
+    const ctx = await c
+      .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
+      .loadEvaluateGateContext();
+    assert.ok(
+      captured.some((cmd) =>
+        cmd.includes("FETCH_HEAD:.github/ai-loop.config.json"),
+      ),
+      captured.join("\n"),
+    );
+    assert.deepEqual(ctx.config.guardrails.protectedGlobs, ["legacy/**"]);
+  });
+
+  it("新パスがベースブランチにある場合は旧パスを読まない", async () => {
+    const { c, captured } = buildContainer({
+      ev: prEvent(undefined),
+      capture: (cmd) =>
+        cmd.includes("git show")
+          ? JSON.stringify({ guardrails: { protectedGlobs: ["new/**"] } })
+          : "",
+    });
+    const ctx = await c
+      .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
+      .loadEvaluateGateContext();
+    assert.ok(!captured.some((cmd) => cmd.includes("ai-loop.config.json")));
+    assert.deepEqual(ctx.config.guardrails.protectedGlobs, ["new/**"]);
   });
 
   it("falls back to safe defaults when the base config cannot be read", async () => {

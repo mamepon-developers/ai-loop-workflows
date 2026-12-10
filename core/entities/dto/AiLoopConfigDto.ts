@@ -94,7 +94,7 @@ export interface PullRequestTemplatesDto {
   readonly projectIntegration: PullRequestTemplateDto;
 }
 
-/** Fully-resolved `ai-loop.config.json` passed between layers. */
+/** Fully-resolved `toheros.json` (legacy: `ai-loop.config.json`) passed between layers. */
 export interface AiLoopConfigDto {
   readonly aiLabel: LabelName;
   readonly language: string;
