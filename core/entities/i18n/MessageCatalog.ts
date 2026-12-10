@@ -1,3 +1,5 @@
+import type { WaitReasonCategory } from "../constants/WaitReasonConst.ts";
+
 type NumStr = number | string;
 
 export interface MessageCatalog {
@@ -12,6 +14,7 @@ export interface MessageCatalog {
     marker: string,
   ) => string;
   readonly projectIntegrationPrPendingLine: (marker: string) => string;
+  readonly waitReasonLabels: Readonly<Record<WaitReasonCategory, string>>;
   readonly waitEscalationComment: (reason: string) => string;
   readonly noOverview: string;
   readonly noSubIssues: string;

@@ -7,6 +7,7 @@ import {
   CLAUDE_TOOLS_NONE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
   fail,
@@ -83,6 +84,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             linkedIssue.issueNumber,
             m.reviseHoldWaitReason(prNum.getValue(), dec.reason),
             locale,
+            WaitReasonCategory.ReviewLimitExceeded,
           );
         }
         return ok(ErrorCode.Success, {
@@ -318,6 +320,7 @@ export class RevisePrHandler implements IRevisePrHandler {
               m.runLogSuffix(ctx.runUrl),
             ),
             locale,
+            WaitReasonCategory.ExecutionError,
           )
           .catch(() => {});
       }

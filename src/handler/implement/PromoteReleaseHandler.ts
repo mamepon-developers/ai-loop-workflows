@@ -6,6 +6,7 @@ import {
   CLAUDE_TOOLS_AGENT_WRITE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
   type LogicResult,
@@ -80,6 +81,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           m.runLogSuffix(ctx.runUrl),
         ),
         locale,
+        WaitReasonCategory.ReleaseHold,
       );
     }
     return ok(ErrorCode.Success, {
@@ -165,6 +167,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
             m.runLogSuffix(ctx.runUrl),
           ),
           locale,
+          WaitReasonCategory.ReleaseHold,
         );
       }
       return ok(ErrorCode.Success, {

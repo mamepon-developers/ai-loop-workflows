@@ -8,6 +8,7 @@ import {
   CLAUDE_TOOLS_NONE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
   fail,
@@ -92,6 +93,7 @@ export class ImplementHandler implements IImplementHandler {
         num,
         gate1.reason,
         locale,
+        WaitReasonCategory.GateRejected,
       );
       return ok(ErrorCode.Success, {
         outcome: "escalated_wait",
@@ -437,6 +439,7 @@ export class ImplementHandler implements IImplementHandler {
           num,
           m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
           locale,
+          WaitReasonCategory.ExecutionError,
         )
         .catch(() => {});
       return fail(

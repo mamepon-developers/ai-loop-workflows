@@ -1,3 +1,4 @@
+import type { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type {
   GuardrailEvaluationDto,
   ReviewGateVerdictDto,
@@ -72,6 +73,7 @@ export interface IIssuePresenter {
     issueNumber: IssueNumber,
     reason: string,
     locale?: SupportedLocale,
+    category?: WaitReasonCategory,
   ): Promise<void>;
   createIssue(
     repository: RepositorySlug,

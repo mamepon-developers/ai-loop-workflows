@@ -6,6 +6,7 @@ import {
   getMessages,
   PROJECT_DECOMPOSED_MARKER,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
@@ -160,6 +161,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
             aiLabel,
           ),
           locale,
+          WaitReasonCategory.HumanDecisionRequired,
         );
         return ok(ErrorCode.Success, {
           outcome: "escalated_wait",
@@ -327,6 +329,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           num,
           msg.decomposeErrorWaitReason(msg.runLogSuffix(ctx.runUrl), partial),
           locale,
+          WaitReasonCategory.ExecutionError,
         )
         .catch(() => {});
       return fail(

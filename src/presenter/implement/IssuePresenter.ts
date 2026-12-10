@@ -7,6 +7,7 @@ import {
   PR_SECTION_START_MARKER,
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
+import type { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   DEFAULT_LOCALE,
   getMessages,
@@ -271,14 +272,19 @@ export class IssuePresenter implements IIssuePresenter {
     issueNumber: IssueNumber,
     reason: string,
     locale: SupportedLocale = DEFAULT_LOCALE,
+    category?: WaitReasonCategory,
   ): Promise<void> {
     await this.addLabels(repository, issueNumber, [
       LABEL_HUMAN_DECISION_REQUIRED,
     ]);
+    const msgs = getMessages(locale);
+    const body = category
+      ? `${msgs.waitReasonLabels[category]}\n\n${reason}`
+      : reason;
     await this.postComment(
       repository,
       issueNumber,
-      getMessages(locale).waitEscalationComment(reason),
+      msgs.waitEscalationComment(body),
     );
   }
   async updateIssueBody(

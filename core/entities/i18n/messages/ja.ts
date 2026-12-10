@@ -15,6 +15,13 @@ export const jaMessages: MessageCatalog = {
     `統合 PR: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `統合 PR: 未作成（全子 Issue が \`Release\` に到達した時点で自動作成されます） ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "人間の判断が必要",
+    gate_rejected: "ゲートで拒否",
+    review_limit_exceeded: "レビュー反復の上限超過",
+    execution_error: "実行エラー",
+    release_hold: "リリース保留",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **人間の判断が必要なため \`Wait\` へ移動しました**\n\n${reason}`,
   noOverview: "(概要なし)",
