@@ -124,7 +124,7 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
     const config = readJson<{
       packageManager?: string;
       commands?: Record<string, string>;
-    }>(".github", "ai-loop.config.json");
+    }>(".github", "toheros.config.json");
 
     assert.match(String(config.packageManager), /^pnpm(@|$)/);
     assert.match(String(config.commands?.install), /^pnpm install\b/);
