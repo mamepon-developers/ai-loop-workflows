@@ -49,7 +49,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
-  ) { }
+  ) {}
   async handle(
     ctx: RevisePrContextDto,
   ): Promise<LogicResult<RevisePrResultDto>> {
@@ -197,8 +197,8 @@ export class RevisePrHandler implements IRevisePrHandler {
           )
           .at(-1);
       const sha =
-        this.shell.capture("git rev-parse HEAD", { cwd: ctx.cwd }).trim() ||
-        "HEAD",
+          this.shell.capture("git rev-parse HEAD", { cwd: ctx.cwd }).trim() ||
+          "HEAD",
         changedFiles = this.shell
           .capture("git diff --name-only HEAD~1 HEAD", { cwd: ctx.cwd })
           .split("\n")
@@ -255,7 +255,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             locale,
           }),
         )
-        .catch(() => { });
+        .catch(() => {});
       for (const {
         comment_id: id,
         reply,
@@ -270,7 +270,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id,
             reply,
           )
-          .catch(() => { });
+          .catch(() => {});
       const reviewers = [
         ...(targetRev?.user?.login ? [targetRev.user.login] : []),
         ...config.reviewers,
@@ -300,7 +300,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     } catch (err) {
       await this.prPresenter
         .setAutoReleaseGateLabel(repo, prNum, false)
-        .catch(() => { });
+        .catch(() => {});
       if (linkedIssue) {
         await this.kanbanPresenter
           .syncIssueLabels({
@@ -308,7 +308,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             issueNumber: linkedIssue.issueNumber,
             status: KanbanStatus.Wait,
           })
-          .catch(() => { });
+          .catch(() => {});
         await this.issuePresenter
           .postWaitComment(
             repo,
@@ -319,7 +319,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             ),
             locale,
           )
-          .catch(() => { });
+          .catch(() => {});
       }
       return fail(
         ErrorCode.ExternalServiceError,
