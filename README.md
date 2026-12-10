@@ -25,16 +25,10 @@ Issueにラベルを付けるだけでAIが、実装 → PR 作成 → 修正 �
 
 ---
 
+英語版 `README.en.md` は、`README.md` から自動翻訳されます。
 [English](README.en.md)
 
-### README の自動翻訳について
-
-英語版 `README.en.md` は、`README.md` から自動翻訳されます。
-
-- **対象ブランチ**: `develop` への push を契機に翻訳ステージが起動します。
-- **変更行のみ再翻訳**: `README.md` の差分（変更された行範囲）に対応する箇所だけを再翻訳し、それ以外の英語版の内容は維持します。
-- **bot の直接コミット**: 翻訳結果は `github-actions[bot]` が `develop` に直接コミットします。コミットメッセージには `[skip ci]` を付与し、bot のコミットが再度ワークフローを起動する無限ループを防ぎます。
-- **保護ブランチの場合**: `develop` にブランチ保護（PR 必須など）が設定されていると bot の直接 push が拒否されます。その場合は、リポジトリの Settings → Branches（または Rulesets）で `develop` のルールに、`github-actions[bot]`（GitHub App を使っている場合はその App）を「Allow specified actors to bypass required pull requests」（バイパス許可リスト）に追加してください。
+---
 
 ## 目次
 
