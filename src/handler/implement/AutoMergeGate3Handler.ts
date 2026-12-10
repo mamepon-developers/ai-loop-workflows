@@ -1,0 +1,129 @@
+import { inject, injectable } from "inversify";
+import {
+  getMessages,
+  type MessageCatalog,
+} from "../../../core/entities/constants/index.ts";
+import {
+  ErrorCode,
+  type LogicResult,
+  ok,
+} from "../../../core/entities/errors/index.ts";
+import { DI_TYPES } from "../../DITypes.ts";
+import type {
+  Gate3ReasonCode,
+  IPrMergeLogic,
+} from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
+import type {
+  AutoMergeGate3ContextDto,
+  AutoMergeGate3ResultDto,
+  IAutoMergeGate3Handler,
+} from "../interfaces/IAutoMergeGate3Handler.ts";
+import type { IPromoteReleaseHandler } from "../interfaces/IPromoteReleaseHandler.ts";
+
+const reasonText = (m: MessageCatalog, code: Gate3ReasonCode): string => {
+  switch (code) {
+    case "ok":
+      return m.gate3ReasonOk;
+    case "disabled":
+      return m.gate3ReasonDisabled;
+    case "missing_ai_label":
+      return m.gate3ReasonMissingAiLabel;
+    case "missing_eligible_label":
+      return m.gate3ReasonMissingEligibleLabel;
+    case "blocked_label":
+      return m.gate3ReasonBlockedLabel;
+    case "wait_label":
+      return m.gate3ReasonWaitLabel;
+    case "missing_risk_labels":
+      return m.gate3ReasonMissingRiskLabels;
+    case "risk_not_allowed":
+      return m.gate3ReasonRiskNotAllowed;
+    case "too_many_files":
+      return m.gate3ReasonTooManyFiles;
+    case "too_many_lines":
+      return m.gate3ReasonTooManyLines;
+    case "protected_path_changed":
+      return m.gate3ReasonProtectedPathChanged;
+    case "ci_not_success":
+      return m.gate3ReasonCiNotSuccess;
+    case "not_mergeable":
+      return m.gate3ReasonNotMergeable;
+    case "dirty":
+      return m.gate3ReasonDirty;
+    case "unresolved_review_comments":
+      return m.gate3ReasonUnresolvedReviewComments;
+    case "parent_project_pr":
+      return m.gate3ReasonParentProjectPr;
+  }
+};
+
+@injectable()
+export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
+  constructor(
+    @inject(DI_TYPES.PrMergeLogic) private readonly prMergeLogic: IPrMergeLogic,
+    @inject(DI_TYPES.PullRequestPresenter)
+    private readonly prPresenter: IPullRequestPresenter,
+    @inject(DI_TYPES.PromoteReleaseHandler)
+    private readonly promoteRelease: IPromoteReleaseHandler,
+  ) {}
+  async handle(
+    ctx: AutoMergeGate3ContextDto,
+  ): Promise<LogicResult<AutoMergeGate3ResultDto>> {
+    const { pullRequest: pr, config } = ctx,
+      gate3 = config.guardrails.gate3,
+      m = getMessages(config.locale);
+    if (gate3?.enabled !== true)
+      return ok(ErrorCode.Success, {
+        outcome: "skipped",
+        reasonCode: "disabled",
+      });
+    const decision = this.prMergeLogic.evaluateGate3AutoMerge({
+      gate3: {
+        enabled: gate3.enabled,
+        riskMatrix: gate3.riskMatrix,
+        maxChangedFiles: gate3.maxChangedFiles ?? 0,
+        maxChangedLines: gate3.maxChangedLines ?? 0,
+      },
+      prLabels: pr.labels,
+      changedFiles: ctx.changedFiles,
+      changedLines: ctx.changedLines,
+      protectedPathChanged: ctx.protectedPathChanged,
+      mergeable: ctx.mergeable ?? null,
+      mergeableState: ctx.mergeableState,
+      ciSucceeded: ctx.ciSucceeded,
+      unresolvedReviewComments: ctx.unresolvedReviewComments,
+      isParentProjectPr: ctx.isParentProjectPr,
+      aiLabel: config.aiLabel.getValue(),
+    });
+    const prNum = pr.pullRequestNumber;
+    if (!decision.shouldMerge) {
+      await this.prPresenter.postComment(
+        pr.repository,
+        prNum,
+        m.gate3NotAllowedComment(
+          prNum.getValue(),
+          reasonText(m, decision.reasonCode),
+        ),
+      );
+      return ok(ErrorCode.Success, {
+        outcome: "held",
+        reasonCode: decision.reasonCode,
+      });
+    }
+    const merged = await this.promoteRelease.mergeEligible(ctx),
+      release = merged.success ? merged.data : undefined,
+      isMerged = release?.outcome === "merged";
+    if (isMerged)
+      await this.prPresenter.postComment(
+        pr.repository,
+        prNum,
+        m.gate3MergedComment(prNum.getValue()),
+      );
+    return ok(ErrorCode.Success, {
+      outcome: isMerged ? "merged" : "escalated_wait",
+      reasonCode: decision.reasonCode,
+      release,
+    });
+  }
+}

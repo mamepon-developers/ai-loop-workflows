@@ -24,6 +24,7 @@ import { GitHubProjectBoardApi } from "./client/implement/GitHubProjectBoardApi.
 import { GitHubPullRequestApi } from "./client/implement/GitHubPullRequestApi.ts";
 import { DI_TYPES } from "./DITypes.ts";
 import { AdvanceParentProjectHandler } from "./handler/implement/AdvanceParentProjectHandler.ts";
+import { AutoMergeGate3Handler } from "./handler/implement/AutoMergeGate3Handler.ts";
 import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
 import { DeployAndDiscoverHandler } from "./handler/implement/DeployAndDiscoverHandler.ts";
 import { EvaluateGateHandler } from "./handler/implement/EvaluateGateHandler.ts";
@@ -168,6 +169,7 @@ export function createContainer(
     [DI_TYPES.ImplementHandler, ImplementHandler],
     [DI_TYPES.RevisePrHandler, RevisePrHandler],
     [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
+    [DI_TYPES.AutoMergeGate3Handler, AutoMergeGate3Handler],
     [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
     [DI_TYPES.TranslateReadmeHandler, TranslateReadmeHandler],
     [DI_TYPES.WorkflowContextLoader, WorkflowContextLoader],
