@@ -146,6 +146,29 @@ export const ptMessages: MessageCatalog = {
     "Julgamento por IA ignorado devido a veredito determinístico (violação rígida de guardrail confirmou `Wait`).",
   gate2SkipAiChecksDisabledReason:
     "Julgamento por IA ignorado devido a veredito determinístico (`gate2.checkRiskMatrix` e `gate2.checkSpecAlignment` estão ambos desativados).",
+  gate3ReasonOk: "Todas as condições do Gate 3 foram atendidas.",
+  gate3ReasonDisabled: "O merge automático do Gate 3 está desativado.",
+  gate3ReasonMissingAiLabel: "O label `AI` está ausente.",
+  gate3ReasonMissingEligibleLabel:
+    "O label `auto-release:eligible` está ausente.",
+  gate3ReasonBlockedLabel: "Há um label de bloqueio atribuído.",
+  gate3ReasonWaitLabel: "O label `Wait` está atribuído.",
+  gate3ReasonMissingRiskLabels:
+    "Os labels de risco (Impact / Severity) estão ausentes.",
+  gate3ReasonRiskNotAllowed: "O risco não é permitido pela matriz de riscos.",
+  gate3ReasonTooManyFiles: "O número de arquivos alterados excede o limite.",
+  gate3ReasonTooManyLines: "O número de linhas alteradas excede o limite.",
+  gate3ReasonProtectedPathChanged: "Um caminho protegido foi alterado.",
+  gate3ReasonCiNotSuccess: "O CI não foi bem-sucedido.",
+  gate3ReasonNotMergeable: "O PR não pode ser mesclado.",
+  gate3ReasonDirty: "O PR tem conflitos com a branch base.",
+  gate3ReasonUnresolvedReviewComments:
+    "Restam comentários de revisão não resolvidos.",
+  gate3ReasonParentProjectPr: "É um PR de integração de um Project pai.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: o PR #${pr} foi mesclado automaticamente.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: o PR #${pr} não foi mesclado automaticamente** (${reason})\n\nAguardando o Approve e o merge de uma pessoa.`,
   reviseHoldWaitReason: (pr, r): string =>
     `Revisão automática do PR #${pr} suspensa: ${r}`,
   revisePushedComment: (pr, it, mx): string =>
