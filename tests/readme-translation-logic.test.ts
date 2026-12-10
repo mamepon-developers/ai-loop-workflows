@@ -51,7 +51,29 @@ describe("ReadmeTranslationLogic", () => {
       const dst = `${fence}bash\npnpm test\n${fence}\nhttps://example.com/a\n`;
       const r = logic.validateTranslation(src, dst);
       assert.equal(r.ok, false);
-      assert.equal(r.errors.length, 2);
+      assert.equal(r.errors.length, 1);
+      assert.match(r.errors[0] ?? "", /\[日本語\]\(README\.md\)/);
+    });
+    it("原文が English リンクのみで翻訳結果が 日本語 リンクのみなら成功する", () => {
+      const s = `[English](README.en.md)\n`;
+      const d = `[日本語](README.md)\n`;
+      assert.deepEqual(logic.validateTranslation(s, d), {
+        ok: true,
+        errors: [],
+      });
+    });
+    it("翻訳結果に 日本語 リンクが無い場合は該当エラーのみ返す", () => {
+      const s = `[English](README.en.md)\n`;
+      const d = `[English](README.en.md)\n`;
+      const r = logic.validateTranslation(s, d);
+      assert.equal(r.ok, false);
+      assert.deepEqual(r.errors, [
+        "切り替えリンク行が欠落しています: [日本語](README.md)",
+      ]);
+    });
+    it("翻訳結果に English リンクが無くても 日本語 リンクがあれば成功する", () => {
+      const d = `[日本語](README.md)\n\n${fence}bash\npnpm test\n${fence}\n\nhttps://example.com/a\n`;
+      assert.equal(logic.validateTranslation(src, d).ok, true);
     });
     it("フェンス数の不一致を検出する", () => {
       const dst = `[English](README.en.md) | [日本語](README.md)\n${fence}bash\npnpm test\nhttps://example.com/a\n`;

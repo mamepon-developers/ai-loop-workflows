@@ -12,6 +12,7 @@ import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepo
 
 const config = { anthropic: {}, language: "Japanese" } as AiLoopConfigDto;
 const LINK = "[English](README.en.md)";
+const TRANSLATED_LINK = "[日本語](README.md)";
 const SRC = `${LINK}\n\n# 見出し\n\n本文\n`;
 
 const setup = (opts: { en?: string; diff?: string; output?: string }) => {
@@ -56,9 +57,9 @@ describe("TranslateReadmeHandler (#414)", () => {
   });
 
   it("差分ありで翻訳が検証を通れば README.en.md を更新する", async () => {
-    const out = `${LINK}\n\n# Heading\n\nBody\n`;
+    const out = `${TRANSLATED_LINK}\n\n# Heading\n\nBody\n`;
     const s = setup({
-      en: `${LINK}\n\n# Heading\n\nOld\n`,
+      en: `${TRANSLATED_LINK}\n\n# Heading\n\nOld\n`,
       diff: "@@ -5 +5 @@\n-旧\n+本文\n",
       output: out,
     });
@@ -68,7 +69,7 @@ describe("TranslateReadmeHandler (#414)", () => {
   });
 
   it("README.en.md が無い場合は全文翻訳モードで動作する", async () => {
-    const out = `${LINK}\n\n# Heading\n\nBody\n`;
+    const out = `${TRANSLATED_LINK}\n\n# Heading\n\nBody\n`;
     const s = setup({ output: out });
     const r = await s.handler.handle(s.ctx);
     assert.ok(r.success);
