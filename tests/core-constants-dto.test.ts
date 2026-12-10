@@ -116,7 +116,7 @@ test("context and decision DTOs are built from value objects", () => {
 test("AiLoopConfigDto can wrap the caller-repo starter config with VO-typed fields", () => {
   const raw = JSON.parse(
     readFileSync(
-      join(ROOT, "templates", "caller-repo", ".github", "toheros.json"),
+      join(ROOT, "templates", "caller-repo", ".github", "toheros.config.json"),
       "utf8",
     ),
   );
@@ -173,7 +173,10 @@ test("ClientItemStateDto is exported from core/entities/dto and compatible with 
   }
 });
 
-test("設定ファイルの既定パスは .github/toheros.json で、旧パスが LEGACY_CONFIG_PATH に定義されている", () => {
-  assert.equal(coreConstants.DEFAULT_CONFIG_PATH, ".github/toheros.json");
+test("設定ファイルの既定パスは .github/toheros.config.json で、旧パスが LEGACY_CONFIG_PATH に定義されている", () => {
+  assert.equal(
+    coreConstants.DEFAULT_CONFIG_PATH,
+    ".github/toheros.config.json",
+  );
   assert.equal(coreConstants.LEGACY_CONFIG_PATH, ".github/ai-loop.config.json");
 });

@@ -244,7 +244,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
         (cmd) =>
           cmd.includes("git fetch") &&
           cmd.includes("'develop'") &&
-          cmd.includes("FETCH_HEAD:.github/toheros.json"),
+          cmd.includes("FETCH_HEAD:.github/toheros.config.json"),
       ),
       captured.join("\n"),
     );
@@ -256,7 +256,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
     const { c, captured } = buildContainer({
       ev: prEvent(undefined),
       capture: (cmd) => {
-        if (cmd.includes("FETCH_HEAD:.github/toheros.json"))
+        if (cmd.includes("FETCH_HEAD:.github/toheros.config.json"))
           throw new Error("not found");
         return cmd.includes("FETCH_HEAD:.github/ai-loop.config.json")
           ? JSON.stringify({ guardrails: { protectedGlobs: ["legacy/**"] } })

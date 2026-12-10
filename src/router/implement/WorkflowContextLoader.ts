@@ -121,7 +121,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   }
   /**
    * 設定ファイルの候補パスを優先順に返す。`STAGE_CONFIG_PATH` 明示時はそれのみ、
-   * 未指定時は `.github/toheros.json` → 旧 `.github/ai-loop.config.json` の順。
+   * 未指定時は `.github/toheros.config.json` → 旧 `.github/ai-loop.config.json` の順。
    */
   private configPathCandidates(): string[] {
     const explicit = this.env.STAGE_CONFIG_PATH;
@@ -138,7 +138,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   /**
    * PR を対象とするステージ（review-gate / revise-pr / approve-release）用に、
    * PR の head ではなく **ベースブランチ** 上の設定ファイルを読み込む。
-   * PR 自身が `.github/toheros.json`（旧 `.github/ai-loop.config.json`）を書き換えてガードレール
+   * PR 自身が `.github/toheros.config.json`（旧 `.github/ai-loop.config.json`）を書き換えてガードレール
    * （protectedGlobs・riskMatrix 等）や品質ゲートのコマンドを改変できないようにするため。
    * 新パスが取得できない場合は旧パスを試し、どちらも取得できない場合は既定値（安全側）を使う。
    */

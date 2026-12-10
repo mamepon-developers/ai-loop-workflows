@@ -21,7 +21,7 @@
 {{CURRENT_PR_DIFF}}
 ```
 
-## 厳守すべきガードレール設定 (`toheros.json`)
+## 厳守すべきガードレール設定 (`toheros.config.json`)
 ```json
 {{REPO_CONFIG_JSON}}
 ```
