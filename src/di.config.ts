@@ -39,6 +39,7 @@ import { DiffGuardrailLogic } from "./logic/implement/DiffGuardrailLogic.ts";
 import { KanbanLogic } from "./logic/implement/KanbanLogic.ts";
 import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
 import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
+import { ReadmeTranslationLogic } from "./logic/implement/ReadmeTranslationLogic.ts";
 import { RiskLogic } from "./logic/implement/RiskLogic.ts";
 import type { ICacheLogic } from "./logic/interfaces/ICacheLogic.ts";
 import { ActionOutputPresenter } from "./presenter/implement/ActionOutputPresenter.ts";
@@ -132,6 +133,7 @@ export function createContainer(
   });
   for (const [token, impl] of [
     [DI_TYPES.BranchLogic, BranchLogic],
+    [DI_TYPES.ReadmeTranslationLogic, ReadmeTranslationLogic],
     [DI_TYPES.CacheLogic, CacheLogic],
     [DI_TYPES.ConfigLogic, ConfigLogic],
     [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
