@@ -6,6 +6,7 @@ import {
   ok,
 } from "../../../core/entities/errors/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
+import type { IAutoMergeGate3Handler } from "../../handler/interfaces/IAutoMergeGate3Handler.ts";
 import type { IDecomposeProjectHandler } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
 import type { IDeployAndDiscoverHandler } from "../../handler/interfaces/IDeployAndDiscoverHandler.ts";
 import type { IEvaluateGateHandler } from "../../handler/interfaces/IEvaluateGateHandler.ts";
@@ -42,6 +43,8 @@ export class WorkflowRouter implements IWorkflowRouter {
     private readonly revisePr: IRevisePrHandler,
     @inject(DI_TYPES.PromoteReleaseHandler)
     private readonly promoteRelease: IPromoteReleaseHandler,
+    @inject(DI_TYPES.AutoMergeGate3Handler)
+    private readonly autoMergeGate3: IAutoMergeGate3Handler,
     @inject(DI_TYPES.DeployAndDiscoverHandler)
     private readonly deployAndDiscover: IDeployAndDiscoverHandler,
   ) {}
@@ -85,6 +88,13 @@ export class WorkflowRouter implements IWorkflowRouter {
         if (rejected) return this.skipUntrusted(stage, rejected);
         return this.promoteRelease.handle(
           await this.loader.loadPromoteReleaseContext(),
+        );
+      }
+      case "auto-merge-gate3": {
+        const rejected = await this.loader.rejectUntrustedLabelTrigger();
+        if (rejected) return this.skipUntrusted(stage, rejected);
+        return this.autoMergeGate3.handle(
+          await this.loader.loadAutoMergeGate3Context(),
         );
       }
       case "deploy-and-discover":

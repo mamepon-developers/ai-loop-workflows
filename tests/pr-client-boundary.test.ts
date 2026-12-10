@@ -148,6 +148,10 @@ function buildHarness(opts?: {
     update: async (_r, p) => prRef(p.getValue()),
     requestReviewers: noop,
     replyToReviewComment: noop,
+    listChangedFiles: async () => [],
+    isHeadCiSucceeded: async () => false,
+    countUnresolvedReviewThreads: async () => 0,
+    getCollaboratorPermission: async () => "none",
     squashMerge: noop,
   });
 

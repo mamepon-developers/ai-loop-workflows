@@ -104,12 +104,12 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     assert.ok(tsconfig.include.includes("core/**/*.ts"));
   });
 
-  it("installs engine dependencies and invokes tsx across all 8 reusable-*.yml workflows", () => {
+  it("installs engine dependencies and invokes tsx across all 9 reusable-*.yml workflows", () => {
     const workflowsDir = join(REPO_ROOT, ".github", "workflows");
     const reusableFiles = readdirSync(workflowsDir)
       .filter((f) => f.startsWith("reusable-") && f.endsWith(".yml"))
       .sort();
-    assert.equal(reusableFiles.length, 8);
+    assert.equal(reusableFiles.length, 9);
 
     for (const file of reusableFiles) {
       const content = readFileSync(join(workflowsDir, file), "utf8");
@@ -126,12 +126,12 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     }
   });
 
-  it("all 10 src/stages/*.ts entrypoints bootstrap via ensureEngineTsconfig without leaking TSX_TSCONFIG_PATH", () => {
+  it("all 11 src/stages/*.ts entrypoints bootstrap via ensureEngineTsconfig without leaking TSX_TSCONFIG_PATH", () => {
     const stagesDir = join(REPO_ROOT, "src", "stages");
     const stageFiles = readdirSync(stagesDir)
       .filter((f) => f.endsWith(".ts"))
       .sort();
-    assert.equal(stageFiles.length, 10);
+    assert.equal(stageFiles.length, 11);
     for (const file of stageFiles) {
       const content = readFileSync(join(stagesDir, file), "utf8");
       assert.match(

@@ -221,13 +221,13 @@ describe("branch naming / PR template documentation", () => {
 describe("repository slug consistency (mamepon-developers/toheros)", () => {
   const legacyRepoName = ["ai", "loop", "workflows"].join("-");
 
-  it("points all 8 starter and self-hosted caller workflows to mamepon-developers/toheros in sync", () => {
+  it("points all 9 starter and self-hosted caller workflows to mamepon-developers/toheros in sync", () => {
     const callerWorkflowsDir = join(CALLER_GITHUB_DIR, "workflows");
     const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
     const callerFiles = readdirSync(callerWorkflowsDir)
       .filter((f) => f.endsWith(".yml"))
       .sort();
-    assert.equal(callerFiles.length, 8);
+    assert.equal(callerFiles.length, 9);
 
     for (const file of callerFiles) {
       const starterContent = readFileSync(
@@ -241,7 +241,7 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
         `self-hosted ${file} should match starter template`,
       );
       const usesRef = starterContent.match(
-        /uses:\s+mamepon-developers\/toheros\/\.github\/workflows\/reusable-[a-z-]+\.yml@(\S+)/,
+        /uses:\s+mamepon-developers\/toheros\/\.github\/workflows\/reusable-[a-z0-9-]+\.yml@(\S+)/,
       )?.[1];
       assert.ok(
         usesRef,
@@ -289,12 +289,12 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
     }
   });
 
-  it("defaults orchestrator-repo to mamepon-developers/toheros across all 8 reusable-*.yml workflows", () => {
+  it("defaults orchestrator-repo to mamepon-developers/toheros across all 9 reusable-*.yml workflows", () => {
     const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
     const reusableFiles = readdirSync(selfWorkflowsDir)
       .filter((f) => f.startsWith("reusable-") && f.endsWith(".yml"))
       .sort();
-    assert.equal(reusableFiles.length, 8);
+    assert.equal(reusableFiles.length, 9);
 
     for (const file of reusableFiles) {
       const content = readFileSync(join(selfWorkflowsDir, file), "utf8");
@@ -387,8 +387,8 @@ describe("starter workflows security posture (#444)", () => {
   const dir = join(CALLER_GITHUB_DIR, "workflows");
   const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
 
-  it("covers all 8 starter workflows", () => {
-    assert.equal(files.length, 8);
+  it("covers all 9 starter workflows", () => {
+    assert.equal(files.length, 9);
   });
 
   for (const f of files) {
