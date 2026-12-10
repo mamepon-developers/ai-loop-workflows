@@ -21,8 +21,8 @@ function readRepoFile(...segments: string[]): string {
   return readFileSync(join(...segments), "utf8");
 }
 
-describe("templates/caller-repo starter toheros.json", () => {
-  const raw = readRepoFile(CALLER_GITHUB_DIR, "toheros.json");
+describe("templates/caller-repo starter toheros.config.json", () => {
+  const raw = readRepoFile(CALLER_GITHUB_DIR, "toheros.config.json");
 
   it("is valid JSON and contains branches / pullRequest settings", () => {
     const parsed = JSON.parse(raw) as PartialAiLoopConfig;

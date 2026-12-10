@@ -43,7 +43,7 @@ if [ "${1:-}" = "--check-workflows" ]; then
   shift
 fi
 
-CONFIG_FILE=".github/toheros.json"
+CONFIG_FILE=".github/toheros.config.json"
 REPO="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)}"
 
 if [ -z "$REPO" ]; then

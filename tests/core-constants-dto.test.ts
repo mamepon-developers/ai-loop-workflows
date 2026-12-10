@@ -116,7 +116,7 @@ test("context and decision DTOs are built from value objects", () => {
 test("AiLoopConfigDto can wrap the caller-repo starter config with VO-typed fields", () => {
   const raw = JSON.parse(
     readFileSync(
-      join(ROOT, "templates", "caller-repo", ".github", "toheros.json"),
+      join(ROOT, "templates", "caller-repo", ".github", "toheros.config.json"),
       "utf8",
     ),
   );
