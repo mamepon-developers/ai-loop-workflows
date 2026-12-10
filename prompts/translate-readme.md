@@ -5,12 +5,11 @@
 ## 入力
 - 全文翻訳が必要か: {{FULL_TRANSLATION}}
 - README.md の変更行範囲: {{CHANGED_RANGES}}
-- README.md の unified diff:
-{{README_DIFF}}
-- README.md 現行内容:
-{{README_JA}}
-- README.en.md 現行内容（初回は空）:
-{{README_EN}}
+- README.md の unified diff（ファイル）: `{{README_DIFF_PATH}}`（空の場合は差分なし）
+- README.md 現行内容（ファイル）: `{{README_JA_PATH}}`
+- README.en.md 現行内容（ファイル。初回は空）: `{{README_EN_PATH}}`
+
+上記 3 つのファイルは本文が大きいため、必ず Read ツールで読み込むこと（ファイルが大きい場合は offset / limit で分割して全体を読む）。
 
 ## 翻訳ルール
 1. 差分のみを翻訳する。変更範囲の日本語と、README.en.md の該当箇所のみを英訳して差し替え、それ以外の英語は一切変更しない。
