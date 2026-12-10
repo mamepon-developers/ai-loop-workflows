@@ -74,7 +74,9 @@ export class GitWorkspace implements IGitWorkspace {
       .capture("git diff --name-only HEAD~1 HEAD", { cwd: options?.cwd })
       .split("\n")
       .map((f) => f.trim())
-  
+      .filter(Boolean);
+  }
+
   numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
     return this.shell.capture(
       `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,

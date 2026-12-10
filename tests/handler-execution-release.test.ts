@@ -171,7 +171,6 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       [DI_TYPES.ImplementHandler, ImplementHandler],
       [DI_TYPES.RevisePrHandler, RevisePrHandler],
       [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
-      [DI_TYPES.GitWorkspace, GitWorkspace],
       [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
     ] as const)
       c.bind(t)
