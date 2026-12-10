@@ -39,12 +39,22 @@
     },
     "gate1": {
       "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
       "requireRiskLabels": true,
       "maxChangedFiles": 12,
       "maxChangedLines": 400
     },
     "gate2": {
       "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
       "checkRiskMatrix": true,
       "checkSpecAlignment": true,
       "maxChangedFiles": 15,

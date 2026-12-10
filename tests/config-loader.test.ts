@@ -1178,3 +1178,52 @@ describe("guardrails.gate3 normalization", () => {
     assert.deepEqual(g.riskMatrix, onlyLowLow);
   });
 });
+
+describe("guardrails gate1/gate2 riskMatrix (#549)", () => {
+  const cfg = (guardrails: unknown) =>
+    normalizeConfig({ guardrails } as unknown as PartialAiLoopConfig)
+      .guardrails;
+  const X = {
+    Low: { Low: true, Medium: true, High: true },
+    Medium: { Low: true, Medium: true, High: true },
+    High: { Low: true, Medium: true, High: true },
+  };
+  const Y = {
+    Low: { Low: true, Medium: false, High: false },
+    Medium: { Low: false, Medium: false, High: false },
+    High: { Low: false, Medium: false, High: false },
+  };
+
+  it("{} では gate1 / gate2 がトップレベル既定と等しく、gate3 は Low×Low のみ", () => {
+    const g = cfg({});
+    assert.deepEqual(g.gate1.riskMatrix, g.riskMatrix);
+    assert.deepEqual(g.gate2.riskMatrix, g.riskMatrix);
+    assert.deepEqual(g.gate3.riskMatrix, Y);
+  });
+
+  it("トップレベルのみ指定なら gate1 / gate2 に継承される", () => {
+    const g = cfg({ riskMatrix: X });
+    assert.deepEqual(g.gate1.riskMatrix, X);
+    assert.deepEqual(g.gate2.riskMatrix, X);
+  });
+
+  it("gate1.riskMatrix の個別指定は gate1 のみに効く", () => {
+    const g = cfg({ riskMatrix: X, gate1: { riskMatrix: Y } });
+    assert.deepEqual(g.gate1.riskMatrix, Y);
+    assert.deepEqual(g.gate2.riskMatrix, X);
+  });
+
+  it("gate2.riskMatrix の個別指定は gate2 のみに効く", () => {
+    const g = cfg({ riskMatrix: X, gate2: { riskMatrix: Y } });
+    assert.deepEqual(g.gate1.riskMatrix, X);
+    assert.deepEqual(g.gate2.riskMatrix, Y);
+  });
+
+  it("gate3 の既定値は不変（false / 12 / 400）", () => {
+    const g = cfg({ riskMatrix: X });
+    assert.equal(g.gate3.enabled, false);
+    assert.equal(g.gate3.maxChangedFiles, 12);
+    assert.equal(g.gate3.maxChangedLines, 400);
+    assert.deepEqual(g.gate3.riskMatrix, Y);
+  });
+});

@@ -34,12 +34,14 @@ export interface GuardrailsConfigDto {
   readonly riskMatrix: RiskMatrixDto;
   readonly gate1: {
     readonly enabled: boolean;
+    readonly riskMatrix: RiskMatrixDto;
     readonly requireRiskLabels: boolean;
     readonly maxChangedFiles: number | null;
     readonly maxChangedLines: number | null;
   };
   readonly gate2: {
     readonly enabled: boolean;
+    readonly riskMatrix: RiskMatrixDto;
     readonly checkRiskMatrix: boolean;
     readonly checkSpecAlignment: boolean;
     readonly maxChangedFiles: number | null;
