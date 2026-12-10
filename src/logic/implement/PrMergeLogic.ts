@@ -7,10 +7,14 @@ import {
   DEFAULT_MAX_REVIEW_ITERATIONS,
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
+  LABEL_STATUS_WAIT,
   LINKED_ISSUE_REFERENCE_PATTERN,
   REVISION_SUMMARY_COMMENT_MARKER,
 } from "../../../core/entities/constants/index.ts";
-import type { ReleasePromotionDecisionDto } from "../../../core/entities/dto/index.ts";
+import type {
+  ReleasePromotionDecisionDto,
+  RiskMatrixDto,
+} from "../../../core/entities/dto/index.ts";
 import {
   DEFAULT_LOCALE,
   getMessages,
@@ -21,6 +25,9 @@ import type { IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
 import type {
   DiscoveryQuotaDecisionDto,
+  Gate3AutoMergeDecisionDto,
+  Gate3AutoMergeInputDto,
+  Gate3ReasonCode,
   IPrMergeLogic,
   MergeConflictActionDto,
   PullRequestInlineCommentInputDto,
@@ -30,7 +37,12 @@ import type {
 } from "../interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../interfaces/IRiskLogic.ts";
 
-const branchStr = (b: BranchName | string): string =>
+const DEFAULT_GATE3_RISK_MATRIX: RiskMatrixDto = {
+    Low: { Low: true, Medium: false, High: false },
+    Medium: { Low: false, Medium: false, High: false },
+    High: { Low: false, Medium: false, High: false },
+  },
+  branchStr = (b: BranchName | string): string =>
     (b instanceof BranchName ? b.getValue() : String(b ?? "")).trim(),
   MAX_SUMMARY_CHARS = 60_000;
 
@@ -336,6 +348,51 @@ export class PrMergeLogic implements IPrMergeLogic {
           ? `Label \`${LABEL_AUTO_RELEASE_BLOCKED}\` is set on the PR.`
           : `Label \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` is missing on the PR (Gate 2 may not have completed or re-run after the latest push).`,
     };
+  }
+  evaluateGate3AutoMerge(
+    input: Gate3AutoMergeInputDto,
+  ): Gate3AutoMergeDecisionDto {
+    const { gate3, prLabels } = input,
+      no = (reasonCode: Gate3ReasonCode): Gate3AutoMergeDecisionDto => ({
+        shouldMerge: false,
+        reasonCode,
+      }),
+      has = (l: string): boolean => this.riskLogic.hasLabel(prLabels, l),
+      exceeds = (value: number, max?: number): boolean =>
+        typeof max === "number" && max > 0 && value > max;
+    if (gate3?.enabled !== true) return no("disabled");
+    if (!has(String(input.aiLabel ?? DEFAULT_AI_LABEL)))
+      return no("missing_ai_label");
+    if (!has(LABEL_AUTO_RELEASE_ELIGIBLE)) return no("missing_eligible_label");
+    if (has(LABEL_AUTO_RELEASE_BLOCKED)) return no("blocked_label");
+    if (has(LABEL_STATUS_WAIT)) return no("wait_label");
+    const { impact, severity } = this.riskLogic.extractRiskFromLabels(prLabels);
+    if (!impact || !severity) return no("missing_risk_labels");
+    if (
+      !this.riskLogic.isAllowedInMatrix(
+        impact,
+        severity,
+        gate3.riskMatrix ?? DEFAULT_GATE3_RISK_MATRIX,
+      )
+    )
+      return no("risk_not_allowed");
+    if (exceeds(input.changedFiles, gate3.maxChangedFiles))
+      return no("too_many_files");
+    if (exceeds(input.changedLines, gate3.maxChangedLines))
+      return no("too_many_lines");
+    if (input.protectedPathChanged) return no("protected_path_changed");
+    if (!input.ciSucceeded) return no("ci_not_success");
+    if (input.mergeable !== true) return no("not_mergeable");
+    if (
+      String(input.mergeableState ?? "")
+        .trim()
+        .toLowerCase() === "dirty"
+    )
+      return no("dirty");
+    if (input.unresolvedReviewComments > 0)
+      return no("unresolved_review_comments");
+    if (input.isParentProjectPr) return no("parent_project_pr");
+    return { shouldMerge: true, reasonCode: "ok" };
   }
   evaluateMergeConflictAction(
     {

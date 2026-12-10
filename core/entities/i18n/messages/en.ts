@@ -143,6 +143,27 @@ export const enMessages: MessageCatalog = {
     "Skipped AI judgment due to deterministic verdict (hard guardrail violation confirmed `Wait`).",
   gate2SkipAiChecksDisabledReason:
     "Skipped AI judgment due to deterministic verdict (both `gate2.checkRiskMatrix` and `gate2.checkSpecAlignment` are disabled).",
+  gate3ReasonOk: "All Gate 3 conditions are satisfied.",
+  gate3ReasonDisabled: "Gate 3 auto-merge is disabled.",
+  gate3ReasonMissingAiLabel: "The `AI` label is missing.",
+  gate3ReasonMissingEligibleLabel:
+    "The `auto-release:eligible` label is missing.",
+  gate3ReasonBlockedLabel: "A blocking label is attached.",
+  gate3ReasonWaitLabel: "The `Wait` label is attached.",
+  gate3ReasonMissingRiskLabels: "Risk labels (Impact / Severity) are missing.",
+  gate3ReasonRiskNotAllowed: "The risk is not allowed by the risk matrix.",
+  gate3ReasonTooManyFiles: "The number of changed files exceeds the limit.",
+  gate3ReasonTooManyLines: "The number of changed lines exceeds the limit.",
+  gate3ReasonProtectedPathChanged: "A protected path was changed.",
+  gate3ReasonCiNotSuccess: "CI has not succeeded.",
+  gate3ReasonNotMergeable: "The PR is not mergeable.",
+  gate3ReasonDirty: "The PR has conflicts with the base branch.",
+  gate3ReasonUnresolvedReviewComments: "Unresolved review comments remain.",
+  gate3ReasonParentProjectPr: "This is a parent Project integration PR.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: PR #${pr} was auto-merged.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: PR #${pr} was not auto-merged** (${reason})\n\nWaiting for a human Approve and merge.`,
   reviseHoldWaitReason: (pr, r): string =>
     `Held automatic revision for PR #${pr}: ${r}`,
   revisePushedComment: (pr, it, mx): string =>

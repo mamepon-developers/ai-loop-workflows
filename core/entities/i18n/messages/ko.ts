@@ -140,6 +140,27 @@ export const koMessages: MessageCatalog = {
     "결정적 판정으로 AI 판단을 생략했습니다 (하드 가드레일 위반으로 `Wait` 확정).",
   gate2SkipAiChecksDisabledReason:
     "결정적 판정으로 AI 판단을 생략했습니다 (`gate2.checkRiskMatrix`와 `gate2.checkSpecAlignment`가 모두 비활성화됨).",
+  gate3ReasonOk: "Gate 3 의 모든 조건을 충족했습니다.",
+  gate3ReasonDisabled: "Gate 3 자동 머지가 비활성화되어 있습니다.",
+  gate3ReasonMissingAiLabel: "`AI` 라벨이 없습니다.",
+  gate3ReasonMissingEligibleLabel: "`auto-release:eligible` 라벨이 없습니다.",
+  gate3ReasonBlockedLabel: "머지를 막는 라벨이 부여되어 있습니다.",
+  gate3ReasonWaitLabel: "`Wait` 라벨이 부여되어 있습니다.",
+  gate3ReasonMissingRiskLabels: "리스크 라벨(Impact / Severity)이 없습니다.",
+  gate3ReasonRiskNotAllowed: "리스크 매트릭스에서 허용되지 않는 리스크입니다.",
+  gate3ReasonTooManyFiles: "변경 파일 수가 상한을 초과했습니다.",
+  gate3ReasonTooManyLines: "변경 줄 수가 상한을 초과했습니다.",
+  gate3ReasonProtectedPathChanged: "보호 경로가 변경되었습니다.",
+  gate3ReasonCiNotSuccess: "CI 가 성공하지 않았습니다.",
+  gate3ReasonNotMergeable: "PR 을 머지할 수 없는 상태입니다.",
+  gate3ReasonDirty: "베이스 브랜치와 충돌이 있습니다.",
+  gate3ReasonUnresolvedReviewComments:
+    "해결되지 않은 리뷰 코멘트가 남아 있습니다.",
+  gate3ReasonParentProjectPr: "상위 Project 통합 PR 입니다.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: PR #${pr} 을(를) 자동 머지했습니다.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: PR #${pr} 은(는) 자동 머지되지 않았습니다** (${reason})\n\n사람의 Approve 와 머지를 기다리고 있습니다.`,
   reviseHoldWaitReason: (pr, r): string =>
     `PR #${pr}의 자동 수정을 보류했습니다: ${r}`,
   revisePushedComment: (pr, it, mx): string =>

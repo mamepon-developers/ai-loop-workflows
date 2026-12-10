@@ -35,6 +35,7 @@ export const DI_TYPES = {
   ImplementHandler: Symbol.for("DI.ImplementHandler"),
   RevisePrHandler: Symbol.for("DI.RevisePrHandler"),
   PromoteReleaseHandler: Symbol.for("DI.PromoteReleaseHandler"),
+  AutoMergeGate3Handler: Symbol.for("DI.AutoMergeGate3Handler"),
   DeployAndDiscoverHandler: Symbol.for("DI.DeployAndDiscoverHandler"),
   TranslateReadmeHandler: Symbol.for("DI.TranslateReadmeHandler"),
   ProcessEnv: Symbol.for("DI.ProcessEnv"),

@@ -28,6 +28,7 @@ import type { IOidcAuthProvider } from "../../repository/interfaces/IOidcAuthPro
 import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
 import type {
   IPromoteReleaseHandler,
+  MergeEligibleOptionsDto,
   PromoteReleaseContextDto,
   PromoteReleaseResultDto,
 } from "../interfaces/IPromoteReleaseHandler.ts";
@@ -173,6 +174,20 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         advancedParent: false,
       });
     }
+    return this.mergeEligible(ctx);
+  }
+  /**
+   * 昇格可否判定済みの PR をマージして Release へ進める（人間 Approve 経路と Gate 3 自動マージで共有）。
+   */
+  async mergeEligible(
+    ctx: PromoteReleaseContextDto,
+    opts: MergeEligibleOptionsDto = {},
+  ): Promise<LogicResult<PromoteReleaseResultDto>> {
+    const { pullRequest: pr, linkedIssue, config } = ctx,
+      locale = config.locale,
+      m = getMessages(locale),
+      repo = pr.repository,
+      prNum = pr.pullRequestNumber;
     const action = this.prMergeLogic.evaluateMergeConflictAction({
       mergeable: ctx.mergeable,
       mergeableState: ctx.mergeableState,
@@ -181,6 +196,10 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     });
     if (action.action === "escalate_wait")
       return this.escalateWait(ctx, action.reason);
+    // rebase / AI 競合解消 / 品質ゲートは PR ヘッドのコードを実行し得るため、禁止時は直接マージのみ許可する。
+    const allowRebase = opts.allowRebase !== false;
+    if (!allowRebase && action.action !== "merge_direct")
+      return this.escalateWait(ctx, action.reason);
     let directMergeError = "";
     if (action.action === "merge_direct") {
       try {
@@ -188,7 +207,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         return this.finalizeMerged(ctx, false);
       } catch (err) {
         directMergeError = err instanceof Error ? err.message : String(err);
-        if (!config.guardrails.autoRebaseOnConflict)
+        if (!allowRebase || !config.guardrails.autoRebaseOnConflict)
           return this.escalateWait(
             ctx,
             `${m.promoteDirectMergeFailedNoRebaseReason} (${directMergeError})`,

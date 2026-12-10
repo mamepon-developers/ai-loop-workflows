@@ -367,6 +367,38 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 | **差分を見直すとリスクが高かった**（AI が実差分から `Impact × Severity` を再評価しリスク表で判定） | 有効（`checkRiskMatrix`） | `false` |
 | **Issue の仕様からずれている** | 有効（`checkSpecAlignment`） | `false` |
 
+#### チェック③: 自動マージ（`guardrails.gate3`）
+
+チェック②に合格した PR（`auto-release:eligible`）を、人間の Approve を待たずに自動で Squash Merge する **オプトイン** の仕組みです。**デフォルトは無効（`enabled: false`）** です。
+
+| 設定キー | デフォルト | 内容 |
+| :--- | :--- | :--- |
+| `gate3.enabled` | `false` | `true` にすると自動マージを有効化します |
+| `gate3.riskMatrix` | `Low × Low` のみ許可 | 自動マージを許可する `Impact × Severity` のセル。`gate1` / `gate2` とは独立した、より厳しい表です |
+| `gate3.maxChangedFiles` | `12` | 変更ファイル数の上限（`null` または `0` で無制限） |
+| `gate3.maxChangedLines` | `400` | 変更行数（追加 + 削除）の上限（`null` または `0` で無制限） |
+
+**起動方式**: PR に `auto-release:eligible` ラベルが付与された（`labeled`）ことを契機に、別ワークフロー `auto-merge-gate3.yml`（`reusable-auto-merge-gate3.yml`）が起動します。
+
+**自動マージの必須条件**（すべて満たす場合のみマージ）:
+
+- `gate3.enabled: true` で、PR に `AI` と `auto-release:eligible` ラベルが付いており、`auto-release:blocked` が付いていない
+- `status:wait`（`Wait`）が付いていない
+- PR の `Impact` / `Severity` が `gate3.riskMatrix` で許可されている
+- 変更ファイル数・変更行数が `gate3.maxChangedFiles` / `gate3.maxChangedLines` 以内
+- `protectedGlobs`（保護パス）の変更がない
+- CI が成功している
+- 競合がない（マージ可能）
+- 未解決のレビューコメントがない
+- 親 `Project` 統合 PR ではない（親統合 PR は自動マージの対象外）
+
+**注意事項**:
+
+- **オプトイン**: 既定では無効のため、有効化するまで従来どおりの運用です。
+- **保護パス除外**: `protectedGlobs` に該当するファイルを変更した PR は自動マージされません。
+- **不許可時は人間 Approve 待ち**: 条件を満たさない場合はマージせず、これまでどおり人間の Approve を待ちます。
+- **既存の Approve 経路は不変**: 人間が Approve したときの `approve-release.yml` によるマージ動作は変わりません。
+
 ### 信頼性・安全性・パフォーマンス
 
 | 分類 | 項目 | 内容 |
@@ -1071,6 +1103,17 @@ gh secret list   --repo "$TARGET_REPO"
       "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
       "maxChangedFiles": 15,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
       "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
+    },
+    // チェック③（自動マージ。デフォルト無効）
+    "gate3": {
+      "enabled": false,           // boolean (default: false) — 自動マージを使うか（オプトイン）
+      "riskMatrix": {             // 自動マージを許可する Impact × Severity（デフォルト: Low × Low のみ）
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 12,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
+      "maxChangedLines": 400      // number | null (default: 400) — 自動マージ対象の変更行数上限（null / 0 で無制限）
     },
     // number | null (default: 12) — 互換用の旧キー（gate2 / gate1 の maxChangedFiles 未指定時のフォールバック。不正値は未指定扱い）
     // "maxChangedFiles": 12,

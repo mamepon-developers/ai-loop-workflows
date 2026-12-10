@@ -146,6 +146,31 @@ export const frMessages: MessageCatalog = {
     "Jugement IA ignoré en raison d'un verdict déterministe (violation de garde-fou strict confirmant `Wait`).",
   gate2SkipAiChecksDisabledReason:
     "Jugement IA ignoré en raison d'un verdict déterministe (`gate2.checkRiskMatrix` et `gate2.checkSpecAlignment` sont tous deux désactivés).",
+  gate3ReasonOk: "Toutes les conditions du Gate 3 sont remplies.",
+  gate3ReasonDisabled: "La fusion automatique du Gate 3 est désactivée.",
+  gate3ReasonMissingAiLabel: "Le label `AI` est absent.",
+  gate3ReasonMissingEligibleLabel:
+    "Le label `auto-release:eligible` est absent.",
+  gate3ReasonBlockedLabel: "Un label bloquant est attribué.",
+  gate3ReasonWaitLabel: "Le label `Wait` est attribué.",
+  gate3ReasonMissingRiskLabels:
+    "Les labels de risque (Impact / Severity) sont absents.",
+  gate3ReasonRiskNotAllowed:
+    "Le risque n'est pas autorisé par la matrice de risques.",
+  gate3ReasonTooManyFiles: "Le nombre de fichiers modifiés dépasse la limite.",
+  gate3ReasonTooManyLines: "Le nombre de lignes modifiées dépasse la limite.",
+  gate3ReasonProtectedPathChanged: "Un chemin protégé a été modifié.",
+  gate3ReasonCiNotSuccess: "La CI n'a pas réussi.",
+  gate3ReasonNotMergeable: "La PR n'est pas fusionnable.",
+  gate3ReasonDirty: "La PR est en conflit avec la branche de base.",
+  gate3ReasonUnresolvedReviewComments:
+    "Des commentaires de revue non résolus subsistent.",
+  gate3ReasonParentProjectPr:
+    "Il s'agit d'une PR d'intégration d'un Project parent.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3 : la PR #${pr} a été fusionnée automatiquement.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3 : la PR #${pr} n'a pas été fusionnée automatiquement** (${reason})\n\nEn attente de l'Approve et de la fusion par un humain.`,
   reviseHoldWaitReason: (pr, r): string =>
     `Révision automatique de la PR #${pr} suspendue : ${r}`,
   revisePushedComment: (pr, it, mx): string =>

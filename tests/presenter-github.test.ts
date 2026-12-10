@@ -409,6 +409,10 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       },
       requestReviewers: async () => {},
       replyToReviewComment: async () => {},
+      listChangedFiles: async () => [],
+      isHeadCiSucceeded: async () => false,
+      countUnresolvedReviewThreads: async () => 0,
+      getCollaboratorPermission: async () => "none",
       squashMerge: async () => {},
     };
     const pres = new PullRequestPresenter(
@@ -551,6 +555,10 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       replyToReviewComment: async (_r, num, cid, body) => {
         log.push(`reply:${num.getValue()}:${cid}:${body}`);
       },
+      listChangedFiles: async () => [],
+      isHeadCiSucceeded: async () => false,
+      countUnresolvedReviewThreads: async () => 0,
+      getCollaboratorPermission: async () => "none",
       squashMerge: async (_r, num, title) => {
         log.push(`merge:${num.getValue()}:${title ?? ""}`);
       },

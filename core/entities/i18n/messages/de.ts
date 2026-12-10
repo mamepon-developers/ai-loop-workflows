@@ -145,6 +145,30 @@ export const deMessages: MessageCatalog = {
     "KI-Bewertung aufgrund eines deterministischen Urteils übersprungen (harter Guardrail-Verstoß bestätigt `Wait`).",
   gate2SkipAiChecksDisabledReason:
     "KI-Bewertung aufgrund eines deterministischen Urteils übersprungen (`gate2.checkRiskMatrix` und `gate2.checkSpecAlignment` sind beide deaktiviert).",
+  gate3ReasonOk: "Alle Gate-3-Bedingungen sind erfüllt.",
+  gate3ReasonDisabled: "Das automatische Gate-3-Merging ist deaktiviert.",
+  gate3ReasonMissingAiLabel: "Das Label `AI` fehlt.",
+  gate3ReasonMissingEligibleLabel: "Das Label `auto-release:eligible` fehlt.",
+  gate3ReasonBlockedLabel: "Ein blockierendes Label ist gesetzt.",
+  gate3ReasonWaitLabel: "Das Label `Wait` ist gesetzt.",
+  gate3ReasonMissingRiskLabels: "Risiko-Labels (Impact / Severity) fehlen.",
+  gate3ReasonRiskNotAllowed: "Das Risiko ist laut Risikomatrix nicht zulässig.",
+  gate3ReasonTooManyFiles:
+    "Die Anzahl geänderter Dateien überschreitet das Limit.",
+  gate3ReasonTooManyLines:
+    "Die Anzahl geänderter Zeilen überschreitet das Limit.",
+  gate3ReasonProtectedPathChanged: "Ein geschützter Pfad wurde geändert.",
+  gate3ReasonCiNotSuccess: "CI war nicht erfolgreich.",
+  gate3ReasonNotMergeable: "Der PR ist nicht mergebar.",
+  gate3ReasonDirty: "Der PR hat Konflikte mit dem Basis-Branch.",
+  gate3ReasonUnresolvedReviewComments:
+    "Es gibt noch ungelöste Review-Kommentare.",
+  gate3ReasonParentProjectPr:
+    "Dies ist ein Integrations-PR eines übergeordneten Projects.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: PR #${pr} wurde automatisch gemergt.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: PR #${pr} wurde nicht automatisch gemergt** (${reason})\n\nWartet auf Approve und Merge durch einen Menschen.`,
   reviseHoldWaitReason: (pr, r): string =>
     `Automatische Überarbeitung für PR #${pr} angehalten: ${r}`,
   revisePushedComment: (pr, it, mx): string =>
