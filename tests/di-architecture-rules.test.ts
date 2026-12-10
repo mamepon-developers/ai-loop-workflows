@@ -361,7 +361,10 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     const files = readdirSync(stagesDir)
       .filter((f) => f.endsWith(".ts"))
       .sort();
-    assert.deepEqual(files, [...WORKFLOW_STAGES].map((s) => `${s}.ts`).sort());
+    assert.deepEqual(
+      files,
+      [...WORKFLOW_STAGES, "translate-readme"].map((s) => `${s}.ts`).sort(),
+    );
     for (const file of files) {
       const stageName = file.replace(/\.ts$/, "");
       const src = readFileSync(join(stagesDir, file), "utf8");
