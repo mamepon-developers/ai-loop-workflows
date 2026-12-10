@@ -74,6 +74,19 @@ export class GitWorkspace implements IGitWorkspace {
       .capture("git diff --name-only HEAD~1 HEAD", { cwd: options?.cwd })
       .split("\n")
       .map((f) => f.trim())
+  
+  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
+    return this.shell.capture(
+      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
+      { cwd: options?.cwd },
+    );
+  }
+
+  conflictedFiles(options?: GitWorkspaceOptions): string[] {
+    return this.shell
+      .capture("git diff --name-only --diff-filter=U", { cwd: options?.cwd })
+      .split("\n")
+      .map((l) => l.trim())
       .filter(Boolean);
   }
 
