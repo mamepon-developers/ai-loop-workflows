@@ -25,7 +25,7 @@ Just add a label to an Issue, and the AI carries it through implementation → P
 
 ---
 
-This English `README.en.md` is automatically translated from `README.md`.
+This English `README.en.md` is automatically translated from the Japanese original, `README.md`.
 
 [日本語](README.md)
 
