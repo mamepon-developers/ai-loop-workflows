@@ -15,6 +15,13 @@ export const deMessages: MessageCatalog = {
     `Integrations-PR: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `Integrations-PR: Ausstehend (wird automatisch erstellt, sobald alle Sub-Issues \`Release\` erreichen) ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "Menschliche Entscheidung erforderlich",
+    gate_rejected: "Vom Gate abgelehnt",
+    review_limit_exceeded: "Review-Iterationslimit überschritten",
+    execution_error: "Ausführungsfehler",
+    release_hold: "Release zurückgestellt",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **Nach \`Wait\` verschoben, da eine menschliche Entscheidung erforderlich ist**\n\n${reason}`,
   noOverview: "(kein Überblick)",

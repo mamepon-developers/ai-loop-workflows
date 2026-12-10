@@ -6,6 +6,7 @@ import {
   getMessages,
   LABEL_AI_DISCOVERED,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
   fail,
@@ -132,6 +133,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
               target.issueNumber,
               msg.releaseDeployErrorWaitReason(msg.runLogSuffix(ctx.runUrl)),
               locale,
+              WaitReasonCategory.ExecutionError,
             )
             .catch(() => {});
         }

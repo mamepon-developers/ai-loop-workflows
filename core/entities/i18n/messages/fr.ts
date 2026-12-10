@@ -16,6 +16,13 @@ export const frMessages: MessageCatalog = {
     `PR d'intégration : ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `PR d'intégration : en attente (créée automatiquement lorsque toutes les sous-issues atteignent \`Release\`) ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "Décision humaine requise",
+    gate_rejected: "Rejeté par le gate",
+    review_limit_exceeded: "Limite d'itérations de revue dépassée",
+    execution_error: "Erreur d'exécution",
+    release_hold: "Release suspendue",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **Déplacé vers \`Wait\` car une décision humaine est requise**\n\n${reason}`,
   noOverview: "(aucun aperçu)",

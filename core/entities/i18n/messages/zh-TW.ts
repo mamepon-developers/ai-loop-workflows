@@ -15,6 +15,13 @@ export const zhTWMessages: MessageCatalog = {
     `整合 PR：${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `整合 PR：待建立（所有子 Issue 進入 \`Release\` 後自動建立）${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "需要人工判斷",
+    gate_rejected: "被閘門拒絕",
+    review_limit_exceeded: "超出審查迭代上限",
+    execution_error: "執行錯誤",
+    release_hold: "發布暫緩",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **因需要人工判斷，已移至 \`Wait\`**\n\n${reason}`,
   noOverview: "（無概述）",

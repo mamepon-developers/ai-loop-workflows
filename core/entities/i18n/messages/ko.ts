@@ -15,6 +15,13 @@ export const koMessages: MessageCatalog = {
     `통합 PR: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `통합 PR: 대기 중 (모든 하위 Issue가 \`Release\`에 도달하면 자동으로 생성됩니다) ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "사람의 판단 필요",
+    gate_rejected: "게이트에서 거부됨",
+    review_limit_exceeded: "리뷰 반복 한도 초과",
+    execution_error: "실행 오류",
+    release_hold: "릴리스 보류",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **사람의 판단이 필요하여 \`Wait\`로 이동했습니다**\n\n${reason}`,
   noOverview: "(개요 없음)",

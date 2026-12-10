@@ -15,6 +15,13 @@ export const enMessages: MessageCatalog = {
     `Integration PR: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `Integration PR: Pending (automatically created once all sub-issues reach \`Release\`) ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "Human decision required",
+    gate_rejected: "Rejected by gate",
+    review_limit_exceeded: "Review iteration limit exceeded",
+    execution_error: "Execution error",
+    release_hold: "Release on hold",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **Moved to \`Wait\` because a human decision is required**\n\n${reason}`,
   noOverview: "(no overview)",

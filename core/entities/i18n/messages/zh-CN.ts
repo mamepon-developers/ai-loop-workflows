@@ -15,6 +15,13 @@ export const zhCNMessages: MessageCatalog = {
     `集成 PR：${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `集成 PR：未创建（所有子 Issue 到达 \`Release\` 后将自动创建） ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "需要人工判断",
+    gate_rejected: "被门禁拒绝",
+    review_limit_exceeded: "超出评审迭代上限",
+    execution_error: "执行错误",
+    release_hold: "发布暂缓",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **需要人工判断，已移至 \`Wait\`**\n\n${reason}`,
   noOverview: "（无概述）",
