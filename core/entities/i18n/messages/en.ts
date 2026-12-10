@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const enMessages: MessageCatalog = {
@@ -134,8 +135,8 @@ export const enMessages: MessageCatalog = {
     `## Review Feedback on Existing PR #${pr} (Resumed from Wait)\nContinuing from the existing PR branch. Address all review feedback below.\n\n${fb}\n\n### Current PR Diff\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `An issue occurred during autonomous implementation or quality gates${log}.`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2 (PR #${pr} CI quality check) failed — moved to \`Wait\`**: Human review and decision are required.`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2 (PR #${pr} CI quality check) failed — moved to \`Wait\`**: Human review and decision are required.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI Review Gate: Auto-Release Eligible (Gate 2 diff & risk audit skipped by config)**\n\nPassed CI quality checks and added \`auto-release:eligible\` to PR #${pr}.`,
   gate2SkipAiHardViolationReason:

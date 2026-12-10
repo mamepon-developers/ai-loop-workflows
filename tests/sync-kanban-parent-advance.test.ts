@@ -208,7 +208,7 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
 
 describe("WorkflowContextLoader.loadSyncKanbanContext lazy parent context (#257)", () => {
   it("provides loadParentAdvanceContext when parent_issue_url is missing and defers fetchHierarchy", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-sync-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-sync-"));
     try {
       const eventPath = join(dir, "event.json");
       writeFileSync(

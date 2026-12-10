@@ -84,7 +84,7 @@ describe("Lazy Claude CLI setup (ClaudeRepositoryImpl + DI_TYPES.ClaudeCliSetup)
   });
 
   it("does not run setup (nor `command -v claude`) when only Contexts are loaded", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-lazy-cli-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-lazy-cli-"));
     try {
       const eventPath = join(dir, "event.json");
       writeFileSync(

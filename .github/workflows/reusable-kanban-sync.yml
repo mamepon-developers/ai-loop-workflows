@@ -28,10 +28,10 @@ on:
         type: string
         default: "develop"
       config-path:
-        description: "Path to ai-loop.config.json in caller repo"
+        description: "Path to toheros.config.json in caller repo"
         required: false
         type: string
-        default: ".github/ai-loop.config.json"
+        default: ".github/toheros.config.json"
       gh-app-id:
         description: "GitHub App ID for short-lived installation token generation (recommended)"
         required: false
@@ -64,7 +64,7 @@ jobs:
       - name: Generate GitHub App Installation Token
         id: app-token
         if: ${{ inputs.gh-app-id != '' }}
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ inputs.gh-app-id }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -78,7 +78,7 @@ jobs:
           permission-organization-projects: ${{ inputs.gh-app-organization-projects-permission }}
 
       - name: Checkout Caller Repository Config
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           token: ${{ steps.app-token.outputs.token || secrets.PROJECT_PAT || github.token }}
@@ -86,7 +86,7 @@ jobs:
             .github
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -96,7 +96,7 @@ jobs:
           ORCHESTRATOR_REF: ${{ inputs.orchestrator-ref }}
           FALLBACK_PAT: ${{ secrets.PROJECT_PAT }}
         run: |
-          DEST="${RUNNER_TEMP}/ai-loop-engine"
+          DEST="${RUNNER_TEMP}/toheros-engine"
           # セキュリティ: 可変ブランチ参照はエンジンが書き換わると即座に反映されるため警告する。
           if [[ ! "${ORCHESTRATOR_REF}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+.*|[0-9a-f]{40})$ ]]; then
             echo "::warning::orchestrator-ref '${ORCHESTRATOR_REF}' is a mutable ref. Pin it to a release tag (vX.Y.Z) or a full commit SHA."
@@ -119,14 +119,14 @@ jobs:
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
         run: |
-          if [ -f "${RUNNER_TEMP}/ai-loop-engine/pnpm-lock.yaml" ]; then
+          if [ -f "${RUNNER_TEMP}/toheros-engine/pnpm-lock.yaml" ]; then
             npm install -g corepack@latest
             corepack enable
             corepack prepare "pnpm@10.11.0" --activate
-            cd "${RUNNER_TEMP}/ai-loop-engine"
-            pnpm --dir "${RUNNER_TEMP}/ai-loop-engine" install --frozen-lockfile --prod
-          elif [ -f "${RUNNER_TEMP}/ai-loop-engine/package-lock.json" ]; then
-            npm --prefix "${RUNNER_TEMP}/ai-loop-engine" ci --omit=dev --no-audit --no-fund
+            cd "${RUNNER_TEMP}/toheros-engine"
+            pnpm --dir "${RUNNER_TEMP}/toheros-engine" install --frozen-lockfile --prod
+          elif [ -f "${RUNNER_TEMP}/toheros-engine/package-lock.json" ]; then
+            npm --prefix "${RUNNER_TEMP}/toheros-engine" ci --omit=dev --no-audit --no-fund
           fi
 
       - name: Run Real-time Kanban Sync
@@ -138,8 +138,8 @@ jobs:
           STAGE_TRIGGER_LABEL: ${{ inputs.trigger-label }}
           STAGE_CONFIG_PATH: ${{ inputs.config-path }}
         run: |
-          if [ -x "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" ]; then
-            "${RUNNER_TEMP}/ai-loop-engine/node_modules/.bin/tsx" "${RUNNER_TEMP}/ai-loop-engine/src/stages/sync-kanban.ts"
+          if [ -x "${RUNNER_TEMP}/toheros-engine/node_modules/.bin/tsx" ]; then
+            "${RUNNER_TEMP}/toheros-engine/node_modules/.bin/tsx" "${RUNNER_TEMP}/toheros-engine/src/stages/sync-kanban.ts"
           else
-            node --experimental-strip-types "${RUNNER_TEMP}/ai-loop-engine/src/stages/sync-kanban.ts"
+            node --experimental-strip-types "${RUNNER_TEMP}/toheros-engine/src/stages/sync-kanban.ts"
           fi

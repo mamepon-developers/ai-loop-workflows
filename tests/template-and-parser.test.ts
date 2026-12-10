@@ -241,18 +241,18 @@ describe("template-engine & claude JSON parser", () => {
     assert.deepEqual(
       formatGitHubNoreplyIdentity({
         id: 12345678,
-        login: "example-ai-loop[bot]",
+        login: "example-toheros[bot]",
       }),
       {
-        name: "example-ai-loop[bot]",
-        email: "12345678+example-ai-loop[bot]@users.noreply.github.com",
+        name: "example-toheros[bot]",
+        email: "12345678+example-toheros[bot]@users.noreply.github.com",
       },
     );
     assert.deepEqual(
-      formatGitHubNoreplyIdentity({ login: "example-ai-loop[bot]" }),
+      formatGitHubNoreplyIdentity({ login: "example-toheros[bot]" }),
       {
-        name: "example-ai-loop[bot]",
-        email: "example-ai-loop[bot]@users.noreply.github.com",
+        name: "example-toheros[bot]",
+        email: "example-toheros[bot]@users.noreply.github.com",
       },
     );
   });
@@ -262,7 +262,7 @@ describe("template-engine & claude JSON parser", () => {
     const vars = { ISSUE_NUMBER: 72, BASE_BRANCH_NOTE: "note" };
 
     const withRepo = (fn: (root: string) => void) => {
-      const root = mkdtempSync(join(tmpdir(), "ai-loop-tpl-"));
+      const root = mkdtempSync(join(tmpdir(), "toheros-tpl-"));
       try {
         fn(root);
       } finally {
@@ -328,7 +328,7 @@ describe("template-engine & claude JSON parser", () => {
 
     it("warns and falls back for missing, absolute, or outside paths without throwing", () => {
       withRepo((root) => {
-        const outside = mkdtempSync(join(tmpdir(), "ai-loop-outside-"));
+        const outside = mkdtempSync(join(tmpdir(), "toheros-outside-"));
         try {
           writeFileSync(join(outside, "outside.md"), "OUTSIDE", "utf8");
           const expected = renderMarkdownTemplate(builtin, vars);

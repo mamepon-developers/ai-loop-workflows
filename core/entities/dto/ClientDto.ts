@@ -101,6 +101,11 @@ export interface ClientIssueDto {
   readonly isPullRequest?: boolean;
   readonly hasParent?: boolean;
   readonly subIssueCount?: number;
+  readonly author_association?: string | null;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
 }
 
 export interface ClientIssueEventDto {
@@ -184,6 +189,11 @@ export interface ClientEventIssueDto {
   readonly pull_request?: unknown;
   readonly parent_issue_url?: string | null;
   readonly sub_issues_summary?: { readonly total?: number };
+  readonly author_association?: string | null;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
   readonly labels?: ReadonlyArray<{ readonly name?: string } | string>;
 }
 

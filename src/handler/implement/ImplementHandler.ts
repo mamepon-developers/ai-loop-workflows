@@ -200,8 +200,8 @@ export class ImplementHandler implements IImplementHandler {
       )
         throw new Error("No code changes were produced by Claude Code.");
       const author = ctx.commitAuthor ?? {
-          name: "ai-loop-bot",
-          email: "ai-loop-bot@users.noreply.github.com",
+          name: "toheros-bot",
+          email: "toheros-bot@users.noreply.github.com",
         },
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`

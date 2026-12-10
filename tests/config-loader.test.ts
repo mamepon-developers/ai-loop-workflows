@@ -1,5 +1,6 @@
+import "reflect-metadata";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -8,6 +9,9 @@ import {
   DEFAULT_MAX_REVIEW_ITERATIONS,
   DEFAULT_OUTPUT_LANGUAGE,
 } from "../core/entities/constants/index.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   DEFAULT_CONFIG,
   formatLimitForPrompt,
@@ -21,9 +25,9 @@ import {
 } from "./helpers/di-policy-adapters.ts";
 
 function withTempConfig(content: string, fn: (path: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "ai-loop-config-"));
+  const dir = mkdtempSync(join(tmpdir(), "toheros-config-"));
   try {
-    const path = join(dir, "ai-loop.config.json");
+    const path = join(dir, "toheros.config.json");
     writeFileSync(path, content, "utf8");
     fn(path);
   } finally {
@@ -116,7 +120,7 @@ describe("loadRepoConfig", () => {
   });
 
   it("returns defaults for a missing path or empty string", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-config-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-config-"));
     try {
       const missing = join(dir, "does-not-exist.json");
       assert.deepEqual(loadRepoConfig(missing), normalizeConfig({}));
@@ -277,7 +281,7 @@ describe("normalizeConfig pullRequest", () => {
       pullRequest: {
         issue: {
           titleTemplate: "fix: {{ISSUE_TITLE}}",
-          bodyTemplatePath: "  .github/ai-loop/pr-body.md  ",
+          bodyTemplatePath: "  .github/toheros/pr-body.md  ",
         },
         projectIntegration: {
           titleTemplate: "Integrate #{{ISSUE_NUMBER}}",
@@ -291,7 +295,7 @@ describe("normalizeConfig pullRequest", () => {
     );
     assert.equal(
       config.pullRequest.issue.bodyTemplatePath,
-      ".github/ai-loop/pr-body.md",
+      ".github/toheros/pr-body.md",
     );
     assert.equal(
       config.pullRequest.projectIntegration.titleTemplate,
@@ -1052,5 +1056,125 @@ describe("normalizeConfig loop.discoverOnPush", () => {
       normalizeConfig({ loop: { discoverOnPush: false } }).loop.discoverOnPush,
       false,
     );
+  });
+});
+
+describe("設定ファイル既定パスのフォールバック", () => {
+  it("新パス・旧パス・両方無しの探索順が定数どおりである", async () => {
+    const c = await import("../core/entities/constants/index.ts");
+    assert.equal(c.DEFAULT_CONFIG_PATH, ".github/toheros.json");
+    assert.equal(c.LEGACY_CONFIG_PATH, ".github/ai-loop.config.json");
+    assert.deepEqual(
+      [...c.CONFIG_PATH_CANDIDATES],
+      [c.DEFAULT_CONFIG_PATH, c.PREVIOUS_CONFIG_PATH, c.LEGACY_CONFIG_PATH],
+    );
+  });
+
+  const withCwd = (
+    files: Record<string, string>,
+    fn: (load: () => string) => void,
+  ): void => {
+    const dir = mkdtempSync(join(tmpdir(), "toheros-cwd-"));
+    const prev = process.cwd();
+    try {
+      mkdirSync(join(dir, ".github"));
+      for (const [name, label] of Object.entries(files))
+        writeFileSync(
+          join(dir, ".github", name),
+          JSON.stringify({ aiLabel: label }),
+        );
+      process.chdir(dir);
+      const loader = createContainer({}).get<IWorkflowContextLoader>(
+        DI_TYPES.WorkflowContextLoader,
+      );
+      fn(() =>
+        (
+          loader as unknown as {
+            loadConfig(): { aiLabel: { getValue(): string } };
+          }
+        )
+          .loadConfig()
+          .aiLabel.getValue(),
+      );
+    } finally {
+      process.chdir(prev);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("新パスがあれば新旧両方あっても新パスを読む", () => {
+    withCwd({ "toheros.json": "NEW", "ai-loop.config.json": "OLD" }, (load) =>
+      assert.equal(load(), "NEW"),
+    );
+  });
+
+  it("新パスが無く旧パスのみある場合は旧パスを読む", () => {
+    withCwd({ "ai-loop.config.json": "OLD" }, (load) =>
+      assert.equal(load(), "OLD"),
+    );
+  });
+
+  it("両方無い場合は既定値を使う", () => {
+    withCwd({}, (load) => assert.equal(load(), "AI"));
+  });
+});
+
+describe("guardrails.gate3 normalization", () => {
+  const g3 = (gate3?: unknown, riskMatrix?: unknown) =>
+    normalizeConfig({
+      guardrails: { gate3, riskMatrix },
+    } as unknown as PartialAiLoopConfig).guardrails.gate3;
+  const onlyLowLow = {
+    Low: { Low: true, Medium: false, High: false },
+    Medium: { Low: false, Medium: false, High: false },
+    High: { Low: false, Medium: false, High: false },
+  };
+
+  it("gate3 未指定時は既定値（無効 / Low×Low のみ / 12 / 400）になる", () => {
+    assert.deepEqual(g3(), {
+      enabled: false,
+      riskMatrix: onlyLowLow,
+      maxChangedFiles: 12,
+      maxChangedLines: 400,
+    });
+  });
+
+  it("指定した値で上書きされ、riskMatrix は指定セルのみ上書きされる", () => {
+    const g = g3({
+      enabled: true,
+      riskMatrix: { Low: { Medium: true } },
+      maxChangedFiles: 5,
+      maxChangedLines: 100,
+    });
+    assert.equal(g.enabled, true);
+    assert.equal(g.maxChangedFiles, 5);
+    assert.equal(g.maxChangedLines, 100);
+    assert.deepEqual(g.riskMatrix, {
+      ...onlyLowLow,
+      Low: { Low: true, Medium: true, High: false },
+    });
+  });
+
+  it("不正値（文字列・負数・非オブジェクト）は既定値へフォールバックする", () => {
+    assert.deepEqual(g3("bad"), g3());
+    assert.deepEqual(g3([1]), g3());
+    const g = g3({
+      enabled: "yes",
+      riskMatrix: "x",
+      maxChangedFiles: "abc",
+      maxChangedLines: -1,
+    });
+    assert.deepEqual(g, g3());
+  });
+
+  it("0 は無制限（null）として扱われる", () => {
+    const g = g3({ maxChangedFiles: 0, maxChangedLines: 0 });
+    assert.equal(g.maxChangedFiles, null);
+    assert.equal(g.maxChangedLines, null);
+  });
+
+  it("既存の guardrails.riskMatrix の値に影響されない", () => {
+    const g = g3(undefined, { Medium: { Low: true }, Low: { High: true } });
+    assert.deepEqual(g.riskMatrix, onlyLowLow);
   });
 });

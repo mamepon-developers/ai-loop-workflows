@@ -45,6 +45,12 @@ export interface GuardrailsConfigDto {
     readonly maxChangedFiles: number | null;
     readonly maxChangedLines: number | null;
   };
+  readonly gate3: {
+    readonly enabled: boolean;
+    readonly riskMatrix: RiskMatrixDto;
+    readonly maxChangedFiles: number | null;
+    readonly maxChangedLines: number | null;
+  };
   readonly maxChangedFiles: number | null;
   readonly maxChangedLines: number | null;
   readonly maxReviewIterations: number;
@@ -94,7 +100,7 @@ export interface PullRequestTemplatesDto {
   readonly projectIntegration: PullRequestTemplateDto;
 }
 
-/** Fully-resolved `ai-loop.config.json` passed between layers. */
+/** Fully-resolved `toheros.json` passed between layers. */
 export interface AiLoopConfigDto {
   readonly aiLabel: LabelName;
   readonly language: string;

@@ -203,8 +203,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       headRef = pr.headBranch.getValue();
     try {
       const author = ctx.commitAuthor ?? {
-        name: "ai-loop-bot",
-        email: "ai-loop-bot@users.noreply.github.com",
+        name: "toheros-bot",
+        email: "toheros-bot@users.noreply.github.com",
       };
       this.shell.run(
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git fetch origin ${shellQuote(baseRef)} ${shellQuote(headRef)} && git checkout -B ${shellQuote(headRef)} ${shellQuote(`origin/${headRef}`)}`,

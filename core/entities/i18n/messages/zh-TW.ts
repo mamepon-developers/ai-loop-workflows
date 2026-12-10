@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const zhTWMessages: MessageCatalog = {
@@ -129,8 +130,8 @@ export const zhTWMessages: MessageCatalog = {
     `## 現有 PR #${pr} 的審查意見（從 Wait 恢復）\n延續現有 PR 分支繼續作業。請處理以下所有審查意見。\n\n${fb}\n\n### 目前的 PR 差異\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自主實作或品質關卡執行時發生問題${log}。`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2（PR #${pr} 的 CI 品質檢查）失敗 — 已移至 \`Wait\`**：需要人工審查與判斷。`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2（PR #${pr} 的 CI 品質檢查）失敗 — 已移至 \`Wait\`**：需要人工審查與判斷。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI 審查關卡：符合自動發布條件（依設定略過 Gate 2 差異與風險稽核）**\n\n已通過 CI 品質檢查，並為 PR #${pr} 附加 \`auto-release:eligible\`。`,
   gate2SkipAiHardViolationReason:

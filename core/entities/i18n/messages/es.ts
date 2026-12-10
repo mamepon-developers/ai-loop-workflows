@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const esMessages: MessageCatalog = {
@@ -137,8 +138,8 @@ export const esMessages: MessageCatalog = {
     `## Comentarios de revisión del PR existente #${pr} (reanudado desde Wait)\nSe continúa desde la rama del PR existente. Atiende todos los comentarios de revisión siguientes.\n\n${fb}\n\n### Diff actual del PR\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `Se produjo un problema durante la implementación autónoma o las puertas de calidad${log}.`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2 (comprobación de calidad de CI del PR #${pr}) falló — movido a \`Wait\`**: Se requieren revisión y decisión humanas.`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2 (comprobación de calidad de CI del PR #${pr}) falló — movido a \`Wait\`**: Se requieren revisión y decisión humanas.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **Puerta de revisión de IA: apto para Auto-Release (auditoría de diff y riesgo de Gate 2 omitida por configuración)**\n\nSe superaron las comprobaciones de calidad de CI y se añadió \`auto-release:eligible\` al PR #${pr}.`,
   gate2SkipAiHardViolationReason:

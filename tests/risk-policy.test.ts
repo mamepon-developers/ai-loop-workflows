@@ -311,8 +311,8 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
   });
 
   it("Review Revision Loop (Request changes -> InProgress -> InReview | Wait): formats feedback, enforces maxReviewIterations, and ignores bots", () => {
-    assert.equal(isBotLogin("example-ai-loop[bot]", "Bot"), true);
-    assert.equal(isBotLogin("example-ai-loop[bot]", "User"), true);
+    assert.equal(isBotLogin("example-toheros[bot]", "Bot"), true);
+    assert.equal(isBotLogin("example-toheros[bot]", "User"), true);
     assert.equal(isBotLogin("human-reviewer", "User"), false);
 
     // 1. Round 1 with both summary body and inline file/line comment -> shouldRevise: true
@@ -425,7 +425,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
           id: 201,
           state: "CHANGES_REQUESTED",
           body: "Automated check",
-          user: { login: "example-ai-loop[bot]", type: "Bot" },
+          user: { login: "example-toheros[bot]", type: "Bot" },
         },
       ],
       targetReviewId: 201,
@@ -715,7 +715,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
         id: 2,
         body: "⏸️ **人間の対応・判断が必要です（Status: `Wait` へ移動）**: 空文字の扱いを教えてください。",
         created_at: "2026-12-04T01:05:00Z",
-        user: { login: "example-ai-loop[bot]", type: "Bot" },
+        user: { login: "example-toheros[bot]", type: "Bot" },
       },
       {
         id: 3,
@@ -736,7 +736,7 @@ describe("risk-policy state machine rules (Ready -> Release + Wait escalation)",
     assert.ok(formatted.includes("エラー時は例外ではなく null"));
     assert.ok(formatted.includes("### コメント 2: @architect-user"));
     assert.ok(formatted.includes("空文字や空白のみの文字列も null"));
-    assert.equal(formatted.includes("example-ai-loop[bot]"), false);
+    assert.equal(formatted.includes("example-toheros[bot]"), false);
     assert.equal(formatted.includes("AI Review Gate"), false);
 
     // Truncation keeps the NEWEST human comment intact when maxTotalChars is tight

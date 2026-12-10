@@ -509,7 +509,7 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
       repo = new RepositorySlug("org/repo"),
       prNum = new PullRequestNumber(271);
 
-    await api.requestReviewers(repo, prNum, ["", "ai-loop[bot]"]);
+    await api.requestReviewers(repo, prNum, ["", "toheros[bot]"]);
     await api.requestReviewers(repo, prNum, [
       " alice ",
       "alice",

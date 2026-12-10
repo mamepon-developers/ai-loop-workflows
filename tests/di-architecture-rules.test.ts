@@ -191,7 +191,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
   });
 
   it("uses GITHUB_EVENT_PATH in WorkflowContextLoader to skip redundant Issue / PR / default_branch API calls", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-event-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-event-"));
     try {
       const eventPath = join(dir, "event.json");
       writeFileSync(

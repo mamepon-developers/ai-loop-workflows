@@ -161,8 +161,8 @@ export class RevisePrHandler implements IRevisePrHandler {
           "No code changes were produced to address the review feedback.",
         );
       const author = ctx.commitAuthor ?? {
-        name: "ai-loop-bot",
-        email: "ai-loop-bot@users.noreply.github.com",
+        name: "toheros-bot",
+        email: "toheros-bot@users.noreply.github.com",
       };
       this.shell.run(
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(`fix: address review feedback on #${prNum.getValue()} (round ${dec.iteration}/${dec.maxIterations})`)}`,
