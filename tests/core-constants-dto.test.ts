@@ -178,8 +178,5 @@ test("設定ファイルの既定パスは .github/toheros.config.json で、旧
     coreConstants.DEFAULT_CONFIG_PATH,
     ".github/toheros.config.json",
   );
-  assert.equal(
-    coreConstants.LEGACY_CONFIG_PATH,
-    ".github/ai-loop.config.json",
-  );
+  assert.equal(coreConstants.LEGACY_CONFIG_PATH, ".github/ai-loop.config.json");
 });
