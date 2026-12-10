@@ -131,7 +131,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   /**
    * PR を対象とするステージ（review-gate / revise-pr / approve-release）用に、
    * PR の head ではなく **ベースブランチ** 上の設定ファイルを読み込む。
-   * PR 自身が `.github/ai-loop.config.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
+   * PR 自身が `.github/toheros.config.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
    * 品質ゲートのコマンドを改変できないようにするため。取得できない場合は既定値（安全側）を使う。
    */
   private loadConfigFromBaseRef(baseRef: string): AiLoopConfigDto {
@@ -184,7 +184,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const slug = (this.env.GH_APP_SLUG ?? "").trim();
     return slug
       ? { name: `${slug}[bot]`, email: `${slug}[bot]@users.noreply.github.com` }
-      : { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" };
+      : { name: "toheros-bot", email: "toheros-bot@users.noreply.github.com" };
   }
   private toIssueDto(
     repo: RepositorySlug,

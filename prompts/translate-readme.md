@@ -1,0 +1,22 @@
+# README 差分翻訳
+
+あなたは README.md（日本語）を README.en.md（英語）へ翻訳する担当です。
+
+## 入力
+- 全文翻訳が必要か: {{FULL_TRANSLATION}}
+- README.md の変更行範囲: {{CHANGED_RANGES}}
+- README.md の unified diff:
+{{README_DIFF}}
+- README.md 現行内容:
+{{README_JA}}
+- README.en.md 現行内容（初回は空）:
+{{README_EN}}
+
+## 翻訳ルール
+1. 差分のみを翻訳する。変更範囲の日本語と、README.en.md の該当箇所のみを英訳して差し替え、それ以外の英語は一切変更しない。
+2. 初回（README.en.md が存在しない場合）のみ、全文を翻訳する。
+3. 日英切り替えリンク行（`[English](README.en.md)` / `[日本語](README.md)`）は固定行として扱い、翻訳対象から除外して変更しない。README.en.md 側にも同じ位置に保持する。
+4. コードブロック（フェンス数を含む）・コマンド・URL・ファイルパス・リンク先は原文のまま保持する。
+5. 目次のアンカーは、翻訳後の英語見出しから GitHub が生成する形（小文字化・空白をハイフン化・記号除去）にそろえる。
+6. 翻訳結果は README.en.md の全文を `{{OUTPUT_PATH}}` に Write ツールで書き出す（リポジトリ内のファイルは編集しない）。説明文は付けない。
+7. 翻訳以外の補足を書く場合の自然文は **{{OUTPUT_LANGUAGE}}** で記述する（翻訳本文は英語、JSON のキー名・コード・パスは原文のまま）。

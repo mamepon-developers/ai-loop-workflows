@@ -234,7 +234,7 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
       });
     assert.equal(
       cacheRes.success && cacheRes.data?.["pm-key"],
-      "ai-loop-pm-linux-npm-deadbeef",
+      "toheros-pm-linux-npm-deadbeef",
     );
     assert.equal(writtenOutputs.length, 1);
   });

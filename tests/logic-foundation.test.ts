@@ -150,7 +150,7 @@ describe("Logic foundation layer (DI + isolation + boundary tests)", () => {
     });
     assert.deepEqual(
       [out["pm-enabled"], out["pm-key"]],
-      ["true", "ai-loop-pm-linux-pnpm-abc123"],
+      ["true", "toheros-pm-linux-pnpm-abc123"],
     );
   });
 

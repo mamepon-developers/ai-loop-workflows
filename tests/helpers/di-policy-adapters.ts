@@ -499,7 +499,7 @@ export function isProjectIntegrationPrLinePending(
     if (
       !inFence &&
       !/^\s*>/.test(l) &&
-      l.trimEnd().endsWith("<!-- ai-loop:project-integration-pr -->")
+      l.trimEnd().endsWith("<!-- toheros:project-integration-pr -->")
     ) {
       found = true;
       if (l.trimEnd() === placeholder) pending = true;
