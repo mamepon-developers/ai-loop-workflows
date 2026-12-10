@@ -50,6 +50,16 @@
       "maxChangedFiles": 15,
       "maxChangedLines": 500
     },
+    "gate3": {
+      "enabled": false,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 12,
+      "maxChangedLines": 400
+    },
     "maxReviewIterations": 3,
     "autoRebaseOnConflict": true,
     "protectedGlobs": [

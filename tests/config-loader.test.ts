@@ -1118,3 +1118,63 @@ describe("設定ファイル既定パスのフォールバック", () => {
     withCwd({}, (load) => assert.equal(load(), "AI"));
   });
 });
+
+describe("guardrails.gate3 normalization", () => {
+  const g3 = (gate3?: unknown, riskMatrix?: unknown) =>
+    normalizeConfig({
+      guardrails: { gate3, riskMatrix },
+    } as unknown as PartialAiLoopConfig).guardrails.gate3;
+  const onlyLowLow = {
+    Low: { Low: true, Medium: false, High: false },
+    Medium: { Low: false, Medium: false, High: false },
+    High: { Low: false, Medium: false, High: false },
+  };
+
+  it("gate3 未指定時は既定値（無効 / Low×Low のみ / 12 / 400）になる", () => {
+    assert.deepEqual(g3(), {
+      enabled: false,
+      riskMatrix: onlyLowLow,
+      maxChangedFiles: 12,
+      maxChangedLines: 400,
+    });
+  });
+
+  it("指定した値で上書きされ、riskMatrix は指定セルのみ上書きされる", () => {
+    const g = g3({
+      enabled: true,
+      riskMatrix: { Low: { Medium: true } },
+      maxChangedFiles: 5,
+      maxChangedLines: 100,
+    });
+    assert.equal(g.enabled, true);
+    assert.equal(g.maxChangedFiles, 5);
+    assert.equal(g.maxChangedLines, 100);
+    assert.deepEqual(g.riskMatrix, {
+      ...onlyLowLow,
+      Low: { Low: true, Medium: true, High: false },
+    });
+  });
+
+  it("不正値（文字列・負数・非オブジェクト）は既定値へフォールバックする", () => {
+    assert.deepEqual(g3("bad"), g3());
+    assert.deepEqual(g3([1]), g3());
+    const g = g3({
+      enabled: "yes",
+      riskMatrix: "x",
+      maxChangedFiles: "abc",
+      maxChangedLines: -1,
+    });
+    assert.deepEqual(g, g3());
+  });
+
+  it("0 は無制限（null）として扱われる", () => {
+    const g = g3({ maxChangedFiles: 0, maxChangedLines: 0 });
+    assert.equal(g.maxChangedFiles, null);
+    assert.equal(g.maxChangedLines, null);
+  });
+
+  it("既存の guardrails.riskMatrix の値に影響されない", () => {
+    const g = g3(undefined, { Medium: { Low: true }, Low: { High: true } });
+    assert.deepEqual(g.riskMatrix, onlyLowLow);
+  });
+});

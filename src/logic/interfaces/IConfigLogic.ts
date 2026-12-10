@@ -28,7 +28,10 @@ export interface IConfigLogic {
   normalizeGuardrails(
     raw?: Readonly<Record<string, unknown>>,
   ): GuardrailsConfigDto;
-  normalizeRiskMatrix(raw?: Readonly<Record<string, unknown>>): RiskMatrixDto;
+  normalizeRiskMatrix(
+    raw?: Readonly<Record<string, unknown>>,
+    defaults?: RiskMatrixDto,
+  ): RiskMatrixDto;
   normalizeMaxReviewIterations(raw: unknown): number;
   /**
    * 統合キー `language` を `{{OUTPUT_LANGUAGE}}` 用の自然言語名へ正規化する。
