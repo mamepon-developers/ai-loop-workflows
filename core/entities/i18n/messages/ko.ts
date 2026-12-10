@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const koMessages: MessageCatalog = {
@@ -131,8 +132,8 @@ export const koMessages: MessageCatalog = {
     `## 기존 PR #${pr}에 대한 리뷰 피드백 (Wait에서 재개)\n기존 PR 브랜치에서 작업을 이어갑니다. 아래의 모든 리뷰 피드백을 반영해 주세요.\n\n${fb}\n\n### 현재 PR diff\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `자율 구현 또는 품질 게이트 중 문제가 발생했습니다${log}.`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2 (PR #${pr} CI 품질 검사) 실패 — \`Wait\`로 이동**: 사람의 검토와 판단이 필요합니다.`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2 (PR #${pr} CI 품질 검사) 실패 — \`Wait\`로 이동**: 사람의 검토와 판단이 필요합니다.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI 리뷰 게이트: 자동 릴리스 가능 (설정에 의해 Gate 2 diff·위험 감사 생략)**\n\nCI 품질 검사를 통과하여 PR #${pr}에 \`auto-release:eligible\`을 부착했습니다.`,
   gate2SkipAiHardViolationReason:

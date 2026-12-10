@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const deMessages: MessageCatalog = {
@@ -136,8 +137,8 @@ export const deMessages: MessageCatalog = {
     `## Review-Feedback zum bestehenden PR #${pr} (aus Wait wieder aufgenommen)\nDie Arbeit wird auf dem bestehenden PR-Branch fortgesetzt. Setzen Sie das gesamte untenstehende Review-Feedback um.\n\n${fb}\n\n### Aktueller PR-Diff\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `Bei der autonomen Implementierung oder den Quality Gates ist ein Problem aufgetreten${log}.`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2 (CI-Qualitätsprüfung für PR #${pr}) fehlgeschlagen — nach \`Wait\` verschoben**: Menschliche Prüfung und Entscheidung sind erforderlich.`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2 (CI-Qualitätsprüfung für PR #${pr}) fehlgeschlagen — nach \`Wait\` verschoben**: Menschliche Prüfung und Entscheidung sind erforderlich.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **KI-Review-Gate: Für Auto-Release geeignet (Gate-2-Diff- und Risikoprüfung per Konfiguration übersprungen)**\n\nCI-Qualitätsprüfungen bestanden und \`auto-release:eligible\` zu PR #${pr} hinzugefügt.`,
   gate2SkipAiHardViolationReason:
