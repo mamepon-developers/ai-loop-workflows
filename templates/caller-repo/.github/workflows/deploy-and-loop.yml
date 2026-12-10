@@ -43,10 +43,10 @@ jobs:
           echo "orchestrator-repo=${repo}" >> "${GITHUB_OUTPUT}"
   call-deploy-and-loop:
     needs: resolve-config
-    uses: mamepon-developers/toheros/.github/workflows/reusable-deploy-and-loop.yml@v1.1.0
+    uses: mamepon-developers/toheros/.github/workflows/reusable-deploy-and-loop.yml@v1.2.0
     with:
       orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
-      orchestrator-ref: "v1.1.0"
+      orchestrator-ref: "v1.2.0"
       discover-only: ${{ inputs.discover_only || false }}
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
