@@ -16,6 +16,7 @@ import {
 } from "../../../core/entities/errors/index.ts";
 import {
   type IShellExecutor,
+  neutralizeCodeFences,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
@@ -237,11 +238,13 @@ export class ImplementHandler implements IImplementHandler {
             HUMAN_COMMENTS: humanComments,
             CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
-            IMPLEMENTED_DIFF: this.shell
-              .capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, {
-                cwd: ctx.cwd,
-              })
-              .slice(0, 35_000),
+            IMPLEMENTED_DIFF: neutralizeCodeFences(
+              this.shell
+                .capture(`git diff ${shellQuote(`origin/${baseVal}...HEAD`)}`, {
+                  cwd: ctx.cwd,
+                })
+                .slice(0, 35_000),
+            ),
             OUTPUT_LANGUAGE: config.language,
           },
         });
@@ -320,9 +323,11 @@ export class ImplementHandler implements IImplementHandler {
                   body: c.body,
                 })),
               ),
-              REVISION_DIFF: this.shell
-                .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
-                .slice(0, 35_000),
+              REVISION_DIFF: neutralizeCodeFences(
+                this.shell
+                  .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
+                  .slice(0, 35_000),
+              ),
               OUTPUT_LANGUAGE: config.language,
             },
           })

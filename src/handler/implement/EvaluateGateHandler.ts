@@ -8,7 +8,10 @@ import {
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
-import { shellQuote } from "../../../core/entities/utility/index.ts";
+import {
+  neutralizeCodeFences,
+  shellQuote,
+} from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
@@ -163,7 +166,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
               locale,
             ),
             GUARDRAIL_REPORT_JSON: JSON.stringify(guardrailResult, null, 2),
-            PR_DIFF: rawDiff.slice(0, 35_000),
+            PR_DIFF: neutralizeCodeFences(rawDiff.slice(0, 35_000)),
             OUTPUT_LANGUAGE: config.language,
           },
         });

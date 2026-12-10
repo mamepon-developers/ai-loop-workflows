@@ -36,3 +36,4 @@ export {
   warnRestoredGitPaths,
   withPrivateTempFiles,
 } from "./UntrustedExecution.ts";
+export { neutralizeCodeFences } from "./UntrustedText.ts";

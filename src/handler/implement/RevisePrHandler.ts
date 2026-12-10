@@ -15,6 +15,7 @@ import {
 } from "../../../core/entities/errors/index.ts";
 import {
   type IShellExecutor,
+  neutralizeCodeFences,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
@@ -137,11 +138,13 @@ export class RevisePrHandler implements IRevisePrHandler {
           ITERATION: dec.iteration,
           MAX_ITERATIONS: dec.maxIterations,
           REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown,
-          CURRENT_PR_DIFF: this.shell
-            .capture(`git diff ${shellQuote(`origin/${baseRef}...HEAD`)}`, {
-              cwd: ctx.cwd,
-            })
-            .slice(0, 35_000),
+          CURRENT_PR_DIFF: neutralizeCodeFences(
+            this.shell
+              .capture(`git diff ${shellQuote(`origin/${baseRef}...HEAD`)}`, {
+                cwd: ctx.cwd,
+              })
+              .slice(0, 35_000),
+          ),
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
           CMD_LINT: config.commands.lint,
           CMD_TYPECHECK: config.commands.typecheck,
@@ -233,9 +236,11 @@ export class RevisePrHandler implements IRevisePrHandler {
                 body: c.body,
               })),
             ),
-            REVISION_DIFF: this.shell
-              .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
-              .slice(0, 35_000),
+            REVISION_DIFF: neutralizeCodeFences(
+              this.shell
+                .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
+                .slice(0, 35_000),
+            ),
             OUTPUT_LANGUAGE: config.language,
           },
         })
