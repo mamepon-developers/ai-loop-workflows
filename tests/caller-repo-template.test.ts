@@ -260,9 +260,21 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
       );
       assert.match(
         starterContent,
-        /orchestrator-repo:\s+mamepon-developers\/toheros\s*$/m,
-        `${file} should set orchestrator-repo to mamepon-developers/toheros`,
+        /orchestrator-repo:\s+\$\{\{ needs\.resolve-config\.outputs\.orchestrator-repo \}\}/,
+        `${file} should read orchestrator-repo from the config via resolve-config`,
       );
+      assert.match(starterContent, /needs:\s+resolve-config/);
+      assert.ok(!starterContent.includes("vars.ORCHESTRATOR_REPO"));
+      for (const configPath of [
+        join(REPO_ROOT, ".github", "toheros.config.json"),
+        join(CALLER_GITHUB_DIR, "toheros.config.json"),
+      ]) {
+        assert.equal(
+          JSON.parse(readFileSync(configPath, "utf8")).orchestratorRepo,
+          "mamepon-developers/toheros",
+          `${configPath} should declare orchestratorRepo`,
+        );
+      }
       assert.equal(
         starterContent.includes(legacyRepoName),
         false,
