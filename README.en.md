@@ -1057,12 +1057,6 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
   },
 
   "guardrails": {
-    // object — the risk table. For each Impact (row) × Severity (column), true: the AI may run / false: go to Wait (partial specification is allowed)
-    "riskMatrix": {
-      "Low": { "Low": true, "Medium": true, "High": false },
-      "Medium": { "Low": true, "Medium": false, "High": false },
-      "High": { "Low": false, "Medium": false, "High": false }
-    },
     // Check 1 (the risk table check before implementation starts)
     "gate1": {
       "enabled": true,            // boolean (default: true) — whether to use Check 1

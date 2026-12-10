@@ -1095,12 +1095,6 @@ gh secret list   --repo "$TARGET_REPO"
   },
 
   "guardrails": {
-    // object — リスク表。Impact（行）× Severity（列）ごとに true: AI 実行可 / false: Wait へ（一部だけの指定も可）
-    "riskMatrix": {
-      "Low": { "Low": true, "Medium": true, "High": false },
-      "Medium": { "Low": true, "Medium": false, "High": false },
-      "High": { "Low": false, "Medium": false, "High": false }
-    },
     // チェック①（実装開始前のリスク表チェック）
     "gate1": {
       "enabled": true,            // boolean (default: true) — チェック①を使うか
