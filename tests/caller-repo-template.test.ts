@@ -23,7 +23,6 @@ function readRepoFile(...segments: string[]): string {
 
 describe("templates/caller-repo starter toheros.json", () => {
   const raw = readRepoFile(CALLER_GITHUB_DIR, "toheros.json");
-
   it("is valid JSON and contains branches / pullRequest settings", () => {
     const parsed = JSON.parse(raw) as PartialAiLoopConfig;
     assert.ok(parsed.branches, "branches should be present");

@@ -17,8 +17,8 @@ import {
 
 const existsOnly =
   (...files: string[]) =>
-  (path: string) =>
-    files.includes(path);
+    (path: string) =>
+      files.includes(path);
 
 describe("resolvePackageManagerCache", () => {
   it("enables pnpm cache when pnpm-lock.yaml exists", () => {
@@ -202,7 +202,7 @@ describe("resolve-cache workflow helpers & stage", () => {
 
   it("resolve-cache.ts enables cache with lockfile and skips cleanly without lockfile", () => {
     const script = resolve("src/stages/resolve-cache.ts");
-    const tmp = mkdtempSync(join(tmpdir(), "ai-loop-cache-test-"));
+    const tmp = mkdtempSync(join(tmpdir(), "toheros-cache-test-"));
     try {
       const tsxBin = resolve("node_modules/.bin/tsx");
       const outNoLock = join(tmp, "out1.txt");
@@ -222,7 +222,7 @@ describe("resolve-cache workflow helpers & stage", () => {
       });
       const text2 = readFileSync(outWithLock, "utf8");
       assert.match(text2, /pm-enabled=true/);
-      assert.match(text2, /pm-key=ai-loop-pm-\w+-pnpm-[0-9a-f]{64}/);
+      assert.match(text2, /pm-key=toheros-pm-\w+-pnpm-[0-9a-f]{64}/);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

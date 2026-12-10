@@ -78,7 +78,13 @@ describe("スターター設定と README の統合キー記載", () => {
   it("スターター設定は language: ja のみを持ち locale キーを持たない", () => {
     const parsed = configLogic.parseConfigJson(
       readFileSync(
-        join(ROOT, "templates", "caller-repo", ".github", "toheros.json"),
+        join(
+          ROOT,
+          "templates",
+          "caller-repo",
+          ".github",
+          "toheros.json",
+        ),
         "utf8",
       ),
       "caller-repo config",

@@ -131,8 +131,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const p = this.configPathCandidates().find((c) => existsSync(c));
     return p
       ? this.configLogic.normalizeConfig(
-          this.configLogic.parseConfigJson(readFileSync(p, "utf8"), p),
-        )
+        this.configLogic.parseConfigJson(readFileSync(p, "utf8"), p),
+      )
       : this.configLogic.normalizeConfig({});
   }
   /**
@@ -195,7 +195,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const slug = (this.env.GH_APP_SLUG ?? "").trim();
     return slug
       ? { name: `${slug}[bot]`, email: `${slug}[bot]@users.noreply.github.com` }
-      : { name: "ai-loop-bot", email: "ai-loop-bot@users.noreply.github.com" };
+      : { name: "toheros-bot", email: "toheros-bot@users.noreply.github.com" };
   }
   private toIssueDto(
     repo: RepositorySlug,
@@ -391,7 +391,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const h = await this.fetchHierarchy(repo, childNum);
     if (!h.parent) return null;
     const defBranch =
-        defaultBranch ?? (await this.resolveDefaultBranch(repo, ev)),
+      defaultBranch ?? (await this.resolveDefaultBranch(repo, ev)),
       intBranch = this.branchLogic.expandPattern(
         config.branches.projectBase,
         h.parent.issueNumber,
@@ -399,14 +399,14 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       exists = await this.fetchBranchExists(repo, intBranch);
     const existingPr = exists
       ? await this.prApi
-          .findOpenByHead(repo, intBranch, defBranch)
-          .catch(() => null)
+        .findOpenByHead(repo, intBranch, defBranch)
+        .catch(() => null)
       : null;
     const parentLabels = h.parent.labels.map((l) => l.getValue()),
       parentEvents = needsEventsForDisambiguation(parentLabels)
         ? await this.fetchIssueEvents(repo, h.parent.issueNumber).catch(
-            () => [],
-          )
+          () => [],
+        )
         : [];
     return {
       repository: repo,
@@ -436,8 +436,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const lockfileHash =
       dec.cacheDependencyPath && existsSync(dec.cacheDependencyPath)
         ? createHash("sha256")
-            .update(readFileSync(dec.cacheDependencyPath))
-            .digest("hex")
+          .update(readFileSync(dec.cacheDependencyPath))
+          .digest("hex")
         : undefined;
     let npmCacheDir: string | undefined;
     if (dec.cache === "npm") {
@@ -552,16 +552,16 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       const issue =
         freshEvents.length > 0
           ? this.toIssueDto(
-              repo,
-              {
-                number: fresh.raw.issueNumber.getValue(),
-                title: fresh.raw.title,
-                body: fresh.raw.body,
-                state: fresh.raw.state,
-                labels: names,
-              },
-              freshEvents,
-            )
+            repo,
+            {
+              number: fresh.raw.issueNumber.getValue(),
+              title: fresh.raw.title,
+              body: fresh.raw.body,
+              state: fresh.raw.state,
+              labels: names,
+            },
+            freshEvents,
+          )
           : fresh.dto;
       return {
         issue,
@@ -599,19 +599,19 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       !fromEvent || raw.hasParent ? await this.fetchHierarchy(repo, num) : null;
     const parentEvents =
       h?.parent &&
-      needsEventsForDisambiguation(h.parent.labels.map((l) => l.getValue()))
+        needsEventsForDisambiguation(h.parent.labels.map((l) => l.getValue()))
         ? await this.fetchIssueEvents(repo, h.parent.issueNumber).catch(
-            () => [],
-          )
+          () => [],
+        )
         : undefined;
     const projectBranchExists = h?.parent
       ? await this.fetchBranchExists(
-          repo,
-          this.branchLogic.expandPattern(
-            config.branches.projectBase,
-            h.parent.issueNumber,
-          ),
-        )
+        repo,
+        this.branchLogic.expandPattern(
+          config.branches.projectBase,
+          h.parent.issueNumber,
+        ),
+      )
       : false;
     const detectReviewResume: NonNullable<
       ImplementContextDto["detectReviewResume"]
@@ -680,8 +680,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     linkedIssueComments: IssueCommentInputDto[];
   }> {
     const prNum = new PullRequestNumber(
-        Number(this.env.STAGE_PR_NUMBER || ev?.pull_request?.number),
-      ),
+      Number(this.env.STAGE_PR_NUMBER || ev?.pull_request?.number),
+    ),
       evPr =
         ev?.pull_request && ev.pull_request.number === prNum.getValue()
           ? ev.pull_request
@@ -692,21 +692,21 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           (evPr.mergeable !== null && evPr.mergeable !== undefined));
     const raw: ClientPullRequestDto = canUseEventPr
       ? {
-          pullRequestNumber: prNum,
-          state: toState(evPr.state),
-          title: evPr.title ?? "",
-          body: evPr.body ?? "",
-          headBranch: new BranchName(evPr.head.ref),
-          baseBranch: new BranchName(evPr.base.ref),
-          labels: extractNames(evPr.labels),
-          mergeable: evPr.mergeable ?? null,
-          mergeableState: evPr.mergeable_state ?? null,
-        }
+        pullRequestNumber: prNum,
+        state: toState(evPr.state),
+        title: evPr.title ?? "",
+        body: evPr.body ?? "",
+        headBranch: new BranchName(evPr.head.ref),
+        baseBranch: new BranchName(evPr.base.ref),
+        labels: extractNames(evPr.labels),
+        mergeable: evPr.mergeable ?? null,
+        mergeableState: evPr.mergeable_state ?? null,
+      }
       : await this.prApi.get(repo, prNum);
     const linkedNum = this.prMergeLogic.extractLinkedIssueNumber(
-        raw.body,
-        issueKeyPrefix,
-      ),
+      raw.body,
+      issueKeyPrefix,
+    ),
       pr: PullRequestContextDto = {
         repository: repo,
         pullRequestNumber: prNum,
@@ -802,12 +802,12 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       loadParentAdvanceContext: () =>
         b.linkedIssue
           ? this.buildParentAdvanceContext(
-              repo,
-              config,
-              b.linkedIssue.issueNumber,
-              defaultBranch,
-              ev,
-            )
+            repo,
+            config,
+            b.linkedIssue.issueNumber,
+            defaultBranch,
+            ev,
+          )
           : Promise.resolve(null),
     };
   }
@@ -827,8 +827,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       let nums = relRaw.map((i) => i.issueNumber);
       if (nums.length === 0) {
         const commitMsg =
-            ev?.head_commit?.message ||
-            this.shell.capture("git log -1 --pretty=%B"),
+          ev?.head_commit?.message ||
+          this.shell.capture("git log -1 --pretty=%B"),
           m = commitMsg.match(
             config.issueKeyPrefix
               ? new RegExp(`\\b${config.issueKeyPrefix}-(\\d+)\\b`, "i")
