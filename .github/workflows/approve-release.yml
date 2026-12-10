@@ -23,11 +23,10 @@ jobs:
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association) &&
       github.event.review.state == 'approved' &&
       (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
-    # private fork を使う場合は uses: と orchestrator-repo（vars.ORCHESTRATOR_REPO）を置換する。手順は README「プライベート運用（orchestrator-repo と uses: の置換）」を参照。
     uses: mamepon-developers/toheros/.github/workflows/reusable-approve-release.yml@v1.0.0
     with:
       pr-number: ${{ github.event.pull_request.number }}
-      orchestrator-repo: ${{ vars.ORCHESTRATOR_REPO || 'mamepon-developers/toheros' }}
+      orchestrator-repo: mamepon-developers/toheros
       orchestrator-ref: "v1.0.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}

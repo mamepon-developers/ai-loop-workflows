@@ -16,11 +16,10 @@ jobs:
     # AI ラベル付き PR（カスタムブランチ名を含む）または既定の ai/issue-* ブランチの PR が対象。
     # AI ラベルのない Project 統合 PR は対象外（人間がレビュー・マージ）。
     if: contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.head_ref, 'ai/issue-')
-    # private fork を使う場合は uses: と orchestrator-repo（vars.ORCHESTRATOR_REPO）を置換する。手順は README「プライベート運用（orchestrator-repo と uses: の置換）」を参照。
     uses: mamepon-developers/toheros/.github/workflows/reusable-review-gate.yml@v1.0.0
     with:
       pr-number: ${{ github.event.pull_request.number }}
-      orchestrator-repo: ${{ vars.ORCHESTRATOR_REPO || 'mamepon-developers/toheros' }}
+      orchestrator-repo: mamepon-developers/toheros
       orchestrator-ref: "v1.0.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
