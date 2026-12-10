@@ -63,6 +63,21 @@ export class GitWorkspace implements IGitWorkspace {
       .filter(Boolean);
   }
 
+  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
+    return this.shell.capture(
+      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
+      { cwd: options?.cwd },
+    );
+  }
+
+  conflictedFiles(options?: GitWorkspaceOptions): string[] {
+    return this.shell
+      .capture("git diff --name-only --diff-filter=U", { cwd: options?.cwd })
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+  }
+
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean {
     return (
       this.shell

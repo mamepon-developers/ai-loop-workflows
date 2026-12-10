@@ -48,6 +48,7 @@ import type {
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
 
 describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAndDiscover)", () => {
   it("keeps src/handler/ free of concrete implement/* imports across layers", () => {
@@ -168,6 +169,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       [DI_TYPES.ImplementHandler, ImplementHandler],
       [DI_TYPES.RevisePrHandler, RevisePrHandler],
       [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
+      [DI_TYPES.GitWorkspace, GitWorkspace],
       [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
     ] as const)
       c.bind(t)

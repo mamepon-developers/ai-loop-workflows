@@ -95,3 +95,18 @@ describe("GitWorkspace", () => {
     for (const m of ["commit", "push", "rebase"]) assert.equal(m in ws, false);
   });
 });
+
+describe("GitWorkspace (PromoteRelease 用)", () => {
+  it("numstatAgainst / conflictedFiles が置換前と同一のコマンドを発行する", () => {
+    const { ws, captures } = fake({
+      "git diff --numstat 'origin/main...HEAD'": "1\t2\ta.ts\n",
+      "git diff --name-only --diff-filter=U": "a.ts\n b.ts \n\n",
+    });
+    assert.equal(ws.numstatAgainst("main"), "1\t2\ta.ts\n");
+    assert.deepEqual(ws.conflictedFiles(), ["a.ts", "b.ts"]);
+    assert.deepEqual(captures, [
+      "git diff --numstat 'origin/main...HEAD'",
+      "git diff --name-only --diff-filter=U",
+    ]);
+  });
+});
