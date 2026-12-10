@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { inject, injectable, optional } from "inversify";
 import {
   AI_BACKLOG_ISSUES_QUERY_LIMIT,
-  DEFAULT_CONFIG_PATH,
+  CONFIG_PATH_CANDIDATES,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
@@ -121,7 +121,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     this.env = env ?? {};
   }
   private loadConfig(): AiLoopConfigDto {
-    const p = this.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH;
+    const explicit = this.env.STAGE_CONFIG_PATH;
+    const p = explicit
+      ? explicit
+      : (CONFIG_PATH_CANDIDATES.find((c) => existsSync(c)) ??
+        CONFIG_PATH_CANDIDATES[0]);
     return existsSync(p)
       ? this.configLogic.normalizeConfig(
           this.configLogic.parseConfigJson(readFileSync(p, "utf8"), p),
@@ -131,27 +135,33 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   /**
    * PR を対象とするステージ（review-gate / revise-pr / approve-release）用に、
    * PR の head ではなく **ベースブランチ** 上の設定ファイルを読み込む。
-   * PR 自身が `.github/toheros.config.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
-   * 品質ゲートのコマンドを改変できないようにするため。取得できない場合は既定値（安全側）を使う。
+   * PR 自身が `.github/toheros.json` を書き換えてガードレール（protectedGlobs・riskMatrix 等）や
+   * 品質ゲートのコマンドを改変できないようにするため。新パスが取得できない場合のみ旧パスを試し、
+   * どれも取得できない場合は既定値（安全側）を使う。
    */
   private loadConfigFromBaseRef(baseRef: string): AiLoopConfigDto {
-    const p = (this.env.STAGE_CONFIG_PATH || DEFAULT_CONFIG_PATH).replace(
-      /^\.\//,
-      "",
-    );
-    try {
-      const raw = this.shell.capture(
-        `git fetch --no-tags --quiet origin ${shellQuote(baseRef)} && git show ${shellQuote(`FETCH_HEAD:${p}`)}`,
-      );
-      return this.configLogic.normalizeConfig(
-        this.configLogic.parseConfigJson(raw, `${baseRef}:${p}`),
-      );
-    } catch (err) {
-      console.warn(
-        `[config] Could not load ${p} from base branch "${baseRef}" (${err instanceof Error ? err.message : String(err)}); falling back to default configuration.`,
-      );
-      return this.configLogic.normalizeConfig({});
+    const candidates = (
+      this.env.STAGE_CONFIG_PATH
+        ? [this.env.STAGE_CONFIG_PATH]
+        : CONFIG_PATH_CANDIDATES
+    ).map((c) => c.replace(/^\.\//, ""));
+    let lastErr: unknown;
+    for (const p of candidates) {
+      try {
+        const raw = this.shell.capture(
+          `git fetch --no-tags --quiet origin ${shellQuote(baseRef)} && git show ${shellQuote(`FETCH_HEAD:${p}`)}`,
+        );
+        return this.configLogic.normalizeConfig(
+          this.configLogic.parseConfigJson(raw, `${baseRef}:${p}`),
+        );
+      } catch (err) {
+        lastErr = err;
+      }
     }
+    console.warn(
+      `[config] Could not load ${candidates.join(" / ")} from base branch "${baseRef}" (${lastErr instanceof Error ? lastErr.message : String(lastErr)}); falling back to default configuration.`,
+    );
+    return this.configLogic.normalizeConfig({});
   }
   /** PR のベースブランチ名を解決する（イベントペイロード優先、無ければ API で取得）。 */
   private async resolvePrBaseRef(
