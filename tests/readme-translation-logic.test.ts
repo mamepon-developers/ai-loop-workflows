@@ -36,4 +36,34 @@ describe("ReadmeTranslationLogic", () => {
     assert.equal(r.fullTranslation, true);
     assert.deepEqual(r.ranges, []);
   });
+
+  describe("validateTranslation", () => {
+    const fence = "```";
+    const src = `[English](README.en.md) | [日本語](README.md)\n\n${fence}bash\npnpm test\n${fence}\n\nhttps://example.com/a\n`;
+    it("正常な翻訳結果は成功する", () => {
+      const dst = `[English](README.en.md) | [日本語](README.md)\n\n${fence}bash\npnpm test\n${fence}\n\nSee https://example.com/a\n`;
+      assert.deepEqual(logic.validateTranslation(src, dst), {
+        ok: true,
+        errors: [],
+      });
+    });
+    it("切り替えリンク行の欠落を検出する", () => {
+      const dst = `${fence}bash\npnpm test\n${fence}\nhttps://example.com/a\n`;
+      const r = logic.validateTranslation(src, dst);
+      assert.equal(r.ok, false);
+      assert.equal(r.errors.length, 2);
+    });
+    it("フェンス数の不一致を検出する", () => {
+      const dst = `[English](README.en.md) | [日本語](README.md)\n${fence}bash\npnpm test\nhttps://example.com/a\n`;
+      const r = logic.validateTranslation(src, dst);
+      assert.equal(r.ok, false);
+      assert.match(r.errors[0] ?? "", /フェンス数/);
+    });
+    it("URL の欠落を検出する", () => {
+      const dst = `[English](README.en.md) | [日本語](README.md)\n${fence}bash\npnpm test\n${fence}\n`;
+      const r = logic.validateTranslation(src, dst);
+      assert.equal(r.ok, false);
+      assert.match(r.errors[0] ?? "", /URL/);
+    });
+  });
 });

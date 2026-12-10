@@ -12,9 +12,19 @@ export interface ReadmeChangedRanges {
   readonly fullTranslation: boolean;
 }
 
+export interface ReadmeTranslationValidation {
+  readonly ok: boolean;
+  readonly errors: readonly string[];
+}
+
 export interface IReadmeTranslationLogic {
   extractChangedRanges(
     unifiedDiff: string,
     englishReadmeExists: boolean,
   ): ReadmeChangedRanges;
+  /** 翻訳結果が切り替えリンク行・コードフェンス数・URL を保持しているか検証する */
+  validateTranslation(
+    source: string,
+    translated: string,
+  ): ReadmeTranslationValidation;
 }
