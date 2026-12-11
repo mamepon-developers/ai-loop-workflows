@@ -114,7 +114,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           { cwd: ctx.cwd },
         );
     }
-    if (config.guardrails.gate2.enabled === false) {
+    if (config.guardrails.gate2.enabled.getValue() === false) {
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, true);
       if (linkedIssue) {
         await this.kanbanPresenter.syncIssueLabels({
@@ -142,8 +142,8 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     // 決定論的に判定が確定する場合（ハード違反で Wait 確定 / AI 判定項目がすべて無効）は Claude 呼び出しを省略する
     const hardViolation = guardrailResult.passed.getValue() === false,
       aiChecksDisabled =
-        config.guardrails.gate2.checkRiskMatrix === false &&
-        config.guardrails.gate2.checkSpecAlignment === false,
+        config.guardrails.gate2.checkRiskMatrix.getValue() === false &&
+        config.guardrails.gate2.checkSpecAlignment.getValue() === false,
       skipAiJudge = hardViolation || aiChecksDisabled;
     const aiJudge = skipAiJudge
       ? null

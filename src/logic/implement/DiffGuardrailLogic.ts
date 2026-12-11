@@ -6,12 +6,25 @@ import {
   DEFAULT_PROTECTED_GLOBS,
 } from "../../../core/entities/constants/index.ts";
 import type { GuardrailEvaluationDto } from "../../../core/entities/dto/index.ts";
-import { CountVo, FlagVo, TextVo } from "../../../core/entities/vo/index.ts";
+import {
+  CountVo,
+  FlagVo,
+  PositiveIntVo,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 import type {
   DiffFileStatDto,
+  DiffGuardrailLimitInput,
   EvaluateDiffGuardrailsInputDto,
   IDiffGuardrailLogic,
 } from "../interfaces/IDiffGuardrailLogic.ts";
+
+const unwrapLimit = (
+  v: DiffGuardrailLimitInput | undefined,
+): number | null | undefined => (v instanceof PositiveIntVo ? v.getValue() : v);
+
+const unwrapGlob = (g: TextVo | string): string =>
+  g instanceof TextVo ? g.getValue() : g;
 
 function resolveRenamedPath(path: string): string {
   const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(path);
@@ -69,7 +82,7 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
 
   matchesAnyGlob(
     filePath: string,
-    globs: readonly string[],
+    globs: readonly (TextVo | string)[],
   ): readonly string[] {
     const stack: string[] = [];
     for (const seg of filePath.replace(/\\/g, "/").split("/")) {
@@ -78,9 +91,9 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
       else stack.push(seg);
     }
     const clean = stack.join("/").toLowerCase();
-    return globs.filter((g) =>
-      new RegExp(this.globToRegExp(g).source, "i").test(clean),
-    );
+    return globs
+      .map(unwrapGlob)
+      .filter((g) => new RegExp(this.globToRegExp(g).source, "i").test(clean));
   }
 
   parseNumstat(numstatOutput: string): readonly DiffFileStatDto[] {
@@ -143,23 +156,27 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
     rawDiffOutput = "",
     guardrails = {},
   }: EvaluateDiffGuardrailsInputDto): GuardrailEvaluationDto {
-    const maxFiles =
-      guardrails.gate2?.maxChangedFiles !== undefined
-        ? guardrails.gate2.maxChangedFiles
-        : guardrails.maxChangedFiles !== undefined
-          ? guardrails.maxChangedFiles
-          : DEFAULT_MAX_CHANGED_FILES;
-    const maxLines =
-      guardrails.gate2?.maxChangedLines !== undefined
-        ? guardrails.gate2.maxChangedLines
-        : guardrails.maxChangedLines !== undefined
-          ? guardrails.maxChangedLines
-          : DEFAULT_MAX_CHANGED_LINES;
+    const g2Files = unwrapLimit(guardrails.gate2?.maxChangedFiles),
+      topFiles = unwrapLimit(guardrails.maxChangedFiles),
+      maxFiles =
+        g2Files !== undefined
+          ? g2Files
+          : topFiles !== undefined
+            ? topFiles
+            : DEFAULT_MAX_CHANGED_FILES;
+    const g2Lines = unwrapLimit(guardrails.gate2?.maxChangedLines),
+      topLines = unwrapLimit(guardrails.maxChangedLines),
+      maxLines =
+        g2Lines !== undefined
+          ? g2Lines
+          : topLines !== undefined
+            ? topLines
+            : DEFAULT_MAX_CHANGED_LINES;
     // 設定ファイル自体は protectedGlobs の設定内容に関わらず常に保護する
     // （PR が自分でガードレール・品質ゲートコマンドを緩和できないようにするため）。
     const globs = [
       ...(Array.isArray(guardrails.protectedGlobs)
-        ? guardrails.protectedGlobs
+        ? guardrails.protectedGlobs.map(unwrapGlob)
         : DEFAULT_PROTECTED_GLOBS),
       ...CONFIG_PATH_CANDIDATES,
     ];
@@ -195,7 +212,11 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
           `Protected path modified: \`${oldPath}\` (renamed to \`${f.filePath}\`, matched: ${om.join(", ")})`,
         );
     });
-    if ((guardrails.forbidTestDeletion ?? true) && rawDiffOutput)
+    const forbidDeletion =
+      guardrails.forbidTestDeletion instanceof FlagVo
+        ? guardrails.forbidTestDeletion.getValue()
+        : (guardrails.forbidTestDeletion ?? true);
+    if (forbidDeletion && rawDiffOutput)
       violations.push(...this.detectTestDeletions(rawDiffOutput));
     return {
       passed: new FlagVo(violations.length === 0),

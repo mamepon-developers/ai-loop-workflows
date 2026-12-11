@@ -7,15 +7,17 @@ import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchPatternsVo,
   DisplayLocale,
+  GuardrailsPlain,
   PullRequestTemplatesVo,
   RepoCommandsPlain,
+  RiskMatrixPlain,
 } from "../../../core/entities/vo/index.ts";
 
 export interface PromptRepoConfigDto {
   readonly aiLabel: string;
   readonly language: string;
   readonly commands: RepoCommandsPlain;
-  readonly guardrails: GuardrailsConfigDto;
+  readonly guardrails: GuardrailsPlain;
   readonly loop: {
     readonly focusAreas: readonly string[];
   };
@@ -32,7 +34,7 @@ export interface IConfigLogic {
   ): GuardrailsConfigDto;
   normalizeRiskMatrix(
     raw?: Readonly<Record<string, unknown>>,
-    defaults?: RiskMatrixDto,
+    defaults?: RiskMatrixDto | RiskMatrixPlain,
   ): RiskMatrixDto;
   normalizeMaxReviewIterations(raw: unknown): number;
   /**

@@ -45,9 +45,9 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     });
     assert.deepEqual(
       [
-        clamped.gate1.maxChangedLines,
-        clamped.gate2.maxChangedLines,
-        clamped.maxChangedLines,
+        clamped.gate1.maxChangedLines?.getValue() ?? null,
+        clamped.gate2.maxChangedLines?.getValue() ?? null,
+        clamped.maxChangedLines?.getValue() ?? null,
       ],
       [450, 450, 450],
     );
@@ -56,7 +56,10 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       gate2: { maxChangedLines: "500" },
     });
     assert.deepEqual(
-      [separate.gate1.maxChangedLines, separate.gate2.maxChangedLines],
+      [
+        separate.gate1.maxChangedLines?.getValue() ?? null,
+        separate.gate2.maxChangedLines?.getValue() ?? null,
+      ],
       [250, 500],
     );
     const unlimitedG2 = cfg.normalizeGuardrails({
@@ -64,7 +67,10 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       gate2: { maxChangedLines: 0 },
     });
     assert.deepEqual(
-      [unlimitedG2.gate1.maxChangedLines, unlimitedG2.gate2.maxChangedLines],
+      [
+        unlimitedG2.gate1.maxChangedLines?.getValue() ?? null,
+        unlimitedG2.gate2.maxChangedLines?.getValue() ?? null,
+      ],
       [300, null],
     );
     assert.deepEqual(

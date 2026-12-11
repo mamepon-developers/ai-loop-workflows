@@ -161,7 +161,10 @@ describe("Execution handlers i18n", () => {
 
     const noReb = {
       ...enCfg,
-      guardrails: { ...enCfg.guardrails, autoRebaseOnConflict: false },
+      guardrails: {
+        ...enCfg.guardrails,
+        autoRebaseOnConflict: new vo.FlagVo(false),
+      },
     };
     await h.run(DI_TYPES.PromoteReleaseHandler, {
       ...basePr,
@@ -259,7 +262,10 @@ describe("Execution handlers i18n", () => {
         ...enCfg,
         guardrails: {
           ...enCfg.guardrails,
-          gate2: { ...enCfg.guardrails.gate2, enabled: false },
+          gate2: vo.Gate2ConfigVo.fromPlain({
+            ...enCfg.guardrails.gate2.toPlain(),
+            enabled: false,
+          }),
         },
       },
       numstatOutput: "1\t0\tsrc/a.ts",

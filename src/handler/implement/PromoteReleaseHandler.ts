@@ -214,7 +214,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         return this.finalizeMerged(ctx, false);
       } catch (err) {
         directMergeError = err instanceof Error ? err.message : String(err);
-        if (!allowRebase || !config.guardrails.autoRebaseOnConflict)
+        if (!allowRebase || !config.guardrails.autoRebaseOnConflict.getValue())
           return this.escalateWait(
             ctx,
             `${m.promoteDirectMergeFailedNoRebaseReason} (${directMergeError})`,

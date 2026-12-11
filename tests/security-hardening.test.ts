@@ -284,7 +284,10 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
       ),
       captured.join("\n"),
     );
-    assert.deepEqual(ctx.config.guardrails.protectedGlobs, ["base-only/**"]);
+    assert.deepEqual(
+      ctx.config.guardrails.protectedGlobs.map((g) => g.getValue()),
+      ["base-only/**"],
+    );
     assert.equal(ctx.config.commands.test.getValue(), "echo base");
   });
 
@@ -331,7 +334,11 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
     const ctx = await c
       .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .loadEvaluateGateContext();
-    assert.ok(ctx.config.guardrails.protectedGlobs.includes(".github/**"));
+    assert.ok(
+      ctx.config.guardrails.protectedGlobs
+        .map((g) => g.getValue())
+        .includes(".github/**"),
+    );
   });
 });
 

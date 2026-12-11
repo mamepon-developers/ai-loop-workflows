@@ -4,10 +4,7 @@ import {
   LABEL_HUMAN_DECISION_REQUIRED,
   SPEC_GENERATED_MARKER,
 } from "../../../core/entities/constants/index.ts";
-import type {
-  ReviewGateVerdictDto,
-  RiskMatrixDto,
-} from "../../../core/entities/dto/index.ts";
+import type { ReviewGateVerdictDto } from "../../../core/entities/dto/index.ts";
 import {
   DEFAULT_LOCALE,
   getMessages,
@@ -20,6 +17,7 @@ import {
   LabelName,
   RISK_LEVEL_VALUES,
   RiskImpact,
+  RiskMatrixVo,
   RiskSeverity,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
@@ -28,12 +26,23 @@ import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
 import type {
   Gate1DecisionDto,
   IRiskLogic,
+  RiskMatrixInput,
   SpecWriteEligibilityDto,
 } from "../interfaces/IRiskLogic.ts";
 import { DEFAULT_RISK_MATRIX_DTO } from "./ConfigLogic.ts";
 
 const strOf = (l: LabelName | string): string =>
   l instanceof LabelName ? l.getValue() : String(l);
+const unwrapBool = (v: FlagVo | boolean | undefined): boolean | undefined =>
+  v instanceof FlagVo ? v.getValue() : v;
+const cellAllowed = (
+  matrix: RiskMatrixInput,
+  impact: RiskLevelValue,
+  severity: RiskLevelValue,
+): boolean =>
+  matrix instanceof RiskMatrixVo
+    ? matrix.isAllowed(impact, severity)
+    : Boolean(matrix[impact]?.[severity]);
 const parseLevel = (
   raw: string | null | undefined,
   fb: RiskLevelValue,
@@ -82,19 +91,21 @@ export class RiskLogic implements IRiskLogic {
   isAllowedInMatrix(
     impact: RiskImpact | null,
     severity: RiskSeverity | null,
-    matrix: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+    matrix: RiskMatrixInput = DEFAULT_RISK_MATRIX_DTO,
   ): boolean {
     return Boolean(
-      impact && severity && matrix[impact.getValue()]?.[severity.getValue()],
+      impact &&
+        severity &&
+        cellAllowed(matrix, impact.getValue(), severity.getValue()),
     );
   }
   formatAllowedRiskCells(
-    matrix: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+    matrix: RiskMatrixInput = DEFAULT_RISK_MATRIX_DTO,
     locale: SupportedLocale = DEFAULT_LOCALE,
   ): string {
     const msg = getMessages(locale),
       cells = RISK_LEVEL_VALUES.flatMap((i) =>
-        RISK_LEVEL_VALUES.filter((s) => matrix[i]?.[s]).map(
+        RISK_LEVEL_VALUES.filter((s) => cellAllowed(matrix, i, s)).map(
           (s) => `\`${i} × ${s}\``,
         ),
       );
@@ -174,7 +185,8 @@ export class RiskLogic implements IRiskLogic {
           LABEL_HUMAN_DECISION_REQUIRED,
         ),
       };
-    if (guardrails?.gate1?.enabled === false)
+    const g1 = guardrails?.gate1;
+    if (unwrapBool(g1?.enabled) === false)
       return {
         eligible: true,
         skipWithoutEscalation: false,
@@ -182,17 +194,14 @@ export class RiskLogic implements IRiskLogic {
         reason: "Gate 1 disabled.",
       };
     const { impact, severity } = this.extractRiskFromLabels(labels);
-    if (
-      (!impact || !severity) &&
-      guardrails?.gate1?.requireRiskLabels === false
-    )
+    if ((!impact || !severity) && unwrapBool(g1?.requireRiskLabels) === false)
       return {
         eligible: true,
         skipWithoutEscalation: false,
         nextStatusOnReject: null,
         reason: "Missing risk labels allowed.",
       };
-    const matrix = guardrails?.gate1?.riskMatrix ?? DEFAULT_RISK_MATRIX_DTO,
+    const matrix = g1?.riskMatrix ?? DEFAULT_RISK_MATRIX_DTO,
       eligible = this.isAllowedInMatrix(impact, severity, matrix);
     return {
       eligible,
@@ -222,7 +231,7 @@ export class RiskLogic implements IRiskLogic {
       hardPassed = guardrailResult?.passed?.getValue() === true,
       g2 = guardrails?.gate2;
     const riskPassed =
-      g2?.checkRiskMatrix === false
+      unwrapBool(g2?.checkRiskMatrix) === false
         ? true
         : this.isAllowedInMatrix(
             impact,
@@ -230,11 +239,11 @@ export class RiskLogic implements IRiskLogic {
             g2?.riskMatrix ?? DEFAULT_RISK_MATRIX_DTO,
           );
     const eligible =
-      g2?.enabled === false
+      unwrapBool(g2?.enabled) === false
         ? true
         : hardPassed &&
           riskPassed &&
-          (g2?.checkSpecAlignment === false ? true : specAligned);
+          (unwrapBool(g2?.checkSpecAlignment) === false ? true : specAligned);
     return {
       eligible: new FlagVo(eligible),
       nextStatus: eligible ? KanbanStatus.InReview : KanbanStatus.Wait,

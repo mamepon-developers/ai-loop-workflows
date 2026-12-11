@@ -42,10 +42,18 @@ import {
   CountVo,
   DisplayLocale,
   FlagVo,
+  Gate1ConfigVo,
+  Gate2ConfigVo,
+  Gate3ConfigVo,
+  type GuardrailsPlain,
+  guardrailsToPlain,
   LabelName,
+  PositiveIntVo,
   PullRequestTemplatesVo,
   type RepoCommandsPlain,
   RepoCommandsVo,
+  type RiskMatrixPlain,
+  RiskMatrixVo,
   StatusOptionMapVo,
   TextVo,
   TitleVo,
@@ -57,18 +65,19 @@ import type {
   PromptRepoConfigDto,
 } from "../interfaces/IConfigLogic.ts";
 
-export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = {
+export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = RiskMatrixVo.fromPlain({
   Low: { Low: true, Medium: true, High: false },
   Medium: { Low: true, Medium: false, High: false },
   High: { Low: false, Medium: false, High: false },
-};
+});
 
 /** Gate 3 専用の既定リスクマトリクス（Low×Low のみ許可）。 */
-export const DEFAULT_GATE3_RISK_MATRIX_DTO: RiskMatrixDto = {
-  Low: { Low: true, Medium: false, High: false },
-  Medium: { Low: false, Medium: false, High: false },
-  High: { Low: false, Medium: false, High: false },
-};
+export const DEFAULT_GATE3_RISK_MATRIX_DTO: RiskMatrixDto =
+  RiskMatrixVo.fromPlain({
+    Low: { Low: true, Medium: false, High: false },
+    Medium: { Low: false, Medium: false, High: false },
+    High: { Low: false, Medium: false, High: false },
+  });
 
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -162,15 +171,21 @@ export class ConfigLogic implements IConfigLogic {
 
   normalizeRiskMatrix(
     raw?: Readonly<Record<string, unknown>>,
-    defaults: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+    defaults: RiskMatrixDto | RiskMatrixPlain = DEFAULT_RISK_MATRIX_DTO,
   ): RiskMatrixDto {
     const s = rec(raw),
+      base: RiskMatrixPlain =
+        defaults instanceof RiskMatrixVo ? defaults.toPlain() : defaults,
       row = (k: "Low" | "Medium" | "High") => ({
-        Low: bool(rec(s[k]).Low, defaults[k].Low),
-        Medium: bool(rec(s[k]).Medium, defaults[k].Medium),
-        High: bool(rec(s[k]).High, defaults[k].High),
+        Low: bool(rec(s[k]).Low, base[k].Low),
+        Medium: bool(rec(s[k]).Medium, base[k].Medium),
+        High: bool(rec(s[k]).High, base[k].High),
       });
-    return { Low: row("Low"), Medium: row("Medium"), High: row("High") };
+    return RiskMatrixVo.fromPlain({
+      Low: row("Low"),
+      Medium: row("Medium"),
+      High: row("High"),
+    });
   }
 
   normalizeMaxReviewIterations(raw: unknown): number {
@@ -202,48 +217,47 @@ export class ConfigLogic implements IConfigLogic {
         s.maxChangedLines,
         DEFAULT_MAX_CHANGED_LINES,
       );
+    const toLimitVo = (n: number | null): PositiveIntVo | null =>
+        n === null ? null : new PositiveIntVo(n),
+      g3Files = gate3Limit(g3.maxChangedFiles, DEFAULT_MAX_CHANGED_FILES),
+      g3Lines = gate3Limit(g3.maxChangedLines, DEFAULT_MAX_CHANGED_LINES);
     return {
-      gate1: {
-        enabled: bool(g1.enabled, true),
+      gate1: new Gate1ConfigVo({
+        enabled: new FlagVo(bool(g1.enabled, true)),
         riskMatrix: this.normalizeRiskMatrix(rec(g1.riskMatrix)),
-        requireRiskLabels: bool(g1.requireRiskLabels, true),
-        maxChangedFiles: files.gate1,
-        maxChangedLines: lines.gate1,
-      },
-      gate2: {
-        enabled: bool(g2.enabled, true),
+        requireRiskLabels: new FlagVo(bool(g1.requireRiskLabels, true)),
+        maxChangedFiles: toLimitVo(files.gate1),
+        maxChangedLines: toLimitVo(lines.gate1),
+      }),
+      gate2: new Gate2ConfigVo({
+        enabled: new FlagVo(bool(g2.enabled, true)),
         riskMatrix: this.normalizeRiskMatrix(rec(g2.riskMatrix)),
-        checkRiskMatrix: bool(g2.checkRiskMatrix, true),
-        checkSpecAlignment: bool(g2.checkSpecAlignment, true),
-        maxChangedFiles: files.gate2,
-        maxChangedLines: lines.gate2,
-      },
-      gate3: {
-        enabled: bool(g3.enabled, false),
+        checkRiskMatrix: new FlagVo(bool(g2.checkRiskMatrix, true)),
+        checkSpecAlignment: new FlagVo(bool(g2.checkSpecAlignment, true)),
+        maxChangedFiles: toLimitVo(files.gate2),
+        maxChangedLines: toLimitVo(lines.gate2),
+      }),
+      gate3: new Gate3ConfigVo({
+        enabled: new FlagVo(bool(g3.enabled, false)),
         riskMatrix: this.normalizeRiskMatrix(
           rec(g3.riskMatrix),
           DEFAULT_GATE3_RISK_MATRIX_DTO,
         ),
-        maxChangedFiles: gate3Limit(
-          g3.maxChangedFiles,
-          DEFAULT_MAX_CHANGED_FILES,
-        ),
-        maxChangedLines: gate3Limit(
-          g3.maxChangedLines,
-          DEFAULT_MAX_CHANGED_LINES,
-        ),
-      },
-      maxChangedFiles: files.gate2,
-      maxChangedLines: lines.gate2,
-      maxReviewIterations: this.normalizeMaxReviewIterations(
-        s.maxReviewIterations,
+        maxChangedFiles: toLimitVo(g3Files),
+        maxChangedLines: toLimitVo(g3Lines),
+      }),
+      maxChangedFiles: toLimitVo(files.gate2),
+      maxChangedLines: toLimitVo(lines.gate2),
+      maxReviewIterations: new PositiveIntVo(
+        this.normalizeMaxReviewIterations(s.maxReviewIterations),
       ),
-      autoRebaseOnConflict: bool(
-        s.autoRebaseOnConflict,
-        DEFAULT_AUTO_REBASE_ON_CONFLICT,
+      autoRebaseOnConflict: new FlagVo(
+        bool(s.autoRebaseOnConflict, DEFAULT_AUTO_REBASE_ON_CONFLICT),
       ),
-      protectedGlobs: strArr(s.protectedGlobs, [...DEFAULT_PROTECTED_GLOBS]),
-      forbidTestDeletion: bool(s.forbidTestDeletion, true),
+      protectedGlobs: strArr(s.protectedGlobs, [
+        ...DEFAULT_PROTECTED_GLOBS,
+      ]).map((g) => new TextVo(g)),
+      forbidTestDeletion: new FlagVo(bool(s.forbidTestDeletion, true)),
     };
   }
 
@@ -439,6 +453,13 @@ export class ConfigLogic implements IConfigLogic {
       : (config.commands as unknown as RepoCommandsPlain);
   }
 
+  private resolvePlainGuardrails(config: AiLoopConfigDto): GuardrailsPlain {
+    const g = config.guardrails;
+    return g?.gate1 instanceof Gate1ConfigVo
+      ? guardrailsToPlain(g)
+      : (g as unknown as GuardrailsPlain);
+  }
+
   buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigDto {
     const aiLabel =
       typeof config.aiLabel === "string"
@@ -452,7 +473,7 @@ export class ConfigLogic implements IConfigLogic {
       aiLabel,
       language,
       commands: this.resolvePlainCommands(config),
-      guardrails: config.guardrails,
+      guardrails: this.resolvePlainGuardrails(config),
       loop: {
         focusAreas: (config.loop?.focusAreas ?? []).map((area) =>
           typeof area === "string" ? area : area.getValue(),
@@ -474,7 +495,7 @@ export class ConfigLogic implements IConfigLogic {
       aiLabel,
       language,
       commands: this.resolvePlainCommands(config),
-      guardrails: config.guardrails,
+      guardrails: this.resolvePlainGuardrails(config),
     });
   }
 }
