@@ -3,17 +3,22 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
 import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import { ErrorCode } from "../core/entities/errors/index.ts";
+import { getMessages } from "../core/entities/i18n/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
 import { ShellExecutor } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { EvaluateGateHandler } from "../src/handler/implement/EvaluateGateHandler.ts";
@@ -38,7 +43,7 @@ type ReviewGateCommentInput = Parameters<
   IIssuePresenter["renderReviewGateComment"]
 >[0];
 
-const createHarness = (judge: unknown) => {
+const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
   const runJsonCalls: string[] = [],
     synced: KanbanLabelSyncRequestDto[] = [],
     gateLabels: boolean[] = [],
@@ -65,7 +70,7 @@ const createHarness = (judge: unknown) => {
   const mockIssue = {
     renderReviewGateComment: (input: ReviewGateCommentInput) => {
       rendered.push(input);
-      return `${input.verdict.verdictHeader}\n${input.guardrail.violations.join("\n")}\n${input.aiReason}`;
+      return `${input.verdict.verdictHeader.getValue()}\n${input.guardrail.violations.map((v) => v.getValue()).join("\n")}\n${input.aiReason}`;
     },
     postComment: async (_r: RepositorySlug, _n: IssueNumber, body: string) => {
       comments.push(body);
@@ -80,10 +85,12 @@ const createHarness = (judge: unknown) => {
       gateLabels.push(eligible);
     },
   } as unknown as IPullRequestPresenter;
-  const mockShell = new ShellExecutor({
-    runFn: () => {},
-    captureFn: () => "",
-  });
+  const mockShell =
+    shellOverride ??
+    new ShellExecutor({
+      runFn: () => {},
+      captureFn: () => "",
+    });
 
   const c = new Container();
   for (const [t, impl] of [
@@ -114,9 +121,9 @@ const createHarness = (judge: unknown) => {
   const linkedIssue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(162),
-    state: "open",
-    title: "Task",
-    body: "Spec",
+    state: ItemStateVo.Open,
+    title: new TextVo("Task"),
+    body: new BodyVo("Spec"),
     labels: [new LabelName("AI")],
     status: KanbanStatus.InReview,
     impact: RiskImpact.Low,
@@ -128,8 +135,8 @@ const createHarness = (judge: unknown) => {
     linkedIssueNumber: new IssueNumber(162),
     headBranch: new BranchName("feature/issue-162"),
     baseBranch: new BranchName("develop"),
-    title: "feat",
-    body: "Closes #162",
+    title: new TextVo("feat"),
+    body: new BodyVo("Closes #162"),
     labels: [new LabelName("AI")],
   };
   return {
@@ -167,8 +174,8 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     assert.equal(res.data?.outcome, "evaluated");
     assert.equal(h.runJsonCalls.length, 0);
     assert.deepEqual(h.gateLabels, [false]);
-    assert.equal(res.data?.verdict?.eligible, false);
-    assert.equal(res.data?.verdict?.hardPassed, false);
+    assert.equal(res.data?.verdict?.eligible.getValue(), false);
+    assert.equal(res.data?.verdict?.hardPassed.getValue(), false);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.Wait), true);
     assert.equal(sync?.impact?.equals(RiskImpact.Medium), true);
@@ -199,7 +206,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     });
     assert.equal(res.success, true);
     assert.equal(h.runJsonCalls.length, 0);
-    assert.equal(res.data?.verdict?.eligible, true);
+    assert.equal(res.data?.verdict?.eligible.getValue(), true);
     assert.deepEqual(h.gateLabels, [true]);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);
@@ -224,12 +231,82 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     });
     assert.equal(res.success, true);
     assert.deepEqual(h.runJsonCalls, ["review-judge.md"]);
-    assert.equal(res.data?.verdict?.eligible, true);
+    assert.equal(res.data?.verdict?.eligible.getValue(), true);
     assert.deepEqual(h.gateLabels, [true]);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);
     assert.equal(sync?.impact?.equals(RiskImpact.Low), true);
     assert.equal(sync?.severity?.equals(RiskSeverity.Low), true);
     assert.equal(h.rendered.at(-1)?.aiReason, "LGTM");
+  });
+});
+
+describe("EvaluateGateHandler 関門② CI 失敗コメントに失敗詳細を含める", () => {
+  const failingShell = (setupErr?: unknown, gatesErr?: unknown) =>
+    ({
+      setupPackageManager: () => {
+        if (setupErr !== undefined) throw setupErr;
+      },
+      runQualityGates: () => {
+        if (gatesErr !== undefined) throw gatesErr;
+      },
+      run: () => {},
+      capture: () => "",
+    }) as unknown as IShellExecutor;
+
+  const runGate = async (shell: IShellExecutor) => {
+    const h = createHarness(LGTM, shell);
+    const res = await h.gate.handle({
+      pullRequest: h.pullRequest,
+      linkedIssue: h.linkedIssue,
+      config: h.configLogic.normalizeConfig({}),
+    });
+    return { h, res };
+  };
+
+  it("品質ゲート失敗時に失敗コマンドと終了コードをコメントへ含める", async () => {
+    const { h, res } = await runGate(
+      failingShell(
+        undefined,
+        new Error("Command failed (exit 1): pnpm lint:check"),
+      ),
+    );
+    assert.equal(res.success, false);
+    assert.equal(res.code, ErrorCode.ExternalServiceError);
+    const body = h.comments.at(-1) ?? "";
+    assert.match(body, /pnpm lint:check/);
+    assert.match(body, /exit 1/);
+    assert.match(body, /```/);
+  });
+
+  it("セットアップ失敗時も詳細付きでコメントする", async () => {
+    const { h } = await runGate(
+      failingShell(new Error("Command failed (exit 127): pnpm install")),
+    );
+    assert.match(h.comments.at(-1) ?? "", /pnpm install/);
+    assert.match(h.comments.at(-1) ?? "", /exit 127/);
+  });
+
+  it("Error 以外の例外は String(err) で表示する", async () => {
+    const { h } = await runGate(failingShell(undefined, "plain failure"));
+    assert.match(h.comments.at(-1) ?? "", /plain failure/);
+  });
+
+  it("詳細が長い場合は 500 文字で切り詰める", async () => {
+    const { h } = await runGate(
+      failingShell(undefined, new Error("x".repeat(2000))),
+    );
+    const body = h.comments.at(-1) ?? "";
+    assert.ok(body.includes("x".repeat(500)));
+    assert.ok(!body.includes("x".repeat(501)));
+  });
+
+  it("詳細が空の場合は固定文言のみで投稿する", () => {
+    const m = getMessages("ja");
+    for (const d of [undefined, "", "   "]) {
+      const body = m.gate2CiFailedWaitComment(182, d);
+      assert.equal(body, m.gate2CiFailedWaitComment(182));
+      assert.ok(!body.includes("```"));
+    }
   });
 });

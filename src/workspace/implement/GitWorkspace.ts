@@ -7,7 +7,7 @@ import {
   type IShellExecutor,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
-import { CommitSha } from "../../../core/entities/vo/index.ts";
+import { CommitSha, TextVo } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
   GitWorkspaceOptions,
@@ -160,7 +160,12 @@ export class GitWorkspace implements IGitWorkspace {
       cwd,
     });
     const { changedFiles, modeChanges } = parseRawDiff(raw);
-    return { baseSha: base, patch, changedFiles, modeChanges };
+    return {
+      baseSha: base,
+      patch: new TextVo(patch),
+      changedFiles: changedFiles.map((f) => new TextVo(f)),
+      modeChanges,
+    };
   }
 }
 
@@ -184,7 +189,11 @@ function parseRawDiff(raw: string): {
       SPECIAL_MODES.has(oldMode) ||
       SPECIAL_MODES.has(newMode)
     )
-      modeChanges.push({ path, oldMode, newMode });
+      modeChanges.push({
+        path: new TextVo(path),
+        oldMode: new TextVo(oldMode),
+        newMode: new TextVo(newMode),
+      });
   }
   return { changedFiles, modeChanges };
 }

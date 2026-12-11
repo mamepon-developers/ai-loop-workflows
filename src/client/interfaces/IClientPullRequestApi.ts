@@ -4,6 +4,7 @@ import type {
   ClientCreatePullRequestResultDto,
   ClientIssueCommentDto,
   ClientPullRequestDto,
+  ClientPullRequestFileDto,
   ClientPullRequestRefDto,
   ClientPullRequestReviewDto,
   ClientReviewCommentDto,
@@ -71,6 +72,26 @@ export interface IClientPullRequestApi {
     commentId: number,
     body: string,
   ): Promise<void>;
+  /** PR の変更ファイル一覧（追加・削除行数付き）。 */
+  listChangedFiles(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<ClientPullRequestFileDto[]>;
+  /** PR ヘッドコミットの CI（check runs と commit status）が全て成功しているか。 */
+  isHeadCiSucceeded(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<boolean>;
+  /** 未解決（resolved=false かつ outdated でない）のレビュースレッド数。 */
+  countUnresolvedReviewThreads(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+  ): Promise<number>;
+  /** ユーザーのリポジトリ権限（admin / maintain / write / triage / read / none）。取得できない場合は none。 */
+  getCollaboratorPermission(
+    repository: RepositorySlug,
+    login: string,
+  ): Promise<string>;
   squashMerge(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,

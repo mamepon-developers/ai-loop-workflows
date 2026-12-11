@@ -4,7 +4,7 @@ set -euo pipefail
 # ==============================================================================
 # Smoke Verification for toheros
 # Verifies dependency installation, TypeScript type-checking, and all unit tests
-# under Node.js 24 native strip-types execution.
+# under Node.js 26 native strip-types execution.
 # Returning a non-zero exit code automatically escalates `Release` issues to `Wait`.
 # ==============================================================================
 

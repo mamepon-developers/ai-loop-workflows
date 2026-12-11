@@ -1,4 +1,5 @@
 import type {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -7,6 +8,7 @@ import type {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../vo/index.ts";
 import type { ClientItemStateDto } from "./ClientDto.ts";
 
@@ -18,8 +20,8 @@ export interface IssueContextDto {
   readonly repository: RepositorySlug;
   readonly issueNumber: IssueNumber;
   readonly state: ClientItemStateDto;
-  readonly title: string;
-  readonly body: string;
+  readonly title: TextVo;
+  readonly body: BodyVo;
   readonly labels: readonly LabelName[];
   readonly status: KanbanStatus | null;
   readonly impact: RiskImpact | null;
@@ -33,8 +35,8 @@ export interface PullRequestContextDto {
   readonly linkedIssueNumber: IssueNumber | null;
   readonly headBranch: BranchName;
   readonly baseBranch: BranchName;
-  readonly title: string;
-  readonly body: string;
+  readonly title: TextVo;
+  readonly body: BodyVo;
   readonly labels: readonly LabelName[];
 }
 

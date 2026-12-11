@@ -1,0 +1,71 @@
+name: "Gate 3 Auto Merge"
+
+# auto-release:eligible ラベルの付与を契機に、Gate 3（リスクマトリクス・変更規模・CI・マージ可否・未解決コメント）を
+# 満たす PR を人間レビューなしで Squash Merge する。guardrails.gate3.enabled=false（既定）の場合は何もしない。
+#
+# セキュリティ:
+# - 特権トリガー（pull_request_target 等）は使わず pull_request を使う（starter workflows の方針）。
+#   フォーク PR ではシークレットが渡らず実行できないため、同一リポジトリの AI PR のみが対象になる。
+# - PR ヘッドのコードは実行しない（エンジンはタグ固定で取得し、rebase / 品質ゲートなど PR コードを
+#   実行する経路も使わない。マージは API の Squash Merge のみ）。
+# - 書き込み権限はトップレベルではなく、マージを行うジョブにだけ付与する。
+# - ラベル名の一致はここ（if:）で、ラベル付与者の信頼境界（Bot または書き込み権限）はエンジン側で検査する。
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: auto-merge-gate3-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+# セキュリティ: エンジンは可変ブランチ（develop）ではなくリリースタグで固定する。
+# develop が汚染されても導入先のシークレット付きで即座に実行されないようにするため。
+# 更新時は uses: の @ref と orchestrator-ref を同じタグ（またはコミット SHA）に揃えて変更する。
+jobs:
+  # エンジンのリポジトリは設定ファイルから読む（`uses:` は変数化できないため、`with:` の値だけ設定を参照する）。
+  # セキュリティ: PR 側で書き換えられないよう、常にデフォルトブランチの設定を読む。
+  resolve-config:
+    if: github.event.label.name == 'auto-release:eligible'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      orchestrator-repo: ${{ steps.read.outputs.orchestrator-repo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/toheros.config.json
+          persist-credentials: false
+      - id: read
+        run: |
+          repo="$(jq -r '.orchestratorRepo // "mamepon-developers/toheros"' .github/toheros.config.json)"
+          if ! [[ "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::.github/toheros.config.json の orchestratorRepo (owner/repo) が未設定または不正です"
+            exit 1
+          fi
+          echo "orchestrator-repo=${repo}" >> "${GITHUB_OUTPUT}"
+  call-auto-merge-gate3:
+    # AI PR のみ対象（ラベル付与者の信頼検査はエンジン側）。
+    if: >-
+      github.event.label.name == 'auto-release:eligible' &&
+      (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
+    needs: resolve-config
+    permissions:
+      id-token: write
+      contents: write
+      pull-requests: write
+      issues: write
+    uses: mamepon-developers/toheros/.github/workflows/reusable-auto-merge-gate3.yml@v1.2.0
+    with:
+      pr-number: ${{ github.event.pull_request.number }}
+      orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
+      orchestrator-ref: "v1.2.0"
+      gh-app-id: ${{ vars.GH_APP_ID }}
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

@@ -102,6 +102,9 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       .rebind<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .toConstantValue({
         rejectUntrustedReviewTrigger: () => null,
+        rejectUntrustedLabelTrigger: async () => null,
+        loadAutoMergeGate3Context: async () =>
+          ({ tag: "auto-merge-gate3" }) as never,
         loadSyncKanbanContext: async () => ({ tag: "sync-kanban" }) as never,
         loadResolveCacheContext: async () =>
           ({ tag: "resolve-cache" }) as never,
@@ -159,6 +162,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.DecomposeProjectHandler,
       DI_TYPES.WriteSpecHandler,
       DI_TYPES.EvaluateGateHandler,
+      DI_TYPES.AutoMergeGate3Handler,
       DI_TYPES.DeployAndDiscoverHandler,
     ] as const) {
       container.rebind(token).toConstantValue({
@@ -258,7 +262,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
   });
 
   it("uses GITHUB_EVENT_PATH in WorkflowContextLoader to skip redundant Issue / PR / default_branch API calls", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-event-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-event-"));
     try {
       const eventPath = join(dir, "event.json");
       writeFileSync(
@@ -428,7 +432,10 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     const files = readdirSync(stagesDir)
       .filter((f) => f.endsWith(".ts"))
       .sort();
-    assert.deepEqual(files, [...WORKFLOW_STAGES].map((s) => `${s}.ts`).sort());
+    assert.deepEqual(
+      files,
+      [...WORKFLOW_STAGES, "translate-readme"].map((s) => `${s}.ts`).sort(),
+    );
     for (const file of files) {
       const stageName = file.replace(/\.ts$/, "");
       const src = readFileSync(join(stagesDir, file), "utf8");

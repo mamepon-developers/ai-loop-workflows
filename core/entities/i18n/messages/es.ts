@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const esMessages: MessageCatalog = {
@@ -15,6 +16,13 @@ export const esMessages: MessageCatalog = {
     `PR de integración: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `PR de integración: Pendiente (se crea automáticamente cuando todos los sub-issues lleguen a \`Release\`) ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "Se requiere decisión humana",
+    gate_rejected: "Rechazado por el gate",
+    review_limit_exceeded: "Límite de iteraciones de revisión superado",
+    execution_error: "Error de ejecución",
+    release_hold: "Lanzamiento en espera",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **Movido a \`Wait\` porque se requiere una decisión humana**\n\n${reason}`,
   noOverview: "(sin resumen)",
@@ -137,14 +145,40 @@ export const esMessages: MessageCatalog = {
     `## Comentarios de revisión del PR existente #${pr} (reanudado desde Wait)\nSe continúa desde la rama del PR existente. Atiende todos los comentarios de revisión siguientes.\n\n${fb}\n\n### Diff actual del PR\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `Se produjo un problema durante la implementación autónoma o las puertas de calidad${log}.`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2 (comprobación de calidad de CI del PR #${pr}) falló — movido a \`Wait\`**: Se requieren revisión y decisión humanas.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **Falló una puerta de calidad**. Detalles del fallo (extracto final):${truncated ? "\n(La salida era larga; solo se muestra el final.)" : ""}\n\n${block}`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2 (comprobación de calidad de CI del PR #${pr}) falló — movido a \`Wait\`**: Se requieren revisión y decisión humanas.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **Puerta de revisión de IA: apto para Auto-Release (auditoría de diff y riesgo de Gate 2 omitida por configuración)**\n\nSe superaron las comprobaciones de calidad de CI y se añadió \`auto-release:eligible\` al PR #${pr}.`,
   gate2SkipAiHardViolationReason:
     "Se omitió el juicio de IA por un veredicto determinista (una infracción de guardrail estricto confirmó `Wait`).",
   gate2SkipAiChecksDisabledReason:
     "Se omitió el juicio de IA por un veredicto determinista (`gate2.checkRiskMatrix` y `gate2.checkSpecAlignment` están ambos desactivados).",
+  gate3ReasonOk: "Se cumplen todas las condiciones de Gate 3.",
+  gate3ReasonDisabled: "El merge automático de Gate 3 está desactivado.",
+  gate3ReasonMissingAiLabel: "Falta la etiqueta `AI`.",
+  gate3ReasonMissingEligibleLabel: "Falta la etiqueta `auto-release:eligible`.",
+  gate3ReasonBlockedLabel: "Hay una etiqueta de bloqueo asignada.",
+  gate3ReasonWaitLabel: "La etiqueta `Wait` está asignada.",
+  gate3ReasonMissingRiskLabels:
+    "Faltan las etiquetas de riesgo (Impact / Severity).",
+  gate3ReasonRiskNotAllowed:
+    "El riesgo no está permitido por la matriz de riesgos.",
+  gate3ReasonTooManyFiles:
+    "El número de archivos modificados supera el límite.",
+  gate3ReasonTooManyLines: "El número de líneas modificadas supera el límite.",
+  gate3ReasonProtectedPathChanged: "Se modificó una ruta protegida.",
+  gate3ReasonCiNotSuccess: "El CI no ha tenido éxito.",
+  gate3ReasonNotMergeable: "El PR no se puede fusionar.",
+  gate3ReasonDirty: "El PR tiene conflictos con la rama base.",
+  gate3ReasonUnresolvedReviewComments:
+    "Quedan comentarios de revisión sin resolver.",
+  gate3ReasonParentProjectPr: "Es un PR de integración de un Project padre.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: el PR #${pr} se fusionó automáticamente.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: el PR #${pr} no se fusionó automáticamente** (${reason})\n\nEsperando el Approve y el merge de una persona.`,
   reviseHoldWaitReason: (pr, r): string =>
     `Se retuvo la revisión automática del PR #${pr}: ${r}`,
   revisePushedComment: (pr, it, mx): string =>

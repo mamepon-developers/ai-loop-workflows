@@ -15,15 +15,20 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   CommitSha,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
+  PositiveIntVo,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
+  ThinkResultStatusVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { buildApplyContainer, buildThinkContainer } from "../src/di.config.ts";
@@ -61,8 +66,10 @@ function buildHarness(opts?: { patchText?: string; changedFiles?: string[] }) {
   };
   const artifact: PatchArtifactDto = {
     baseSha: CommitSha.of(BASE_SHA),
-    patch: opts?.patchText ?? VALID_PATCH,
-    changedFiles: opts?.changedFiles ?? ["src/foo.ts"],
+    patch: new TextVo(opts?.patchText ?? VALID_PATCH),
+    changedFiles: (opts?.changedFiles ?? ["src/foo.ts"]).map(
+      (f) => new TextVo(f),
+    ),
     modeChanges: [],
   };
   c.rebind(DI_TYPES.ShellExecutor).toConstantValue(
@@ -91,10 +98,11 @@ function buildHarness(opts?: { patchText?: string; changedFiles?: string[] }) {
       log.git.push(`checkout:${w}:${from}`);
     },
     diffAgainst: () => VALID_PATCH,
-    changedFiles: () => [...artifact.changedFiles],
+    changedFiles: () => artifact.changedFiles.map((f) => f.getValue()),
     fetchBase: () => {},
     diffLastCommit: () => VALID_PATCH,
-    changedFilesInLastCommit: () => [...artifact.changedFiles],
+    changedFilesInLastCommit: () =>
+      artifact.changedFiles.map((f) => f.getValue()),
     numstatAgainst: () => "1\t0\tsrc/foo.ts",
     conflictedFiles: () => [],
     hasUncommittedChanges: () => true,
@@ -186,9 +194,9 @@ function buildHarness(opts?: { patchText?: string; changedFiles?: string[] }) {
   const issue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(471),
-    state: "open",
-    title: "Split ImplementHandler",
-    body: "- [ ] AC1",
+    state: ItemStateVo.Open,
+    title: new TextVo("Split ImplementHandler"),
+    body: new BodyVo("- [ ] AC1"),
     labels: [
       new LabelName("AI"),
       new LabelName("impact:low"),
@@ -288,8 +296,8 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
       {
         artifact: h.artifact,
         thinkResult: {
-          schemaVersion: THINK_RESULT_SCHEMA_VERSION,
-          status: "success",
+          schemaVersion: new PositiveIntVo(THINK_RESULT_SCHEMA_VERSION),
+          status: ThinkResultStatusVo.Success,
           qualityGates: [],
           acceptanceCriteria: [],
         },

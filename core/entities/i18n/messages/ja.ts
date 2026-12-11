@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const jaMessages: MessageCatalog = {
@@ -14,6 +15,13 @@ export const jaMessages: MessageCatalog = {
     `統合 PR: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `統合 PR: 未作成（全子 Issue が \`Release\` に到達した時点で自動作成されます） ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "人間の判断が必要",
+    gate_rejected: "ゲートで拒否",
+    review_limit_exceeded: "レビュー反復の上限超過",
+    execution_error: "実行エラー",
+    release_hold: "リリース保留",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **人間の判断が必要なため \`Wait\` へ移動しました**\n\n${reason}`,
   noOverview: "(概要なし)",
@@ -132,14 +140,39 @@ export const jaMessages: MessageCatalog = {
     `## 既存 PR #${pr} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${fb}\n\n### 現在の PR 差分\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自動実装または品質ゲートで問題が発生しました${log}。`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **関門②（PR #${pr} CI 品質検証）に失敗したため \`Wait\` へ移動しました**: 人間の確認・判断をお願いします。`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **品質ゲートが失敗しました**。失敗内容（末尾の抜粋）:${truncated ? "\n（出力が長いため末尾のみ表示しています）" : ""}\n\n${block}`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **関門②（PR #${pr} CI 品質検証）に失敗したため \`Wait\` へ移動しました**: 人間の確認・判断をお願いします。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI Review Gate: Auto-Release Eligible（関門② 差分・リスク監査スキップ設定）**\n\nCI 品質検証を通過し PR #${pr} に \`auto-release:eligible\` を付与しました。`,
   gate2SkipAiHardViolationReason:
     "決定論的判定のため AI 判定を省略しました（ハード制約違反により `Wait` が確定）。",
   gate2SkipAiChecksDisabledReason:
     "決定論的判定のため AI 判定を省略しました（`gate2.checkRiskMatrix` / `gate2.checkSpecAlignment` がいずれも無効）。",
+  gate3ReasonOk: "Gate 3 の全条件を満たしています。",
+  gate3ReasonDisabled: "Gate 3 自動マージは無効です。",
+  gate3ReasonMissingAiLabel: "`AI` ラベルがありません。",
+  gate3ReasonMissingEligibleLabel:
+    "`auto-release:eligible` ラベルがありません。",
+  gate3ReasonBlockedLabel: "マージを阻害するラベルが付与されています。",
+  gate3ReasonWaitLabel: "`Wait` ラベルが付与されています。",
+  gate3ReasonMissingRiskLabels:
+    "リスクラベル（Impact / Severity）がありません。",
+  gate3ReasonRiskNotAllowed: "リスクマトリクスで許可されていないリスクです。",
+  gate3ReasonTooManyFiles: "変更ファイル数が上限を超えています。",
+  gate3ReasonTooManyLines: "変更行数が上限を超えています。",
+  gate3ReasonProtectedPathChanged: "保護パスが変更されています。",
+  gate3ReasonCiNotSuccess: "CI が成功していません。",
+  gate3ReasonNotMergeable: "PR がマージ可能な状態ではありません。",
+  gate3ReasonDirty: "ベースブランチと競合しています。",
+  gate3ReasonUnresolvedReviewComments:
+    "未解決のレビューコメントが残っています。",
+  gate3ReasonParentProjectPr: "親 Project 統合 PR です。",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: PR #${pr} を自動マージしました。**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: PR #${pr} は自動マージされませんでした**（${reason}）\n\n人間の Approve とマージを待っています。`,
   reviseHoldWaitReason: (pr, r): string =>
     `PR #${pr} の自動手直しを保留しました: ${r}`,
   revisePushedComment: (pr, it, mx): string =>

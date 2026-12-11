@@ -1,7 +1,8 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CommitSha } from "../core/entities/vo/index.ts";
+import type { PatchModeChangeDto } from "../core/entities/dto/index.ts";
+import { CommitSha, TextVo } from "../core/entities/vo/index.ts";
 import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
 import { PatchVerificationLogic } from "../src/logic/implement/PatchVerificationLogic.ts";
 
@@ -19,7 +20,14 @@ const simple = (path: string, extra = "") =>
 
 function run(
   patch: string,
-  over: Record<string, unknown> = {},
+  over: {
+    changedFiles?: readonly string[];
+    modeChanges?: ReadonlyArray<{
+      path: string;
+      oldMode: string;
+      newMode: string;
+    }>;
+  } = {},
   thinkResult: unknown = think,
   base = SHA,
 ) {
@@ -28,10 +36,15 @@ function run(
     thinkResult,
     artifact: {
       baseSha: CommitSha.of(base),
-      patch,
-      changedFiles: [],
-      modeChanges: [],
-      ...over,
+      patch: new TextVo(patch),
+      changedFiles: (over.changedFiles ?? []).map((f) => new TextVo(f)),
+      modeChanges: (over.modeChanges ?? []).map(
+        (m): PatchModeChangeDto => ({
+          path: new TextVo(m.path),
+          oldMode: new TextVo(m.oldMode),
+          newMode: new TextVo(m.newMode),
+        }),
+      ),
     },
   });
 }

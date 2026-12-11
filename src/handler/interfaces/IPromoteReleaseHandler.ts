@@ -46,6 +46,10 @@ export type PromoteReleasePrepareDto = {
   readonly result: PromoteReleaseResultDto | null;
   readonly contextJson: string;
 };
+export type MergeEligibleOptionsDto = {
+  /** false の場合、rebase / AI 競合解消 / 品質ゲート（PR ヘッドのコード実行）を行わず直接マージのみ試みる。既定 true。 */
+  readonly allowRebase?: boolean;
+};
 export interface IPromoteReleaseHandler {
   /** 昇格判定・直接マージ・rebase 試行と競合判定。競合時は作業ツリーを競合状態のまま残す。 */
   prepare(
@@ -69,5 +73,10 @@ export interface IPromoteReleaseHandler {
   ): Promise<LogicResult<PromoteReleaseResultDto>>;
   handle(
     context: PromoteReleaseContextDto,
+  ): Promise<LogicResult<PromoteReleaseResultDto>>;
+  /** 昇格可否の判定を済ませた PR を、競合処理を含めてマージし Release へ進める。 */
+  mergeEligible(
+    context: PromoteReleaseContextDto,
+    options?: MergeEligibleOptionsDto,
   ): Promise<LogicResult<PromoteReleaseResultDto>>;
 }

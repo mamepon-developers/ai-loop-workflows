@@ -5,10 +5,13 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type {
   BranchName,
+  BranchPatternVo,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
+  RiskMatrixPlain,
 } from "../../../core/entities/vo/index.ts";
 import type { IssueEventInputDto } from "./IKanbanLogic.ts";
 export type RawChildTaskInputDto = {
@@ -63,7 +66,7 @@ export interface IProjectLogic {
     readonly subIssueCount?: number;
   }): KanbanStatus;
   evaluateDecompositionEligibility(input: {
-    readonly issueState: string;
+    readonly issueState: ItemStateVo | string;
     readonly issueBody?: string | null;
     readonly currentLabels: readonly (LabelName | string)[];
     readonly issueEvents?: readonly IssueEventInputDto[];
@@ -73,19 +76,26 @@ export interface IProjectLogic {
   }): ProjectDecompositionEligibilityDto;
   normalizeDecomposedChildTask(
     task: RawChildTaskInputDto,
-    riskMatrix?: RiskMatrixDto,
+    riskMatrix?: RiskMatrixDto | RiskMatrixPlain,
   ): ProjectChildTaskDto & { readonly initialStatus: KanbanStatus };
   resolveChildTaskDependencyGraph(
     tasks: readonly RawChildTaskInputDto[],
   ): ChildTaskDependencyGraphDto;
   buildProjectBaseBranch(
     parentIssueNumber: IssueNumber,
-    pattern?: string,
+    pattern?: BranchPatternVo | string,
   ): BranchName;
   buildIssueWorkingBranch(input: {
     readonly issueNumber: IssueNumber;
     readonly hasParentProject: boolean;
-    readonly branches?: Partial<BranchPatternsDto>;
+    readonly branches?:
+      | Partial<BranchPatternsDto>
+      | Partial<
+          Record<
+            "projectBase" | "issue" | "childIssue",
+            BranchPatternVo | string
+          >
+        >;
   }): BranchName;
   resolveImplementationBaseBranch(input: {
     readonly defaultBranch: BranchName;
@@ -93,10 +103,10 @@ export interface IProjectLogic {
     readonly parentLabels?: readonly (LabelName | string)[];
     readonly parentEvents?: readonly IssueEventInputDto[];
     readonly projectBranchExists?: boolean;
-    readonly projectBranchPattern?: string;
+    readonly projectBranchPattern?: BranchPatternVo | string;
   }): ImplementationBaseBranchDecisionDto;
   evaluateParentProjectCompletion(input: {
-    readonly parentState: string;
+    readonly parentState: ItemStateVo | string;
     readonly parentLabels: readonly (LabelName | string)[];
     readonly parentEvents?: readonly IssueEventInputDto[];
     readonly subIssues: readonly SubIssueSummaryInputDto[];

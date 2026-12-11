@@ -108,26 +108,46 @@ export class PatchVerificationLogic implements IPatchVerificationLogic {
         `Base SHA mismatch: expected ${expectedBaseSha.getValue()}, got ${artifact.baseSha.getValue()}.`,
       );
 
-    const blocks = String(artifact.patch ?? "")
+    const patchText =
+      typeof artifact.patch === "string"
+        ? artifact.patch
+        : artifact.patch.getValue();
+    const blocks = String(patchText ?? "")
       .split(/^diff --git /m)
       .slice(1)
       .map(parseBlock);
     if (blocks.length === 0) violations.push("Patch contains no file changes.");
-    const paths = new Set<string>(artifact.changedFiles);
+    const paths = new Set<string>(
+      artifact.changedFiles.map((f) =>
+        typeof f === "string" ? f : f.getValue(),
+      ),
+    );
     let totalLines = 0;
     for (const b of blocks) {
       violations.push(...b.violations);
       totalLines += b.lines;
       for (const p of b.paths) paths.add(p);
     }
-    const isRegularAddOrDelete = (m: { oldMode: string; newMode: string }) =>
-      (m.oldMode === "000000" && m.newMode === "100644") ||
-      (m.oldMode === "100644" && m.newMode === "000000");
+    const isRegularAddOrDelete = (m: {
+      oldMode: string | { getValue(): string };
+      newMode: string | { getValue(): string };
+    }) => {
+      const om =
+        typeof m.oldMode === "string" ? m.oldMode : m.oldMode.getValue();
+      const nm =
+        typeof m.newMode === "string" ? m.newMode : m.newMode.getValue();
+      return (
+        (om === "000000" && nm === "100644") ||
+        (om === "100644" && nm === "000000")
+      );
+    };
     if (artifact.modeChanges.some((m) => !isRegularAddOrDelete(m)))
       violations.push("File mode changes are not allowed.");
 
-    const globs = Array.isArray(guardrails.protectedGlobs)
-      ? guardrails.protectedGlobs
+    const globs: readonly string[] = Array.isArray(guardrails.protectedGlobs)
+      ? guardrails.protectedGlobs.map((g) =>
+          typeof g === "string" ? g : g.getValue(),
+        )
       : DEFAULT_PROTECTED_GLOBS;
     for (const p of paths) {
       if (isUnsafePath(p)) {
@@ -143,13 +163,21 @@ export class PatchVerificationLogic implements IPatchVerificationLogic {
         );
     }
 
+    const unwrapLimit = (
+      v: number | { getValue(): number } | null | undefined,
+    ): number | null | undefined =>
+      v === null || v === undefined
+        ? v
+        : typeof v === "number"
+          ? v
+          : v.getValue();
     const maxFiles =
-      guardrails.gate2?.maxChangedFiles ??
-      guardrails.maxChangedFiles ??
+      unwrapLimit(guardrails.gate2?.maxChangedFiles) ??
+      unwrapLimit(guardrails.maxChangedFiles) ??
       DEFAULT_MAX_CHANGED_FILES;
     const maxLines =
-      guardrails.gate2?.maxChangedLines ??
-      guardrails.maxChangedLines ??
+      unwrapLimit(guardrails.gate2?.maxChangedLines) ??
+      unwrapLimit(guardrails.maxChangedLines) ??
       DEFAULT_MAX_CHANGED_LINES;
     if (maxFiles !== null && maxFiles > 0 && blocks.length > maxFiles)
       violations.push(

@@ -10,9 +10,10 @@ import {
   getMessages,
 } from "../../../core/entities/constants/index.ts";
 import {
+  serializePatchArtifact,
+  serializeThinkResult,
   THINK_RESULT_SCHEMA_VERSION,
   type ThinkResultDto,
-  type ThinkResultStatus,
 } from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
@@ -24,6 +25,12 @@ import {
   type IShellExecutor,
   resolveImplementArtifactPaths,
 } from "../../../core/entities/utility/index.ts";
+import {
+  FlagVo,
+  PositiveIntVo,
+  TextVo,
+  ThinkResultStatusVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -64,19 +71,23 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
     prepared: ImplementPrepareDto,
   ): Promise<LogicResult<ImplementThinkOutputDto>> {
     const { issue, config } = ctx,
-      m = getMessages(config.locale),
+      locale = config.locale.getValue(),
+      m = getMessages(locale),
       num = issue.issueNumber,
       anth = config.anthropic;
     try {
       if (!prepared.baseSha) throw new Error("Missing baseSha from prepare.");
       this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
+        {
+          packageManager: config.packageManager.getValue(),
+          commands: config.commands,
+        },
         { cwd: ctx.cwd },
       );
       const humanComments = this.kanbanLogic.formatHumanIssueComments(
           ctx.issueComments ?? [],
           undefined,
-          config.locale,
+          locale,
         ),
         resume = prepared.resume,
         reviewSection = resume
@@ -90,23 +101,27 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
         promptFileName: "implementer.md",
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
-        model: anth?.models?.implementer ?? CLAUDE_DEFAULT_MODELS.implementer,
-        effort: anth?.efforts?.implementer,
-        maxBudgetUsd: anth?.maxBudgetUsd?.implementer,
-        oidcConfig: anth.oidc,
+        model:
+          anth?.models?.implementer?.getValue() ??
+          CLAUDE_DEFAULT_MODELS.implementer,
+        effort: anth?.efforts?.implementer?.getValue(),
+        maxBudgetUsd: anth?.maxBudgetUsd
+          ? (anth.maxBudgetUsd.implementer?.getValue() ?? null)
+          : undefined,
+        oidcConfig: anth?.oidc?.toPlain(),
         cwd: ctx.cwd,
         variables: {
           ISSUE_NUMBER: num.getValue(),
-          ISSUE_TITLE: issue.title,
-          ISSUE_BODY: issue.body,
+          ISSUE_TITLE: issue.title.getValue(),
+          ISSUE_BODY: issue.body.getValue(),
           HUMAN_COMMENTS: humanComments,
           REVIEW_FEEDBACK_SECTION: reviewSection,
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          CMD_LINT: config.commands.lint,
-          CMD_TYPECHECK: config.commands.typecheck,
-          CMD_BUILD: config.commands.build,
-          CMD_TEST: config.commands.test,
-          OUTPUT_LANGUAGE: config.language,
+          CMD_LINT: config.commands.lint.getValue(),
+          CMD_TYPECHECK: config.commands.typecheck.getValue(),
+          CMD_BUILD: config.commands.build.getValue(),
+          CMD_TEST: config.commands.test.getValue(),
+          OUTPUT_LANGUAGE: config.language.getValue(),
         },
       });
       let gateErr: unknown = null;
@@ -121,6 +136,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
         throw new Error("No code changes were produced by Claude Code.");
       const artifact = this.git.exportPatch(prepared.baseSha, { cwd: ctx.cwd }),
+        patchSlice = artifact.patch.getValue().slice(0, 35_000),
         unchecked = this.issuePresenter.extractUncheckedChecklist(
           prepared.currentIssueBody,
         );
@@ -132,21 +148,23 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
           model:
-            anth?.models?.acceptanceChecker ??
+            anth?.models?.acceptanceChecker?.getValue() ??
             CLAUDE_DEFAULT_MODELS.acceptanceChecker,
-          effort: anth?.efforts?.acceptanceChecker,
-          maxBudgetUsd: anth?.maxBudgetUsd?.acceptanceChecker,
-          oidcConfig: anth.oidc,
+          effort: anth?.efforts?.acceptanceChecker?.getValue(),
+          maxBudgetUsd: anth?.maxBudgetUsd
+            ? (anth.maxBudgetUsd.acceptanceChecker?.getValue() ?? null)
+            : undefined,
+          oidcConfig: anth?.oidc?.toPlain(),
           cwd: ctx.cwd,
           variables: {
             ISSUE_NUMBER: num.getValue(),
-            ISSUE_TITLE: issue.title,
+            ISSUE_TITLE: issue.title.getValue(),
             ISSUE_BODY: prepared.currentIssueBody,
             HUMAN_COMMENTS: humanComments,
             CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
-            IMPLEMENTED_DIFF: artifact.patch.slice(0, 35_000),
-            OUTPUT_LANGUAGE: config.language,
+            IMPLEMENTED_DIFF: patchSlice,
+            OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
         verifiedIndices = (check.verified_indices ?? []).filter(
@@ -168,16 +186,18 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             tools: CLAUDE_TOOLS_NONE,
             maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
             model:
-              anth?.models?.revisionSummarizer ??
+              anth?.models?.revisionSummarizer?.getValue() ??
               CLAUDE_DEFAULT_MODELS.revisionSummarizer,
-            effort: anth?.efforts?.revisionSummarizer,
-            maxBudgetUsd: anth?.maxBudgetUsd?.revisionSummarizer,
-            oidcConfig: anth.oidc,
+            effort: anth?.efforts?.revisionSummarizer?.getValue(),
+            maxBudgetUsd: anth?.maxBudgetUsd
+              ? (anth.maxBudgetUsd.revisionSummarizer?.getValue() ?? null)
+              : undefined,
+            oidcConfig: anth?.oidc?.toPlain(),
             cwd: ctx.cwd,
             variables: {
               PR_NUMBER: resume.pullRequestNumber.getValue(),
               ITERATION: resume.iteration,
-              MAX_ITERATIONS: config.guardrails.maxReviewIterations,
+              MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
                 resume.reviewFeedbackMarkdown || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
@@ -188,8 +208,8 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
                   body: c.body,
                 })),
               ),
-              REVISION_DIFF: artifact.patch.slice(0, 35_000),
-              OUTPUT_LANGUAGE: config.language,
+              REVISION_DIFF: patchSlice,
+              OUTPUT_LANGUAGE: config.language.getValue(),
             },
           })
           .catch((): SummaryJson => ({}));
@@ -203,36 +223,39 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       }
       const vSet = new Set(verifiedIndices),
         uSet = new Set(unmetIndices),
-        status: ThinkResultStatus =
+        status =
           gateErr !== null
-            ? "failed"
+            ? ThinkResultStatusVo.Failed
             : unmetIndices.length > 0
-              ? "wait"
-              : "success",
+              ? ThinkResultStatusVo.Wait
+              : ThinkResultStatusVo.Success,
         thinkResult: ThinkResultDto = {
-          schemaVersion: THINK_RESULT_SCHEMA_VERSION,
+          schemaVersion: new PositiveIntVo(THINK_RESULT_SCHEMA_VERSION),
           status,
-          qualityGates: [{ name: "quality-gates", passed: gateErr === null }],
+          qualityGates: [
+            {
+              name: new TextVo("quality-gates"),
+              passed: new FlagVo(gateErr === null),
+            },
+          ],
           acceptanceCriteria: unchecked.map((i) => ({
-            criterion: i.text,
-            satisfied: vSet.has(i.index) && !uSet.has(i.index),
+            criterion: new TextVo(i.text),
+            satisfied: new FlagVo(vSet.has(i.index) && !uSet.has(i.index)),
           })),
         },
-        resultJson = JSON.stringify(thinkResult);
-      const qualityGateErrorMessage =
-        gateErr === null
-          ? null
-          : gateErr instanceof Error
-            ? gateErr.message
-            : String(gateErr);
+        resultJson = serializeThinkResult(thinkResult),
+        qualityGateErrorMessage =
+          gateErr === null
+            ? null
+            : gateErr instanceof Error
+              ? gateErr.message
+              : String(gateErr);
       if (ctx.artifactDir) {
         mkdirSync(ctx.artifactDir, { recursive: true });
         const paths = resolveImplementArtifactPaths(ctx.artifactDir);
         writeFileSync(
           paths.patchPath,
-          JSON.stringify({
-            ...artifact,
-            baseSha: artifact.baseSha.getValue(),
+          serializePatchArtifact(artifact, {
             verifiedChecklistIndices: verifiedIndices,
             unmetRequiredIndices: unmetIndices,
             qualityGateErrorMessage,

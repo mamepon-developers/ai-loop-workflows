@@ -8,14 +8,17 @@ import { Container } from "inversify";
 import type { IssueContextDto } from "../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -51,9 +54,9 @@ function issue(
   return {
     repository: repo,
     issueNumber: new IssueNumber(num),
-    state,
-    title: `Issue ${num}`,
-    body: "",
+    state: ItemStateVo.from(state),
+    title: new TextVo(`Issue ${num}`),
+    body: new BodyVo(""),
     labels: labels.map((l) => new LabelName(l)),
     status,
     impact: RiskImpact.Medium,
@@ -208,7 +211,7 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
 
 describe("WorkflowContextLoader.loadSyncKanbanContext lazy parent context (#257)", () => {
   it("provides loadParentAdvanceContext when parent_issue_url is missing and defers fetchHierarchy", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-sync-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-sync-"));
     try {
       const eventPath = join(dir, "event.json");
       writeFileSync(

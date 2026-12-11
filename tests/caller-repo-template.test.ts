@@ -21,9 +21,8 @@ function readRepoFile(...segments: string[]): string {
   return readFileSync(join(...segments), "utf8");
 }
 
-describe("templates/caller-repo starter ai-loop.config.json", () => {
-  const raw = readRepoFile(CALLER_GITHUB_DIR, "ai-loop.config.json");
-
+describe("templates/caller-repo starter toheros.config.json", () => {
+  const raw = readRepoFile(CALLER_GITHUB_DIR, "toheros.config.json");
   it("is valid JSON and contains branches / pullRequest settings", () => {
     const parsed = JSON.parse(raw) as PartialAiLoopConfig;
     assert.ok(parsed.branches, "branches should be present");
@@ -222,13 +221,13 @@ describe("branch naming / PR template documentation", () => {
 describe("repository slug consistency (mamepon-developers/toheros)", () => {
   const legacyRepoName = ["ai", "loop", "workflows"].join("-");
 
-  it("points all 8 starter and self-hosted caller workflows to mamepon-developers/toheros in sync", () => {
+  it("points all 9 starter and self-hosted caller workflows to mamepon-developers/toheros in sync", () => {
     const callerWorkflowsDir = join(CALLER_GITHUB_DIR, "workflows");
     const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
     const callerFiles = readdirSync(callerWorkflowsDir)
       .filter((f) => f.endsWith(".yml"))
       .sort();
-    assert.equal(callerFiles.length, 8);
+    assert.equal(callerFiles.length, 9);
 
     for (const file of callerFiles) {
       const starterContent = readFileSync(
@@ -242,7 +241,7 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
         `self-hosted ${file} should match starter template`,
       );
       const usesRef = starterContent.match(
-        /uses:\s+mamepon-developers\/toheros\/\.github\/workflows\/reusable-[a-z-]+\.yml@(\S+)/,
+        /uses:\s+mamepon-developers\/toheros\/\.github\/workflows\/reusable-[a-z0-9-]+\.yml@(\S+)/,
       )?.[1];
       assert.ok(
         usesRef,
@@ -261,8 +260,26 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
       );
       assert.match(
         starterContent,
-        /orchestrator-repo:\s+"mamepon-developers\/toheros"/,
-        `${file} should set orchestrator-repo to mamepon-developers/toheros`,
+        /orchestrator-repo:\s+\$\{\{ needs\.resolve-config\.outputs\.orchestrator-repo \}\}/,
+        `${file} should read orchestrator-repo from the config via resolve-config`,
+      );
+      assert.match(starterContent, /needs:\s+resolve-config/);
+      assert.ok(!starterContent.includes("vars.ORCHESTRATOR_REPO"));
+      assert.equal(
+        JSON.parse(
+          readFileSync(
+            join(REPO_ROOT, ".github", "toheros.config.json"),
+            "utf8",
+          ),
+        ).orchestratorRepo,
+        "mamepon-developers/toheros",
+      );
+      // テンプレートは仮値（導入時に書き換える。README に手順あり）
+      assert.equal(
+        JSON.parse(
+          readFileSync(join(CALLER_GITHUB_DIR, "toheros.config.json"), "utf8"),
+        ).orchestratorRepo,
+        "<orchestrator-owner>/toheros",
       );
       assert.equal(
         starterContent.includes(legacyRepoName),
@@ -272,12 +289,12 @@ describe("repository slug consistency (mamepon-developers/toheros)", () => {
     }
   });
 
-  it("defaults orchestrator-repo to mamepon-developers/toheros across all 8 reusable-*.yml workflows", () => {
+  it("defaults orchestrator-repo to mamepon-developers/toheros across all 9 reusable-*.yml workflows", () => {
     const selfWorkflowsDir = join(REPO_ROOT, ".github", "workflows");
     const reusableFiles = readdirSync(selfWorkflowsDir)
       .filter((f) => f.startsWith("reusable-") && f.endsWith(".yml"))
       .sort();
-    assert.equal(reusableFiles.length, 8);
+    assert.equal(reusableFiles.length, 9);
 
     for (const file of reusableFiles) {
       const content = readFileSync(join(selfWorkflowsDir, file), "utf8");
@@ -363,5 +380,79 @@ describe("kanban-sync concurrency (#423)", () => {
       jobHeader,
       /^ {4}concurrency:\n {6}group: kanban-sync-\$\{\{ github\.repository \}\}-issue-\$\{\{ inputs\.issue-number \}\}\n {6}cancel-in-progress: true$/m,
     );
+  });
+});
+
+describe("starter workflows security posture (#444)", () => {
+  const dir = join(CALLER_GITHUB_DIR, "workflows");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
+
+  it("covers all 9 starter workflows", () => {
+    assert.equal(files.length, 9);
+  });
+
+  for (const f of files) {
+    const text = readRepoFile(dir, f);
+    it(`${f}: does not use privileged triggers (pull_request_target / issue_comment / workflow_run)`, () => {
+      assert.doesNotMatch(
+        text,
+        /^\s*(pull_request_target|issue_comment|workflow_run)\s*:/m,
+      );
+    });
+    it(`${f}: declares least-privilege top-level permissions (no write except id-token)`, () => {
+      const m = /^permissions:\n((?: {2}.+\n)+)/m.exec(text);
+      assert.ok(m, "top-level permissions block is required");
+      const writes = m[1]
+        .split("\n")
+        .filter((l) => /:\s*write\s*$/.test(l))
+        .map((l) => l.trim());
+      assert.ok(
+        writes.every((l) => l === "id-token: write"),
+        `unexpected write permissions: ${writes.join(", ")}`,
+      );
+      assert.match(m[1], /contents:\s*read/);
+    });
+    it(`${f}: never interpolates \${{ }} expressions inside run: scripts`, () => {
+      const lines = text.split("\n");
+      lines.forEach((line, i) => {
+        if (/^\s*run:/.test(line))
+          assert.doesNotMatch(
+            `${line}\n${lines.slice(i + 1, i + 6).join("\n")}`,
+            /\$\{\{\s*github\.event\./,
+          );
+      });
+    });
+  }
+
+  it("README が toheros.config.json・旧名フォールバック・private 運用の置換手順を記載している", () => {
+    const readme = readRepoFile(REPO_ROOT, "README.md");
+    for (const expected of [
+      ".github/toheros.config.json",
+      "旧名 `.github/toheros.config.json` も後方互換で読み込まれます",
+      "で変数化できません",
+    ]) {
+      assert.ok(readme.includes(expected), `README should mention ${expected}`);
+    }
+  });
+
+  it("README がテンプレートの orchestratorRepo 仮値の書き換えを案内している", () => {
+    for (const name of ["README.md", "README.en.md"]) {
+      const readme = readRepoFile(REPO_ROOT, name);
+      assert.ok(readme.includes("<orchestrator-owner>/toheros"), name);
+      assert.ok(readme.includes("orchestratorRepo"), name);
+    }
+  });
+
+  it("導入先 CLAUDE.md が toheros.config.json と private 運用の置換手順を記載している", () => {
+    const doc = readRepoFile(
+      REPO_ROOT,
+      "templates",
+      "caller-repo",
+      "CLAUDE.md",
+    );
+    assert.ok(doc.includes(".github/toheros.config.json"));
+    assert.ok(!doc.includes("toheros.config.json の"));
+    assert.ok(doc.includes("`uses:`"));
+    assert.ok(doc.includes("orchestrator-repo"));
   });
 });

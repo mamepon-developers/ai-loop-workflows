@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const zhCNMessages: MessageCatalog = {
@@ -14,6 +15,13 @@ export const zhCNMessages: MessageCatalog = {
     `集成 PR：${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `集成 PR：未创建（所有子 Issue 到达 \`Release\` 后将自动创建） ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "需要人工判断",
+    gate_rejected: "被门禁拒绝",
+    review_limit_exceeded: "超出评审迭代上限",
+    execution_error: "执行错误",
+    release_hold: "发布暂缓",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **需要人工判断，已移至 \`Wait\`**\n\n${reason}`,
   noOverview: "（无概述）",
@@ -127,14 +135,35 @@ export const zhCNMessages: MessageCatalog = {
     `## 现有 PR #${pr} 的审查反馈（从 Wait 恢复）\n在现有 PR 分支上继续工作。请处理以下所有审查反馈。\n\n${fb}\n\n### 当前 PR 差异\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自主实现或质量门禁过程中发生问题${log}。`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2（PR #${pr} 的 CI 质量检查）失败，已移至 \`Wait\`**：需要人工审查和判断。`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **质量门禁失败**。失败详情（末尾摘录）：${truncated ? "\n（输出过长，仅显示末尾部分。）" : ""}\n\n${block}`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2（PR #${pr} 的 CI 质量检查）失败，已移至 \`Wait\`**：需要人工审查和判断。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI 审查门禁：可自动发布（根据配置跳过了 Gate 2 差异与风险审计）**\n\n已通过 CI 质量检查，并为 PR #${pr} 添加了 \`auto-release:eligible\`。`,
   gate2SkipAiHardViolationReason:
     "由于判定已确定（确认存在硬性约束违规，结果为 `Wait`），跳过了 AI 判断。",
   gate2SkipAiChecksDisabledReason:
     "由于判定已确定（`gate2.checkRiskMatrix` 和 `gate2.checkSpecAlignment` 均已禁用），跳过了 AI 判断。",
+  gate3ReasonOk: "已满足 Gate 3 的所有条件。",
+  gate3ReasonDisabled: "Gate 3 自动合并已禁用。",
+  gate3ReasonMissingAiLabel: "缺少 `AI` 标签。",
+  gate3ReasonMissingEligibleLabel: "缺少 `auto-release:eligible` 标签。",
+  gate3ReasonBlockedLabel: "存在阻止合并的标签。",
+  gate3ReasonWaitLabel: "已添加 `Wait` 标签。",
+  gate3ReasonMissingRiskLabels: "缺少风险标签（Impact / Severity）。",
+  gate3ReasonRiskNotAllowed: "风险矩阵不允许该风险。",
+  gate3ReasonTooManyFiles: "变更文件数超过上限。",
+  gate3ReasonTooManyLines: "变更行数超过上限。",
+  gate3ReasonProtectedPathChanged: "修改了受保护路径。",
+  gate3ReasonCiNotSuccess: "CI 未成功。",
+  gate3ReasonNotMergeable: "PR 无法合并。",
+  gate3ReasonDirty: "PR 与基础分支存在冲突。",
+  gate3ReasonUnresolvedReviewComments: "仍有未解决的评审评论。",
+  gate3ReasonParentProjectPr: "这是父 Project 的集成 PR。",
+  gate3MergedComment: (pr): string => `✅ **Gate 3：PR #${pr} 已自动合并。**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3：PR #${pr} 未自动合并**（${reason}）\n\n正在等待人工 Approve 并合并。`,
   reviseHoldWaitReason: (pr, r): string => `已暂停 PR #${pr} 的自动修改：${r}`,
   revisePushedComment: (pr, it, mx): string =>
     `🔄 **已推送 PR #${pr} 的审查修改（第 ${it}/${mx} 轮）**：已将状态恢复为 \`InReview\` 以重新审计。`,

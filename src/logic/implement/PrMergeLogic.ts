@@ -7,20 +7,35 @@ import {
   DEFAULT_MAX_REVIEW_ITERATIONS,
   LABEL_AUTO_RELEASE_BLOCKED,
   LABEL_AUTO_RELEASE_ELIGIBLE,
+  LABEL_STATUS_WAIT,
   LINKED_ISSUE_REFERENCE_PATTERN,
   REVISION_SUMMARY_COMMENT_MARKER,
 } from "../../../core/entities/constants/index.ts";
-import type { ReleasePromotionDecisionDto } from "../../../core/entities/dto/index.ts";
+import type {
+  ReleasePromotionDecisionDto,
+  RiskMatrixDto,
+} from "../../../core/entities/dto/index.ts";
 import {
   DEFAULT_LOCALE,
   getMessages,
 } from "../../../core/entities/i18n/index.ts";
-import { BranchName, IssueNumber } from "../../../core/entities/vo/index.ts";
+import {
+  BranchName,
+  CountVo,
+  FlagVo,
+  IssueNumber,
+  PositiveIntVo,
+  RiskMatrixVo,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
 import type {
   DiscoveryQuotaDecisionDto,
+  Gate3AutoMergeDecisionDto,
+  Gate3AutoMergeInputDto,
+  Gate3ReasonCode,
   IPrMergeLogic,
   MergeConflictActionDto,
   PullRequestInlineCommentInputDto,
@@ -30,7 +45,12 @@ import type {
 } from "../interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../interfaces/IRiskLogic.ts";
 
-const branchStr = (b: BranchName | string): string =>
+const DEFAULT_GATE3_RISK_MATRIX: RiskMatrixDto = RiskMatrixVo.fromPlain({
+    Low: { Low: true, Medium: false, High: false },
+    Medium: { Low: false, Medium: false, High: false },
+    High: { Low: false, Medium: false, High: false },
+  }),
+  branchStr = (b: BranchName | string): string =>
     (b instanceof BranchName ? b.getValue() : String(b ?? "")).trim(),
   MAX_SUMMARY_CHARS = 60_000;
 
@@ -226,9 +246,13 @@ export class PrMergeLogic implements IPrMergeLogic {
   ): ReviewRevisionDecisionDto {
     const effLocale = localeOverride ?? locale,
       msg = getMessages(effLocale),
+      rawMax =
+        maxReviewIterations instanceof PositiveIntVo
+          ? maxReviewIterations.getValue()
+          : maxReviewIterations,
       maxIterations =
-        Number.isInteger(maxReviewIterations) && maxReviewIterations >= 1
-          ? maxReviewIterations
+        typeof rawMax === "number" && Number.isInteger(rawMax) && rawMax >= 1
+          ? rawMax
           : DEFAULT_MAX_REVIEW_ITERATIONS;
     if (
       String(prState ?? "").toLowerCase() !== "open" ||
@@ -316,9 +340,9 @@ export class PrMergeLogic implements IPrMergeLogic {
     )
       return {
         issueNumber,
-        shouldPromote: false,
-        escalateToWait: false,
-        reason: "Skipped.",
+        shouldPromote: new FlagVo(false),
+        escalateToWait: new FlagVo(false),
+        reason: new TextVo("Skipped."),
       };
     const blocked = this.riskLogic.hasLabel(
         prLabels,
@@ -328,14 +352,70 @@ export class PrMergeLogic implements IPrMergeLogic {
       ok = !blocked && eligible;
     return {
       issueNumber,
-      shouldPromote: ok,
-      escalateToWait: !ok,
-      reason: ok
-        ? "Eligible for auto-release."
-        : blocked
-          ? `Label \`${LABEL_AUTO_RELEASE_BLOCKED}\` is set on the PR.`
-          : `Label \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` is missing on the PR (Gate 2 may not have completed or re-run after the latest push).`,
+      shouldPromote: new FlagVo(ok),
+      escalateToWait: new FlagVo(!ok),
+      reason: new TextVo(
+        ok
+          ? "Eligible for auto-release."
+          : blocked
+            ? `Label \`${LABEL_AUTO_RELEASE_BLOCKED}\` is set on the PR.`
+            : `Label \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` is missing on the PR (Gate 2 may not have completed or re-run after the latest push).`,
+      ),
     };
+  }
+  evaluateGate3AutoMerge(
+    input: Gate3AutoMergeInputDto,
+  ): Gate3AutoMergeDecisionDto {
+    const { gate3, prLabels } = input,
+      no = (reasonCode: Gate3ReasonCode): Gate3AutoMergeDecisionDto => ({
+        shouldMerge: false,
+        reasonCode,
+      }),
+      has = (l: string): boolean => this.riskLogic.hasLabel(prLabels, l),
+      exceeds = (
+        value: number,
+        max?: PositiveIntVo | number | null,
+      ): boolean => {
+        const n = max instanceof PositiveIntVo ? max.getValue() : max;
+        return typeof n === "number" && n > 0 && value > n;
+      },
+      gate3Enabled =
+        gate3?.enabled instanceof FlagVo
+          ? gate3.enabled.getValue()
+          : gate3?.enabled;
+    if (gate3Enabled !== true) return no("disabled");
+    if (!has(String(input.aiLabel ?? DEFAULT_AI_LABEL)))
+      return no("missing_ai_label");
+    if (!has(LABEL_AUTO_RELEASE_ELIGIBLE)) return no("missing_eligible_label");
+    if (has(LABEL_AUTO_RELEASE_BLOCKED)) return no("blocked_label");
+    if (has(LABEL_STATUS_WAIT)) return no("wait_label");
+    const { impact, severity } = this.riskLogic.extractRiskFromLabels(prLabels);
+    if (!impact || !severity) return no("missing_risk_labels");
+    if (
+      !this.riskLogic.isAllowedInMatrix(
+        impact,
+        severity,
+        gate3.riskMatrix ?? DEFAULT_GATE3_RISK_MATRIX,
+      )
+    )
+      return no("risk_not_allowed");
+    if (exceeds(input.changedFiles, gate3.maxChangedFiles))
+      return no("too_many_files");
+    if (exceeds(input.changedLines, gate3.maxChangedLines))
+      return no("too_many_lines");
+    if (input.protectedPathChanged) return no("protected_path_changed");
+    if (!input.ciSucceeded) return no("ci_not_success");
+    if (input.mergeable !== true) return no("not_mergeable");
+    if (
+      String(input.mergeableState ?? "")
+        .trim()
+        .toLowerCase() === "dirty"
+    )
+      return no("dirty");
+    if (input.unresolvedReviewComments > 0)
+      return no("unresolved_review_comments");
+    if (input.isParentProjectPr) return no("parent_project_pr");
+    return { shouldMerge: true, reasonCode: "ok" };
   }
   evaluateMergeConflictAction(
     {
@@ -349,10 +429,14 @@ export class PrMergeLogic implements IPrMergeLogic {
     >[1],
   ): MergeConflictActionDto {
     const state = String(mergeableState ?? "")
-      .trim()
-      .toLowerCase();
+        .trim()
+        .toLowerCase(),
+      allowRebase =
+        autoRebaseOnConflict instanceof FlagVo
+          ? autoRebaseOnConflict.getValue()
+          : autoRebaseOnConflict;
     return mergeable === false || state === "dirty" || state === "behind"
-      ? autoRebaseOnConflict
+      ? allowRebase
         ? { action: "rebase_and_merge", reason: "Rebase required." }
         : {
             action: "escalate_wait",
@@ -390,7 +474,7 @@ export class PrMergeLogic implements IPrMergeLogic {
   }
   findProtectedPathChanges(
     nameOnlyDiffOutput: string,
-    protectedGlobs: readonly string[],
+    protectedGlobs: readonly (TextVo | string)[],
   ): readonly string[] {
     return String(nameOnlyDiffOutput ?? "")
       .split("\n")
@@ -422,9 +506,17 @@ export class PrMergeLogic implements IPrMergeLogic {
   }: Parameters<
     IPrMergeLogic["evaluateDiscoveryQuota"]
   >[0]): DiscoveryQuotaDecisionDto {
-    if (loopConfig.enabled === false)
+    const enabled =
+      loopConfig.enabled instanceof FlagVo
+        ? loopConfig.enabled.getValue()
+        : loopConfig.enabled;
+    if (enabled === false)
       return { shouldDiscover: false, reason: "Discovery disabled." };
-    if (loopConfig.discoverOnPush === false && discoverOnly !== true)
+    const discoverOnPush =
+      loopConfig.discoverOnPush instanceof FlagVo
+        ? loopConfig.discoverOnPush.getValue()
+        : loopConfig.discoverOnPush;
+    if (discoverOnPush === false && discoverOnly !== true)
       return {
         shouldDiscover: false,
         reason: "Discovery on push disabled (loop.discoverOnPush: false).",
@@ -439,7 +531,10 @@ export class PrMergeLogic implements IPrMergeLogic {
         reason:
           "No discovery trigger (not discoverOnly and no released AI issues).",
       };
-    const raw: unknown = loopConfig.maxOpenAiBacklogIssues;
+    const raw: unknown =
+      loopConfig.maxOpenAiBacklogIssues instanceof CountVo
+        ? loopConfig.maxOpenAiBacklogIssues.getValue()
+        : loopConfig.maxOpenAiBacklogIssues;
     const max =
       typeof raw === "number" && Number.isInteger(raw) && raw >= 0
         ? raw

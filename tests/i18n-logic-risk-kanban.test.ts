@@ -1,3 +1,4 @@
+import { FlagVo, RiskMatrixVo } from "../core/entities/vo/index.ts";
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -8,11 +9,11 @@ import { createContainer } from "../src/di.config.ts";
 import type { IKanbanLogic } from "../src/logic/interfaces/IKanbanLogic.ts";
 import type { IRiskLogic } from "../src/logic/interfaces/IRiskLogic.ts";
 
-const EMPTY_MATRIX: RiskMatrixDto = {
+const EMPTY_MATRIX: RiskMatrixDto = RiskMatrixVo.fromPlain({
   Low: { Low: false, Medium: false, High: false },
   Medium: { Low: false, Medium: false, High: false },
   High: { Low: false, Medium: false, High: false },
-};
+});
 
 describe("RiskLogic and KanbanLogic i18n (ja / en)", () => {
   const c = createContainer({});
@@ -55,25 +56,25 @@ describe("RiskLogic and KanbanLogic i18n (ja / en)", () => {
     assert.match(g1RiskEn.reason, /outside the allowed matrix/);
 
     const passInput = {
-      guardrailResult: { passed: true },
+      guardrailResult: { passed: new FlagVo(true) },
       aiJudgeResult: { impact: "Low", severity: "Low", spec_aligned: true },
     };
     const g2PassDefault = risk.evaluateGate2(passInput);
     const g2PassEn = risk.evaluateGate2(passInput, "en");
-    assert.match(g2PassDefault.nextStepGuide, /人間のレビュアー/);
-    assert.match(g2PassEn.verdictHeader, /^✅ \*\*AI Review Gate/);
-    assert.match(g2PassEn.nextStepGuide, /Once a human reviewer/);
+    assert.match(g2PassDefault.nextStepGuide.getValue(), /人間のレビュアー/);
+    assert.match(g2PassEn.verdictHeader.getValue(), /^✅ \*\*AI Review Gate/);
+    assert.match(g2PassEn.nextStepGuide.getValue(), /Once a human reviewer/);
 
     const g2WaitEn = risk.evaluateGate2(
       {
-        guardrailResult: { passed: false },
+        guardrailResult: { passed: new FlagVo(false) },
         aiJudgeResult: { impact: "High", severity: "Low", spec_aligned: false },
       },
       "en",
     );
-    assert.match(g2WaitEn.verdictHeader, /^🛑 \*\*AI Review Gate/);
+    assert.match(g2WaitEn.verdictHeader.getValue(), /^🛑 \*\*AI Review Gate/);
     assert.match(
-      g2WaitEn.nextStepGuide,
+      g2WaitEn.nextStepGuide.getValue(),
       /Moved Kanban status to \*\*`Wait`\*\*/,
     );
 

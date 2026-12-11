@@ -67,6 +67,24 @@ export function buildSetupCommands(input: PackageManagerSetupInput): string[] {
   return cmds;
 }
 
+/**
+ * リポジトリ（PR ブランチ）のコードを実行する子プロセス向けの環境変数。
+ * `sanitizeEnvForUntrusted` に加え、Anthropic / 各種 API キー（`*_API_KEY`, `*_ACCESS_KEY`）も除去する
+ * （Claude 起動時のみ必要な `ANTHROPIC_API_KEY` を品質ゲート・install・smoke test へ渡さない）。
+ */
+const REPO_CODE_EXTRA_SENSITIVE_PATTERN = /(?:^|_)(?:API_KEY|ACCESS_KEY)$/i;
+function sanitizeEnvForRepoCode(
+  env: NodeJS.ProcessEnv,
+  keep: readonly string[] = [],
+): NodeJS.ProcessEnv {
+  const base = sanitizeEnvForUntrusted(env, keep);
+  for (const k of Object.keys(base))
+    if (!keep.includes(k) && REPO_CODE_EXTRA_SENSITIVE_PATTERN.test(k))
+      delete base[k];
+  return base;
+}
+
+const INSTALL_ENV_KEEP = ["NPM_TOKEN", "NODE_AUTH_TOKEN"] as const;
 const CHANGED_TRACKED_FILES_COMMAND = "git diff --name-only HEAD";
 const toPathSet = (output: string): Set<string> =>
   new Set(
@@ -120,7 +138,7 @@ export class ShellExecutor implements IShellExecutor {
   runUntrusted(command: string, { cwd }: { cwd?: string } = {}): void {
     const guard = snapshotGitConfig(cwd ?? process.cwd());
     try {
-      this.runFn(command, { cwd, env: sanitizeEnvForUntrusted(process.env) });
+      this.runFn(command, { cwd, env: sanitizeEnvForRepoCode(process.env) });
     } finally {
       warnRestoredGitPaths("shell", guard.restore());
     }
@@ -129,8 +147,10 @@ export class ShellExecutor implements IShellExecutor {
     input: PackageManagerSetupInput,
     { cwd }: { cwd?: string } = {},
   ): void {
+    // `install` はリポジトリ（PR ブランチ）の lifecycle スクリプトを実行し得るため、
+    // GitHub トークン等を除去した環境で実行する。プライベートレジストリ用トークンのみ引き継ぐ。
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
+      ...sanitizeEnvForRepoCode(process.env, INSTALL_ENV_KEEP),
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
     };
     for (const cmd of buildSetupCommands(input)) this.runFn(cmd, { cwd, env });
@@ -149,7 +169,7 @@ export class ShellExecutor implements IShellExecutor {
     // 終了後に Git 設定・フックの改ざん（後続の git commit / push での任意コード実行）を元に戻す。
     const gateOpts: ShellOptions = {
       cwd: options.cwd,
-      env: sanitizeEnvForUntrusted(process.env),
+      env: sanitizeEnvForRepoCode(process.env),
     };
     const guard = snapshotGitConfig(options.cwd ?? process.cwd());
     try {

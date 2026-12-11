@@ -1,10 +1,13 @@
 import { inject, injectable } from "inversify";
 import {
+  CHILD_PR_LINKS_END_MARKER,
+  CHILD_PR_LINKS_START_MARKER,
   LABEL_HUMAN_DECISION_REQUIRED,
   PR_SECTION_END_MARKER,
   PR_SECTION_START_MARKER,
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
+import type { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   DEFAULT_LOCALE,
   getMessages,
@@ -18,7 +21,13 @@ import type {
   IssueNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
-import { LabelName } from "../../../core/entities/vo/index.ts";
+import {
+  BodyVo,
+  CountVo,
+  LabelName,
+  TextVo,
+  TitleVo,
+} from "../../../core/entities/vo/index.ts";
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -70,23 +79,23 @@ export class IssuePresenter implements IIssuePresenter {
       msg = getMessages(resolvedLocale),
       violations =
         guardrail.violations.length > 0
-          ? `\n${msg.detectedHardViolationsHeader}\n${guardrail.violations.map((v) => `- ${v}`).join("\n")}\n`
+          ? `\n${msg.detectedHardViolationsHeader}\n${guardrail.violations.map((v) => `- ${v.getValue()}`).join("\n")}\n`
           : "";
     return this.tpl.renderLocalizedMarkdownTemplate(
       "github/issue/review-gate-comment.md",
       resolvedLocale,
       {
-        VERDICT_HEADER: verdict.verdictHeader,
+        VERDICT_HEADER: verdict.verdictHeader.getValue(),
         PR_NUMBER: pullRequestNumber.getValue(),
-        CHANGED_FILES_COUNT: guardrail.changedFilesCount,
-        TOTAL_LINES_CHANGED: guardrail.totalLinesChanged,
-        HARD_GUARDRAIL_PASSED: String(verdict.hardPassed),
+        CHANGED_FILES_COUNT: guardrail.changedFilesCount.getValue(),
+        TOTAL_LINES_CHANGED: guardrail.totalLinesChanged.getValue(),
+        HARD_GUARDRAIL_PASSED: String(verdict.hardPassed.getValue()),
         AI_IMPACT: verdict.impact.getValue(),
         AI_SEVERITY: verdict.severity.getValue(),
-        SPEC_ALIGNED: String(verdict.specAligned),
+        SPEC_ALIGNED: String(verdict.specAligned.getValue()),
         AI_REASON: aiReason,
         VIOLATIONS_SECTION: violations,
-        NEXT_STEP_GUIDE: verdict.nextStepGuide,
+        NEXT_STEP_GUIDE: verdict.nextStepGuide.getValue(),
       },
     );
   }
@@ -104,6 +113,48 @@ export class IssuePresenter implements IIssuePresenter {
     }
     const rest = cur.replace(/^\r?\n+/, "");
     return rest ? `${block}\n\n${rest}` : block;
+  }
+  upsertChildPullRequestLink(
+    parentBody: string,
+    childIssueNumber: number,
+    prUrl: string,
+  ): string {
+    const cur = String(parentBody ?? ""),
+      linePrefix = `- #${childIssueNumber}:`,
+      line = `${linePrefix} ${prUrl.trim()}`,
+      s = cur.indexOf(CHILD_PR_LINKS_START_MARKER),
+      e = cur.indexOf(CHILD_PR_LINKS_END_MARKER);
+    if (s !== -1 && e !== -1 && e > s) {
+      const inner = cur
+          .slice(s + CHILD_PR_LINKS_START_MARKER.length, e)
+          .split(/\r?\n/)
+          .filter(
+            (l) => l.trim() !== "" && l.trim() !== "## Child Pull Requests",
+          ),
+        idx = inner.findIndex((l) => l.trim().startsWith(linePrefix));
+      if (idx === -1) inner.push(line);
+      else inner[idx] = line;
+      return `${cur.slice(0, s)}${CHILD_PR_LINKS_START_MARKER}\n## Child Pull Requests\n${inner.join("\n")}\n${cur.slice(e)}`;
+    }
+    const block = `${CHILD_PR_LINKS_START_MARKER}\n## Child Pull Requests\n${line}\n${CHILD_PR_LINKS_END_MARKER}`,
+      trimmed = cur.replace(/\s+$/, "");
+    return trimmed ? `${trimmed}\n\n${block}` : block;
+  }
+  async linkChildPullRequestToParent(
+    repository: RepositorySlug,
+    parentIssueNumber: IssueNumber,
+    childIssueNumber: IssueNumber,
+    prUrl: string,
+  ): Promise<void> {
+    const parent = await this.issueApi.getIssue(repository, parentIssueNumber),
+      current = parent.body?.getValue() ?? "",
+      next = this.upsertChildPullRequestLink(
+        current,
+        childIssueNumber.getValue(),
+        prUrl,
+      );
+    if (next !== current)
+      await this.issueApi.updateBody(repository, parentIssueNumber, next);
   }
   extractUncheckedChecklist(markdown: string): readonly ChecklistItemDto[] {
     const lines = String(markdown ?? "").split(/\r?\n/),
@@ -227,14 +278,19 @@ export class IssuePresenter implements IIssuePresenter {
     issueNumber: IssueNumber,
     reason: string,
     locale: SupportedLocale = DEFAULT_LOCALE,
+    category?: WaitReasonCategory,
   ): Promise<void> {
     await this.addLabels(repository, issueNumber, [
       LABEL_HUMAN_DECISION_REQUIRED,
     ]);
+    const msgs = getMessages(locale);
+    const body = category
+      ? `${msgs.waitReasonLabels[category]}\n\n${reason}`
+      : reason;
     await this.postComment(
       repository,
       issueNumber,
-      getMessages(locale).waitEscalationComment(reason),
+      msgs.waitEscalationComment(body),
     );
   }
   async updateIssueBody(
@@ -265,7 +321,17 @@ export class IssuePresenter implements IIssuePresenter {
     const names = labels.map((l) => strOf(l).trim()).filter(Boolean);
     for (const l of names)
       await this.kanbanPresenter.ensureLabel(repository, l);
-    return this.issueApi.create(repository, { title, body, labels: names });
+    const created = await this.issueApi.create(repository, {
+      title: new TitleVo(title),
+      body: new BodyVo(body),
+      labels: names.map((n) => new LabelName(n)),
+    });
+    return {
+      id: created.id.getValue(),
+      nodeId: created.nodeId.getValue(),
+      issueNumber: created.issueNumber,
+      htmlUrl: created.htmlUrl.getValue(),
+    };
   }
   async addLabels(
     repository: RepositorySlug,
@@ -282,6 +348,18 @@ export class IssuePresenter implements IIssuePresenter {
     repository: RepositorySlug,
     input: Parameters<IIssuePresenter["linkSubIssue"]>[1],
   ): Promise<void> {
-    await this.issueApi.linkSubIssue(repository, input);
+    await this.issueApi.linkSubIssue(repository, {
+      parentIssueNumber: input.parentIssueNumber,
+      ...(input.parentNodeId !== undefined
+        ? { parentNodeId: new TextVo(input.parentNodeId) }
+        : {}),
+      childIssueNumber: input.childIssueNumber,
+      ...(input.childNodeId !== undefined
+        ? { childNodeId: new TextVo(input.childNodeId) }
+        : {}),
+      ...(input.childDatabaseId !== undefined
+        ? { childDatabaseId: new CountVo(input.childDatabaseId) }
+        : {}),
+    });
   }
 }

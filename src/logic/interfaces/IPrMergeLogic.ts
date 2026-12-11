@@ -1,12 +1,18 @@
 import type {
   LoopConfigDto,
   ReleasePromotionDecisionDto,
+  RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchName,
+  FlagVo,
   IssueNumber,
+  ItemStateVo,
   LabelName,
+  PositiveIntVo,
+  RiskMatrixPlain,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IssueCommentInputDto } from "./IKanbanLogic.ts";
 export type PullRequestReviewInputDto = {
@@ -54,7 +60,51 @@ export type DiscoveryQuotaDecisionDto = {
   readonly shouldDiscover: boolean;
   readonly reason: string;
 };
+export type Gate3ReasonCode =
+  | "ok"
+  | "disabled"
+  | "missing_ai_label"
+  | "missing_eligible_label"
+  | "blocked_label"
+  | "wait_label"
+  | "missing_risk_labels"
+  | "risk_not_allowed"
+  | "too_many_files"
+  | "too_many_lines"
+  | "protected_path_changed"
+  | "ci_not_success"
+  | "not_mergeable"
+  | "dirty"
+  | "unresolved_review_comments"
+  | "parent_project_pr";
+export type Gate3AutoMergeInputDto = {
+  readonly gate3: {
+    readonly enabled?: FlagVo | boolean;
+    readonly riskMatrix?: RiskMatrixDto | RiskMatrixPlain;
+    /** 0 または null は無制限 */
+    readonly maxChangedFiles?: PositiveIntVo | number | null;
+    /** 0 または null は無制限 */
+    readonly maxChangedLines?: PositiveIntVo | number | null;
+  };
+  readonly prLabels: readonly (LabelName | string)[];
+  readonly changedFiles: number;
+  readonly changedLines: number;
+  readonly protectedPathChanged: boolean;
+  readonly mergeable: boolean | null;
+  readonly mergeableState?: string | null;
+  readonly ciSucceeded: boolean;
+  readonly unresolvedReviewComments: number;
+  readonly isParentProjectPr: boolean;
+  readonly aiLabel?: LabelName | string;
+};
+export type Gate3AutoMergeDecisionDto = {
+  readonly shouldMerge: boolean;
+  readonly reasonCode: Gate3ReasonCode;
+};
 export interface IPrMergeLogic {
+  evaluateGate3AutoMerge(
+    input: Gate3AutoMergeInputDto,
+  ): Gate3AutoMergeDecisionDto;
   extractLinkedIssueNumber(
     text?: string | null,
     issueKeyPrefix?: string,
@@ -96,13 +146,13 @@ export interface IPrMergeLogic {
   ): string;
   evaluateReviewRevision(
     input: {
-      readonly prState: string;
+      readonly prState: ItemStateVo | string;
       readonly prLabels: readonly (LabelName | string)[];
       readonly linkedIssueLabels?: readonly (LabelName | string)[];
       readonly reviews?: readonly PullRequestReviewInputDto[];
       readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
       readonly targetReviewId?: number | null;
-      readonly maxReviewIterations?: number;
+      readonly maxReviewIterations?: PositiveIntVo | number;
       readonly aiLabel?: LabelName | string;
       readonly locale?: SupportedLocale;
     },
@@ -110,7 +160,7 @@ export interface IPrMergeLogic {
   ): ReviewRevisionDecisionDto;
   evaluateReleasePromotion(input: {
     readonly issueNumber: IssueNumber;
-    readonly prState: string;
+    readonly prState: ItemStateVo | string;
     readonly prLabels: readonly (LabelName | string)[];
     readonly linkedIssueLabels?: readonly (LabelName | string)[];
     readonly aiLabel?: LabelName | string;
@@ -120,7 +170,7 @@ export interface IPrMergeLogic {
     input: {
       readonly mergeable?: boolean | null;
       readonly mergeableState?: string | null;
-      readonly autoRebaseOnConflict?: boolean;
+      readonly autoRebaseOnConflict?: FlagVo | boolean;
       readonly locale?: SupportedLocale;
     },
     locale?: SupportedLocale,
@@ -128,7 +178,7 @@ export interface IPrMergeLogic {
   canAttemptAiConflictResolution(
     input: {
       readonly conflictedFiles: readonly string[];
-      readonly protectedGlobs?: readonly string[];
+      readonly protectedGlobs?: readonly (TextVo | string)[];
       readonly hasAnthropicAuth: boolean;
       readonly locale?: SupportedLocale;
     },
@@ -141,14 +191,25 @@ export interface IPrMergeLogic {
    */
   findProtectedPathChanges(
     nameOnlyDiffOutput: string,
-    protectedGlobs: readonly string[],
+    protectedGlobs: readonly (TextVo | string)[],
   ): readonly string[];
   shouldExplicitlyCloseLinkedIssueAfterMerge(input: {
     readonly baseBranch: BranchName | string;
     readonly defaultBranch: BranchName | string;
   }): boolean;
   evaluateDiscoveryQuota(input: {
-    readonly loopConfig?: Partial<LoopConfigDto>;
+    readonly loopConfig?:
+      | Partial<LoopConfigDto>
+      | {
+          readonly enabled?: LoopConfigDto["enabled"] | boolean;
+          readonly maxOpenAiBacklogIssues?:
+            | LoopConfigDto["maxOpenAiBacklogIssues"]
+            | number;
+          readonly discoverOnPush?:
+            | NonNullable<LoopConfigDto["discoverOnPush"]>
+            | boolean;
+          readonly focusAreas?: LoopConfigDto["focusAreas"] | readonly string[];
+        };
     readonly openAiBacklogCount?: number;
     /** 探索専用実行か。`releasedCount` と併せて省略した場合は従来どおり（クォータのみで判定）。 */
     readonly discoverOnly?: boolean;

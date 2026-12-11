@@ -1,3 +1,5 @@
+import type { WaitReasonCategory } from "../constants/WaitReasonConst.ts";
+
 type NumStr = number | string;
 
 export interface MessageCatalog {
@@ -12,6 +14,7 @@ export interface MessageCatalog {
     marker: string,
   ) => string;
   readonly projectIntegrationPrPendingLine: (marker: string) => string;
+  readonly waitReasonLabels: Readonly<Record<WaitReasonCategory, string>>;
   readonly waitEscalationComment: (reason: string) => string;
   readonly noOverview: string;
   readonly noSubIssues: string;
@@ -120,10 +123,32 @@ export interface MessageCatalog {
     d: string,
   ) => string;
   readonly implementErrorWaitReason: (log: string) => string;
-  readonly gate2CiFailedWaitComment: (p: NumStr) => string;
+  readonly qualityGateFailureDetail: (
+    block: string,
+    truncated: boolean,
+  ) => string;
+  readonly gate2CiFailedWaitComment: (p: NumStr, detail?: string) => string;
   readonly gate2DisabledEligibleComment: (p: NumStr) => string;
   readonly gate2SkipAiHardViolationReason: string;
   readonly gate2SkipAiChecksDisabledReason: string;
+  readonly gate3ReasonOk: string;
+  readonly gate3ReasonDisabled: string;
+  readonly gate3ReasonMissingAiLabel: string;
+  readonly gate3ReasonMissingEligibleLabel: string;
+  readonly gate3ReasonBlockedLabel: string;
+  readonly gate3ReasonWaitLabel: string;
+  readonly gate3ReasonMissingRiskLabels: string;
+  readonly gate3ReasonRiskNotAllowed: string;
+  readonly gate3ReasonTooManyFiles: string;
+  readonly gate3ReasonTooManyLines: string;
+  readonly gate3ReasonProtectedPathChanged: string;
+  readonly gate3ReasonCiNotSuccess: string;
+  readonly gate3ReasonNotMergeable: string;
+  readonly gate3ReasonDirty: string;
+  readonly gate3ReasonUnresolvedReviewComments: string;
+  readonly gate3ReasonParentProjectPr: string;
+  readonly gate3MergedComment: (p: NumStr) => string;
+  readonly gate3NotAllowedComment: (p: NumStr, reason: string) => string;
   readonly reviseHoldWaitReason: (p: NumStr, r: string) => string;
   readonly revisePushedComment: (p: NumStr, i: NumStr, m: NumStr) => string;
   readonly reviseErrorWaitReason: (p: NumStr, l: string) => string;

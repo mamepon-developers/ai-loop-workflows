@@ -86,7 +86,7 @@ describe("TemplateRenderer localized Markdown templates", () => {
     assert.equal(jaExplicit, jaDefault);
     assert.equal(missingLocale, enDefault);
 
-    const tmpTemplates = mkdtempSync(join(tmpdir(), "ai-loop-tpl-"));
+    const tmpTemplates = mkdtempSync(join(tmpdir(), "toheros-tpl-"));
     try {
       mkdirSync(join(tmpTemplates, "github", "issue"), { recursive: true });
       writeFileSync(
@@ -145,7 +145,7 @@ describe("TemplateRenderer localized Markdown templates", () => {
   });
 
   it("prevents path traversal via invalid locale values and falls back safely", () => {
-    const tmpRoot = mkdtempSync(join(tmpdir(), "ai-loop-escape-"));
+    const tmpRoot = mkdtempSync(join(tmpdir(), "toheros-escape-"));
     try {
       const templatesDir = join(tmpRoot, "templates");
       mkdirSync(join(templatesDir, "github", "issue"), { recursive: true });
@@ -193,7 +193,7 @@ describe("TemplateRenderer localized Markdown templates", () => {
   });
 
   it("prioritizes caller overridePath over localized templates in renderMarkdownTemplateWithOverride", () => {
-    const tmpRepo = mkdtempSync(join(tmpdir(), "ai-loop-override-"));
+    const tmpRepo = mkdtempSync(join(tmpdir(), "toheros-override-"));
     try {
       mkdirSync(join(tmpRepo, ".github"), { recursive: true });
       writeFileSync(

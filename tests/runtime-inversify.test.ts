@@ -69,9 +69,9 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     assert.equal(handler.greet("toheros"), "Hello, toheros!");
   });
 
-  it("configures feature/base-issue-* and feature/issue-* in .github/ai-loop.config.json", () => {
+  it("configures feature/base-issue-* and feature/issue-* in .github/toheros.config.json", () => {
     const config = loadRepoConfig(
-      join(REPO_ROOT, ".github", "ai-loop.config.json"),
+      join(REPO_ROOT, ".github", "toheros.config.json"),
     );
     assert.deepEqual(config.branches, {
       projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
@@ -80,9 +80,9 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     });
   });
 
-  it("configures gate1 (12 files / 400 lines) and gate2 (15 files / 500 lines) in .github/ai-loop.config.json (#425)", () => {
+  it("configures gate1 (12 files / 400 lines) and gate2 (15 files / 500 lines) in .github/toheros.config.json (#425)", () => {
     const config = loadRepoConfig(
-      join(REPO_ROOT, ".github", "ai-loop.config.json"),
+      join(REPO_ROOT, ".github", "toheros.config.json"),
     );
     assert.equal(config.guardrails.gate1.maxChangedFiles, 12);
     assert.equal(config.guardrails.gate1.maxChangedLines, 400);
@@ -105,12 +105,12 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     assert.ok(tsconfig.include.includes("core/**/*.ts"));
   });
 
-  it("installs engine dependencies and invokes tsx across all 8 reusable-*.yml workflows", () => {
+  it("installs engine dependencies and invokes tsx across all 9 reusable-*.yml workflows", () => {
     const workflowsDir = join(REPO_ROOT, ".github", "workflows");
     const reusableFiles = readdirSync(workflowsDir)
       .filter((f) => f.startsWith("reusable-") && f.endsWith(".yml"))
       .sort();
-    assert.equal(reusableFiles.length, 8);
+    assert.equal(reusableFiles.length, 9);
 
     for (const file of reusableFiles) {
       const content = readFileSync(join(workflowsDir, file), "utf8");
@@ -132,7 +132,7 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
     const stageFiles = readdirSync(stagesDir)
       .filter((f) => f.endsWith(".ts"))
       .sort();
-    assert.equal(stageFiles.length, WORKFLOW_STAGES.length);
+    assert.equal(stageFiles.length, WORKFLOW_STAGES.length + 1);
     for (const file of stageFiles) {
       const content = readFileSync(join(stagesDir, file), "utf8");
       assert.match(
@@ -229,7 +229,7 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
   });
 
   it("isolates external engine TSX_TSCONFIG_PATH so caller-repo tsx child processes compile parameter decorators", () => {
-    const extEngine = mkdtempSync(join(tmpdir(), "ai-loop-ext-engine-"));
+    const extEngine = mkdtempSync(join(tmpdir(), "toheros-ext-engine-"));
     try {
       mkdirSync(join(extEngine, "src", "stages"), { recursive: true });
       writeFileSync(

@@ -4,17 +4,28 @@ import type {
   ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { CommitSha } from "../../../core/entities/vo/index.ts";
+import type {
+  CommitSha,
+  PositiveIntVo,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
+
+export type PatchGuardrailOverridesDto = {
+  readonly protectedGlobs?: readonly (TextVo | string)[];
+  readonly maxChangedFiles?: PositiveIntVo | number | null;
+  readonly maxChangedLines?: PositiveIntVo | number | null;
+  readonly gate2?: {
+    readonly maxChangedFiles?: PositiveIntVo | number | null;
+    readonly maxChangedLines?: PositiveIntVo | number | null;
+  };
+};
 
 export type VerifyPatchInputDto = {
   readonly expectedBaseSha: CommitSha;
   readonly artifact: PatchArtifactDto;
-  /** 信頼できない結果 JSON（パース済みの unknown） */
+  /** 信頼できない結果 JSON（パース済みの unknown または ThinkResultDto） */
   readonly thinkResult: unknown;
-  readonly guardrails?: Pick<
-    Partial<GuardrailsConfigDto>,
-    "protectedGlobs" | "maxChangedFiles" | "maxChangedLines"
-  > & { readonly gate2?: Partial<GuardrailsConfigDto["gate2"]> };
+  readonly guardrails?: GuardrailsConfigDto | PatchGuardrailOverridesDto;
 };
 
 export type PatchVerificationDto = {

@@ -4,6 +4,10 @@ on:
   issues:
     types: [labeled, closed]
 
+# セキュリティ: GITHUB_TOKEN は最小権限（読み取りのみ）に固定する。ボード更新は GitHub App / PAT で行う。
+permissions:
+  contents: read
+
 # NOTE: ワークフローレベルの concurrency は jobs.*.if より先に評価されるため、
 # 同期対象外ラベル（human-decision-required, AI 等）の付与で起動した Run が
 # 実行中の正規同期 Run をキャンセルしてしまう（#423）。
@@ -14,6 +18,28 @@ on:
 # develop が汚染されても導入先のシークレット付きで即座に実行されないようにするため。
 # 更新時は uses: の @ref と orchestrator-ref を同じタグ（またはコミット SHA）に揃えて変更する。
 jobs:
+  # エンジンのリポジトリは設定ファイルから読む（`uses:` は変数化できないため、`with:` の値だけ設定を参照する）。
+  # セキュリティ: PR 側で書き換えられないよう、常にデフォルトブランチの設定を読む。
+  resolve-config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      orchestrator-repo: ${{ steps.read.outputs.orchestrator-repo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/toheros.config.json
+          persist-credentials: false
+      - id: read
+        run: |
+          repo="$(jq -r '.orchestratorRepo // "mamepon-developers/toheros"' .github/toheros.config.json)"
+          if ! [[ "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::.github/toheros.config.json の orchestratorRepo (owner/repo) が未設定または不正です"
+            exit 1
+          fi
+          echo "orchestrator-repo=${repo}" >> "${GITHUB_OUTPUT}"
   call-kanban-sync:
     if: >-
       github.event.action == 'closed' ||
@@ -25,13 +51,14 @@ jobs:
           startsWith(github.event.label.name, 'severity:')
         )
       )
-    uses: mamepon-developers/toheros/.github/workflows/reusable-kanban-sync.yml@v1.0.0
+    needs: resolve-config
+    uses: mamepon-developers/toheros/.github/workflows/reusable-kanban-sync.yml@v1.2.0
     with:
       issue-number: ${{ github.event.issue.number }}
       event-action: ${{ github.event.action }}
       trigger-label: ${{ github.event.label.name || '' }}
-      orchestrator-repo: "mamepon-developers/toheros"
-      orchestrator-ref: "v1.0.0"
+      orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
+      orchestrator-ref: "v1.2.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
     secrets:
       GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}

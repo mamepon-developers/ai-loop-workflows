@@ -1,12 +1,16 @@
 import { inject, injectable } from "inversify";
 import { getMessages } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
   fail,
   type LogicResult,
   ok,
 } from "../../../core/entities/errors/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  KanbanStatus,
+  ThinkResultStatusVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IPatchVerificationLogic } from "../../logic/interfaces/IPatchVerificationLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
@@ -22,6 +26,18 @@ import type {
   ImplementResultDto,
   ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
+
+const QUALITY_GATE_DETAIL_MAX_CHARS = 3000;
+
+const formatQualityGateFailure = (
+  raw: string,
+): { block: string; truncated: boolean } => {
+  const truncated = raw.length > QUALITY_GATE_DETAIL_MAX_CHARS,
+    text = truncated ? raw.slice(-QUALITY_GATE_DETAIL_MAX_CHARS) : raw,
+    longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length)),
+    fence = "`".repeat(Math.max(3, longestRun + 1));
+  return { block: `${fence}text\n${text}\n${fence}`, truncated };
+};
 
 @injectable()
 export class ImplementApplyHandler implements IImplementApplyHandler {
@@ -45,10 +61,12 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
     thought: ImplementThinkOutputDto,
   ): Promise<LogicResult<ImplementResultDto>> {
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber;
+    let createdPrNumber: number | null = null,
+      qualityGateDetail: { block: string; truncated: boolean } | null = null;
     const retreatWait = async (extra = "") => {
       await this.kanbanPresenter
         .syncIssueLabels({
@@ -63,6 +81,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           num,
           `${m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl))}${extra}`,
           locale,
+          WaitReasonCategory.ExecutionError,
         )
         .catch(() => {});
     };
@@ -97,7 +116,10 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           [...(thought.verifiedChecklistIndices ?? [])],
         ),
         unmet = thought.unmetRequiredIndices ?? [];
-      if (unmet.length > 0 || verified.data?.thinkResult.status === "wait") {
+      if (
+        unmet.length > 0 ||
+        verified.data?.thinkResult.status.equals(ThinkResultStatusVo.Wait)
+      ) {
         if (workingBody !== prepared.currentIssueBody)
           await this.issuePresenter.updateIssueBody(repo, num, workingBody);
         throw new Error(
@@ -127,12 +149,12 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         {
           cwd: ctx.cwd,
           author: ctx.commitAuthor ?? {
-            name: "ai-loop-bot",
-            email: "ai-loop-bot@users.noreply.github.com",
+            name: "toheros-bot",
+            email: "toheros-bot@users.noreply.github.com",
           },
           message: resume
             ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
-            : `feat: implement #${num.getValue()} (${issue.title})`,
+            : `feat: implement #${num.getValue()} (${issue.title.getValue()})`,
         },
       );
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
@@ -146,7 +168,12 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       this.publisher.push(workingBranch, prepared.expectedRemote, {
         cwd: ctx.cwd,
       });
-      if (resume && !thought.qualityGateErrorMessage) {
+      const gateFailed =
+        Boolean(thought.qualityGateErrorMessage) ||
+        Boolean(
+          verified.data?.thinkResult.status.equals(ThinkResultStatusVo.Failed),
+        );
+      if (resume && !gateFailed) {
         const targets = this.prMergeLogic.selectRevisionReplyTargetComments(
           resume.inlineComments,
           resume.targetReview.id,
@@ -159,7 +186,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
               reviewerLogin: resume.targetReview.user?.login,
               reviewUrl: resume.targetReview.html_url,
               iteration: resume.iteration,
-              maxIterations: config.guardrails.maxReviewIterations,
+              maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: commitSha.getValue() || "HEAD",
               summary: thought.revisionSummary?.summary ?? "",
               changedFiles: verified.data?.changedFiles ?? [],
@@ -181,7 +208,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
-        issueTitle: issue.title,
+        issueTitle: issue.title.getValue(),
         headBranch: workingBranch,
         baseBranch,
         parentProjectIssueNumber: prepared.isProjectBranch
@@ -190,7 +217,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         template: config.pullRequest.issue,
         repoRoot: ctx.repoRoot,
         locale,
-        issueKeyPrefix: config.issueKeyPrefix,
+        issueKeyPrefix: config.issueKeyPrefix.getValue(),
       });
       const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
         headBranch: workingBranch,
@@ -198,22 +225,32 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         title: rendered.title,
         body: rendered.body,
       });
+      createdPrNumber = pr.pullRequestNumber.getValue();
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
-      if (
-        thought.qualityGateErrorMessage ||
-        verified.data?.thinkResult.status === "failed"
-      )
-        throw new Error(
+      if (gateFailed) {
+        const errText =
           thought.qualityGateErrorMessage ??
-            "Quality gates failed in Think stage.",
-        );
+          "Quality gates failed in Think stage.";
+        qualityGateDetail = formatQualityGateFailure(errText);
+        await this.prPresenter
+          .postComment(
+            repo,
+            pr.pullRequestNumber,
+            m.qualityGateFailureDetail(
+              qualityGateDetail.block,
+              qualityGateDetail.truncated,
+            ),
+          )
+          .catch(() => {});
+        throw new Error(errText);
+      }
       const reviewers = [
         ...(resume?.targetReview.user?.login
           ? [resume.targetReview.user.login]
           : []),
-        ...config.reviewers,
+        ...config.reviewers.map((r) => r.getValue()),
       ].filter(Boolean);
       if (reviewers.length > 0)
         await this.prPresenter.requestReviewers(
@@ -227,6 +264,15 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       );
       if (nextBody !== prepared.currentIssueBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
+      if (prepared.isProjectBranch && ctx.parentIssueNumber)
+        await this.issuePresenter
+          .linkChildPullRequestToParent(
+            repo,
+            ctx.parentIssueNumber,
+            num,
+            pr.htmlUrl,
+          )
+          .catch(() => {});
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,
@@ -241,7 +287,14 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         commitSha,
       });
     } catch (err) {
-      await retreatWait();
+      const suffix =
+        createdPrNumber !== null && qualityGateDetail !== null
+          ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
+              qualityGateDetail.block,
+              qualityGateDetail.truncated,
+            )}`
+          : "";
+      await retreatWait(suffix);
       return fail(
         ErrorCode.ExternalServiceError,
         err instanceof Error ? err.message : String(err),
@@ -255,7 +308,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
     reason: string,
   ): Promise<LogicResult<ImplementResultDto>> {
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
@@ -281,6 +334,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         num,
         m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
         locale,
+        WaitReasonCategory.ExecutionError,
       )
       .catch(() => {});
     return fail(ErrorCode.ExternalServiceError, reason);

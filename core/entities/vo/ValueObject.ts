@@ -31,3 +31,17 @@ export abstract class ValueObject<T> {
 
 /** Extracts the primitive type wrapped by a value object (or passes `T` through). */
 export type Primitive<T> = T extends ValueObject<infer U> ? U : T;
+
+/** Serializes any object/DTO graph to JSON, recursively unwrapping `ValueObject` / `StructVo` instances to their underlying values. */
+export function stringifyWithVo(value: unknown): string {
+  return JSON.stringify(value, (_key, current: unknown) => {
+    if (
+      typeof current === "object" &&
+      current !== null &&
+      typeof (current as { toPlain?: unknown }).toPlain === "function"
+    ) {
+      return (current as { toPlain: () => unknown }).toPlain();
+    }
+    return current instanceof ValueObject ? current.getValue() : current;
+  });
+}

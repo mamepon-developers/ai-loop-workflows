@@ -6,6 +6,7 @@ import {
   getMessages,
   LABEL_AI_DISCOVERED,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
   fail,
@@ -53,25 +54,29 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
     ctx: DeployAndDiscoverContextDto,
   ): Promise<LogicResult<DeployAndDiscoverResultDto>> {
     const { repository: repo, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       msg = getMessages(locale),
       releasedIssueNumbers: IssueNumber[] = [];
     let advancedParentCount = 0;
     if (!ctx.discoverOnly) {
       try {
         // smoke test / build は AI がマージしたコードを実行するため、トークン・デプロイ鍵を除去した環境で実行する。
-        if (config.commands.smokeTest.trim())
-          this.shell.runUntrusted(config.commands.smokeTest, { cwd: ctx.cwd });
+        if (config.commands.smokeTest.getValue().trim())
+          this.shell.runUntrusted(config.commands.smokeTest.getValue(), {
+            cwd: ctx.cwd,
+          });
         else {
           this.shell.setupPackageManager(
             {
-              packageManager: config.packageManager,
+              packageManager: config.packageManager.getValue(),
               commands: config.commands,
             },
             { cwd: ctx.cwd },
           );
-          if (config.commands.build.trim())
-            this.shell.runUntrusted(config.commands.build, { cwd: ctx.cwd });
+          if (config.commands.build.getValue().trim())
+            this.shell.runUntrusted(config.commands.build.getValue(), {
+              cwd: ctx.cwd,
+            });
         }
         if (ctx.sshDeploy) {
           const ssh = ctx.sshDeploy;
@@ -132,6 +137,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
               target.issueNumber,
               msg.releaseDeployErrorWaitReason(msg.runLogSuffix(ctx.runUrl)),
               locale,
+              WaitReasonCategory.ExecutionError,
             )
             .catch(() => {});
         }
@@ -159,19 +165,22 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
       allowedTools: CLAUDE_TOOLS_READONLY,
       maxTurns: CLAUDE_MAX_TURNS.ISSUE_DISCOVERER,
       model:
-        config.anthropic?.models?.issueDiscoverer ??
+        config.anthropic?.models?.issueDiscoverer?.getValue() ??
         CLAUDE_DEFAULT_MODELS.issueDiscoverer,
-      effort: config.anthropic?.efforts?.issueDiscoverer,
-      maxBudgetUsd: config.anthropic?.maxBudgetUsd?.issueDiscoverer,
-      oidcConfig: config.anthropic.oidc,
+      effort: config.anthropic?.efforts?.issueDiscoverer?.getValue(),
+      maxBudgetUsd: config.anthropic?.maxBudgetUsd
+        ? (config.anthropic.maxBudgetUsd.issueDiscoverer?.getValue() ?? null)
+        : undefined,
+      oidcConfig: config.anthropic?.oidc?.toPlain(),
       cwd: ctx.cwd,
       variables: {
         FOCUS_AREAS:
-          config.loop.focusAreas.join(", ") || msg.discoveryDefaultFocusAreas,
+          config.loop.focusAreas.map((a) => a.getValue()).join(", ") ||
+          msg.discoveryDefaultFocusAreas,
         REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
         RECENT_ISSUES_LIST:
           ctx.recentIssueTitles.map((t) => `- ${t}`).join("\n") || msg.none,
-        OUTPUT_LANGUAGE: config.language,
+        OUTPUT_LANGUAGE: config.language.getValue(),
       },
     });
     const newTitle = String(discovery.title ?? "").trim();

@@ -9,6 +9,7 @@ import {
   CLAUDE_TOOLS_NONE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
   fail,
@@ -20,7 +21,10 @@ import {
   resolveImplementArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  KanbanStatus,
+  stringifyWithVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -49,6 +53,20 @@ type AcceptanceJson = {
   summary?: string;
 };
 type SummaryJson = { summary?: string; replies?: unknown };
+
+const QUALITY_GATE_DETAIL_MAX_CHARS = 3000;
+
+/** 品質ゲート失敗の内容を末尾優先で切り詰め、コードフェンスを壊さないブロックに整形する。 */
+const formatQualityGateFailure = (
+  err: unknown,
+): { block: string; truncated: boolean } => {
+  const raw = err instanceof Error ? err.message : String(err),
+    truncated = raw.length > QUALITY_GATE_DETAIL_MAX_CHARS,
+    text = truncated ? raw.slice(-QUALITY_GATE_DETAIL_MAX_CHARS) : raw,
+    longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length)),
+    fence = "`".repeat(Math.max(3, longestRun + 1));
+  return { block: `${fence}text\n${text}\n${fence}`, truncated };
+};
 
 @injectable()
 export class ImplementHandler implements IImplementHandler {
@@ -80,7 +98,7 @@ export class ImplementHandler implements IImplementHandler {
     ctx: ImplementContextDto,
   ): Promise<LogicResult<ImplementPrepareDto>> {
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
@@ -98,7 +116,7 @@ export class ImplementHandler implements IImplementHandler {
         expectedRemote: null,
         resume: null,
         resumeDiff: "",
-        currentIssueBody: issue.body,
+        currentIssueBody: issue.body.getValue(),
         pullRequestNumber: null,
         contextJson: "{}",
       });
@@ -121,6 +139,7 @@ export class ImplementHandler implements IImplementHandler {
         num,
         gate1.reason,
         locale,
+        WaitReasonCategory.GateRejected,
       );
       return emptyPrep("escalated_wait");
     }
@@ -165,8 +184,8 @@ export class ImplementHandler implements IImplementHandler {
           : (this.git.remoteBranchSha?.(workVal, { cwd: ctx.cwd }) ?? null),
         currentIssueBody = ctx.reloadIssueBody
           ? await ctx.reloadIssueBody()
-          : issue.body,
-        contextJson = JSON.stringify({
+          : issue.body.getValue(),
+        contextJson = stringifyWithVo({
           lockKey,
           repository: repo.getValue(),
           issueNumber: num.getValue(),
@@ -188,9 +207,9 @@ export class ImplementHandler implements IImplementHandler {
               }
             : null,
           issue: {
-            state: issue.state,
-            title: issue.title,
-            body: issue.body,
+            state: issue.state.getValue(),
+            title: issue.title.getValue(),
+            body: issue.body.getValue(),
             labels: issue.labels.map((l) => l.getValue()),
           },
           config,
@@ -236,6 +255,7 @@ export class ImplementHandler implements IImplementHandler {
           num,
           m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
           locale,
+          WaitReasonCategory.ExecutionError,
         )
         .catch(() => {});
       return fail(
@@ -308,7 +328,8 @@ export class ImplementHandler implements IImplementHandler {
           });
         const thought = await this.think(ctx, prep.data);
         if (!thought.success || !thought.data) {
-          const m = getMessages(ctx.config.locale);
+          const loc = ctx.config.locale.getValue(),
+            m = getMessages(loc);
           await this.kanbanPresenter
             .syncIssueLabels({
               repository: ctx.issue.repository,
@@ -321,7 +342,8 @@ export class ImplementHandler implements IImplementHandler {
               ctx.issue.repository,
               ctx.issue.issueNumber,
               m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
-              ctx.config.locale,
+              loc,
+              WaitReasonCategory.ExecutionError,
             )
             .catch(() => {});
           return !thought.success
@@ -335,7 +357,7 @@ export class ImplementHandler implements IImplementHandler {
       }
     }
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber;
@@ -363,6 +385,7 @@ export class ImplementHandler implements IImplementHandler {
         num,
         gate1.reason,
         locale,
+        WaitReasonCategory.GateRejected,
       );
       return ok(ErrorCode.Success, {
         outcome: "escalated_wait",
@@ -390,9 +413,14 @@ export class ImplementHandler implements IImplementHandler {
       issueNumber: num,
       status: KanbanStatus.InProgress,
     });
+    let createdPrNumber: number | null = null;
+    let qualityGateDetail: { block: string; truncated: boolean } | null = null;
     try {
       this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
+        {
+          packageManager: config.packageManager.getValue(),
+          commands: config.commands,
+        },
         { cwd: ctx.cwd },
       );
       const baseVal = baseBranch.getValue(),
@@ -426,24 +454,26 @@ export class ImplementHandler implements IImplementHandler {
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
         model:
-          config.anthropic?.models?.implementer ??
+          config.anthropic?.models?.implementer?.getValue() ??
           CLAUDE_DEFAULT_MODELS.implementer,
-        effort: config.anthropic?.efforts?.implementer,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.implementer,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.implementer?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.implementer?.getValue() ?? null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         cwd: ctx.cwd,
         variables: {
           ISSUE_NUMBER: num.getValue(),
-          ISSUE_TITLE: issue.title,
-          ISSUE_BODY: issue.body,
+          ISSUE_TITLE: issue.title.getValue(),
+          ISSUE_BODY: issue.body.getValue(),
           HUMAN_COMMENTS: humanComments,
           REVIEW_FEEDBACK_SECTION: reviewSection,
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          CMD_LINT: config.commands.lint,
-          CMD_TYPECHECK: config.commands.typecheck,
-          CMD_BUILD: config.commands.build,
-          CMD_TEST: config.commands.test,
-          OUTPUT_LANGUAGE: config.language,
+          CMD_LINT: config.commands.lint.getValue(),
+          CMD_TYPECHECK: config.commands.typecheck.getValue(),
+          CMD_BUILD: config.commands.build.getValue(),
+          CMD_TEST: config.commands.test.getValue(),
+          OUTPUT_LANGUAGE: config.language.getValue(),
         },
       });
       // 品質ゲート失敗でも、変更があれば PR を作成・更新したうえで Wait にする。
@@ -459,13 +489,12 @@ export class ImplementHandler implements IImplementHandler {
       if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
         throw new Error("No code changes were produced by Claude Code.");
       const author = ctx.commitAuthor ?? {
-          name: "ai-loop-bot",
-          email: "ai-loop-bot@users.noreply.github.com",
+          name: "toheros-bot",
+          email: "toheros-bot@users.noreply.github.com",
         },
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
-          : `feat: implement #${num.getValue()} (${issue.title})`;
-      // commit は後続タスクで IGitPublisher 化するまで従来の shell 実行を維持する。
+          : `feat: implement #${num.getValue()} (${issue.title.getValue()})`;
       this.shell.run(
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(msg)}`,
         { cwd: ctx.cwd },
@@ -474,7 +503,7 @@ export class ImplementHandler implements IImplementHandler {
       // 未達のまま Push / PR 作成すると並列起動する review-gate が InReview で上書きし得るため。
       const currentBody = ctx.reloadIssueBody
         ? await ctx.reloadIssueBody()
-        : issue.body;
+        : issue.body.getValue();
       let workingBody = currentBody;
       const unchecked =
         this.issuePresenter.extractUncheckedChecklist(workingBody);
@@ -484,15 +513,18 @@ export class ImplementHandler implements IImplementHandler {
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
           model:
-            config.anthropic?.models?.acceptanceChecker ??
+            config.anthropic?.models?.acceptanceChecker?.getValue() ??
             CLAUDE_DEFAULT_MODELS.acceptanceChecker,
-          effort: config.anthropic?.efforts?.acceptanceChecker,
-          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.acceptanceChecker,
-          oidcConfig: config.anthropic.oidc,
+          effort: config.anthropic?.efforts?.acceptanceChecker?.getValue(),
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd
+            ? (config.anthropic.maxBudgetUsd.acceptanceChecker?.getValue() ??
+              null)
+            : undefined,
+          oidcConfig: config.anthropic?.oidc?.toPlain(),
           cwd: ctx.cwd,
           variables: {
             ISSUE_NUMBER: num.getValue(),
-            ISSUE_TITLE: issue.title,
+            ISSUE_TITLE: issue.title.getValue(),
             ISSUE_BODY: workingBody,
             HUMAN_COMMENTS: humanComments,
             CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
@@ -500,7 +532,7 @@ export class ImplementHandler implements IImplementHandler {
             IMPLEMENTED_DIFF: this.git.diffAgainst(baseVal, 35_000, {
               cwd: ctx.cwd,
             }),
-            OUTPUT_LANGUAGE: config.language,
+            OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
         workingBody = this.issuePresenter.applyVerifiedChecklist(
@@ -549,16 +581,19 @@ export class ImplementHandler implements IImplementHandler {
             tools: CLAUDE_TOOLS_NONE,
             maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
             model:
-              config.anthropic?.models?.revisionSummarizer ??
+              config.anthropic?.models?.revisionSummarizer?.getValue() ??
               CLAUDE_DEFAULT_MODELS.revisionSummarizer,
-            effort: config.anthropic?.efforts?.revisionSummarizer,
-            maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
-            oidcConfig: config.anthropic.oidc,
+            effort: config.anthropic?.efforts?.revisionSummarizer?.getValue(),
+            maxBudgetUsd: config.anthropic?.maxBudgetUsd
+              ? (config.anthropic.maxBudgetUsd.revisionSummarizer?.getValue() ??
+                null)
+              : undefined,
+            oidcConfig: config.anthropic?.oidc?.toPlain(),
             cwd: ctx.cwd,
             variables: {
               PR_NUMBER: prVal,
               ITERATION: resume.iteration,
-              MAX_ITERATIONS: config.guardrails.maxReviewIterations,
+              MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
                 resume.reviewFeedbackMarkdown || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
@@ -570,7 +605,7 @@ export class ImplementHandler implements IImplementHandler {
                 })),
               ),
               REVISION_DIFF: this.git.diffLastCommit(35_000, { cwd: ctx.cwd }),
-              OUTPUT_LANGUAGE: config.language,
+              OUTPUT_LANGUAGE: config.language.getValue(),
             },
           })
           .catch((): SummaryJson => ({}));
@@ -582,7 +617,7 @@ export class ImplementHandler implements IImplementHandler {
               reviewerLogin: resume.targetReview.user?.login,
               reviewUrl: resume.targetReview.html_url,
               iteration: resume.iteration,
-              maxIterations: config.guardrails.maxReviewIterations,
+              maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: sha,
               summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
               changedFiles,
@@ -609,7 +644,7 @@ export class ImplementHandler implements IImplementHandler {
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
-        issueTitle: issue.title,
+        issueTitle: issue.title.getValue(),
         headBranch: workingBranch,
         baseBranch,
         parentProjectIssueNumber: baseDec.isProjectBranch
@@ -618,7 +653,7 @@ export class ImplementHandler implements IImplementHandler {
         template: config.pullRequest.issue,
         repoRoot: ctx.repoRoot,
         locale,
-        issueKeyPrefix: config.issueKeyPrefix,
+        issueKeyPrefix: config.issueKeyPrefix.getValue(),
       });
       const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
         headBranch: workingBranch,
@@ -626,16 +661,30 @@ export class ImplementHandler implements IImplementHandler {
         title: rendered.title,
         body: rendered.body,
       });
+      createdPrNumber = pr.pullRequestNumber.getValue();
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
-      // PR 作成後に例外を投げ、catch 側で Wait 同期 + Wait コメント + fail を行う（InReview へは同期しない）。
-      if (qualityGateError !== null) throw qualityGateError;
+      // PR 作成後に失敗内容を PR コメントへ残し、例外を投げて catch 側で Wait 同期 + Wait コメント + fail を行う（InReview へは同期しない）。
+      if (qualityGateError !== null) {
+        qualityGateDetail = formatQualityGateFailure(qualityGateError);
+        await this.prPresenter
+          .postComment(
+            repo,
+            pr.pullRequestNumber,
+            m.qualityGateFailureDetail(
+              qualityGateDetail.block,
+              qualityGateDetail.truncated,
+            ),
+          )
+          .catch(() => {});
+        throw qualityGateError;
+      }
       const reviewers = [
         ...(resume?.targetReview.user?.login
           ? [resume.targetReview.user.login]
           : []),
-        ...config.reviewers,
+        ...config.reviewers.map((r) => r.getValue()),
       ].filter(Boolean);
       if (reviewers.length > 0)
         await this.prPresenter.requestReviewers(
@@ -649,6 +698,15 @@ export class ImplementHandler implements IImplementHandler {
       );
       if (nextBody !== currentBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
+      if (baseDec.isProjectBranch && ctx.parentIssueNumber)
+        await this.issuePresenter
+          .linkChildPullRequestToParent(
+            repo,
+            ctx.parentIssueNumber,
+            num,
+            pr.htmlUrl,
+          )
+          .catch(() => {});
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: num,
@@ -673,8 +731,15 @@ export class ImplementHandler implements IImplementHandler {
         .postWaitComment(
           repo,
           num,
-          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
+          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)) +
+            (createdPrNumber !== null && qualityGateDetail !== null
+              ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
+                  qualityGateDetail.block,
+                  qualityGateDetail.truncated,
+                )}`
+              : ""),
           locale,
+          WaitReasonCategory.ExecutionError,
         )
         .catch(() => {});
       return fail(

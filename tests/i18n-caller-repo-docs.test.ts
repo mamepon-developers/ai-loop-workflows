@@ -11,9 +11,9 @@ import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 const ROOT = resolve(import.meta.dirname, "..");
 
 describe("README and templates/caller-repo i18n documentation & starter templates", () => {
-  it("configures locale: ja in templates/caller-repo/.github/ai-loop.config.json and normalizes via ConfigLogic", () => {
+  it("configures locale: ja in templates/caller-repo/.github/toheros.config.json and normalizes via ConfigLogic", () => {
     const raw = readFileSync(
-      join(ROOT, "templates", "caller-repo", ".github", "ai-loop.config.json"),
+      join(ROOT, "templates", "caller-repo", ".github", "toheros.config.json"),
       "utf8",
     );
     const configLogic = createContainer({}).get<IConfigLogic>(
@@ -23,13 +23,13 @@ describe("README and templates/caller-repo i18n documentation & starter template
     assert.equal(parsed.language, "ja");
     assert.ok(!("locale" in parsed));
     const normalized = configLogic.normalizeConfig(parsed);
-    assert.equal(normalized.locale, "ja");
-    assert.equal(normalized.language, "Japanese");
+    assert.equal(normalized.locale.getValue(), "ja");
+    assert.equal(normalized.language.getValue(), "Japanese");
   });
 
-  it("configures explicit locale: ja in .github/ai-loop.config.json and normalizes via ConfigLogic", () => {
+  it("configures explicit locale: ja in .github/toheros.config.json and normalizes via ConfigLogic", () => {
     const raw = readFileSync(
-      join(ROOT, ".github", "ai-loop.config.json"),
+      join(ROOT, ".github", "toheros.config.json"),
       "utf8",
     );
     const configLogic = createContainer({}).get<IConfigLogic>(
@@ -38,8 +38,8 @@ describe("README and templates/caller-repo i18n documentation & starter template
     const parsed = configLogic.parseConfigJson(raw, "repo config");
     assert.equal(parsed.locale, "ja");
     const normalized = configLogic.normalizeConfig(parsed);
-    assert.equal(normalized.locale, "ja");
-    assert.equal(normalized.language, "Japanese");
+    assert.equal(normalized.locale.getValue(), "ja");
+    assert.equal(normalized.language.getValue(), "Japanese");
   });
 
   it("documents supported locales, derivation rules, localized template layout, priority order, and Claude language in README.md", () => {

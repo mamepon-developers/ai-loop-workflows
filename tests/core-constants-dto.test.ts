@@ -13,15 +13,22 @@ import type {
   ReviewGateVerdictDto,
 } from "../core/entities/dto/index.ts";
 import {
+  BodyVo,
   BranchName,
+  FlagVo,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
+import { BranchLogic } from "../src/logic/implement/BranchLogic.ts";
+import { ConfigLogic } from "../src/logic/implement/ConfigLogic.ts";
+import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 test("core/entities/constants and core/entities/dto do not depend on src/", () => {
@@ -62,9 +69,9 @@ test("context and decision DTOs are built from value objects", () => {
   const issue: IssueContextDto = {
     repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(155),
-    state: "open",
-    title: "constants and DTOs",
-    body: "",
+    state: ItemStateVo.Open,
+    title: new TextVo("constants and DTOs"),
+    body: new BodyVo(""),
     labels: [new LabelName("AI"), new LabelName("status:ready")],
     status: KanbanStatus.Ready,
     impact: RiskImpact.Low,
@@ -76,8 +83,8 @@ test("context and decision DTOs are built from value objects", () => {
     linkedIssueNumber: issue.issueNumber,
     headBranch: new BranchName("feature/issue-155"),
     baseBranch: new BranchName("feature/base-issue-152"),
-    title: "feat",
-    body: "",
+    title: new TextVo("feat"),
+    body: new BodyVo(""),
     labels: [
       new LabelName("AI"),
       new LabelName(coreConstants.LABEL_AUTO_RELEASE_ELIGIBLE),
@@ -93,21 +100,21 @@ test("context and decision DTOs are built from value objects", () => {
     integrationBranch: pr.baseBranch,
   };
   const verdict: ReviewGateVerdictDto = {
-    eligible: true,
+    eligible: new FlagVo(true),
     nextStatus: KanbanStatus.InReview,
     impact: RiskImpact.Low,
     severity: RiskSeverity.Low,
-    specAligned: true,
-    hardPassed: true,
-    verdictHeader: "ok",
-    nextStepGuide: "",
+    specAligned: new FlagVo(true),
+    hardPassed: new FlagVo(true),
+    verdictHeader: new TextVo("ok"),
+    nextStepGuide: new TextVo(""),
   };
   assert.ok(
     issue.repository.isValid() && issue.labels.every((l) => l.isValid()),
   );
   assert.ok(pr.headBranch.isValid() && pr.baseBranch.isValid());
   assert.equal(pr.linkedIssueNumber?.getValue(), 155);
-  assert.equal(issue.state, "open");
+  assert.equal(issue.state.getValue(), "open");
   assert.ok(pr.labels.some((l) => l.getValue() === "auto-release:eligible"));
   assert.equal(hierarchy.parent.status?.equals(KanbanStatus.Project), true);
   assert.equal(verdict.nextStatus.getValue(), "inreview");
@@ -116,32 +123,38 @@ test("context and decision DTOs are built from value objects", () => {
 test("AiLoopConfigDto can wrap the caller-repo starter config with VO-typed fields", () => {
   const raw = JSON.parse(
     readFileSync(
-      join(ROOT, "templates", "caller-repo", ".github", "ai-loop.config.json"),
+      join(ROOT, "templates", "caller-repo", ".github", "toheros.config.json"),
       "utf8",
     ),
-  );
-  const config: AiLoopConfigDto = {
-    ...raw,
-    aiLabel: new LabelName(raw.aiLabel),
-  };
+  ) as Record<string, unknown>;
+  const config: AiLoopConfigDto = new ConfigLogic(
+    new BranchLogic(),
+  ).normalizeConfig(raw);
   assert.equal(config.aiLabel.isValid(), true);
+  assert.equal(config.language.isValid(), true);
+  assert.equal(config.board.fields.isValid(), true);
+  assert.equal(config.board.statuses.isValid(), true);
+  assert.equal(config.commands.isValid(), true);
+  assert.equal(config.branches.isValid(), true);
+  assert.equal(config.pullRequest.isValid(), true);
+  assert.equal(config.anthropic.isValid(), true);
   assert.equal(
-    config.branches.issue,
+    config.branches.issue.getValue(),
     coreConstants.DEFAULT_ISSUE_BRANCH_PATTERN,
   );
   assert.equal(
-    config.pullRequest.issue.titleTemplate,
+    config.pullRequest.issue.titleTemplate.getValue(),
     coreConstants.DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   );
 });
 
 test("ClientItemStateDto is exported from core/entities/dto and compatible with deprecated GitHubItemStateDto", () => {
-  const openClientState: ClientItemStateDto = "open";
-  const closedLegacyState: GitHubItemStateDto = "closed";
+  const openClientState: ClientItemStateDto = ItemStateVo.Open;
+  const closedLegacyState: GitHubItemStateDto = ItemStateVo.Closed;
   const asLegacy: GitHubItemStateDto = openClientState;
   const asClient: ClientItemStateDto = closedLegacyState;
-  assert.equal(asLegacy, "open");
-  assert.equal(asClient, "closed");
+  assert.equal(asLegacy.getValue(), "open");
+  assert.equal(asClient.getValue(), "closed");
 
   const clientDtoSrc = readFileSync(
     join(ROOT, "core", "entities", "dto", "ClientDto.ts"),
@@ -171,4 +184,41 @@ test("ClientItemStateDto is exported from core/entities/dto and compatible with 
       file,
     );
   }
+});
+
+test("設定ファイルの既定パスは .github/toheros.json で、旧パスが LEGACY_CONFIG_PATH に定義されている", () => {
+  assert.equal(coreConstants.DEFAULT_CONFIG_PATH, ".github/toheros.json");
+  assert.equal(coreConstants.LEGACY_CONFIG_PATH, ".github/ai-loop.config.json");
+});
+
+test("IssueContextDto / PullRequestContextDto の title と body は VO で保持される", () => {
+  const issue: IssueContextDto = {
+    repository: new RepositorySlug("mamepon-developers/toheros"),
+    issueNumber: new IssueNumber(590),
+    state: ItemStateVo.Open,
+    title: new TextVo("VO 化"),
+    body: new BodyVo(""),
+    labels: [],
+    status: null,
+    impact: null,
+    severity: null,
+  };
+  assert.ok(issue.title instanceof TextVo);
+  assert.ok(issue.body instanceof BodyVo);
+  assert.equal(issue.title.getValue(), "VO 化");
+  assert.equal(issue.body.getValue(), "");
+  assert.ok(issue.body.isValid());
+});
+
+test("WorkflowDecisionDto: DiffGuardrailLogic.evaluate は VO で構成された結果を返す (#591)", () => {
+  const res = new DiffGuardrailLogic().evaluate({
+    numstatOutput: "1\t1\t.github/a.yml",
+    guardrails: { protectedGlobs: [".github/**"] },
+  });
+  assert.ok(res.passed instanceof FlagVo);
+  assert.equal(res.passed.getValue(), false);
+  assert.equal(res.changedFilesCount.getValue(), 1);
+  assert.equal(res.totalLinesChanged.getValue(), 2);
+  assert.ok(res.changedFiles.every((f) => f instanceof TextVo));
+  assert.ok(res.violations.every((v) => v instanceof TextVo));
 });

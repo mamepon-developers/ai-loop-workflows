@@ -5,7 +5,12 @@ import type {
   RebaseResultDto,
 } from "../core/entities/dto/index.ts";
 import { parseThinkResult } from "../core/entities/dto/index.ts";
-import { BranchName, CommitSha } from "../core/entities/vo/index.ts";
+import {
+  BranchName,
+  CommitSha,
+  FlagVo,
+  TextVo,
+} from "../core/entities/vo/index.ts";
 
 const SHA = "a".repeat(40);
 
@@ -27,14 +32,20 @@ describe("PatchArtifactDto / RebaseResultDto", () => {
   it("VO と readonly プロパティで構成できる", () => {
     const patch: PatchArtifactDto = {
       baseSha: CommitSha.of(SHA),
-      patch: "diff",
-      changedFiles: ["a.ts"],
-      modeChanges: [{ path: "a.sh", oldMode: "100644", newMode: "100755" }],
+      patch: new TextVo("diff"),
+      changedFiles: [new TextVo("a.ts")],
+      modeChanges: [
+        {
+          path: new TextVo("a.sh"),
+          oldMode: new TextVo("100644"),
+          newMode: new TextVo("100755"),
+        },
+      ],
     };
     const rebase: RebaseResultDto = {
       branch: new BranchName("feature/issue-1"),
       headSha: CommitSha.of(SHA),
-      rebased: true,
+      rebased: new FlagVo(true),
       conflictedFiles: [],
     };
     assert.equal(patch.baseSha.isValid(), true);
@@ -53,7 +64,7 @@ describe("parseThinkResult", () => {
   it("正しい JSON を受理する", () => {
     const r = parseThinkResult(valid);
     assert.equal(r.success, true);
-    assert.equal(r.success && r.data?.status, "success");
+    assert.equal(r.success && r.data?.status.getValue(), "success");
   });
 
   it("スキーマ違反・未知フィールド・型不一致を fail にする", () => {

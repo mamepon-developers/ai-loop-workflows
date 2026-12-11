@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const koMessages: MessageCatalog = {
@@ -14,6 +15,13 @@ export const koMessages: MessageCatalog = {
     `통합 PR: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `통합 PR: 대기 중 (모든 하위 Issue가 \`Release\`에 도달하면 자동으로 생성됩니다) ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "사람의 판단 필요",
+    gate_rejected: "게이트에서 거부됨",
+    review_limit_exceeded: "리뷰 반복 한도 초과",
+    execution_error: "실행 오류",
+    release_hold: "릴리스 보류",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **사람의 판단이 필요하여 \`Wait\`로 이동했습니다**\n\n${reason}`,
   noOverview: "(개요 없음)",
@@ -131,14 +139,37 @@ export const koMessages: MessageCatalog = {
     `## 기존 PR #${pr}에 대한 리뷰 피드백 (Wait에서 재개)\n기존 PR 브랜치에서 작업을 이어갑니다. 아래의 모든 리뷰 피드백을 반영해 주세요.\n\n${fb}\n\n### 현재 PR diff\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `자율 구현 또는 품질 게이트 중 문제가 발생했습니다${log}.`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2 (PR #${pr} CI 품질 검사) 실패 — \`Wait\`로 이동**: 사람의 검토와 판단이 필요합니다.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **품질 게이트가 실패했습니다**. 실패 내용(끝부분 발췌):${truncated ? "\n(출력이 길어 끝부분만 표시합니다.)" : ""}\n\n${block}`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2 (PR #${pr} CI 품질 검사) 실패 — \`Wait\`로 이동**: 사람의 검토와 판단이 필요합니다.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI 리뷰 게이트: 자동 릴리스 가능 (설정에 의해 Gate 2 diff·위험 감사 생략)**\n\nCI 품질 검사를 통과하여 PR #${pr}에 \`auto-release:eligible\`을 부착했습니다.`,
   gate2SkipAiHardViolationReason:
     "결정적 판정으로 AI 판단을 생략했습니다 (하드 가드레일 위반으로 `Wait` 확정).",
   gate2SkipAiChecksDisabledReason:
     "결정적 판정으로 AI 판단을 생략했습니다 (`gate2.checkRiskMatrix`와 `gate2.checkSpecAlignment`가 모두 비활성화됨).",
+  gate3ReasonOk: "Gate 3 의 모든 조건을 충족했습니다.",
+  gate3ReasonDisabled: "Gate 3 자동 머지가 비활성화되어 있습니다.",
+  gate3ReasonMissingAiLabel: "`AI` 라벨이 없습니다.",
+  gate3ReasonMissingEligibleLabel: "`auto-release:eligible` 라벨이 없습니다.",
+  gate3ReasonBlockedLabel: "머지를 막는 라벨이 부여되어 있습니다.",
+  gate3ReasonWaitLabel: "`Wait` 라벨이 부여되어 있습니다.",
+  gate3ReasonMissingRiskLabels: "리스크 라벨(Impact / Severity)이 없습니다.",
+  gate3ReasonRiskNotAllowed: "리스크 매트릭스에서 허용되지 않는 리스크입니다.",
+  gate3ReasonTooManyFiles: "변경 파일 수가 상한을 초과했습니다.",
+  gate3ReasonTooManyLines: "변경 줄 수가 상한을 초과했습니다.",
+  gate3ReasonProtectedPathChanged: "보호 경로가 변경되었습니다.",
+  gate3ReasonCiNotSuccess: "CI 가 성공하지 않았습니다.",
+  gate3ReasonNotMergeable: "PR 을 머지할 수 없는 상태입니다.",
+  gate3ReasonDirty: "베이스 브랜치와 충돌이 있습니다.",
+  gate3ReasonUnresolvedReviewComments:
+    "해결되지 않은 리뷰 코멘트가 남아 있습니다.",
+  gate3ReasonParentProjectPr: "상위 Project 통합 PR 입니다.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: PR #${pr} 을(를) 자동 머지했습니다.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: PR #${pr} 은(는) 자동 머지되지 않았습니다** (${reason})\n\n사람의 Approve 와 머지를 기다리고 있습니다.`,
   reviseHoldWaitReason: (pr, r): string =>
     `PR #${pr}의 자동 수정을 보류했습니다: ${r}`,
   revisePushedComment: (pr, it, mx): string =>

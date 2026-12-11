@@ -8,8 +8,11 @@ import {
   CLAUDE_TOOLS_NONE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   type PatchArtifactDto,
+  serializePatchArtifact,
+  serializeThinkResult,
   THINK_RESULT_SCHEMA_VERSION,
   type ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
@@ -24,7 +27,14 @@ import {
   resolveRevisePrArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
-import { CommitSha, KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  FlagVo,
+  KanbanStatus,
+  PositiveIntVo,
+  stringifyWithVo,
+  TextVo,
+  ThinkResultStatusVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -70,25 +80,14 @@ export class RevisePrHandler implements IRevisePrHandler {
     @optional()
     private readonly patchVerifier?: IPatchVerificationLogic,
   ) {}
+
   async handle(
     ctx: RevisePrContextDto,
   ): Promise<LogicResult<RevisePrResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
-      m = getMessages(locale),
       repo = pr.repository,
-      prNum = pr.pullRequestNumber;
-    const dec = this.prMergeLogic.evaluateReviewRevision({
-      prState: ctx.prState,
-      prLabels: pr.labels,
-      linkedIssueLabels: linkedIssue?.labels,
-      reviews: ctx.reviews,
-      inlineComments: ctx.inlineComments,
-      targetReviewId: ctx.targetReviewId,
-      maxReviewIterations: config.guardrails.maxReviewIterations,
-      aiLabel: config.aiLabel,
-      locale,
-    });
+      prNum = pr.pullRequestNumber,
+      dec = this.evaluate(ctx);
     if (!dec.shouldRevise) return this.settleNoRevise(ctx, dec);
     await this.prPresenter.clearAutoReleaseGateLabels(repo, prNum);
     if (linkedIssue)
@@ -99,7 +98,10 @@ export class RevisePrHandler implements IRevisePrHandler {
       });
     try {
       this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
+        {
+          packageManager: config.packageManager.getValue(),
+          commands: config.commands,
+        },
         { cwd: ctx.cwd },
       );
       const baseRef = pr.baseBranch.getValue(),
@@ -115,8 +117,8 @@ export class RevisePrHandler implements IRevisePrHandler {
           "No code changes were produced to address the review feedback.",
         );
       const author = ctx.commitAuthor ?? {
-        name: "ai-loop-bot",
-        email: "ai-loop-bot@users.noreply.github.com",
+        name: "toheros-bot",
+        email: "toheros-bot@users.noreply.github.com",
       };
       this.shell.run(
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(`fix: address review feedback on #${prNum.getValue()} (round ${dec.iteration}/${dec.maxIterations})`)}`,
@@ -162,7 +164,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       targetReviewId: ctx.targetReviewId,
       maxReviewIterations: config.guardrails.maxReviewIterations,
       aiLabel: config.aiLabel,
-      locale: config.locale,
+      locale: config.locale.getValue(),
     });
   }
 
@@ -171,7 +173,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     dec: ReturnType<RevisePrHandler["evaluate"]>,
   ): Promise<LogicResult<RevisePrResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
@@ -188,6 +190,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           linkedIssue.issueNumber,
           m.reviseHoldWaitReason(prNum.getValue(), dec.reason),
           locale,
+          WaitReasonCategory.ReviewLimitExceeded,
         );
       }
       return ok(ErrorCode.Success, {
@@ -206,7 +209,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     dec: { iteration: number; maxIterations: number; feedbackMarkdown: string },
   ): Promise<void> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       prNum = pr.pullRequestNumber,
       baseRef = pr.baseBranch.getValue();
@@ -215,16 +218,19 @@ export class RevisePrHandler implements IRevisePrHandler {
       allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
       maxTurns: CLAUDE_MAX_TURNS.PR_REVISER,
       model:
-        config.anthropic?.models?.prReviser ?? CLAUDE_DEFAULT_MODELS.prReviser,
-      effort: config.anthropic?.efforts?.prReviser,
-      maxBudgetUsd: config.anthropic?.maxBudgetUsd?.prReviser,
-      oidcConfig: config.anthropic.oidc,
+        config.anthropic?.models?.prReviser?.getValue() ??
+        CLAUDE_DEFAULT_MODELS.prReviser,
+      effort: config.anthropic?.efforts?.prReviser?.getValue(),
+      maxBudgetUsd: config.anthropic?.maxBudgetUsd
+        ? (config.anthropic.maxBudgetUsd.prReviser?.getValue() ?? null)
+        : undefined,
+      oidcConfig: config.anthropic?.oidc?.toPlain(),
       cwd: ctx.cwd,
       variables: {
         PR_NUMBER: prNum.getValue(),
         ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A",
-        ISSUE_TITLE: linkedIssue?.title || pr.title,
-        ISSUE_BODY: linkedIssue?.body || m.noLinkedIssueBody,
+        ISSUE_TITLE: linkedIssue?.title.getValue() || pr.title.getValue(),
+        ISSUE_BODY: linkedIssue?.body.getValue() || m.noLinkedIssueBody,
         HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
           ctx.linkedIssueComments ?? [],
           undefined,
@@ -237,11 +243,11 @@ export class RevisePrHandler implements IRevisePrHandler {
           cwd: ctx.cwd,
         }),
         REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-        CMD_LINT: config.commands.lint,
-        CMD_TYPECHECK: config.commands.typecheck,
-        CMD_BUILD: config.commands.build,
-        CMD_TEST: config.commands.test,
-        OUTPUT_LANGUAGE: config.language,
+        CMD_LINT: config.commands.lint.getValue(),
+        CMD_TYPECHECK: config.commands.typecheck.getValue(),
+        CMD_BUILD: config.commands.build.getValue(),
+        CMD_TEST: config.commands.test.getValue(),
+        OUTPUT_LANGUAGE: config.language.getValue(),
       },
     });
   }
@@ -277,7 +283,10 @@ export class RevisePrHandler implements IRevisePrHandler {
     try {
       if (!ctx.artifactDir) {
         this.shell.setupPackageManager(
-          { packageManager: config.packageManager, commands: config.commands },
+          {
+            packageManager: config.packageManager.getValue(),
+            commands: config.commands,
+          },
           { cwd: ctx.cwd },
         );
       }
@@ -288,21 +297,21 @@ export class RevisePrHandler implements IRevisePrHandler {
         { cwd: ctx.cwd },
       );
       const expectedRemote = this.git.headSha({ cwd: ctx.cwd }),
-        contextJson = JSON.stringify({
+        contextJson = stringifyWithVo({
           repository: repo.getValue(),
           prNumber: prNum.getValue(),
-          prState: ctx.prState,
+          prState: ctx.prState.getValue(),
           headRef: pr.headBranch.getValue(),
           baseRef: pr.baseBranch.getValue(),
-          prTitle: pr.title,
-          prBody: pr.body,
+          prTitle: pr.title.getValue(),
+          prBody: pr.body.getValue(),
           prLabels: pr.labels.map((l) => l.getValue()),
           linkedIssue: linkedIssue
             ? {
                 issueNumber: linkedIssue.issueNumber.getValue(),
-                state: linkedIssue.state,
-                title: linkedIssue.title,
-                body: linkedIssue.body,
+                state: linkedIssue.state.getValue(),
+                title: linkedIssue.title.getValue(),
+                body: linkedIssue.body.getValue(),
                 labels: linkedIssue.labels.map((l) => l.getValue()),
               }
             : null,
@@ -345,7 +354,8 @@ export class RevisePrHandler implements IRevisePrHandler {
     revisionDiff: string,
   ): Promise<RevisePrRevisionSummaryDto> {
     const { pullRequest: pr, config } = ctx,
-      m = getMessages(config.locale),
+      locale = config.locale.getValue(),
+      m = getMessages(locale),
       targetRev = this.resolveTargetReview(ctx),
       replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
         ctx.inlineComments,
@@ -357,11 +367,14 @@ export class RevisePrHandler implements IRevisePrHandler {
         tools: CLAUDE_TOOLS_NONE,
         maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
         model:
-          config.anthropic?.models?.revisionSummarizer ??
+          config.anthropic?.models?.revisionSummarizer?.getValue() ??
           CLAUDE_DEFAULT_MODELS.revisionSummarizer,
-        effort: config.anthropic?.efforts?.revisionSummarizer,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.revisionSummarizer?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.revisionSummarizer?.getValue() ??
+            null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         cwd: ctx.cwd,
         variables: {
           PR_NUMBER: pr.pullRequestNumber.getValue(),
@@ -377,7 +390,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             })),
           ),
           REVISION_DIFF: revisionDiff,
-          OUTPUT_LANGUAGE: config.language,
+          OUTPUT_LANGUAGE: config.language.getValue(),
         },
       })
       .catch((): SummaryJson => ({}));
@@ -415,7 +428,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       if (ctx.artifactDir) {
         this.shell.setupPackageManager(
           {
-            packageManager: ctx.config.packageManager,
+            packageManager: ctx.config.packageManager.getValue(),
             commands: ctx.config.commands,
           },
           { cwd: ctx.cwd },
@@ -437,28 +450,26 @@ export class RevisePrHandler implements IRevisePrHandler {
         const revisionSummary = await this.summarizeRevision(
             ctx,
             prepared,
-            artifact.patch.slice(0, 35_000),
+            artifact.patch.getValue().slice(0, 35_000),
           ),
           thinkResult: ThinkResultDto = {
-            schemaVersion: THINK_RESULT_SCHEMA_VERSION,
-            status: "success",
-            qualityGates: [{ name: "quality-gates", passed: true }],
+            schemaVersion: new PositiveIntVo(THINK_RESULT_SCHEMA_VERSION),
+            status: ThinkResultStatusVo.Success,
+            qualityGates: [
+              { name: new TextVo("quality-gates"), passed: new FlagVo(true) },
+            ],
             acceptanceCriteria: [],
           },
           paths = resolveRevisePrArtifactPaths(ctx.artifactDir);
         mkdirSync(ctx.artifactDir, { recursive: true });
         writeFileSync(
           paths.patchPath,
-          JSON.stringify({
-            ...artifact,
-            baseSha: artifact.baseSha.getValue(),
-            revisionSummary,
-          }),
+          serializePatchArtifact(artifact, { revisionSummary }),
           "utf8",
         );
         writeFileSync(
           paths.thinkResultPath,
-          JSON.stringify(thinkResult),
+          serializeThinkResult(thinkResult),
           "utf8",
         );
       }
@@ -494,7 +505,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         }
       }
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        patch.changedFiles.join("\n"),
+        patch.changedFiles.map((f) => f.getValue()).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -510,8 +521,8 @@ export class RevisePrHandler implements IRevisePrHandler {
       const commitSha = this.publisher.applyVerified(patch, patch.baseSha, {
         cwd: ctx.cwd,
         author: ctx.commitAuthor ?? {
-          name: "ai-loop-bot",
-          email: "ai-loop-bot@users.noreply.github.com",
+          name: "toheros-bot",
+          email: "toheros-bot@users.noreply.github.com",
         },
         message: `fix: address review feedback on #${pr.pullRequestNumber.getValue()} (round ${prepared.iteration}/${prepared.maxIterations})`,
       });
@@ -549,7 +560,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     feedbackMarkdown: string,
   ): Promise<void> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber,
@@ -597,7 +608,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         .catch(() => {});
     const reviewers = [
       ...(targetRev?.user?.login ? [targetRev.user.login] : []),
-      ...config.reviewers,
+      ...config.reviewers.map((r) => r.getValue()),
     ];
     if (reviewers.length > 0)
       await this.prPresenter.requestReviewers(repo, prNum, reviewers);
@@ -624,7 +635,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     err: unknown,
   ): Promise<LogicResult<never>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
@@ -645,6 +656,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           linkedIssue.issueNumber,
           m.reviseErrorWaitReason(prNum.getValue(), m.runLogSuffix(ctx.runUrl)),
           locale,
+          WaitReasonCategory.ExecutionError,
         )
         .catch(() => {});
     }

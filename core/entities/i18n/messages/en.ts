@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const enMessages: MessageCatalog = {
@@ -14,6 +15,13 @@ export const enMessages: MessageCatalog = {
     `Integration PR: ${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `Integration PR: Pending (automatically created once all sub-issues reach \`Release\`) ${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "Human decision required",
+    gate_rejected: "Rejected by gate",
+    review_limit_exceeded: "Review iteration limit exceeded",
+    execution_error: "Execution error",
+    release_hold: "Release on hold",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **Moved to \`Wait\` because a human decision is required**\n\n${reason}`,
   noOverview: "(no overview)",
@@ -134,14 +142,37 @@ export const enMessages: MessageCatalog = {
     `## Review Feedback on Existing PR #${pr} (Resumed from Wait)\nContinuing from the existing PR branch. Address all review feedback below.\n\n${fb}\n\n### Current PR Diff\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `An issue occurred during autonomous implementation or quality gates${log}.`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2 (PR #${pr} CI quality check) failed — moved to \`Wait\`**: Human review and decision are required.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **A quality gate failed**. Failure details (tail excerpt):${truncated ? "\n(Output was long; only the tail is shown.)" : ""}\n\n${block}`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2 (PR #${pr} CI quality check) failed — moved to \`Wait\`**: Human review and decision are required.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI Review Gate: Auto-Release Eligible (Gate 2 diff & risk audit skipped by config)**\n\nPassed CI quality checks and added \`auto-release:eligible\` to PR #${pr}.`,
   gate2SkipAiHardViolationReason:
     "Skipped AI judgment due to deterministic verdict (hard guardrail violation confirmed `Wait`).",
   gate2SkipAiChecksDisabledReason:
     "Skipped AI judgment due to deterministic verdict (both `gate2.checkRiskMatrix` and `gate2.checkSpecAlignment` are disabled).",
+  gate3ReasonOk: "All Gate 3 conditions are satisfied.",
+  gate3ReasonDisabled: "Gate 3 auto-merge is disabled.",
+  gate3ReasonMissingAiLabel: "The `AI` label is missing.",
+  gate3ReasonMissingEligibleLabel:
+    "The `auto-release:eligible` label is missing.",
+  gate3ReasonBlockedLabel: "A blocking label is attached.",
+  gate3ReasonWaitLabel: "The `Wait` label is attached.",
+  gate3ReasonMissingRiskLabels: "Risk labels (Impact / Severity) are missing.",
+  gate3ReasonRiskNotAllowed: "The risk is not allowed by the risk matrix.",
+  gate3ReasonTooManyFiles: "The number of changed files exceeds the limit.",
+  gate3ReasonTooManyLines: "The number of changed lines exceeds the limit.",
+  gate3ReasonProtectedPathChanged: "A protected path was changed.",
+  gate3ReasonCiNotSuccess: "CI has not succeeded.",
+  gate3ReasonNotMergeable: "The PR is not mergeable.",
+  gate3ReasonDirty: "The PR has conflicts with the base branch.",
+  gate3ReasonUnresolvedReviewComments: "Unresolved review comments remain.",
+  gate3ReasonParentProjectPr: "This is a parent Project integration PR.",
+  gate3MergedComment: (pr): string =>
+    `✅ **Gate 3: PR #${pr} was auto-merged.**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3: PR #${pr} was not auto-merged** (${reason})\n\nWaiting for a human Approve and merge.`,
   reviseHoldWaitReason: (pr, r): string =>
     `Held automatic revision for PR #${pr}: ${r}`,
   revisePushedComment: (pr, it, mx): string =>

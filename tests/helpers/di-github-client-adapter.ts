@@ -17,8 +17,10 @@ import {
   isTransientGraphQLError,
 } from "../../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   type KanbanStatusValue,
   LabelName,
@@ -27,6 +29,7 @@ import {
   RiskImpact,
   type RiskLevelValue,
   RiskSeverity,
+  TextVo,
 } from "../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../src/DITypes.ts";
 import { createContainer } from "../../src/di.config.ts";
@@ -38,6 +41,7 @@ import type { IRiskLogic } from "../../src/logic/interfaces/IRiskLogic.ts";
 import type { IIssuePresenter } from "../../src/presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../src/presenter/interfaces/IPullRequestPresenter.ts";
+import type { BoardConfig } from "./di-policy-adapters.ts";
 
 export {
   GitHubHttpError as GitHubRestError,
@@ -187,12 +191,9 @@ export function createGitHubClient(
     return {
       repository: repoSlug,
       issueNumber: new IssueNumber(node.number),
-      state:
-        String(node.state ?? "open").toLowerCase() === "closed"
-          ? "closed"
-          : "open",
-      title: node.title ?? "",
-      body: node.body ?? "",
+      state: ItemStateVo.from(node.state),
+      title: new TextVo(node.title ?? ""),
+      body: new BodyVo(node.body ?? ""),
       labels,
       status: kanbanLogic.resolveLatestStatus(labels),
       impact: risk.impact,
@@ -200,10 +201,28 @@ export function createGitHubClient(
     };
   }
 
+  const resolveBoardDto = (board: BoardConfig): BoardConfigDto =>
+    board.owner instanceof TextVo
+      ? (board as BoardConfigDto)
+      : configLogic.normalizeConfig({
+          board: board as unknown as Record<string, unknown>,
+        }).board;
+
+  const toRawBoard = (board: BoardConfig): Record<string, unknown> =>
+    board.owner instanceof TextVo
+      ? {
+          owner: board.owner.getValue(),
+          projectNumber:
+            (board as BoardConfigDto).projectNumber?.getValue() ?? null,
+          fields: (board as BoardConfigDto).fields.toPlain(),
+          statuses: (board as BoardConfigDto).statuses.toPlain(),
+        }
+      : (board as unknown as Record<string, unknown>);
+
   async function completeParentProjectIfAllSubIssuesReleased(
     repo: string,
     childIssueNumber: number,
-    board: BoardConfigDto,
+    board: BoardConfig,
   ): Promise<boolean> {
     const repoSlug = new RepositorySlug(repo),
       [owner, name] = repo.split("/");
@@ -227,7 +246,7 @@ export function createGitHubClient(
     if (!pNode?.number) return false;
 
     const config = configLogic.normalizeConfig({
-      board,
+      board: toRawBoard(board),
       branches: options.projectIntegration?.branches,
       pullRequest: options.projectIntegration?.pullRequest
         ? { projectIntegration: options.projectIntegration.pullRequest }
@@ -250,7 +269,7 @@ export function createGitHubClient(
       .map((l) => l?.name ?? "")
       .filter(Boolean);
     const intBranch = branchLogic.expandPattern(
-      config.branches.projectBase,
+      config.branches.projectBase.getValue(),
       new IssueNumber(pNode.number),
     );
     const hasIntBranch = await branchExists(repo, intBranch.getValue()).catch(
@@ -373,15 +392,16 @@ export function createGitHubClient(
     syncIssueKanban: async (params: {
       repo: string;
       issueNumber: number;
-      board: BoardConfigDto;
+      board: BoardConfig;
       statusKey?: KanbanStatusValue | "";
       impact?: RiskLevelValue | "";
       severity?: RiskLevelValue | "";
     }) => {
+      const boardDto = resolveBoardDto(params.board);
       const res = await kanbanPresenter.syncIssueKanban({
         repository: new RepositorySlug(params.repo),
         issueNumber: new IssueNumber(params.issueNumber),
-        board: params.board,
+        board: boardDto,
         status: params.statusKey ? new KanbanStatus(params.statusKey) : null,
         impact: params.impact ? new RiskImpact(params.impact) : null,
         severity: params.severity ? new RiskSeverity(params.severity) : null,
@@ -390,7 +410,7 @@ export function createGitHubClient(
         await completeParentProjectIfAllSubIssuesReleased(
           params.repo,
           params.issueNumber,
-          params.board,
+          boardDto,
         );
       return res;
     },

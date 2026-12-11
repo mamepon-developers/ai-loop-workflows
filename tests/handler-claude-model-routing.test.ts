@@ -11,14 +11,17 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -71,6 +74,8 @@ describe("Handler Claude model and effort routing (#381)", () => {
       extractUncheckedChecklist: () => [{ index: 0, text: "A", details: "" }],
       applyVerifiedChecklist: (md: string) => md.replace("[ ]", "[x]"),
       upsertPullRequestSection: (md: string) => md,
+      upsertChildPullRequestLink: (b: string) => b,
+      linkChildPullRequestToParent: async () => {},
       upsertProjectIntegrationPrLine: (md: string) => md,
       postComment: async () => {},
       postWaitComment: async () => {},
@@ -142,9 +147,9 @@ describe("Handler Claude model and effort routing (#381)", () => {
   ): IssueContextDto => ({
     repository: repo,
     issueNumber: new IssueNumber(n),
-    state: "open",
-    title: `Issue ${n}`,
-    body,
+    state: ItemStateVo.Open,
+    title: new TextVo(`Issue ${n}`),
+    body: new BodyVo(body),
     labels: labels.map((l) => new LabelName(l)),
     status,
     impact: RiskImpact.Low,
@@ -168,8 +173,8 @@ describe("Handler Claude model and effort routing (#381)", () => {
       linkedIssueNumber: new IssueNumber(3),
       headBranch: new BranchName("feature/issue-3"),
       baseBranch,
-      title: "feat",
-      body: "Closes #3",
+      title: new TextVo("feat"),
+      body: new BodyVo("Closes #3"),
       labels: [new LabelName("AI"), new LabelName("auto-release:eligible")],
     };
 
@@ -217,7 +222,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
     h.setJson({ summary: "Revised" });
     await h.c.get<IRevisePrHandler>(DI_TYPES.RevisePrHandler).handle({
       pullRequest: prCtx,
-      prState: "open",
+      prState: ItemStateVo.Open,
       linkedIssue: ready,
       config,
       reviews: [
@@ -236,7 +241,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
       .get<IPromoteReleaseHandler>(DI_TYPES.PromoteReleaseHandler)
       .handle({
         pullRequest: prCtx,
-        prState: "open",
+        prState: ItemStateVo.Open,
         linkedIssue: ready,
         config,
         defaultBranch: baseBranch,

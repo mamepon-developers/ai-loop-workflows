@@ -2,7 +2,19 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
-import { BranchName, CommitSha } from "../core/entities/vo/index.ts";
+import {
+  BodyVo,
+  BranchName,
+  CommitSha,
+  DisplayLocale,
+  FlagVo,
+  IssueNumber,
+  ItemStateVo,
+  LabelName,
+  PullRequestNumber,
+  RepositorySlug,
+  TextVo,
+} from "../core/entities/vo/index.ts";
 import { PromoteReleaseHandler } from "../src/handler/implement/PromoteReleaseHandler.ts";
 import type { PromoteReleasePrepareDto } from "../src/handler/interfaces/IPromoteReleaseHandler.ts";
 
@@ -11,8 +23,8 @@ const A = "a".repeat(40);
 const B = "b".repeat(40);
 const patch: PatchArtifactDto = {
   baseSha: CommitSha.of(B),
-  patch: "diff",
-  changedFiles: ["src/a.ts"],
+  patch: new TextVo("diff"),
+  changedFiles: [new TextVo("src/a.ts")],
   modeChanges: [],
 };
 const prepared = (over: Partial<PromoteReleasePrepareDto> = {}) =>
@@ -71,14 +83,18 @@ function build(
       calls.push(`push:${remote?.getValue()}`),
     rebaseOnto: () => {
       calls.push("rebaseOnto");
-      return { rebased: true };
+      return { rebased: new FlagVo(true) };
     },
   };
   const h = new PromoteReleaseHandler(
     { buildPromptRepoConfigJson: () => "{}" } as never,
     {
-      evaluateReleasePromotion: () => ({ shouldPromote: true }),
-      evaluateMergeConflictAction: () => ({ action: "rebase" }),
+      evaluateReleasePromotion: () => ({
+        shouldPromote: new FlagVo(true),
+        escalateToWait: new FlagVo(false),
+        reason: new TextVo(""),
+      }),
+      evaluateMergeConflictAction: () => ({ action: "rebase_and_merge" }),
       canAttemptAiConflictResolution: () =>
         opts.allow === false
           ? { allowed: false, reason: "no" }
@@ -87,7 +103,7 @@ function build(
       shouldExplicitlyCloseLinkedIssueAfterMerge: () => false,
     } as never,
     {
-      evaluate: () => ({ passed: true, violations: [] }),
+      evaluate: () => ({ passed: new FlagVo(true), violations: [] }),
     } as never,
     { hasConfiguredAuth: () => true } as never,
     {
@@ -121,28 +137,33 @@ function build(
 
 const ctx = {
   pullRequest: {
-    repository: { getValue: () => "o/r" },
-    pullRequestNumber: { getValue: () => 5 },
+    repository: new RepositorySlug("o/r"),
+    pullRequestNumber: new PullRequestNumber(5),
     headBranch: new BranchName("feature/issue-1"),
     baseBranch: new BranchName("main"),
     labels: [],
-    title: "t",
+    title: new TextVo("t"),
+    body: new BodyVo(""),
   },
-  prState: "open",
+  prState: ItemStateVo.Open,
   linkedIssue: {
-    issueNumber: { getValue: () => 1 },
+    issueNumber: new IssueNumber(1),
     labels: [],
-    title: "",
-    body: "",
-    state: "open",
+    title: new TextVo(""),
+    body: new BodyVo(""),
+    state: ItemStateVo.Open,
   },
   config: {
-    locale: "ja",
-    aiLabel: "AI",
-    guardrails: { protectedGlobs: [], autoRebaseOnConflict: true },
+    locale: DisplayLocale.Ja,
+    packageManager: new TextVo("pnpm"),
+    aiLabel: new LabelName("AI"),
+    guardrails: {
+      protectedGlobs: [],
+      autoRebaseOnConflict: new FlagVo(true),
+    },
     commands: {},
-    anthropic: { oidc: {} },
-    language: "Japanese",
+    anthropic: { oidc: { toPlain: () => ({}) } },
+    language: new TextVo("Japanese"),
   },
   defaultBranch: new BranchName("main"),
   mergeable: false,

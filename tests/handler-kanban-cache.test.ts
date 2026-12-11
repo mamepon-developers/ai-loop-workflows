@@ -6,14 +6,17 @@ import { describe, it } from "node:test";
 import { Container } from "inversify";
 import type { IssueContextDto } from "../core/entities/dto/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -164,9 +167,9 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const parent: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(152),
-      state: "open",
-      title: "DIP Project",
-      body: "Overview",
+      state: ItemStateVo.Open,
+      title: new TextVo("DIP Project"),
+      body: new BodyVo("Overview"),
       labels: [new LabelName("status:project")],
       status: KanbanStatus.Project,
       impact: RiskImpact.Medium,
@@ -175,9 +178,9 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const child: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(161),
-      state: "closed",
-      title: "Handler Part 1",
-      body: "",
+      state: ItemStateVo.Closed,
+      title: new TextVo("Handler Part 1"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI"), new LabelName("status:release")],
       status: KanbanStatus.Release,
       impact: RiskImpact.Medium,
@@ -234,7 +237,7 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
       });
     assert.equal(
       cacheRes.success && cacheRes.data?.["pm-key"],
-      "ai-loop-pm-linux-npm-deadbeef",
+      "toheros-pm-linux-npm-deadbeef",
     );
     assert.equal(writtenOutputs.length, 1);
   });

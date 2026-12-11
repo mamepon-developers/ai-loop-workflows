@@ -11,21 +11,24 @@ import type {
   ClientIssueDto,
   ClientIssueEventDto,
   ClientIssueHierarchyDto,
-  ClientItemStateDto,
   ClientLinkSubIssueInputDto,
   ClientListIssuesOptionsDto,
 } from "../../../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../../../core/entities/utility/index.ts";
 import {
+  BodyVo,
+  ClientActorVo,
+  CountVo,
+  FlagVo,
   IssueNumber,
+  IssueStateFilterVo,
+  ItemStateVo,
   LabelName,
   type RepositorySlug,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IClientIssueApi } from "../interfaces/IClientIssueApi.ts";
-
-const strOf = (l: LabelName | string): string =>
-  l instanceof LabelName ? l.getValue() : String(l);
 
 type RawGitHubIssue = {
   number?: number;
@@ -36,7 +39,23 @@ type RawGitHubIssue = {
   pull_request?: unknown;
   parent_issue_url?: string | null;
   sub_issues_summary?: { total?: number };
+  author_association?: string | null;
+  user?: { login?: string | null; type?: string | null } | null;
   labels?: ReadonlyArray<{ readonly name?: string } | string>;
+};
+
+type RawGitHubIssueEvent = {
+  id?: number;
+  event?: string;
+  created_at?: string;
+  label?: { readonly name?: string } | null;
+};
+
+type RawGitHubIssueComment = {
+  body?: string | null;
+  created_at?: string;
+  author_association?: string | null;
+  user?: { login?: string | null; type?: string | null } | null;
 };
 
 type GqlIssueNode = {
@@ -48,28 +67,81 @@ type GqlIssueNode = {
   labels?: { nodes?: Array<{ name?: string } | null> };
 };
 
-const toState = (s?: string): ClientItemStateDto =>
-  String(s ?? "open").toLowerCase() === "closed" ? "closed" : "open";
+const toNonNegInt = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
 
 const toClientIssueDto = (
   issue: RawGitHubIssue,
   fallbackNumber?: number,
-): ClientIssueDto => ({
-  issueNumber: new IssueNumber(issue.number ?? fallbackNumber ?? 1),
-  nodeId: issue.node_id ?? "",
-  state: toState(issue.state),
-  title: issue.title ?? "",
-  body: issue.body ?? "",
-  labels: (issue.labels ?? [])
-    .map((l) => (typeof l === "string" ? l : (l?.name ?? "")))
-    .map((s) => s.trim())
-    .filter(Boolean),
-  isPullRequest: Boolean(issue.pull_request),
-  hasParent:
-    issue.parent_issue_url === undefined
-      ? undefined
-      : Boolean(issue.parent_issue_url),
-  subIssueCount: issue.sub_issues_summary?.total,
+): ClientIssueDto => {
+  const subTotal = toNonNegInt(issue.sub_issues_summary?.total);
+  return {
+    issueNumber: new IssueNumber(issue.number ?? fallbackNumber ?? 1),
+    nodeId: new TextVo(issue.node_id ?? ""),
+    state: ItemStateVo.from(issue.state),
+    title: new TextVo(issue.title ?? ""),
+    body: new BodyVo(issue.body ?? ""),
+    labels: (issue.labels ?? [])
+      .map((l) => (typeof l === "string" ? l : (l?.name ?? "")))
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((name) => new LabelName(name)),
+    isPullRequest: new FlagVo(Boolean(issue.pull_request)),
+    ...(issue.parent_issue_url !== undefined
+      ? { hasParent: new FlagVo(Boolean(issue.parent_issue_url)) }
+      : {}),
+    ...(subTotal !== undefined ? { subIssueCount: new CountVo(subTotal) } : {}),
+    ...(issue.author_association !== undefined
+      ? {
+          authorAssociation:
+            issue.author_association === null
+              ? null
+              : new TextVo(String(issue.author_association)),
+        }
+      : {}),
+    ...(issue.user !== undefined
+      ? { user: ClientActorVo.fromPlain(issue.user) }
+      : {}),
+  };
+};
+
+const toClientIssueEventDto = (
+  raw: RawGitHubIssueEvent,
+): ClientIssueEventDto => ({
+  id: new CountVo(toNonNegInt(raw.id) ?? 0),
+  event: new TextVo(String(raw.event ?? "")),
+  ...(raw.created_at !== undefined
+    ? { createdAt: new TextVo(String(raw.created_at)) }
+    : {}),
+  ...(raw.label !== undefined
+    ? {
+        label: raw.label?.name?.trim()
+          ? new LabelName(raw.label.name.trim())
+          : null,
+      }
+    : {}),
+});
+
+export const toClientIssueCommentDto = (
+  raw: RawGitHubIssueComment,
+): ClientIssueCommentDto => ({
+  ...(raw.body !== undefined
+    ? { body: raw.body === null ? null : new BodyVo(String(raw.body)) }
+    : {}),
+  ...(raw.created_at !== undefined
+    ? { createdAt: new TextVo(String(raw.created_at)) }
+    : {}),
+  ...(raw.author_association !== undefined
+    ? {
+        authorAssociation:
+          raw.author_association === null
+            ? null
+            : new TextVo(String(raw.author_association)),
+      }
+    : {}),
+  ...(raw.user !== undefined
+    ? { user: ClientActorVo.fromPlain(raw.user) }
+    : {}),
 });
 
 @injectable()
@@ -94,7 +166,7 @@ export class GitHubIssueApi implements IClientIssueApi {
     issueNumber: IssueNumber,
   ): Promise<ClientIssueHierarchyDto> {
     const [o, n] = repository.getValue().split("/"),
-      f = `number title body state labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) { nodes { name } }`;
+      f = `id number title body state labels(first: ${PROJECT_V2_ISSUE_LABELS_LIMIT}) { nodes { name } }`;
     const gql = await this.http
       .graphql<{
         repository?: {
@@ -117,13 +189,14 @@ export class GitHubIssueApi implements IClientIssueApi {
       x?.number
         ? {
             issueNumber: new IssueNumber(x.number),
-            nodeId: x.id ?? "",
-            state: toState(x.state),
-            title: x.title ?? "",
-            body: x.body ?? "",
+            nodeId: new TextVo(x.id ?? ""),
+            state: ItemStateVo.from(x.state),
+            title: new TextVo(x.title ?? ""),
+            body: new BodyVo(x.body ?? ""),
             labels: (x.labels?.nodes ?? [])
               .map((l) => (l?.name ?? "").trim())
-              .filter(Boolean),
+              .filter(Boolean)
+              .map((name) => new LabelName(name)),
           }
         : null;
     return {
@@ -141,29 +214,35 @@ export class GitHubIssueApi implements IClientIssueApi {
     repository: RepositorySlug,
     issueNumber: IssueNumber,
   ): Promise<ClientIssueEventDto[]> {
-    return this.http.rest<ClientIssueEventDto[]>(
+    const rows = await this.http.rest<RawGitHubIssueEvent[]>(
       `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}/events?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
+    return (Array.isArray(rows) ? rows : []).map(toClientIssueEventDto);
   }
 
   async listComments(
     repository: RepositorySlug,
     issueNumber: IssueNumber,
   ): Promise<ClientIssueCommentDto[]> {
-    return this.http.rest<ClientIssueCommentDto[]>(
+    const rows = await this.http.rest<RawGitHubIssueComment[]>(
       `/repos/${repository.getValue()}/issues/${issueNumber.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
+    return (Array.isArray(rows) ? rows : []).map(toClientIssueCommentDto);
   }
 
   async listByLabels(
     repository: RepositorySlug,
-    { state = "open", labels = [], limit }: ClientListIssuesOptionsDto = {},
+    {
+      state = IssueStateFilterVo.Open,
+      labels = [],
+      limit,
+    }: ClientListIssuesOptionsDto = {},
   ): Promise<ClientIssueDto[]> {
-    const names = labels.map((l) => strOf(l).trim()).filter(Boolean),
-      parts = [`state=${encodeURIComponent(state)}`];
+    const names = labels.map((l) => l.getValue().trim()).filter(Boolean),
+      parts = [`state=${encodeURIComponent(state.getValue())}`];
     if (names.length > 0)
       parts.push(`labels=${encodeURIComponent(names.join(","))}`);
-    if (typeof limit === "number") parts.push(`per_page=${limit}`);
+    if (limit) parts.push(`per_page=${limit.getValue()}`);
     const rows = await this.http.rest<RawGitHubIssue[]>(
       `/repos/${repository.getValue()}/issues?${parts.join("&")}`,
     );
@@ -206,9 +285,9 @@ export class GitHubIssueApi implements IClientIssueApi {
 
   async create(
     repository: RepositorySlug,
-    { title, body = "", labels = [] }: ClientCreateIssueInputDto,
+    { title, body, labels = [] }: ClientCreateIssueInputDto,
   ): Promise<ClientCreatedIssueDto> {
-    const names = labels.map((l) => strOf(l).trim()).filter(Boolean);
+    const names = labels.map((l) => l.getValue().trim()).filter(Boolean);
     const created = await this.http.rest<{
       id: number;
       node_id: string;
@@ -216,13 +295,17 @@ export class GitHubIssueApi implements IClientIssueApi {
       html_url: string;
     }>(`/repos/${repository.getValue()}/issues`, {
       method: "POST",
-      body: JSON.stringify({ title, body, labels: names }),
+      body: JSON.stringify({
+        title: title.getValue(),
+        body: body?.getValue() ?? "",
+        labels: names,
+      }),
     });
     return {
-      id: created.id,
-      nodeId: created.node_id,
+      id: new CountVo(created.id),
+      nodeId: new TextVo(created.node_id),
       issueNumber: new IssueNumber(created.number),
-      htmlUrl: created.html_url,
+      htmlUrl: new TextVo(created.html_url),
     };
   }
 
@@ -238,14 +321,14 @@ export class GitHubIssueApi implements IClientIssueApi {
   ): Promise<void> {
     const slug = repository.getValue(),
       pNode =
-        parentNodeId ||
+        parentNodeId?.getValue() ||
         (
           await this.http.rest<{ node_id: string }>(
             `/repos/${slug}/issues/${parentIssueNumber.getValue()}`,
           )
         ).node_id;
-    let cNode = childNodeId,
-      cDb = childDatabaseId;
+    let cNode = childNodeId?.getValue(),
+      cDb = childDatabaseId?.getValue();
     if (!cNode || typeof cDb !== "number") {
       const c = await this.http.rest<{ id: number; node_id: string }>(
         `/repos/${slug}/issues/${childIssueNumber.getValue()}`,

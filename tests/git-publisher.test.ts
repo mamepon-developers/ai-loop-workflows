@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
-import { BranchName, CommitSha } from "../core/entities/vo/index.ts";
+import { BranchName, CommitSha, TextVo } from "../core/entities/vo/index.ts";
 import { GitPublisher } from "../src/workspace/implement/GitPublisher.ts";
 
 const A = "a".repeat(40);
@@ -28,8 +28,8 @@ function fake(opts: { head?: string; failOn?: RegExp } = {}) {
 
 const patch: PatchArtifactDto = {
   baseSha: CommitSha.of(A),
-  patch: "diff --git a/x b/x\n",
-  changedFiles: ["x"],
+  patch: new TextVo("diff --git a/x b/x\n"),
+  changedFiles: [new TextVo("x")],
   modeChanges: [],
 };
 
@@ -70,15 +70,21 @@ describe("GitPublisher", () => {
   it("rebaseOnto は成功時 rebased=true を返す", () => {
     const f = fake();
     const r = f.pub.rebaseOnto("main", new BranchName("feature/x"));
-    assert.equal(r.rebased, true);
-    assert.deepEqual(r.conflictedFiles, []);
+    assert.equal(r.rebased.getValue(), true);
+    assert.deepEqual(
+      r.conflictedFiles.map((c) => c.getValue()),
+      [],
+    );
   });
 
   it("rebaseOnto は競合時に conflict を返し rebase --abort する", () => {
     const f = fake({ failOn: /^git rebase 'origin\/main'/ });
     const r = f.pub.rebaseOnto("main", new BranchName("feature/x"));
-    assert.equal(r.rebased, false);
-    assert.deepEqual(r.conflictedFiles, ["x.ts", "y.ts"]);
+    assert.equal(r.rebased.getValue(), false);
+    assert.deepEqual(
+      r.conflictedFiles.map((c) => c.getValue()),
+      ["x.ts", "y.ts"],
+    );
     assert.ok(f.runs.includes("git rebase --abort"));
   });
 });

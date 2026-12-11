@@ -1,4 +1,5 @@
 import type { PatchArtifactDto } from "../../../core/entities/dto/index.ts";
+import type { AutoMergeGate3ContextDto } from "../../handler/interfaces/IAutoMergeGate3Handler.ts";
 import type { DecomposeProjectContextDto } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
 import type { DeployAndDiscoverContextDto } from "../../handler/interfaces/IDeployAndDiscoverHandler.ts";
 import type { EvaluateGateContextDto } from "../../handler/interfaces/IEvaluateGateHandler.ts";
@@ -71,6 +72,9 @@ export interface IWorkflowContextLoader {
   loadPromoteReleaseThinkInput(): Promise<PromoteReleaseThinkStageInputDto>;
   loadPromoteReleaseApplyInput(): Promise<PromoteReleaseApplyStageInputDto>;
   loadDeployAndDiscoverContext(): Promise<DeployAndDiscoverContextDto>;
+  loadAutoMergeGate3Context(): Promise<AutoMergeGate3ContextDto>;
+  /** `labeled` 起動イベントのラベル名・付与者が信頼できなければ拒否理由を返す（許可なら null）。 */
+  rejectUntrustedLabelTrigger(): Promise<string | null>;
   /** レビュー起動イベントの投稿者が信頼済みでなければ拒否理由を返す（それ以外は null）。 */
   rejectUntrustedReviewTrigger(): string | null;
 }

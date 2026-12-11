@@ -1,6 +1,10 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import {
+  type GuardrailsPlain,
+  guardrailsToPlain,
+} from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
@@ -36,8 +40,8 @@ describe("ConfigLogic.buildPromptRepoConfigJson", () => {
     ]);
     assert.equal(parsed.aiLabel, "CustomAI");
     assert.equal(parsed.language, "English");
-    assert.deepEqual(parsed.commands, config.commands);
-    assert.deepEqual(parsed.guardrails, config.guardrails);
+    assert.deepEqual(parsed.commands, config.commands.toPlain());
+    assert.deepEqual(parsed.guardrails, guardrailsToPlain(config.guardrails));
 
     for (const excluded of [
       "board",
@@ -76,24 +80,25 @@ describe("ConfigLogic.buildPromptRepoConfigJson", () => {
 
     assert.ok(slimJson.length < fullJson.length);
 
+    const plainGuardrails = guardrailsToPlain(config.guardrails);
     const parsed = JSON.parse(slimJson) as {
-      guardrails: typeof config.guardrails;
+      guardrails: GuardrailsPlain;
     };
     assert.deepEqual(
       parsed.guardrails.protectedGlobs,
-      config.guardrails.protectedGlobs,
+      plainGuardrails.protectedGlobs,
     );
     assert.deepEqual(
-      parsed.guardrails.riskMatrix,
-      config.guardrails.riskMatrix,
+      parsed.guardrails.gate1.riskMatrix,
+      plainGuardrails.gate1.riskMatrix,
     );
     assert.equal(
       parsed.guardrails.maxChangedFiles,
-      config.guardrails.maxChangedFiles,
+      plainGuardrails.maxChangedFiles,
     );
     assert.equal(
       parsed.guardrails.maxChangedLines,
-      config.guardrails.maxChangedLines,
+      plainGuardrails.maxChangedLines,
     );
   });
 });

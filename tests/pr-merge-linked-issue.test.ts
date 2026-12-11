@@ -115,8 +115,9 @@ describe("issueKeyPrefix（外部チケットキー）", () => {
   it("ConfigLogic が issueKeyPrefix を正規化する", () => {
     const c = createContainer({}).get<IConfigLogic>(DI_TYPES.ConfigLogic);
     const f = (v?: unknown) =>
-      c.normalizeConfig(v === undefined ? {} : { issueKeyPrefix: v })
-        .issueKeyPrefix;
+      c
+        .normalizeConfig(v === undefined ? {} : { issueKeyPrefix: v })
+        .issueKeyPrefix.getValue();
     assert.equal(f(), "");
     assert.equal(f("PROJ"), "PROJ");
     assert.equal(f(" PROJ- "), "PROJ");
@@ -172,7 +173,7 @@ describe("issueKeyPrefix（外部チケットキー）", () => {
   });
 
   it("loadDeployAndDiscoverContext のコミットメッセージ抽出が prefix に従う", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-loop-prefix-"));
+    const dir = mkdtempSync(join(tmpdir(), "toheros-prefix-"));
     const run = async (prefix: string, message: string) => {
       const eventPath = join(dir, "event.json"),
         configPath = join(dir, "config.json");

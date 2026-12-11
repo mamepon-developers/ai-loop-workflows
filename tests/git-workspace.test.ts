@@ -90,10 +90,17 @@ describe("GitWorkspace", () => {
     assert.equal(runs[0], "git add -N .");
     assert.equal(captures.length, 2);
     assert.equal(art.baseSha.getValue(), SHA);
-    assert.equal(art.patch, "PATCH");
-    assert.deepEqual(art.changedFiles, ["run.sh", "link", "sub", "plain.ts"]);
+    assert.equal(art.patch.getValue(), "PATCH");
     assert.deepEqual(
-      art.modeChanges.map((m) => [m.path, m.oldMode, m.newMode]),
+      art.changedFiles.map((f) => f.getValue()),
+      ["run.sh", "link", "sub", "plain.ts"],
+    );
+    assert.deepEqual(
+      art.modeChanges.map((m) => [
+        m.path.getValue(),
+        m.oldMode.getValue(),
+        m.newMode.getValue(),
+      ]),
       [
         ["run.sh", "100644", "100755"],
         ["link", "000000", "120000"],

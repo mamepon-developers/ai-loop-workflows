@@ -2,15 +2,26 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
-import { BranchName, CommitSha } from "../core/entities/vo/index.ts";
+import {
+  BodyVo,
+  BranchName,
+  CommitSha,
+  DisplayLocale,
+  IssueNumber,
+  ItemStateVo,
+  PositiveIntVo,
+  PullRequestNumber,
+  RepositorySlug,
+  TextVo,
+} from "../core/entities/vo/index.ts";
 import { RevisePrHandler } from "../src/handler/implement/RevisePrHandler.ts";
 import type { RevisePrPrepareDto } from "../src/handler/interfaces/IRevisePrHandler.ts";
 
 const A = "a".repeat(40);
 const patch: PatchArtifactDto = {
   baseSha: CommitSha.of(A),
-  patch: "diff",
-  changedFiles: ["src/a.ts"],
+  patch: new TextVo("diff"),
+  changedFiles: [new TextVo("src/a.ts")],
   modeChanges: [],
 };
 const prepared: RevisePrPrepareDto = {
@@ -108,24 +119,40 @@ function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
 const ctx = (linked: boolean) =>
   ({
     pullRequest: {
-      repository: { getValue: () => "o/r" },
-      pullRequestNumber: { getValue: () => 5 },
+      repository: new RepositorySlug("o/r"),
+      pullRequestNumber: new PullRequestNumber(5),
       headBranch: new BranchName("feature/issue-1"),
       baseBranch: new BranchName("main"),
       labels: [],
-      title: "t",
+      title: new TextVo("t"),
+      body: new BodyVo(""),
     },
-    prState: "open",
+    prState: ItemStateVo.Open,
     linkedIssue: linked
-      ? { issueNumber: { getValue: () => 1 }, labels: [], title: "", body: "" }
+      ? {
+          issueNumber: new IssueNumber(1),
+          labels: [],
+          title: new TextVo(""),
+          body: new BodyVo(""),
+          state: ItemStateVo.Open,
+        }
       : null,
     config: {
-      locale: "ja",
-      guardrails: { protectedGlobs: [".github/**"], maxReviewIterations: 3 },
-      commands: {},
-      anthropic: { oidc: {} },
+      locale: DisplayLocale.Ja,
+      packageManager: new TextVo("pnpm"),
+      guardrails: {
+        protectedGlobs: [new TextVo(".github/**")],
+        maxReviewIterations: new PositiveIntVo(3),
+      },
+      commands: {
+        lint: new TextVo(""),
+        typecheck: new TextVo(""),
+        build: new TextVo(""),
+        test: new TextVo(""),
+      },
+      anthropic: { oidc: { toPlain: () => ({}) } },
       reviewers: [],
-      language: "Japanese",
+      language: new TextVo("Japanese"),
     },
     reviews: [],
     inlineComments: [],

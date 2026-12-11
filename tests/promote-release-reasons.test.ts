@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -31,25 +32,28 @@ const evalPromo = (prState: string, prLabels: string[]) =>
 describe("evaluateReleasePromotion (#408)", () => {
   it("open・AI・eligible あり → shouldPromote: true", () => {
     assert.equal(
-      evalPromo("open", ["AI", "auto-release:eligible"]).shouldPromote,
+      evalPromo("open", [
+        "AI",
+        "auto-release:eligible",
+      ]).shouldPromote.getValue(),
       true,
     );
   });
   it("eligible / blocked がどちらも無い → 理由付きで Wait", () => {
     const r = evalPromo("open", ["AI"]);
-    assert.equal(r.shouldPromote, false);
-    assert.equal(r.escalateToWait, true);
-    assert.match(r.reason, /auto-release:eligible/);
+    assert.equal(r.shouldPromote.getValue(), false);
+    assert.equal(r.escalateToWait.getValue(), true);
+    assert.match(r.reason.getValue(), /auto-release:eligible/);
   });
   it("blocked あり → Wait", () => {
     const r = evalPromo("open", ["AI", "auto-release:blocked"]);
-    assert.equal(r.shouldPromote, false);
-    assert.equal(r.escalateToWait, true);
+    assert.equal(r.shouldPromote.getValue(), false);
+    assert.equal(r.escalateToWait.getValue(), true);
   });
   it("closed → スキップ", () => {
     const r = evalPromo("closed", ["AI", "auto-release:eligible"]);
-    assert.equal(r.shouldPromote, false);
-    assert.equal(r.escalateToWait, false);
+    assert.equal(r.shouldPromote.getValue(), false);
+    assert.equal(r.escalateToWait.getValue(), false);
   });
 });
 
@@ -92,11 +96,11 @@ describe("PromoteReleaseHandler (#408)", () => {
         body: "",
         labels: labels.map((l) => new LabelName(l)),
       },
-      prState: "open",
+      prState: ItemStateVo.Open,
       linkedIssue: {
         repository: repo,
         issueNumber: new IssueNumber(1),
-        state: "open",
+        state: ItemStateVo.Open,
         title: "t",
         body: "",
         labels: [new LabelName("AI")],

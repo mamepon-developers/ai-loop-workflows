@@ -17,12 +17,19 @@ import {
   resolveImplementArtifactPaths,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
+  ClientActorVo,
   CommitSha,
+  CountVo,
+  FlagVo,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
+  LabelName,
   PullRequestNumber,
   RepositorySlug,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
 import type { IClientPullRequestApi } from "../src/client/interfaces/IClientPullRequestApi.ts";
@@ -109,13 +116,13 @@ describe("reusable-implementer.yml 3-job security isolation (#475)", () => {
       assert.equal("ANTHROPIC_API_KEY" in callJobSecrets, false);
     }
 
-    // Think restores cache strictly via actions/cache/restore@v4 and uploads only patch + result JSON
+    // Think restores cache strictly via actions/cache/restore (SHA-pinned) and uploads only patch + result JSON
     const cacheSteps = (think.steps ?? []).filter((s) =>
       (s.uses ?? "").startsWith("actions/cache"),
     );
     assert.equal(cacheSteps.length, 2);
     for (const s of cacheSteps) {
-      assert.equal(s.uses, "actions/cache/restore@v4");
+      assert.match(s.uses ?? "", /^actions\/cache\/restore@[0-9a-f]{40}$/);
     }
     const uploadSteps = (think.steps ?? []).filter((s) =>
       (s.uses ?? "").startsWith("actions/upload-artifact@"),
@@ -228,8 +235,11 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
     c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
       repository: () => repo,
       runUrl: () =>
-        "https://github.com/mamepon-developers/toheros/actions/runs/1",
-      outputFilePath: () => env.GITHUB_OUTPUT,
+        new TextVo(
+          "https://github.com/mamepon-developers/toheros/actions/runs/1",
+        ),
+      outputFilePath: () =>
+        env.GITHUB_OUTPUT ? new TextVo(env.GITHUB_OUTPUT) : null,
       readEventPayload: () => null,
       resolveDefaultBranch: async () => {
         logs.apiCalls.push("resolveDefaultBranch");
@@ -241,12 +251,18 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
         logs.apiCalls.push(`getIssue:${num.getValue()}`);
         return {
           issueNumber: num,
-          state: "open",
-          title: "Three job implementer",
-          body: "- [ ] Isolate jobs",
-          labels: ["AI", "impact:low", "severity:low", "status:ready"],
-          hasParent: false,
-          subIssueCount: 0,
+          nodeId: new TextVo(`I_${num.getValue()}`),
+          state: ItemStateVo.Open,
+          title: new TextVo("Three job implementer"),
+          body: new BodyVo("- [ ] Isolate jobs"),
+          labels: [
+            new LabelName("AI"),
+            new LabelName("impact:low"),
+            new LabelName("severity:low"),
+            new LabelName("status:ready"),
+          ],
+          hasParent: new FlagVo(false),
+          subIssueCount: new CountVo(0),
         };
       },
       listComments: async () => {
@@ -267,7 +283,7 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
         logs.apiCalls.push("findOpenByHead");
         return null;
       },
-      branchExists: async () => false,
+      branchExists: async () => new FlagVo(false),
     } as unknown as IClientPullRequestApi);
     c.rebind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
       extractJson: <T>(raw: string) => JSON.parse(raw) as T,
@@ -289,13 +305,18 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
       setupPackageManager: () => logs.shellCalls.push(`${kind}:setupPM`),
       runQualityGates: () => logs.shellCalls.push(`${kind}:qualityGates`),
     });
+    const samplePatchText =
+      "diff --git a/src/demo.ts b/src/demo.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/demo.ts\n@@ -0,0 +1 @@\n+export const ok = 1;\n";
     const samplePatch: PatchArtifactDto = {
       baseSha: CommitSha.of(BASE_SHA),
-      patch:
-        "diff --git a/src/demo.ts b/src/demo.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/demo.ts\n@@ -0,0 +1 @@\n+export const ok = 1;\n",
-      changedFiles: ["src/demo.ts"],
+      patch: new TextVo(samplePatchText),
+      changedFiles: [new TextVo("src/demo.ts")],
       modeChanges: [
-        { path: "src/demo.ts", oldMode: "000000", newMode: "100644" },
+        {
+          path: new TextVo("src/demo.ts"),
+          oldMode: new TextVo("000000"),
+          newMode: new TextVo("100644"),
+        },
       ],
     };
     c.rebind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue({
@@ -306,10 +327,10 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
         );
       },
       remoteBranchSha: () => null,
-      diffAgainst: () => samplePatch.patch,
+      diffAgainst: () => samplePatchText,
       changedFiles: () => ["src/demo.ts"],
       fetchBase: () => {},
-      diffLastCommit: () => samplePatch.patch,
+      diffLastCommit: () => samplePatchText,
       changedFilesInLastCommit: () => ["src/demo.ts"],
       conflictedFiles: () => [],
       numstatAgainst: () => "1\t0\tsrc/demo.ts\n",
@@ -583,7 +604,7 @@ describe("reusable-revise-pr.yml & reusable-approve-release.yml 3-job security i
       );
       assert.equal(cacheSteps.length, 2);
       for (const s of cacheSteps) {
-        assert.equal(s.uses, "actions/cache/restore@v4");
+        assert.match(s.uses ?? "", /^actions\/cache\/restore@[0-9a-f]{40}$/);
       }
 
       const prepRun =
@@ -647,8 +668,11 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
     c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
       repository: () => repo,
       runUrl: () =>
-        "https://github.com/mamepon-developers/toheros/actions/runs/2",
-      outputFilePath: () => env.GITHUB_OUTPUT,
+        new TextVo(
+          "https://github.com/mamepon-developers/toheros/actions/runs/2",
+        ),
+      outputFilePath: () =>
+        env.GITHUB_OUTPUT ? new TextVo(env.GITHUB_OUTPUT) : null,
       readEventPayload: () => null,
       resolveDefaultBranch: async () => new BranchName("develop"),
     });
@@ -657,12 +681,18 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
         logs.apiCalls.push(`getIssue:${num.getValue()}`);
         return {
           issueNumber: num,
-          state: "open",
-          title: "PR target issue",
-          body: "- [x] Done",
-          labels: ["AI", "impact:low", "severity:low", "status:inreview"],
-          hasParent: false,
-          subIssueCount: 0,
+          nodeId: new TextVo(`I_${num.getValue()}`),
+          state: ItemStateVo.Open,
+          title: new TextVo("PR target issue"),
+          body: new BodyVo("- [x] Done"),
+          labels: [
+            new LabelName("AI"),
+            new LabelName("impact:low"),
+            new LabelName("severity:low"),
+            new LabelName("status:inreview"),
+          ],
+          hasParent: new FlagVo(false),
+          subIssueCount: new CountVo(0),
         };
       },
       listComments: async () => [],
@@ -680,25 +710,27 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
         logs.apiCalls.push(`getPr:${prNumber.getValue()}`);
         return {
           pullRequestNumber: prNumber,
-          state: "open",
-          title: "feat: PR #50",
-          body: "Closes #476",
+          state: ItemStateVo.Open,
+          title: new TextVo("feat: PR #50"),
+          body: new BodyVo("Closes #476"),
           headBranch: new BranchName("feature/issue-476"),
           baseBranch: new BranchName("develop"),
-          labels: ["AI", "auto-release:eligible"],
-          mergeable: !opts.rebaseFails,
-          mergeableState: opts.rebaseFails ? "dirty" : "clean",
+          labels: [new LabelName("AI"), new LabelName("auto-release:eligible")],
+          mergeable: new FlagVo(!opts.rebaseFails),
+          mergeableState: new TextVo(opts.rebaseFails ? "dirty" : "clean"),
         };
       },
       listReviews: async () => {
         logs.apiCalls.push("listReviews");
         return [
           {
-            id: 99,
-            state: "CHANGES_REQUESTED",
-            body: "Please refine variable name",
-            author_association: "OWNER",
-            user: { login: "alice", type: "User" },
+            id: new CountVo(99),
+            state: new TextVo("CHANGES_REQUESTED"),
+            body: new BodyVo("Please refine variable name"),
+            submittedAt: null,
+            htmlUrl: null,
+            authorAssociation: new TextVo("OWNER"),
+            user: ClientActorVo.fromPlain({ login: "alice", type: "User" }),
           },
         ];
       },
@@ -707,7 +739,7 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
         return [];
       },
       listComments: async () => [],
-      branchExists: async () => false,
+      branchExists: async () => new FlagVo(false),
     } as unknown as IClientPullRequestApi);
     c.rebind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
       extractJson: <T>(raw: string) => JSON.parse(raw) as T,
@@ -734,23 +766,28 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
       setupPackageManager: () => logs.untrustedGates.push(`${kind}:setupPM`),
       runQualityGates: () => logs.untrustedGates.push(`${kind}:qualityGates`),
     });
+    const prPatchText =
+      "diff --git a/src/fix.ts b/src/fix.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/fix.ts\n@@ -0,0 +1 @@\n+export const fixed = true;\n";
     const samplePatch: PatchArtifactDto = {
       baseSha: CommitSha.of(BASE_SHA),
-      patch:
-        "diff --git a/src/fix.ts b/src/fix.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/fix.ts\n@@ -0,0 +1 @@\n+export const fixed = true;\n",
-      changedFiles: ["src/fix.ts"],
+      patch: new TextVo(prPatchText),
+      changedFiles: [new TextVo("src/fix.ts")],
       modeChanges: [
-        { path: "src/fix.ts", oldMode: "000000", newMode: "100644" },
+        {
+          path: new TextVo("src/fix.ts"),
+          oldMode: new TextVo("000000"),
+          newMode: new TextVo("100644"),
+        },
       ],
     };
     c.rebind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue({
       checkoutBranch: () => {},
       checkoutCommit: () => {},
       remoteBranchSha: () => CommitSha.of(BASE_SHA),
-      diffAgainst: () => samplePatch.patch,
+      diffAgainst: () => prPatchText,
       changedFiles: () => ["src/fix.ts"],
       fetchBase: () => {},
-      diffLastCommit: () => samplePatch.patch,
+      diffLastCommit: () => prPatchText,
       changedFilesInLastCommit: () => ["src/fix.ts"],
       conflictedFiles: () => (opts.rebaseFails ? ["src/fix.ts"] : []),
       numstatAgainst: () => "1\t0\tsrc/fix.ts\n",
@@ -772,7 +809,7 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
         rebaseOnto: () => ({
           branch: new BranchName("feature/issue-476"),
           headSha: CommitSha.of(NEW_SHA),
-          rebased: true,
+          rebased: new FlagVo(true),
           conflictedFiles: [],
         }),
       });

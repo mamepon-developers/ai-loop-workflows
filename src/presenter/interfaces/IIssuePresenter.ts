@@ -1,3 +1,4 @@
+import type { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type {
   GuardrailEvaluationDto,
   ReviewGateVerdictDto,
@@ -37,6 +38,17 @@ export interface IIssuePresenter {
     locale?: SupportedLocale,
   ): string;
   upsertPullRequestSection(issueBody: string, prUrl: string): string;
+  upsertChildPullRequestLink(
+    parentBody: string,
+    childIssueNumber: number,
+    prUrl: string,
+  ): string;
+  linkChildPullRequestToParent(
+    repository: RepositorySlug,
+    parentIssueNumber: IssueNumber,
+    childIssueNumber: IssueNumber,
+    prUrl: string,
+  ): Promise<void>;
   extractUncheckedChecklist(markdown: string): readonly ChecklistItemDto[];
   applyVerifiedChecklist(
     markdown: string,
@@ -61,6 +73,7 @@ export interface IIssuePresenter {
     issueNumber: IssueNumber,
     reason: string,
     locale?: SupportedLocale,
+    category?: WaitReasonCategory,
   ): Promise<void>;
   createIssue(
     repository: RepositorySlug,

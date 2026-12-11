@@ -46,7 +46,7 @@ describe("evaluateDiffGuardrails", () => {
     assert.equal(cfg.guardrails.gate2.enabled, true);
     assert.equal(cfg.guardrails.gate2.checkRiskMatrix, true);
     assert.equal(cfg.guardrails.gate2.checkSpecAlignment, true);
-    assert.deepEqual(cfg.guardrails.riskMatrix, {
+    assert.deepEqual(cfg.guardrails.gate1.riskMatrix, {
       Low: { Low: true, Medium: true, High: false },
       Medium: { Low: true, Medium: false, High: false },
       High: { Low: false, Medium: false, High: false },
@@ -281,8 +281,10 @@ describe("evaluateDiffGuardrails gate2.maxChangedFiles (#401)", () => {
         protectedGlobs: [],
       },
     });
-    assert.equal(res.passed, false);
-    assert.ok(res.violations.some((v) => v.includes("maxChangedFiles")));
+    assert.equal(res.passed.getValue(), false);
+    assert.ok(
+      res.violations.some((v) => v.getValue().includes("maxChangedFiles")),
+    );
   });
 });
 

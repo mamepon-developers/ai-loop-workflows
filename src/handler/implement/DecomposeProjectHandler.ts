@@ -6,6 +6,7 @@ import {
   getMessages,
   PROJECT_DECOMPOSED_MARKER,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
@@ -73,7 +74,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     ctx: DecomposeProjectContextDto,
   ): Promise<LogicResult<DecomposeProjectResultDto>> {
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       msg = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
@@ -82,7 +83,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     if (
       !this.projectLogic.evaluateDecompositionEligibility({
         issueState: issue.state,
-        issueBody: issue.body,
+        issueBody: issue.body.getValue(),
         currentLabels: issue.labels,
         issueEvents: ctx.issueEvents,
         aiLabel: config.aiLabel,
@@ -108,36 +109,37 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
         model:
-          config.anthropic?.models?.projectDecomposer ??
+          config.anthropic?.models?.projectDecomposer?.getValue() ??
           CLAUDE_DEFAULT_MODELS.projectDecomposer,
-        effort: config.anthropic?.efforts?.projectDecomposer,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.projectDecomposer,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.projectDecomposer?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.projectDecomposer?.getValue() ??
+            null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         variables: {
-          ISSUE_TITLE: issue.title,
-          ISSUE_BODY: issue.body.trim() || msg.noBody,
+          ISSUE_TITLE: issue.title.getValue(),
+          ISSUE_BODY: issue.body.getValue().trim() || msg.noBody,
           HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
             ctx.issueComments ?? [],
             undefined,
             locale,
           ),
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          OUTPUT_LANGUAGE: config.language,
+          OUTPUT_LANGUAGE: config.language.getValue(),
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
-            g.riskMatrix,
+            g.gate1.riskMatrix,
             locale,
           ),
-          MAX_CHANGED_FILES:
-            g.gate1.maxChangedFiles && g.gate1.maxChangedFiles > 0
-              ? String(g.gate1.maxChangedFiles)
-              : msg.unlimited,
-          MAX_CHANGED_LINES:
-            g.gate1.maxChangedLines && g.gate1.maxChangedLines > 0
-              ? String(g.gate1.maxChangedLines)
-              : msg.unlimited,
+          MAX_CHANGED_FILES: g.gate1.maxChangedFiles
+            ? String(g.gate1.maxChangedFiles.getValue())
+            : msg.unlimited,
+          MAX_CHANGED_LINES: g.gate1.maxChangedLines
+            ? String(g.gate1.maxChangedLines.getValue())
+            : msg.unlimited,
           PROTECTED_GLOBS:
             g.protectedGlobs.length > 0
-              ? g.protectedGlobs.join(", ")
+              ? g.protectedGlobs.map((p) => p.getValue()).join(", ")
               : msg.none,
         },
       });
@@ -160,6 +162,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
             aiLabel,
           ),
           locale,
+          WaitReasonCategory.HumanDecisionRequired,
         );
         return ok(ErrorCode.Success, {
           outcome: "escalated_wait",
@@ -184,9 +187,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
       const prepared = rawTasks.map((raw, idx) => {
         const norm = this.projectLogic.normalizeDecomposedChildTask(
           raw,
-          g.riskMatrix,
+          g.gate1.riskMatrix,
         );
-        const banner = !norm.aiEligible
+        const banner = !norm.aiEligible.getValue()
           ? msg.decomposeHumanTaskBanner(aiLabel)
           : "";
         const specVars = {
@@ -199,18 +202,18 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           AI_LABEL: aiLabel,
           IMPACT: norm.impact.getValue(),
           SEVERITY: norm.severity.getValue(),
-          OVERVIEW_SECTION: stripHeading(raw.overview) || norm.title,
+          OVERVIEW_SECTION: stripHeading(raw.overview) || norm.title.getValue(),
           INVESTIGATION_SECTION:
             stripHeading(raw.investigation) || msg.noInvestigation,
           ACCEPTANCE_CRITERIA_SECTION:
             stripHeading(raw.acceptance_criteria) ||
             msg.defaultAcceptanceCriteriaLine(
-              config.commands.typecheck,
-              config.commands.test,
+              config.commands.typecheck.getValue(),
+              config.commands.test.getValue(),
             ),
           TEST_PLAN_SECTION:
             stripHeading(raw.test_plan) ||
-            msg.defaultTestPlanLine(config.commands.test),
+            msg.defaultTestPlanLine(config.commands.test.getValue()),
           RISK_RATIONALE_SECTION:
             stripHeading(raw.risk_rationale) ||
             `- Impact: ${norm.impact.getValue()} / Severity: ${norm.severity.getValue()}`,
@@ -227,7 +230,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
       }> = [];
       for (const item of prepared) {
         const child = await this.issuePresenter.createIssue(repo, {
-          title: item.norm.title,
+          title: item.norm.title.getValue(),
           body: "",
         });
         createdChildNumbers.push(child.issueNumber);
@@ -252,7 +255,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           child.issueNumber,
           body,
         );
-        if (norm.aiEligible)
+        if (norm.aiEligible.getValue())
           await this.issuePresenter.addLabels(repo, child.issueNumber, [
             config.aiLabel,
           ]);
@@ -265,11 +268,13 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         });
         const deps = graph.dependencies[idx] ?? [];
         lines.push(
-          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title} — ${norm.aiEligible ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)${deps.length > 0 ? msg.decomposeDependsOnNote(deps.map(refOf).join(", ")) : ""}`,
+          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title.getValue()} — ${norm.aiEligible.getValue() ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)${deps.length > 0 ? msg.decomposeDependsOnNote(deps.map(refOf).join(", ")) : ""}`,
         );
       }
       const baseBody = (
-          ctx.reloadParentBody ? await ctx.reloadParentBody() : issue.body
+          ctx.reloadParentBody
+            ? await ctx.reloadParentBody()
+            : issue.body.getValue()
         ).trim(),
         summary = out.decomposition_summary?.trim() ?? "";
       const section = [
@@ -327,6 +332,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           num,
           msg.decomposeErrorWaitReason(msg.runLogSuffix(ctx.runUrl), partial),
           locale,
+          WaitReasonCategory.ExecutionError,
         )
         .catch(() => {});
       return fail(

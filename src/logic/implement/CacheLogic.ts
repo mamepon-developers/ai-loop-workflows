@@ -110,7 +110,7 @@ export class CacheLogic implements ICacheLogic {
     const base = {
       "claude-enabled": "true",
       "claude-prefix": `${input.homeDir}${CLAUDE_CLI_CACHE_DIR_SUFFIX}`,
-      "claude-key": `ai-loop-claude-cli-${input.platform}-${input.arch}-node${input.nodeMajor || "24"}-${this.formatIsoWeekBucket(input.date)}`,
+      "claude-key": `toheros-claude-cli-${input.platform}-${input.arch}-node${input.nodeMajor || "24"}-${this.formatIsoWeekBucket(input.date)}`,
     };
     const pm = this.resolvePackageManagerCache(
       input.existingLockfiles,
@@ -130,8 +130,8 @@ export class CacheLogic implements ICacheLogic {
       "pm-paths": this.resolvePackageManagerStorePaths(pm.cache, input).join(
         "\n",
       ),
-      "pm-key": `ai-loop-pm-${input.platform}-${pm.cache}-${input.lockfileHash}`,
-      "pm-restore-key": `ai-loop-pm-${input.platform}-${pm.cache}-`,
+      "pm-key": `toheros-pm-${input.platform}-${pm.cache}-${input.lockfileHash}`,
+      "pm-restore-key": `toheros-pm-${input.platform}-${pm.cache}-`,
     };
   }
 }

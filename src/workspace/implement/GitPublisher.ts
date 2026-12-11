@@ -11,7 +11,7 @@ import {
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import type { BranchName } from "../../../core/entities/vo/index.ts";
-import { CommitSha } from "../../../core/entities/vo/index.ts";
+import { CommitSha, FlagVo, TextVo } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
   ApplyVerifiedOptions,
@@ -44,7 +44,7 @@ export class GitPublisher implements IGitPublisher {
     const dir = mkdtempSync(join(tmpdir(), "toheros-patch-"));
     try {
       const file = join(dir, "apply.patch");
-      writeFileSync(file, patch.patch);
+      writeFileSync(file, patch.patch.getValue());
       const q = shellQuote(file);
       this.shell.run(`git apply --check ${q}`, { cwd });
       this.shell.run(`git apply --index ${q}`, { cwd });
@@ -98,14 +98,15 @@ export class GitPublisher implements IGitPublisher {
         headSha: CommitSha.of(
           this.shell.capture("git rev-parse HEAD", { cwd }).trim(),
         ),
-        rebased: true,
+        rebased: new FlagVo(true),
         conflictedFiles: [],
       };
     const conflictedFiles = this.shell
       .capture("git diff --name-only --diff-filter=U", { cwd })
       .split("\n")
       .map((f) => f.trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((f) => new TextVo(f));
     try {
       this.shell.run("git rebase --abort", { cwd });
     } catch {
@@ -116,7 +117,7 @@ export class GitPublisher implements IGitPublisher {
       headSha: CommitSha.of(
         this.shell.capture("git rev-parse HEAD", { cwd }).trim(),
       ),
-      rebased: false,
+      rebased: new FlagVo(false),
       conflictedFiles,
     };
   }

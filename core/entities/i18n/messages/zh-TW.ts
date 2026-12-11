@@ -1,3 +1,4 @@
+import { formatCiFailureDetail } from "../ciFailureDetail.ts";
 import type { MessageCatalog } from "../MessageCatalog.ts";
 
 export const zhTWMessages: MessageCatalog = {
@@ -14,6 +15,13 @@ export const zhTWMessages: MessageCatalog = {
     `整合 PR：${prRef} ${marker}`,
   projectIntegrationPrPendingLine: (marker: string): string =>
     `整合 PR：待建立（所有子 Issue 進入 \`Release\` 後自動建立）${marker}`,
+  waitReasonLabels: {
+    human_decision_required: "需要人工判斷",
+    gate_rejected: "被閘門拒絕",
+    review_limit_exceeded: "超出審查迭代上限",
+    execution_error: "執行錯誤",
+    release_hold: "發布暫緩",
+  },
   waitEscalationComment: (reason: string): string =>
     `⚠️ **因需要人工判斷，已移至 \`Wait\`**\n\n${reason}`,
   noOverview: "（無概述）",
@@ -129,14 +137,35 @@ export const zhTWMessages: MessageCatalog = {
     `## 現有 PR #${pr} 的審查意見（從 Wait 恢復）\n延續現有 PR 分支繼續作業。請處理以下所有審查意見。\n\n${fb}\n\n### 目前的 PR 差異\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自主實作或品質關卡執行時發生問題${log}。`,
-  gate2CiFailedWaitComment: (pr): string =>
-    `❌ **Gate 2（PR #${pr} 的 CI 品質檢查）失敗 — 已移至 \`Wait\`**：需要人工審查與判斷。`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **品質關卡失敗**。失敗詳情（末尾摘錄）：${truncated ? "\n（輸出過長，僅顯示末尾部分。）" : ""}\n\n${block}`,
+  gate2CiFailedWaitComment: (pr, detail): string =>
+    `❌ **Gate 2（PR #${pr} 的 CI 品質檢查）失敗 — 已移至 \`Wait\`**：需要人工審查與判斷。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
     `✅ **AI 審查關卡：符合自動發布條件（依設定略過 Gate 2 差異與風險稽核）**\n\n已通過 CI 品質檢查，並為 PR #${pr} 附加 \`auto-release:eligible\`。`,
   gate2SkipAiHardViolationReason:
     "因確定性判定（已確認硬性防護規則違規而轉為 `Wait`），略過 AI 判斷。",
   gate2SkipAiChecksDisabledReason:
     "因確定性判定（`gate2.checkRiskMatrix` 與 `gate2.checkSpecAlignment` 皆已停用），略過 AI 判斷。",
+  gate3ReasonOk: "已滿足 Gate 3 的所有條件。",
+  gate3ReasonDisabled: "Gate 3 自動合併已停用。",
+  gate3ReasonMissingAiLabel: "缺少 `AI` 標籤。",
+  gate3ReasonMissingEligibleLabel: "缺少 `auto-release:eligible` 標籤。",
+  gate3ReasonBlockedLabel: "存在阻止合併的標籤。",
+  gate3ReasonWaitLabel: "已加上 `Wait` 標籤。",
+  gate3ReasonMissingRiskLabels: "缺少風險標籤（Impact / Severity）。",
+  gate3ReasonRiskNotAllowed: "風險矩陣不允許該風險。",
+  gate3ReasonTooManyFiles: "變更檔案數超過上限。",
+  gate3ReasonTooManyLines: "變更行數超過上限。",
+  gate3ReasonProtectedPathChanged: "修改了受保護路徑。",
+  gate3ReasonCiNotSuccess: "CI 未成功。",
+  gate3ReasonNotMergeable: "PR 無法合併。",
+  gate3ReasonDirty: "PR 與基礎分支存在衝突。",
+  gate3ReasonUnresolvedReviewComments: "仍有未解決的審查留言。",
+  gate3ReasonParentProjectPr: "這是父 Project 的整合 PR。",
+  gate3MergedComment: (pr): string => `✅ **Gate 3：PR #${pr} 已自動合併。**`,
+  gate3NotAllowedComment: (pr, reason): string =>
+    `⏸️ **Gate 3：PR #${pr} 未自動合併**（${reason}）\n\n正在等待人工 Approve 並合併。`,
   reviseHoldWaitReason: (pr, r): string => `已暫停 PR #${pr} 的自動修正：${r}`,
   revisePushedComment: (pr, it, mx): string =>
     `🔄 **已推送 PR #${pr} 的審查修正（第 ${it}/${mx} 輪）**：狀態已返回 \`InReview\` 以重新稽核。`,

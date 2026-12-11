@@ -30,16 +30,20 @@ function buildProjectHarness(claudeOut: unknown, failLinkAfter = -1) {
     addLabels: async () => {},
   });
   c.rebind(DI_TYPES.ClientPullRequestApi).toConstantValue({
-    createBranchFromBase: async () => "created",
+    createBranchFromBase: async () => vo.BranchCreateResultVo.Created,
     findOpenByHead: async () => null,
-    create: async (_r: unknown, inp: { title: string; body: string }) => {
-      prs.push({ title: inp.title, body: inp.body });
+    create: async (
+      _r: unknown,
+      inp: { title: vo.TitleVo; body: vo.BodyVo },
+    ) => {
+      prs.push({ title: inp.title.getValue(), body: inp.body.getValue() });
       return {
-        kind: "created",
+        created: new vo.FlagVo(true),
         pullRequest: {
           pullRequestNumber: new vo.PullRequestNumber(910),
-          htmlUrl: "https://e/pr/910",
+          htmlUrl: new vo.TextVo("https://e/pr/910"),
         },
+        conflictReason: null,
       };
     },
     requestReviewers: async () => {},
@@ -49,13 +53,15 @@ function buildProjectHarness(claudeOut: unknown, failLinkAfter = -1) {
       void bodies.push({ num: i.getValue(), body }),
     createComment: async (_r: unknown, _i: unknown, b: string) =>
       void comments.push(b),
-    create: async (_r: unknown, inp: { title: string }) => ({
-      id: ++seq,
-      nodeId: `N_${seq}`,
-      issueNumber: new vo.IssueNumber(seq),
-      htmlUrl: `https://e/${seq}`,
-      title: inp.title,
-    }),
+    create: async () => {
+      const next = ++seq;
+      return {
+        id: new vo.CountVo(next),
+        nodeId: new vo.TextVo(`N_${next}`),
+        issueNumber: new vo.IssueNumber(next),
+        htmlUrl: new vo.TextVo(`https://e/${next}`),
+      };
+    },
     linkSubIssue: async () => {
       linked += 1;
       if (failLinkAfter >= 0 && linked > failLinkAfter)
@@ -108,9 +114,9 @@ describe("Project handlers i18n (#311)", () => {
     const parent: IssueContextDto = {
       repository: REPO,
       issueNumber: new vo.IssueNumber(264),
-      state: "open",
-      title: "i18n project",
-      body: "",
+      state: vo.ItemStateVo.Open,
+      title: new vo.TextVo("i18n project"),
+      body: new vo.BodyVo(""),
       labels: [new vo.LabelName("AI"), new vo.LabelName("status:project")],
       status: vo.KanbanStatus.Project,
       impact: null,
@@ -170,9 +176,9 @@ describe("Project handlers i18n (#311)", () => {
         parent: {
           repository: REPO,
           issueNumber: new vo.IssueNumber(264),
-          title: "i18n project",
-          body: jaParentBody,
-          state: "open",
+          title: new vo.TextVo("i18n project"),
+          body: new vo.BodyVo(jaParentBody),
+          state: vo.ItemStateVo.Open,
           labels: [new vo.LabelName("status:project")],
           status: vo.KanbanStatus.Project,
           impact: null,
@@ -182,9 +188,9 @@ describe("Project handlers i18n (#311)", () => {
           {
             repository: REPO,
             issueNumber: new vo.IssueNumber(501),
-            title: "Child task",
-            body: "",
-            state: "closed",
+            title: new vo.TextVo("Child task"),
+            body: new vo.BodyVo(""),
+            state: vo.ItemStateVo.Closed,
             labels: [new vo.LabelName("status:release")],
             status: vo.KanbanStatus.Release,
             impact: null,
