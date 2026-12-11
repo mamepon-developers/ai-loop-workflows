@@ -51,7 +51,6 @@ import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthPr
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
 import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
 
-
 describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAndDiscover)", () => {
   it("keeps src/handler/ free of concrete implement/* imports across layers", () => {
     const root = join(import.meta.dirname, "..", "src", "handler");
