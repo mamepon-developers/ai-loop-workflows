@@ -23,6 +23,8 @@ export interface IGitWorkspace {
   ): string;
   /** `origin/<base>...HEAD` で変更されたファイルパス一覧。 */
   changedFiles(base: string, options?: GitWorkspaceOptions): string[];
+  /** `origin/<base>` のみを fetch する（チェックアウトはしない）。 */
+  fetchBase(base: string, options?: GitWorkspaceOptions): void;
   /** 直近コミット（`HEAD~1 HEAD`）の差分を最大 `maxBytes` 文字に切り詰めて返す。 */
   diffLastCommit(maxBytes: number, options?: GitWorkspaceOptions): string;
   /** 直近コミット（`HEAD~1 HEAD`）で変更されたファイルパス一覧。 */

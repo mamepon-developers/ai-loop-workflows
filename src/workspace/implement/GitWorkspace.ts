@@ -63,6 +63,12 @@ export class GitWorkspace implements IGitWorkspace {
       .filter(Boolean);
   }
 
+  fetchBase(base: string, options?: GitWorkspaceOptions): void {
+    this.shell.run(`git fetch origin ${shellQuote(base)}`, {
+      cwd: options?.cwd,
+    });
+  }
+
   diffLastCommit(maxBytes: number, options?: GitWorkspaceOptions): string {
     return this.shell
       .capture("git diff HEAD~1 HEAD", { cwd: options?.cwd })
@@ -77,19 +83,19 @@ export class GitWorkspace implements IGitWorkspace {
       .filter(Boolean);
   }
 
-  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
-    return this.shell.capture(
-      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
-      { cwd: options?.cwd },
-    );
-  }
-
   conflictedFiles(options?: GitWorkspaceOptions): string[] {
     return this.shell
       .capture("git diff --name-only --diff-filter=U", { cwd: options?.cwd })
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
+  }
+
+  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
+    return this.shell.capture(
+      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
+      { cwd: options?.cwd },
+    );
   }
 
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean {
