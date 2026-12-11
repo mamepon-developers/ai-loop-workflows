@@ -26,7 +26,9 @@ import { AdvanceParentProjectHandler } from "./handler/implement/AdvanceParentPr
 import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
 import { DeployAndDiscoverHandler } from "./handler/implement/DeployAndDiscoverHandler.ts";
 import { EvaluateGateHandler } from "./handler/implement/EvaluateGateHandler.ts";
+import { ImplementApplyHandler } from "./handler/implement/ImplementApplyHandler.ts";
 import { ImplementHandler } from "./handler/implement/ImplementHandler.ts";
+import { ImplementThinkHandler } from "./handler/implement/ImplementThinkHandler.ts";
 import { PromoteReleaseHandler } from "./handler/implement/PromoteReleaseHandler.ts";
 import { ResolveCacheHandler } from "./handler/implement/ResolveCacheHandler.ts";
 import { RevisePrHandler } from "./handler/implement/RevisePrHandler.ts";
@@ -194,6 +196,7 @@ export function buildThinkContainer(
 ): Container {
   return bindSingletons(buildBaseContainer(env), [
     [DI_TYPES.GitWorkspace, GitWorkspace],
+    [DI_TYPES.ImplementThinkHandler, ImplementThinkHandler],
   ]);
 }
 
@@ -204,6 +207,7 @@ export function buildApplyContainer(
   return bindSingletons(buildThinkContainer(env), [
     [DI_TYPES.GitPublisher, GitPublisher],
     [DI_TYPES.PatchVerificationLogic, PatchVerificationLogic],
+    [DI_TYPES.ImplementApplyHandler, ImplementApplyHandler],
   ]);
 }
 

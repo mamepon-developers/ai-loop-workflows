@@ -9,7 +9,15 @@ export {
   isRetryableStatus,
   isTransientGraphQLError,
 } from "./GitHubHttpClient.ts";
-export { ENGINE_ROOT, PROMPTS_DIR, TEMPLATES_DIR } from "./Paths.ts";
+export {
+  ENGINE_ROOT,
+  IMPLEMENT_CONTEXT_FILENAME,
+  IMPLEMENT_PATCH_FILENAME,
+  IMPLEMENT_THINK_RESULT_FILENAME,
+  PROMPTS_DIR,
+  resolveImplementArtifactPaths,
+  TEMPLATES_DIR,
+} from "./Paths.ts";
 export type {
   IShellExecutor,
   PackageManagerSetupInput,

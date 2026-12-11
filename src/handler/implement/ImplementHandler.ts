@@ -1,4 +1,5 @@
-import { inject, injectable } from "inversify";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { inject, injectable, optional } from "inversify";
 import {
   CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
@@ -16,6 +17,7 @@ import {
 } from "../../../core/entities/errors/index.ts";
 import {
   type IShellExecutor,
+  resolveImplementArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
@@ -31,10 +33,15 @@ import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequ
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
 import type {
+  IImplementApplyHandler,
   IImplementHandler,
+  IImplementThinkHandler,
   ImplementContextDto,
+  ImplementPrepareDto,
   ImplementResultDto,
+  ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
+import { ImplementThinkHandler } from "./ImplementThinkHandler.ts";
 
 type AcceptanceJson = {
   verified_indices?: number[];
@@ -61,10 +68,234 @@ export class ImplementHandler implements IImplementHandler {
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
     @inject(DI_TYPES.GitWorkspace) private readonly git: IGitWorkspace,
+    @inject(DI_TYPES.ImplementThinkHandler)
+    @optional()
+    private readonly thinkDelegate?: IImplementThinkHandler,
+    @inject(DI_TYPES.ImplementApplyHandler)
+    @optional()
+    private readonly applyDelegate?: IImplementApplyHandler,
   ) {}
+
+  async prepare(
+    ctx: ImplementContextDto,
+  ): Promise<LogicResult<ImplementPrepareDto>> {
+    const { issue, config } = ctx,
+      locale = config.locale,
+      m = getMessages(locale),
+      repo = issue.repository,
+      num = issue.issueNumber,
+      lockKey = `implement:${repo.getValue()}#${num.getValue()}`;
+    const emptyPrep = (
+      outcome: "skipped" | "escalated_wait",
+    ): LogicResult<ImplementPrepareDto> =>
+      ok(ErrorCode.Success, {
+        outcome,
+        workingBranch: null,
+        baseBranch: null,
+        isProjectBranch: false,
+        lockKey,
+        baseSha: null,
+        expectedRemote: null,
+        resume: null,
+        resumeDiff: "",
+        currentIssueBody: issue.body,
+        pullRequestNumber: null,
+        contextJson: "{}",
+      });
+    const gate1 = this.riskLogic.evaluateGate1({
+      labels: issue.labels,
+      aiLabel: config.aiLabel,
+      guardrails: config.guardrails,
+      locale,
+    });
+    if (!gate1.eligible && gate1.skipWithoutEscalation)
+      return emptyPrep("skipped");
+    if (!gate1.eligible) {
+      await this.kanbanPresenter.syncIssueLabels({
+        repository: repo,
+        issueNumber: num,
+        status: gate1.nextStatusOnReject ?? KanbanStatus.Wait,
+      });
+      await this.issuePresenter.postWaitComment(
+        repo,
+        num,
+        gate1.reason,
+        locale,
+      );
+      return emptyPrep("escalated_wait");
+    }
+    const baseDec = this.projectLogic.resolveImplementationBaseBranch({
+        defaultBranch: ctx.defaultBranch,
+        parentIssueNumber: ctx.parentIssueNumber,
+        parentLabels: ctx.parentLabels,
+        parentEvents: ctx.parentEvents,
+        projectBranchExists: ctx.projectBranchExists,
+        projectBranchPattern: config.branches.projectBase,
+      }),
+      baseBranch = baseDec.baseBranch,
+      workingBranch = this.projectLogic.buildIssueWorkingBranch({
+        issueNumber: num,
+        hasParentProject: baseDec.isProjectBranch,
+        branches: config.branches,
+      });
+    await this.kanbanPresenter.syncIssueLabels({
+      repository: repo,
+      issueNumber: num,
+      status: KanbanStatus.InProgress,
+    });
+    try {
+      const baseVal = baseBranch.getValue(),
+        workVal = workingBranch.getValue(),
+        resume = ctx.detectReviewResume
+          ? await ctx.detectReviewResume(workingBranch).catch(() => null)
+          : null;
+      let resumeDiff = "";
+      if (resume) {
+        await this.prPresenter
+          .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
+          .catch(() => {});
+        this.git.checkoutBranch(baseVal, workVal, "work", { cwd: ctx.cwd });
+        resumeDiff = this.git.diffAgainst(baseVal, 35_000, { cwd: ctx.cwd });
+      } else {
+        this.git.checkoutBranch(baseVal, workVal, "base", { cwd: ctx.cwd });
+      }
+      const baseSha = this.git.headSha({ cwd: ctx.cwd }),
+        expectedRemote = resume ? baseSha : null,
+        currentIssueBody = ctx.reloadIssueBody
+          ? await ctx.reloadIssueBody()
+          : issue.body,
+        contextJson = JSON.stringify({
+          lockKey,
+          repository: repo.getValue(),
+          issueNumber: num.getValue(),
+          baseBranch: baseVal,
+          workingBranch: workVal,
+          isProjectBranch: baseDec.isProjectBranch,
+          baseSha: baseSha.getValue(),
+          expectedRemote: expectedRemote?.getValue() ?? null,
+          pullRequestNumber: resume?.pullRequestNumber.getValue() ?? null,
+        });
+      if (ctx.artifactDir) {
+        mkdirSync(ctx.artifactDir, { recursive: true });
+        writeFileSync(
+          resolveImplementArtifactPaths(ctx.artifactDir).contextPath,
+          contextJson,
+          "utf8",
+        );
+      }
+      return ok(ErrorCode.Success, {
+        outcome: "ready",
+        workingBranch,
+        baseBranch,
+        isProjectBranch: baseDec.isProjectBranch,
+        lockKey,
+        baseSha,
+        expectedRemote,
+        resume,
+        resumeDiff,
+        currentIssueBody,
+        pullRequestNumber: resume?.pullRequestNumber ?? null,
+        contextJson,
+      });
+    } catch (err) {
+      await this.kanbanPresenter
+        .syncIssueLabels({
+          repository: repo,
+          issueNumber: num,
+          status: KanbanStatus.Wait,
+        })
+        .catch(() => {});
+      await this.issuePresenter
+        .postWaitComment(
+          repo,
+          num,
+          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
+          locale,
+        )
+        .catch(() => {});
+      return fail(
+        ErrorCode.ExternalServiceError,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+
+  async think(
+    ctx: ImplementContextDto,
+    prepared: ImplementPrepareDto,
+  ): Promise<LogicResult<ImplementThinkOutputDto>> {
+    const delegate =
+      this.thinkDelegate ??
+      new ImplementThinkHandler(
+        this.configLogic,
+        this.kanbanLogic,
+        this.prMergeLogic,
+        this.claudeRepo,
+        this.issuePresenter,
+        this.shell,
+        this.git,
+      );
+    return delegate.think(ctx, prepared);
+  }
+
+  async apply(
+    ctx: ImplementContextDto,
+    prepared: ImplementPrepareDto,
+    thought: ImplementThinkOutputDto,
+  ): Promise<LogicResult<ImplementResultDto>> {
+    if (!this.applyDelegate)
+      return fail(
+        ErrorCode.InternalError,
+        "IImplementApplyHandler is not bound in this container.",
+      );
+    return this.applyDelegate.apply(ctx, prepared, thought);
+  }
+
   async handle(
     ctx: ImplementContextDto,
   ): Promise<LogicResult<ImplementResultDto>> {
+    if (this.applyDelegate) {
+      const probe = this.git.headSha({ cwd: ctx.cwd });
+      if (probe.isValid()) {
+        const prep = await this.prepare(ctx);
+        if (!prep.success) return prep;
+        if (!prep.data)
+          return fail(ErrorCode.InternalError, "Prepare stage returned empty.");
+        if (prep.data.outcome !== "ready")
+          return ok(ErrorCode.Success, {
+            outcome: prep.data.outcome,
+            pullRequestNumber: null,
+            workingBranch: null,
+            baseBranch: null,
+          });
+        const thought = await this.think(ctx, prep.data);
+        if (!thought.success || !thought.data) {
+          const m = getMessages(ctx.config.locale);
+          await this.kanbanPresenter
+            .syncIssueLabels({
+              repository: ctx.issue.repository,
+              issueNumber: ctx.issue.issueNumber,
+              status: KanbanStatus.Wait,
+            })
+            .catch(() => {});
+          await this.issuePresenter
+            .postWaitComment(
+              ctx.issue.repository,
+              ctx.issue.issueNumber,
+              m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
+              ctx.config.locale,
+            )
+            .catch(() => {});
+          return !thought.success
+            ? thought
+            : fail(ErrorCode.InternalError, "Think stage returned empty.");
+        }
+        this.shell.run("git reset --hard HEAD && git clean -fd", {
+          cwd: ctx.cwd,
+        });
+        return this.apply(ctx, prep.data, thought.data);
+      }
+    }
     const { issue, config } = ctx,
       locale = config.locale,
       m = getMessages(locale),

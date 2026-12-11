@@ -14,6 +14,18 @@ export const ENGINE_TSCONFIG_PATH: string = canonicalizeIfExists(
 );
 export const PROMPTS_DIR: string = resolve(ENGINE_ROOT, "prompts");
 export const TEMPLATES_DIR: string = resolve(ENGINE_ROOT, "templates");
+export const IMPLEMENT_CONTEXT_FILENAME = "implement-context.json";
+export const IMPLEMENT_PATCH_FILENAME = "implement-patch.json";
+export const IMPLEMENT_THINK_RESULT_FILENAME = "implement-think-result.json";
+
+export const resolveImplementArtifactPaths = (artifactDir: string) => {
+  const base = resolve(artifactDir);
+  return {
+    contextPath: resolve(base, IMPLEMENT_CONTEXT_FILENAME),
+    patchPath: resolve(base, IMPLEMENT_PATCH_FILENAME),
+    thinkResultPath: resolve(base, IMPLEMENT_THINK_RESULT_FILENAME),
+  };
+};
 
 const RESTORE_FLAG_ENV = "AI_LOOP_RESTORE_TSX_TSCONFIG";
 const ORIG_TSCONFIG_ENV = "AI_LOOP_ORIG_TSX_TSCONFIG_PATH";

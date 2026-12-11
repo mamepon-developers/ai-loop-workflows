@@ -521,7 +521,7 @@ describe("Think / Apply コンテナ分離（Think で push できないこと�
     const allowed = [
       /^src\/workspace\//,
       /^src\/di\.config\.ts$/,
-      /^src\/handler\/implement\/(Implement|RevisePr)Handler\.ts$/,
+      /^src\/handler\/implement\/(Implement|ImplementApply|RevisePr)Handler\.ts$/,
       /^src\/stages\/apply-[^/]+\.ts$/,
     ];
     const offenders = collectTsFiles(join(root, "src"))
@@ -533,5 +533,17 @@ describe("Think / Apply コンテナ分離（Think で push できないこと�
       )
       .filter((rel) => !allowed.some((re) => re.test(rel)));
     assert.deepEqual(offenders, []);
+
+    // Think 系クラス（ImplementThinkHandler）は IGitPublisher を一切 import / 注入せず、buildThinkContainer で解決できる。
+    const thinkSrc = readFileSync(
+      join(root, "src/handler/implement/ImplementThinkHandler.ts"),
+      "utf8",
+    );
+    assert.doesNotMatch(thinkSrc, /GitPublisher/);
+    const thinkContainer = buildThinkContainer({});
+    assert.equal(thinkContainer.isBound(DI_TYPES.GitPublisher), false);
+    assert.ok(thinkContainer.get(DI_TYPES.ImplementThinkHandler));
+    assert.throws(() => thinkContainer.get(DI_TYPES.ImplementApplyHandler));
+    assert.ok(buildApplyContainer({}).get(DI_TYPES.ImplementApplyHandler));
   });
 });
