@@ -13,7 +13,12 @@ import type {
   BranchName,
   IssueNumber,
 } from "../../../core/entities/vo/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  BodyVo,
+  FlagVo,
+  KanbanStatus,
+  TitleVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
@@ -98,13 +103,14 @@ export class ProjectLogic implements IProjectLogic {
     const impact = this.riskLogic.normalizeImpact(task.impact, "Low"),
       severity = this.riskLogic.normalizeSeverity(task.severity, "Low");
     return {
-      title: String(task.title ?? "").trim(),
-      aiEligible:
+      title: new TitleVo(String(task.title ?? "").trim()),
+      aiEligible: new FlagVo(
         task.ai_eligible !== false &&
-        this.riskLogic.isAllowedInMatrix(impact, severity, riskMatrix),
+          this.riskLogic.isAllowedInMatrix(impact, severity, riskMatrix),
+      ),
       impact,
       severity,
-      specMarkdown: String(task.spec_markdown ?? ""),
+      specMarkdown: new BodyVo(String(task.spec_markdown ?? "")),
       initialStatus: KanbanStatus.Backlog,
     };
   }

@@ -188,7 +188,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           raw,
           g.gate1.riskMatrix,
         );
-        const banner = !norm.aiEligible
+        const banner = !norm.aiEligible.getValue()
           ? msg.decomposeHumanTaskBanner(aiLabel)
           : "";
         const specVars = {
@@ -201,7 +201,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           AI_LABEL: aiLabel,
           IMPACT: norm.impact.getValue(),
           SEVERITY: norm.severity.getValue(),
-          OVERVIEW_SECTION: stripHeading(raw.overview) || norm.title,
+          OVERVIEW_SECTION: stripHeading(raw.overview) || norm.title.getValue(),
           INVESTIGATION_SECTION:
             stripHeading(raw.investigation) || msg.noInvestigation,
           ACCEPTANCE_CRITERIA_SECTION:
@@ -229,7 +229,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
       }> = [];
       for (const item of prepared) {
         const child = await this.issuePresenter.createIssue(repo, {
-          title: item.norm.title,
+          title: item.norm.title.getValue(),
           body: "",
         });
         createdChildNumbers.push(child.issueNumber);
@@ -254,7 +254,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           child.issueNumber,
           body,
         );
-        if (norm.aiEligible)
+        if (norm.aiEligible.getValue())
           await this.issuePresenter.addLabels(repo, child.issueNumber, [
             config.aiLabel,
           ]);
@@ -267,7 +267,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         });
         const deps = graph.dependencies[idx] ?? [];
         lines.push(
-          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title} — ${norm.aiEligible ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)${deps.length > 0 ? msg.decomposeDependsOnNote(deps.map(refOf).join(", ")) : ""}`,
+          `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title.getValue()} — ${norm.aiEligible.getValue() ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)${deps.length > 0 ? msg.decomposeDependsOnNote(deps.map(refOf).join(", ")) : ""}`,
         );
       }
       const baseBody = (

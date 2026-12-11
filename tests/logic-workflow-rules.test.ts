@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { Container } from "inversify";
 import {
   BranchName,
+  FlagVo,
   IssueNumber,
   KanbanStatus,
   PullRequestNumber,
@@ -110,7 +111,7 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
     assert.equal(
       risk
         .evaluateGate2({
-          guardrailResult: { passed: true },
+          guardrailResult: { passed: new FlagVo(true) },
           aiJudgeResult: { impact: "Low", severity: "Low", spec_aligned: true },
         })
         .nextStatus.equals(KanbanStatus.InReview),
@@ -119,7 +120,7 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
     assert.equal(
       risk
         .evaluateGate2({
-          guardrailResult: { passed: false },
+          guardrailResult: { passed: new FlagVo(false) },
           aiJudgeResult: { impact: "Low", severity: "Low", spec_aligned: true },
         })
         .nextStatus.equals(KanbanStatus.Wait),
@@ -205,7 +206,7 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
       ai_eligible: true,
     });
     assert.equal(
-      !child.aiEligible &&
+      !child.aiEligible.getValue() &&
         child.initialStatus.equals(KanbanStatus.Backlog) &&
         child.impact.equals(RiskImpact.High) &&
         child.severity.equals(RiskSeverity.Low),
@@ -287,11 +288,13 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
       true,
     );
     assert.equal(
-      pr.evaluateReleasePromotion({
-        issueNumber: new IssueNumber(158),
-        prState: "open",
-        prLabels: ["AI", "auto-release:eligible"],
-      }).shouldPromote,
+      pr
+        .evaluateReleasePromotion({
+          issueNumber: new IssueNumber(158),
+          prState: "open",
+          prLabels: ["AI", "auto-release:eligible"],
+        })
+        .shouldPromote.getValue(),
       true,
     );
     assert.equal(

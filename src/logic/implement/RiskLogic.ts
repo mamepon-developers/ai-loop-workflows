@@ -15,11 +15,13 @@ import {
 } from "../../../core/entities/i18n/index.ts";
 import type { RiskLevelValue } from "../../../core/entities/vo/index.ts";
 import {
+  FlagVo,
   KanbanStatus,
   LabelName,
   RISK_LEVEL_VALUES,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
@@ -217,7 +219,7 @@ export class RiskLogic implements IRiskLogic {
       impact = this.normalizeImpact(aiJudgeResult?.impact, "Medium"),
       severity = this.normalizeSeverity(aiJudgeResult?.severity, "Medium"),
       specAligned = aiJudgeResult?.spec_aligned === true,
-      hardPassed = guardrailResult?.passed === true,
+      hardPassed = guardrailResult?.passed?.getValue() === true,
       g2 = guardrails?.gate2;
     const riskPassed =
       g2?.checkRiskMatrix === false
@@ -234,18 +236,23 @@ export class RiskLogic implements IRiskLogic {
           riskPassed &&
           (g2?.checkSpecAlignment === false ? true : specAligned);
     return {
-      eligible,
+      eligible: new FlagVo(eligible),
       nextStatus: eligible ? KanbanStatus.InReview : KanbanStatus.Wait,
       impact,
       severity,
-      specAligned,
-      hardPassed,
-      verdictHeader: eligible
-        ? msg.gate2VerdictEligibleHeader(impact.getValue(), severity.getValue())
-        : msg.gate2VerdictWaitHeader(impact.getValue(), severity.getValue()),
-      nextStepGuide: eligible
-        ? msg.gate2NextStepEligible
-        : msg.gate2NextStepWait,
+      specAligned: new FlagVo(specAligned),
+      hardPassed: new FlagVo(hardPassed),
+      verdictHeader: new TextVo(
+        eligible
+          ? msg.gate2VerdictEligibleHeader(
+              impact.getValue(),
+              severity.getValue(),
+            )
+          : msg.gate2VerdictWaitHeader(impact.getValue(), severity.getValue()),
+      ),
+      nextStepGuide: new TextVo(
+        eligible ? msg.gate2NextStepEligible : msg.gate2NextStepWait,
+      ),
     };
   }
 
