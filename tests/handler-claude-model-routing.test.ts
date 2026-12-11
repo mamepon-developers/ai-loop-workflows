@@ -118,7 +118,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
               ? "src/a.ts"
               : cmd.includes("--numstat")
                 ? "3\t1\tsrc/a.ts"
-                : "abc1234",
+                : "a".repeat(40),
       }),
     );
 

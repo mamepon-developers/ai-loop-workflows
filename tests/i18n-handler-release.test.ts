@@ -85,6 +85,7 @@ function buildReleaseHarness(
         if (cmd.includes("status --porcelain"))
           return opts.cleanStatus ? "" : "M src/a.ts";
         if (cmd.includes("--numstat")) return "2\t1\tsrc/a.ts";
+        if (cmd.includes("rev-parse")) return "a".repeat(40);
         return "";
       },
     }),
