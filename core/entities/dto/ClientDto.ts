@@ -11,6 +11,7 @@ import type {
   LabelColorVo,
   LabelName,
   LabelTargetVo,
+  Nullable,
   PullRequestNumber,
   RepositorySlug,
   TextVo,
@@ -172,85 +173,88 @@ export interface ClientPullRequestDto {
   readonly mergeableState: TextVo | null;
 }
 
+/**
+ * 外部トラッカー／Webhook ペイロード（GitHub REST API・`$GITHUB_EVENT_PATH` 等）の snake_case キー名
+ * （`pull_request`, `author_association`, `submitted_at`, `pull_request_review_id`, `in_reply_to_id`,
+ * `original_line`, `diff_hunk`, `parent_issue_url`, `sub_issues_summary`, `mergeable_state`,
+ * `default_branch`, `head_commit` 等）は `src/client/implement/` の具象アダプタ内に閉じ込め、
+ * DTO 契約では他の `Client*Dto` と同様に camelCase かつ `Nullable<Vo>`（欠損・`null` は `null`）で表現する。
+ */
+
 export interface ClientPullRequestReviewDto {
-  readonly id: number;
-  readonly state?: string | null;
-  readonly body?: string | null;
-  readonly submitted_at?: string | null;
-  readonly html_url?: string | null;
-  readonly author_association?: string | null;
-  readonly user?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
+  readonly id: CountVo;
+  readonly state: Nullable<TextVo>;
+  readonly body: Nullable<BodyVo>;
+  readonly submittedAt: Nullable<TextVo>;
+  readonly htmlUrl: Nullable<TextVo>;
+  readonly authorAssociation: Nullable<TextVo>;
+  readonly user: Nullable<ClientActorVo>;
 }
 
 export interface ClientReviewCommentDto {
-  readonly id: number;
-  readonly pull_request_review_id?: number | null;
-  readonly in_reply_to_id?: number | null;
-  readonly path: string;
-  readonly line?: number | null;
-  readonly original_line?: number | null;
-  readonly diff_hunk?: string | null;
-  readonly body: string;
-  readonly author_association?: string | null;
-  readonly user?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
+  readonly id: CountVo;
+  readonly pullRequestReviewId: Nullable<CountVo>;
+  readonly inReplyToId: Nullable<CountVo>;
+  readonly path: TextVo;
+  readonly line: Nullable<CountVo>;
+  readonly originalLine: Nullable<CountVo>;
+  readonly diffHunk: Nullable<TextVo>;
+  readonly body: BodyVo;
+  readonly authorAssociation: Nullable<TextVo>;
+  readonly user: Nullable<ClientActorVo>;
 }
 
 export interface ClientEventIssueDto {
-  readonly number: number;
-  readonly node_id?: string;
-  readonly id?: number;
-  readonly title?: string;
-  readonly body?: string | null;
-  readonly state?: string;
-  readonly pull_request?: unknown;
-  readonly parent_issue_url?: string | null;
-  readonly sub_issues_summary?: { readonly total?: number };
-  readonly author_association?: string | null;
-  readonly user?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
-  readonly labels?: ReadonlyArray<{ readonly name?: string } | string>;
+  readonly issueNumber: IssueNumber;
+  readonly id: Nullable<CountVo>;
+  readonly nodeId: Nullable<TextVo>;
+  readonly title: Nullable<TextVo>;
+  readonly body: Nullable<BodyVo>;
+  readonly state: Nullable<ClientItemStateDto>;
+  readonly isPullRequest: FlagVo;
+  readonly hasParent: Nullable<FlagVo>;
+  readonly subIssueCount: Nullable<CountVo>;
+  readonly authorAssociation: Nullable<TextVo>;
+  readonly user: Nullable<ClientActorVo>;
+  readonly labels: readonly LabelName[];
 }
 
 export interface ClientEventPullRequestDto {
-  readonly number: number;
-  readonly state?: string;
-  readonly title?: string;
-  readonly body?: string | null;
-  readonly mergeable?: boolean | null;
-  readonly mergeable_state?: string | null;
-  readonly head: { readonly ref: string };
-  readonly base: { readonly ref: string };
-  readonly labels?: ReadonlyArray<{ readonly name?: string } | string>;
+  readonly pullRequestNumber: PullRequestNumber;
+  readonly state: Nullable<ClientItemStateDto>;
+  readonly title: Nullable<TextVo>;
+  readonly body: Nullable<BodyVo>;
+  readonly mergeable: Nullable<FlagVo>;
+  readonly mergeableState: Nullable<TextVo>;
+  readonly headBranch: Nullable<BranchName>;
+  readonly baseBranch: Nullable<BranchName>;
+  readonly labels: readonly LabelName[];
+}
+
+export interface ClientEventReviewDto {
+  readonly id: Nullable<CountVo>;
+  readonly state: Nullable<TextVo>;
+  readonly authorAssociation: Nullable<TextVo>;
+  readonly user: Nullable<ClientActorVo>;
 }
 
 export interface ClientEventPayloadDto {
-  readonly action?: string;
-  readonly label?: { readonly name?: string };
-  /** イベントを発生させたユーザー（`labeled` ではラベル付与者）。 */
-  readonly sender?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
-  readonly issue?: ClientEventIssueDto;
-  readonly pull_request?: ClientEventPullRequestDto;
-  readonly repository?: { readonly default_branch?: string };
-  readonly head_commit?: { readonly message?: string };
+  readonly action: Nullable<TextVo>;
+  readonly label: Nullable<LabelName>;
+  /** イベントを発生させたアクター（`labeled` ではラベル付与者）。 */
+  readonly sender: Nullable<ClientActorVo>;
+  readonly issue: Nullable<ClientEventIssueDto>;
+  readonly pullRequest: Nullable<ClientEventPullRequestDto>;
+  readonly defaultBranch: Nullable<BranchName>;
+  readonly headCommitMessage: Nullable<TextVo>;
   /** `pull_request_review` イベント時のレビュー情報。 */
-  readonly review?: {
-    readonly id?: number;
-    readonly state?: string | null;
-    readonly author_association?: string | null;
-    readonly user?: {
-      readonly login?: string | null;
-      readonly type?: string | null;
-    };
-  };
+  readonly review: Nullable<ClientEventReviewDto>;
+}
+
+/** CI 実行基盤から読み取った実行環境・イベント情報のスナップショット DTO。 */
+export interface ClientRunContextDto {
+  readonly repository: RepositorySlug;
+  readonly runUrl: TextVo;
+  readonly outputFilePath: Nullable<TextVo>;
+  readonly eventPayload: Nullable<ClientEventPayloadDto>;
 }

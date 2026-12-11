@@ -1,16 +1,18 @@
 import type { ClientEventPayloadDto } from "../../../core/entities/dto/index.ts";
 import type {
   BranchName,
+  Nullable,
   RepositorySlug,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 
 export interface IClientRunContext {
-  readEventPayload(): ClientEventPayloadDto | null;
+  readEventPayload(): Nullable<ClientEventPayloadDto>;
   repository(): RepositorySlug;
-  runUrl(repository?: RepositorySlug): string;
-  outputFilePath(): string | undefined;
+  runUrl(repository?: RepositorySlug): TextVo;
+  outputFilePath(): Nullable<TextVo>;
   resolveDefaultBranch(
     repository: RepositorySlug,
-    eventPayload?: ClientEventPayloadDto | null,
+    eventPayload?: Nullable<ClientEventPayloadDto>,
   ): Promise<BranchName>;
 }

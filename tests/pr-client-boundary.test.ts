@@ -47,8 +47,8 @@ function buildHarness(opts?: {
 
   c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
     repository: () => REPO,
-    runUrl: () => "https://e.test/runs/1",
-    outputFilePath: () => undefined,
+    runUrl: () => new vo.TextVo("https://e.test/runs/1"),
+    outputFilePath: () => null,
     readEventPayload: () => opts?.ev ?? null,
     resolveDefaultBranch: async () => DEV,
   });
@@ -123,12 +123,13 @@ function buildHarness(opts?: {
     }),
     listReviews: async () => [
       {
-        id: 77,
-        state: "CHANGES_REQUESTED",
-        body: "Fix",
-        submitted_at: "2026-12-09T00:00:00Z",
-        author_association: "MEMBER",
-        user: { login: "rev" },
+        id: new vo.CountVo(77),
+        state: new vo.TextVo("CHANGES_REQUESTED"),
+        body: new vo.BodyVo("Fix"),
+        submittedAt: new vo.TextVo("2026-12-09T00:00:00Z"),
+        htmlUrl: null,
+        authorAssociation: new vo.TextVo("MEMBER"),
+        user: vo.ClientActorVo.fromPlain({ login: "rev" }),
       },
     ],
     listReviewComments: empty,
@@ -220,17 +221,27 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
     severity: vo.RiskSeverity.Low,
   };
   const makeEvent = (labels: readonly string[]): ClientEventPayloadDto => ({
-    action: "labeled",
-    label: { name: "AI" },
+    action: new vo.TextVo("labeled"),
+    label: new vo.LabelName("AI"),
+    sender: null,
     issue: {
-      number: 419,
-      state: "open",
-      title: "Boundary",
-      body: "## Spec",
-      labels: labels.map((name) => ({ name })),
-      parent_issue_url: null,
-      sub_issues_summary: { total: 0 },
+      issueNumber: new vo.IssueNumber(419),
+      id: null,
+      nodeId: null,
+      state: vo.ItemStateVo.Open,
+      title: new vo.TextVo("Boundary"),
+      body: new vo.BodyVo("## Spec"),
+      isPullRequest: new vo.FlagVo(false),
+      hasParent: new vo.FlagVo(false),
+      subIssueCount: new vo.CountVo(0),
+      authorAssociation: null,
+      user: null,
+      labels: labels.map((name) => new vo.LabelName(name)),
     },
+    pullRequest: null,
+    defaultBranch: null,
+    headCommitMessage: null,
+    review: null,
   });
 
   it("routes ImplementHandler (normal + Wait resume) and detectReviewResume PR comments/labels only to PR APIs", async () => {
