@@ -57,7 +57,10 @@ import type { IClientRunContext } from "../../client/interfaces/IClientRunContex
 import { DI_TYPES } from "../../DITypes.ts";
 import type { AdvanceParentProjectContextDto } from "../../handler/interfaces/IAdvanceParentProjectHandler.ts";
 import type { AutoMergeGate3ContextDto } from "../../handler/interfaces/IAutoMergeGate3Handler.ts";
-import type { DecomposeProjectContextDto } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
+import type {
+  DecomposeProjectContextDto,
+  DecomposeProjectLatestStateDto,
+} from "../../handler/interfaces/IDecomposeProjectHandler.ts";
 import type {
   DeployAndDiscoverContextDto,
   ReleaseTargetInputDto,
@@ -633,30 +636,73 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       ),
       triggerLabel =
         this.env.STAGE_TRIGGER_LABEL || ev?.label?.getValue() || "";
-    const [{ dto, raw, events, fromEvent }, comments, defaultBranch] =
+    const [{ dto, raw, events }, comments, defaultBranch, h] =
       await Promise.all([
         this.resolveTriggerIssue(repo, num, ev, triggerLabel),
         this.fetchIssueComments(repo, num),
         this.resolveDefaultBranch(repo, ev),
+        this.fetchHierarchy(repo, num),
       ]);
-    const h =
-      !fromEvent && raw.subIssueCount === undefined
-        ? await this.fetchHierarchy(repo, num)
-        : null;
+    const wasUntrusted = dto.title.getValue() === UNTRUSTED_ISSUE_PLACEHOLDER;
+    const reloadLatestState =
+      async (): Promise<DecomposeProjectLatestStateDto> => {
+        const [freshIssue, latestH] = await Promise.all([
+          this.issueApi.getIssue(repo, num),
+          this.fetchHierarchy(repo, num),
+        ]);
+        const names = freshIssue.labels.map((l) => l.getValue()),
+          freshEvents = needsEventsForDisambiguation(names)
+            ? await this.fetchIssueEvents(repo, num)
+            : [];
+        const screenAuthor =
+          wasUntrusted ||
+          freshIssue.authorAssociation !== undefined ||
+          freshIssue.user !== undefined;
+        const latestIssue = this.toIssueDto(
+          repo,
+          {
+            number: freshIssue.issueNumber.getValue(),
+            title: wasUntrusted
+              ? UNTRUSTED_ISSUE_PLACEHOLDER
+              : freshIssue.title?.getValue(),
+            body: wasUntrusted
+              ? UNTRUSTED_ISSUE_PLACEHOLDER
+              : freshIssue.body?.getValue(),
+            state: freshIssue.state,
+            labels: freshIssue.labels,
+            author: screenAuthor ? toPlainAuthor(freshIssue) : undefined,
+          },
+          freshEvents,
+          triggerLabel,
+        );
+        return {
+          issue: latestIssue,
+          issueNodeId:
+            freshIssue.nodeId.getValue() || raw.nodeId.getValue() || undefined,
+          issueEvents: freshEvents,
+          hasParent:
+            Boolean(latestH.parent) ||
+            Boolean(freshIssue.hasParent?.getValue()),
+          existingSubIssueCount: Math.max(
+            latestH.subIssues.length,
+            freshIssue.subIssueCount?.getValue() ?? 0,
+          ),
+        };
+      };
     return {
       issue: dto,
       issueNodeId: raw.nodeId.getValue() || undefined,
       config,
       defaultBranch,
+      triggerLabel,
       issueEvents: events,
       issueComments: comments,
-      hasParent: h ? Boolean(h.parent) : Boolean(raw.hasParent?.getValue()),
-      existingSubIssueCount: h
-        ? h.subIssues.length
-        : (raw.subIssueCount?.getValue() ?? 0),
+      hasParent: Boolean(h.parent) || Boolean(raw.hasParent?.getValue()),
+      existingSubIssueCount: h.subIssues.length,
       runUrl: this.runUrl(repo),
       reloadParentBody: async () =>
         (await this.fetchIssue(repo, num)).dto.body.getValue(),
+      reloadLatestState,
     };
   }
   async loadWriteSpecContext(): Promise<WriteSpecContextDto> {

@@ -70,6 +70,7 @@ export interface IProjectLogic {
     readonly issueBody?: string | null;
     readonly currentLabels: readonly (LabelName | string)[];
     readonly issueEvents?: readonly IssueEventInputDto[];
+    readonly triggerLabel?: LabelName | string;
     readonly aiLabel?: LabelName | string;
     readonly hasParent?: boolean;
     readonly existingSubIssueCount?: number;
