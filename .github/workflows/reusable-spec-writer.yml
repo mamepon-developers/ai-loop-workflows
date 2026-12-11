@@ -117,10 +117,38 @@ jobs:
         with:
           node-version: "26.15.0"
 
+      - name: Resolve Engine Repository
+        id: engine-repo
+        if: ${{ inputs.gh-app-id != '' && startsWith(inputs.orchestrator-repo, format('{0}/', github.repository_owner)) }}
+        env:
+          ORCHESTRATOR_REPO: ${{ inputs.orchestrator-repo }}
+          CALLER_OWNER: ${{ github.repository_owner }}
+        run: |
+          owner_lc="$(printf '%s' "${ORCHESTRATOR_REPO%%/*}" | tr '[:upper:]' '[:lower:]')"
+          caller_lc="$(printf '%s' "${CALLER_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          repo="${ORCHESTRATOR_REPO#*/}"
+          if [ -n "${owner_lc}" ] && [ -n "${repo}" ] && [ "${repo}" != "${ORCHESTRATOR_REPO}" ] && [[ "${repo}" != */* ]] && [ "${owner_lc}" = "${caller_lc}" ]; then
+            echo "repo=${repo}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Generate Engine GitHub App Installation Token
+        id: engine-app-token
+        if: ${{ inputs.gh-app-id != '' && startsWith(inputs.orchestrator-repo, format('{0}/', github.repository_owner)) && steps.engine-repo.outputs.repo != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ inputs.gh-app-id }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          # セキュリティ: 同一 owner のエンジンのみ対象とし、読み取り最小権限（contents: read のみ）に限定する。
+          repositories: ${{ steps.engine-repo.outputs.repo }}
+          permission-contents: read
+
       - name: Checkout AI Loop Engine Modules
         env:
           ORCHESTRATOR_REPO: ${{ inputs.orchestrator-repo }}
           ORCHESTRATOR_REF: ${{ inputs.orchestrator-ref }}
+          ENGINE_APP_TOKEN: ${{ steps.engine-app-token.outputs.token }}
           FALLBACK_PAT: ${{ secrets.PROJECT_PAT }}
         run: |
           DEST="${RUNNER_TEMP}/toheros-engine"
@@ -136,10 +164,12 @@ jobs:
               fetch -q --depth 1 "https://github.com/${ORCHESTRATOR_REPO}.git" "${ORCHESTRATOR_REF}" &&
               git -C "${DEST}" -c advice.detachedHead=false checkout -q FETCH_HEAD
           }
-          if ! fetch_engine ""; then
+          helper() { printf '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=${%s}"; }; f' "$1"; }
+          if { [ -z "${ENGINE_APP_TOKEN}" ] || ! fetch_engine "$(helper ENGINE_APP_TOKEN)"; } && ! fetch_engine ""; then
             if [ -z "${FALLBACK_PAT}" ]; then exit 1; fi
-            fetch_engine '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=${FALLBACK_PAT}"; }; f'
+            fetch_engine "$(helper FALLBACK_PAT)"
           fi
+          unset ENGINE_APP_TOKEN FALLBACK_PAT
           echo "AI Loop Engine: ${ORCHESTRATOR_REPO}@${ORCHESTRATOR_REF} ($(git -C "${DEST}" rev-parse HEAD))"
 
       - name: Install AI Loop Engine Dependencies
