@@ -1,3 +1,4 @@
+export { FlagVo } from "./FlagVo.ts";
 export {
   BranchName,
   IssueNumber,
@@ -5,6 +6,9 @@ export {
   PullRequestNumber,
   RepositorySlug,
 } from "./GitHubTargetVo.ts";
+export type { Nullable } from "./NullableVo.ts";
+export { CountVo } from "./NumericVo.ts";
+export { BodyVo, TextVo, TitleVo } from "./TextVo.ts";
 export type { Primitive } from "./ValueObject.ts";
 export { ValueObject } from "./ValueObject.ts";
 export type {
