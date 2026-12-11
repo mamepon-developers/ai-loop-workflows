@@ -20,6 +20,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   type KanbanStatusValue,
   LabelName,
@@ -190,10 +191,7 @@ export function createGitHubClient(
     return {
       repository: repoSlug,
       issueNumber: new IssueNumber(node.number),
-      state:
-        String(node.state ?? "open").toLowerCase() === "closed"
-          ? "closed"
-          : "open",
+      state: ItemStateVo.from(node.state),
       title: new TextVo(node.title ?? ""),
       body: new BodyVo(node.body ?? ""),
       labels,

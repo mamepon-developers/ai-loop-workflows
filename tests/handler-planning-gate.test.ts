@@ -14,6 +14,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -167,7 +168,7 @@ const createHarness = (startIssueNum: number) => {
   const projIssue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(152),
-    state: "open",
+    state: ItemStateVo.Open,
     title: new TextVo("Project"),
     body: new BodyVo("Spec"),
     labels: [new LabelName("AI"), new LabelName("status:project")],
@@ -319,7 +320,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const projIssue: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(152),
-      state: "open",
+      state: ItemStateVo.Open,
       title: new TextVo("Project"),
       body: new BodyVo("Spec"),
       labels: [new LabelName("AI"), new LabelName("status:project")],
@@ -378,7 +379,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const blankIssue: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(162),
-      state: "open",
+      state: ItemStateVo.Open,
       title: new TextVo("Blank task"),
       body: new BodyVo(""),
       labels: [new LabelName("AI"), new LabelName("status:backlog")],

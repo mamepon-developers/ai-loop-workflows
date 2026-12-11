@@ -7,6 +7,7 @@ import type {
   BranchName,
   BranchPatternVo,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -64,7 +65,7 @@ export interface IProjectLogic {
     readonly subIssueCount?: number;
   }): KanbanStatus;
   evaluateDecompositionEligibility(input: {
-    readonly issueState: string;
+    readonly issueState: ItemStateVo | string;
     readonly issueBody?: string | null;
     readonly currentLabels: readonly (LabelName | string)[];
     readonly issueEvents?: readonly IssueEventInputDto[];
@@ -104,7 +105,7 @@ export interface IProjectLogic {
     readonly projectBranchPattern?: BranchPatternVo | string;
   }): ImplementationBaseBranchDecisionDto;
   evaluateParentProjectCompletion(input: {
-    readonly parentState: string;
+    readonly parentState: ItemStateVo | string;
     readonly parentLabels: readonly (LabelName | string)[];
     readonly parentEvents?: readonly IssueEventInputDto[];
     readonly subIssues: readonly SubIssueSummaryInputDto[];

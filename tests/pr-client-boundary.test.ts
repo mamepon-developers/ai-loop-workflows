@@ -56,14 +56,16 @@ function buildHarness(opts?: {
   c.rebind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
     getIssue: async (_r, num) => ({
       issueNumber: num,
-      nodeId: `I_${num.getValue()}`,
-      state: "open",
-      title: "Issue",
-      body: "## Spec",
-      labels: ["AI", "impact:low", "severity:low", "status:ready"],
-      isPullRequest: false,
-      hasParent: false,
-      subIssueCount: 0,
+      nodeId: new vo.TextVo(`I_${num.getValue()}`),
+      state: vo.ItemStateVo.Open,
+      title: new vo.TextVo("Issue"),
+      body: new vo.BodyVo("## Spec"),
+      labels: ["AI", "impact:low", "severity:low", "status:ready"].map(
+        (n) => new vo.LabelName(n),
+      ),
+      isPullRequest: new vo.FlagVo(false),
+      hasParent: new vo.FlagVo(false),
+      subIssueCount: new vo.CountVo(0),
     }),
     listEvents: async (_r, n) => {
       issueLog.listEvents.push(n.getValue());
@@ -90,34 +92,34 @@ function buildHarness(opts?: {
     updateBody: noop,
     close: noop,
     create: async () => ({
-      id: 1,
-      nodeId: "I_1",
+      id: new vo.CountVo(1),
+      nodeId: new vo.TextVo("I_1"),
       issueNumber: new vo.IssueNumber(1),
-      htmlUrl: "https://e.test/1",
+      htmlUrl: new vo.TextVo("https://e.test/1"),
     }),
     linkSubIssue: noop,
   });
 
   const prRef = (n: number) => ({
     pullRequestNumber: new vo.PullRequestNumber(n),
-    htmlUrl: `https://e.test/p/${n}`,
+    htmlUrl: new vo.TextVo(`https://e.test/p/${n}`),
   });
   c.rebind<IClientPullRequestApi>(
     DI_TYPES.ClientPullRequestApi,
   ).toConstantValue({
     branchExists: async () => false,
-    createBranchFromBase: async () => "created",
+    createBranchFromBase: async () => vo.BranchCreateResultVo.Created,
     findOpenByHead: async () => (opts?.openPr ? prRef(opts.openPr) : null),
     get: async (_r, pullRequestNumber) => ({
       pullRequestNumber,
-      state: "open",
-      title: "PR",
-      body: "Refs #419",
+      state: vo.ItemStateVo.Open,
+      title: new vo.TextVo("PR"),
+      body: new vo.BodyVo("Refs #419"),
       headBranch: new vo.BranchName("feature/issue-419"),
       baseBranch: DEV,
-      labels: ["AI"],
-      mergeable: true,
-      mergeableState: "clean",
+      labels: [new vo.LabelName("AI")],
+      mergeable: new vo.FlagVo(true),
+      mergeableState: new vo.TextVo("clean"),
     }),
     listReviews: async () => [
       {
@@ -144,7 +146,11 @@ function buildHarness(opts?: {
         body,
       });
     },
-    create: async () => ({ kind: "created", pullRequest: prRef(901) }),
+    create: async () => ({
+      created: new vo.FlagVo(true),
+      pullRequest: prRef(901),
+      conflictReason: null,
+    }),
     update: async (_r, p) => prRef(p.getValue()),
     requestReviewers: noop,
     replyToReviewComment: noop,
@@ -205,7 +211,7 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
   const readyIssue: IssueContextDto = {
     repository: REPO,
     issueNumber: new vo.IssueNumber(419),
-    state: "open",
+    state: vo.ItemStateVo.Open,
     title: new vo.TextVo("Boundary"),
     body: new vo.BodyVo("## Spec"),
     labels: readyLabels.map((n) => new vo.LabelName(n)),
@@ -278,7 +284,7 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
     };
     const res = await h.revise.handle({
       pullRequest: pr,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       linkedIssue: readyIssue,
       config: h.config,
       reviews: [

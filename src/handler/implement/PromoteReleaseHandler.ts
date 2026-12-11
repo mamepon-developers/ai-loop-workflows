@@ -16,7 +16,11 @@ import {
   type IShellExecutor,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
-import { IssueNumber, KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  IssueNumber,
+  ItemStateVo,
+  KanbanStatus,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
@@ -110,7 +114,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           baseBranch: pr.baseBranch,
           defaultBranch: ctx.defaultBranch,
         }) &&
-        linkedIssue.state === "open"
+        linkedIssue.state.equals(ItemStateVo.Open)
       ) {
         await this.issuePresenter.closeIssue(repo, linkedIssue.issueNumber);
         explicitlyClosedIssue = true;

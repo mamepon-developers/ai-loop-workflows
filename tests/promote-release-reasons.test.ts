@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -94,11 +95,11 @@ describe("PromoteReleaseHandler (#408)", () => {
         body: "",
         labels: labels.map((l) => new LabelName(l)),
       },
-      prState: "open",
+      prState: ItemStateVo.Open,
       linkedIssue: {
         repository: repo,
         issueNumber: new IssueNumber(1),
-        state: "open",
+        state: ItemStateVo.Open,
         title: "t",
         body: "",
         labels: [new LabelName("AI")],

@@ -11,6 +11,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -53,7 +54,7 @@ function issue(
   return {
     repository: repo,
     issueNumber: new IssueNumber(num),
-    state,
+    state: ItemStateVo.from(state),
     title: new TextVo(`Issue ${num}`),
     body: new BodyVo(""),
     labels: labels.map((l) => new LabelName(l)),

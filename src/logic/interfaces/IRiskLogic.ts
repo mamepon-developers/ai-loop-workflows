@@ -6,6 +6,7 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   RiskImpact,
@@ -83,7 +84,7 @@ export interface IRiskLogic {
   evaluateSpecWriteEligibility(
     input: {
       readonly eventAction: string;
-      readonly issueState: string;
+      readonly issueState: ItemStateVo | string;
       readonly issueBody?: string | null;
       readonly currentLabels: readonly (LabelName | string)[];
       readonly issueEvents?: readonly IssueEventInputDto[];

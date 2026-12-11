@@ -1,141 +1,157 @@
 import type {
+  BodyVo,
+  BranchCreateResultVo,
   BranchName,
+  ClientActorVo,
+  CountVo,
+  FlagVo,
   IssueNumber,
+  IssueStateFilterVo,
+  ItemStateVo,
+  LabelColorVo,
   LabelName,
+  LabelTargetVo,
   PullRequestNumber,
   RepositorySlug,
+  TextVo,
+  TitleVo,
 } from "../vo/index.ts";
 
 /** Tracker-agnostic open/closed state of an issue or pull request. */
-export type ClientItemStateDto = "open" | "closed";
+export type ClientItemStateDto = ItemStateVo;
+
+/** Label definition metadata passed to `IClientLabelApi.ensureLabel`. */
+export interface ClientLabelDefinitionDto {
+  readonly color: LabelColorVo;
+  readonly description?: TextVo;
+  readonly target?: LabelTargetVo;
+}
 
 /** Input payload for creating a new issue via `IClientIssueApi.create`. */
 export interface ClientCreateIssueInputDto {
-  readonly title: string;
-  readonly body?: string;
-  readonly labels?: readonly (LabelName | string)[];
+  readonly title: TitleVo;
+  readonly body?: BodyVo;
+  readonly labels?: readonly LabelName[];
 }
 
 /** Newly created issue metadata returned by `IClientIssueApi.create`. */
 export interface ClientCreatedIssueDto {
-  readonly id: number;
-  readonly nodeId: string;
+  readonly id: CountVo;
+  readonly nodeId: TextVo;
   readonly issueNumber: IssueNumber;
-  readonly htmlUrl: string;
+  readonly htmlUrl: TextVo;
 }
 
 /** Input payload for linking a child sub-issue to a parent issue via `IClientIssueApi.linkSubIssue`. */
 export interface ClientLinkSubIssueInputDto {
   readonly parentIssueNumber: IssueNumber;
-  readonly parentNodeId?: string;
+  readonly parentNodeId?: TextVo;
   readonly childIssueNumber: IssueNumber;
-  readonly childNodeId?: string;
-  readonly childDatabaseId?: number;
+  readonly childNodeId?: TextVo;
+  readonly childDatabaseId?: CountVo;
 }
 
 /** Result of creating a remote branch from a base branch via `IClientPullRequestApi.createBranchFromBase`. */
-export type ClientBranchCreateResultDto = "created" | "exists";
+export type ClientBranchCreateResultDto = BranchCreateResultVo;
 
 export interface ClientPullRequestFileDto {
-  readonly filename: string;
-  readonly additions: number;
-  readonly deletions: number;
+  readonly filename: TextVo;
+  readonly additions: CountVo;
+  readonly deletions: CountVo;
 }
 
 export interface ClientPullRequestRefDto {
   readonly pullRequestNumber: PullRequestNumber;
-  readonly htmlUrl: string;
+  readonly htmlUrl: TextVo;
 }
 
 export interface ClientCreatePullRequestInputDto {
   readonly headBranch: BranchName;
   readonly baseBranch: BranchName;
-  readonly title: string;
-  readonly body: string;
+  readonly title: TitleVo;
+  readonly body: BodyVo;
 }
 
 export interface ClientUpdatePullRequestInputDto {
-  readonly title: string;
-  readonly body: string;
+  readonly title: TitleVo;
+  readonly body: BodyVo;
 }
 
-export type ClientCreatePullRequestResultDto =
-  | { readonly kind: "created"; readonly pullRequest: ClientPullRequestRefDto }
-  | { readonly kind: "conflict"; readonly error?: unknown };
+export interface ClientCreatePullRequestResultDto {
+  readonly created: FlagVo;
+  readonly pullRequest: ClientPullRequestRefDto | null;
+  readonly conflictReason: TextVo | null;
+}
 
 export interface ClientBoardFieldOptionDto {
-  readonly id: string;
-  readonly name: string;
+  readonly id: TextVo;
+  readonly name: TitleVo;
 }
 
 export interface ClientBoardFieldDto {
-  readonly id: string;
-  readonly name: string;
+  readonly id: TextVo;
+  readonly name: TitleVo;
   readonly options: readonly ClientBoardFieldOptionDto[];
 }
 
 export interface ClientBoardDto {
-  readonly id: string;
-  readonly number: number;
+  readonly id: TextVo;
+  readonly number: CountVo;
   readonly fields: readonly ClientBoardFieldDto[];
 }
 
 export interface ClientResolveBoardInputDto {
   readonly repository: RepositorySlug;
-  readonly owner?: string;
-  readonly projectNumber?: number | null;
+  readonly owner?: TextVo;
+  readonly projectNumber?: CountVo | null;
 }
 
 export interface ClientUpdateSingleSelectFieldInputDto {
-  readonly boardId: string;
-  readonly itemId: string;
-  readonly fieldId: string;
-  readonly optionId: string;
+  readonly boardId: TextVo;
+  readonly itemId: TextVo;
+  readonly fieldId: TextVo;
+  readonly optionId: TextVo;
 }
 
-export type ClientAddBoardItemResultDto =
-  | { readonly kind: "added"; readonly itemId: string }
-  | { readonly kind: "conflict"; readonly error?: unknown };
+export interface ClientAddBoardItemResultDto {
+  readonly added: FlagVo;
+  readonly itemId: TextVo | null;
+  readonly conflictReason: TextVo | null;
+}
 
 export interface ClientIssueDto {
   readonly issueNumber: IssueNumber;
-  readonly nodeId: string;
+  readonly nodeId: TextVo;
   readonly state?: ClientItemStateDto;
-  readonly title?: string;
-  readonly body?: string;
-  readonly labels: readonly string[];
-  readonly isPullRequest?: boolean;
-  readonly hasParent?: boolean;
-  readonly subIssueCount?: number;
-  readonly author_association?: string | null;
-  readonly user?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
+  readonly title?: TextVo;
+  readonly body?: BodyVo;
+  readonly labels: readonly LabelName[];
+  readonly isPullRequest?: FlagVo;
+  readonly hasParent?: FlagVo;
+  readonly subIssueCount?: CountVo;
+  readonly authorAssociation?: TextVo | null;
+  readonly user?: ClientActorVo | null;
 }
 
 export interface ClientIssueEventDto {
-  readonly id: number;
-  readonly event: string;
-  readonly created_at?: string;
-  readonly label?: { readonly name: string };
+  readonly id: CountVo;
+  readonly event: TextVo;
+  readonly createdAt?: TextVo;
+  readonly label?: LabelName | null;
 }
 
 export interface ClientIssueCommentDto {
-  readonly body?: string | null;
-  readonly created_at?: string;
-  /** GitHub の `author_association`（OWNER / MEMBER / COLLABORATOR / CONTRIBUTOR / NONE 等）。 */
-  readonly author_association?: string | null;
-  readonly user?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
+  readonly body?: BodyVo | null;
+  readonly createdAt?: TextVo;
+  /** トラッカーの作成者関連（GitHub の `author_association`: OWNER / MEMBER / COLLABORATOR 等）。 */
+  readonly authorAssociation?: TextVo | null;
+  readonly user?: ClientActorVo | null;
 }
 
 export interface ClientListIssuesOptionsDto {
-  readonly state?: "open" | "closed" | "all";
-  readonly labels?: readonly (LabelName | string)[];
-  readonly limit?: number;
+  readonly state?: IssueStateFilterVo;
+  readonly labels?: readonly LabelName[];
+  readonly limit?: CountVo;
 }
 
 export interface ClientIssueHierarchyDto {
@@ -147,13 +163,13 @@ export interface ClientIssueHierarchyDto {
 export interface ClientPullRequestDto {
   readonly pullRequestNumber: PullRequestNumber;
   readonly state: ClientItemStateDto;
-  readonly title: string;
-  readonly body: string;
+  readonly title: TextVo;
+  readonly body: BodyVo;
   readonly headBranch: BranchName;
   readonly baseBranch: BranchName;
-  readonly labels: readonly string[];
-  readonly mergeable: boolean | null;
-  readonly mergeableState: string | null;
+  readonly labels: readonly LabelName[];
+  readonly mergeable: FlagVo | null;
+  readonly mergeableState: TextVo | null;
 }
 
 export interface ClientPullRequestReviewDto {

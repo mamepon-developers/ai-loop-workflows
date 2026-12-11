@@ -104,7 +104,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
   const issue: IssueContextDto = {
     repository: REPO,
     issueNumber: new vo.IssueNumber(313),
-    state: "open",
+    state: vo.ItemStateVo.Open,
     title: new vo.TextVo("Release i18n"),
     body: new vo.BodyVo(""),
     labels: [lbl("AI"), lbl("status:inreview")],
@@ -136,7 +136,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     await h.revise.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev(1), rev(2), rev(3), rev(4)],
       inlineComments: [],
       config: enCfg,
@@ -151,7 +151,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const okRes = await hOk.revise.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev(1)],
       inlineComments: [],
       config: enCfg,
@@ -165,7 +165,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const errRes = await hErr.revise.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev(1)],
       inlineComments: [],
       config: enCfg,
@@ -188,7 +188,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     await hDirectFail.promote.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: true,
       defaultBranch: dev,
       config: noRebaseCfg,
@@ -204,7 +204,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     await hProt.promote.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: false,
       defaultBranch: dev,
       hasAnthropicAuth: true,
@@ -216,7 +216,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const merged = await hRebased.promote.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: false,
       defaultBranch: dev,
       config: enCfg,
