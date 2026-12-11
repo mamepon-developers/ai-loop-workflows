@@ -92,8 +92,7 @@ export const zhCNMessages: MessageCatalog = {
   specBlankIssueDecisionComment: (h, r, imp, sev): string =>
     `⚠️ **需要人工判断（Status：\`Backlog\`）**：保留仅有标题的 Issue 正文不变，Status 保持为 **\`Backlog\`**，并添加了 \`${h}\` 标签。\n\n**问题**：${r}\n\n- 初始 Impact：**${imp}** / 初始 Severity：**${sev}**`,
   specBannerDefaultReason: "需要做出设计决策才能确定规格。",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **需要人工判断（Status：\`Backlog\` / \`${h}\`）**：${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string => `> ⚠️ **建议人工确认**：${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **作者备注**：${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` 和 \`${t}\` 均无错误通过。`,

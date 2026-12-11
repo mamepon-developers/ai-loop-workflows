@@ -93,8 +93,7 @@ export const zhTWMessages: MessageCatalog = {
   specBlankIssueDecisionComment: (h, r, imp, sev): string =>
     `⚠️ **需要人工判斷（Status：\`Backlog\`）**：保留僅有標題的 Issue 內文不變，Status 維持 **\`Backlog\`**，並附加 \`${h}\` 標籤。\n\n**待確認事項**：${r}\n\n- 初始 Impact：**${imp}** / 初始 Severity：**${sev}**`,
   specBannerDefaultReason: "需要設計決策才能確定規格。",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **需要人工判斷（Status：\`Backlog\` / \`${h}\`）**：${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string => `> ⚠️ **建議人工確認**：${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **建立者備註**：${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` 與 \`${t}\` 皆無錯誤通過。`,

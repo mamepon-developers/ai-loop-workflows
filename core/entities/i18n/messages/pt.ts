@@ -100,8 +100,8 @@ export const ptMessages: MessageCatalog = {
     `⚠️ **Decisão humana necessária (Status: \`Backlog\`)**: O corpo da Issue contendo apenas o título foi mantido sem alterações, o Status permaneceu como **\`Backlog\`** e o rótulo \`${h}\` foi aplicado.\n\n**Perguntas**: ${r}\n\n- Impact inicial: **${imp}** / Severity inicial: **${sev}**`,
   specBannerDefaultReason:
     "São necessárias decisões de design para finalizar a especificação.",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **Decisão humana necessária (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string =>
+    `> ⚠️ **Recomenda-se revisão humana**: ${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **Notas do autor**: ${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` e \`${t}\` passam sem erros.`,

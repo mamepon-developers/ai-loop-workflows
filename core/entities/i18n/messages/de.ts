@@ -98,8 +98,8 @@ export const deMessages: MessageCatalog = {
     `⚠️ **Menschliche Entscheidung erforderlich (Status: \`Backlog\`)**: Der nur aus dem Titel bestehende Issue-Inhalt wurde unverändert gelassen, der Status bleibt **\`Backlog\`** und das Label \`${h}\` wurde gesetzt.\n\n**Fragen**: ${r}\n\n- Initialer Impact: **${imp}** / Initiale Severity: **${sev}**`,
   specBannerDefaultReason:
     "Für die Fertigstellung der Spezifikation sind Designentscheidungen erforderlich.",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **Menschliche Entscheidung erforderlich (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string =>
+    `> ⚠️ **Eine menschliche Prüfung wird empfohlen**: ${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **Hinweise des Autors**: ${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` und \`${t}\` laufen fehlerfrei durch.`,

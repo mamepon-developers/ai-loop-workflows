@@ -95,8 +95,8 @@ export const jaMessages: MessageCatalog = {
   specBlankIssueDecisionComment: (h, r, imp, sev): string =>
     `⚠️ **人間の判断が必要です（Status: \`Backlog\`）**: タイトルのみの Issue のため本文は変更せず、Status は **\`Backlog\`** のまま \`${h}\` ラベルを付与しました。\n\n**確認事項**: ${r}\n\n- 初期 Impact: **${imp}** / 初期 Severity: **${sev}**`,
   specBannerDefaultReason: "仕様確定にあたり設計判断が必要です。",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **人間の判断が必要です（Status: \`Backlog\` / \`${h}\`）**: ${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string =>
+    `> ⚠️ **人間による確認を推奨します**: ${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **作成者初期メモ**: ${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` および \`${t}\` がエラーなしで通る。`,

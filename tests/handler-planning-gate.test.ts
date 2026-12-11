@@ -4,10 +4,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
+import { LABEL_HUMAN_DECISION_REQUIRED } from "../core/entities/constants/index.ts";
 import type {
   IssueContextDto,
   PullRequestContextDto,
 } from "../core/entities/dto/index.ts";
+import { ErrorCode } from "../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
 import { ShellExecutor } from "../core/entities/utility/index.ts";
 import {
@@ -64,6 +66,10 @@ const createHarness = (startIssueNum: number) => {
   const synced: KanbanLabelSyncRequestDto[] = [],
     kanbanSynced: KanbanSyncRequestDto[] = [],
     waitComments: string[] = [],
+    postedComments: Array<{ issueNumber: number; body: string }> = [],
+    addedLabels: Array<{ issueNumber: number; labels: string[] }> = [],
+    updatedBodies: Array<{ issueNumber: number; body: string }> = [],
+    specVarsCalls: Array<Record<string, unknown>> = [],
     gateLabels: boolean[] = [],
     createdBranches: string[] = [],
     claudeRequests: Array<Parameters<IClaudeRepository["runJson"]>[0]> = [];
@@ -88,15 +94,19 @@ const createHarness = (startIssueNum: number) => {
     },
   } as unknown as IKanbanPresenter;
   const mockIssue = {
-    renderSpecBody: (v: Record<string, unknown>) =>
-      `<!-- ai-spec-generated -->\n${String(v.OVERVIEW_SECTION ?? "")}`,
+    renderSpecBody: (v: Record<string, unknown>) => {
+      specVarsCalls.push(v);
+      return `<!-- ai-spec-generated -->\n${String(v.HUMAN_DECISION_BANNER ?? "")}${String(v.OVERVIEW_SECTION ?? "")}`;
+    },
     renderReviewGateComment: ({
       verdict,
     }: {
       verdict: { verdictHeader: string };
     }) => verdict.verdictHeader,
     formatProjectIntegrationPrLine: () => "統合 PR: 未作成",
-    postComment: async () => {},
+    postComment: async (_r: RepositorySlug, n: IssueNumber, body: string) => {
+      postedComments.push({ issueNumber: n.getValue(), body });
+    },
     postWaitComment: async (
       _r: RepositorySlug,
       _n: IssueNumber,
@@ -114,8 +124,16 @@ const createHarness = (startIssueNum: number) => {
         title: inp.title,
       };
     },
-    updateIssueBody: async () => {},
-    addLabels: async () => {},
+    updateIssueBody: async (
+      _r: RepositorySlug,
+      n: IssueNumber,
+      body: string,
+    ) => {
+      updatedBodies.push({ issueNumber: n.getValue(), body });
+    },
+    addLabels: async (_r: RepositorySlug, n: IssueNumber, labels: string[]) => {
+      addedLabels.push({ issueNumber: n.getValue(), labels: [...labels] });
+    },
     linkSubIssue: async () => {},
   } as unknown as IIssuePresenter;
   const mockPr = {
@@ -186,6 +204,10 @@ const createHarness = (startIssueNum: number) => {
     synced,
     kanbanSynced,
     waitComments,
+    postedComments,
+    addedLabels,
+    updatedBodies,
+    specVarsCalls,
     gateLabels,
     createdBranches,
     claudeRequests,
@@ -219,6 +241,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       nextIssueNum = 200;
     const synced: KanbanLabelSyncRequestDto[] = [],
       waitComments: string[] = [],
+      addedLabels: Array<{ issueNumber: number; labels: string[] }> = [],
+      updatedBodies: Array<{ issueNumber: number; body: string }> = [],
       gateLabels: boolean[] = [],
       createdBranches: string[] = [];
 
@@ -239,7 +263,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     } as unknown as IKanbanPresenter;
     const mockIssue = {
       renderSpecBody: (v: Record<string, unknown>) =>
-        `<!-- ai-spec-generated -->\n${String(v.OVERVIEW_SECTION ?? "")}`,
+        `<!-- ai-spec-generated -->\n${String(v.HUMAN_DECISION_BANNER ?? "")}${String(v.OVERVIEW_SECTION ?? "")}`,
       renderReviewGateComment: ({
         verdict,
       }: {
@@ -264,8 +288,20 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
           title: inp.title,
         };
       },
-      updateIssueBody: async () => {},
-      addLabels: async () => {},
+      updateIssueBody: async (
+        _r: RepositorySlug,
+        n: IssueNumber,
+        body: string,
+      ) => {
+        updatedBodies.push({ issueNumber: n.getValue(), body });
+      },
+      addLabels: async (
+        _r: RepositorySlug,
+        n: IssueNumber,
+        labels: string[],
+      ) => {
+        addedLabels.push({ issueNumber: n.getValue(), labels: [...labels] });
+      },
       linkSubIssue: async () => {},
     } as unknown as IIssuePresenter;
     const mockPr = {
@@ -414,23 +450,28 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
         synced.length === syncedBeforeSpec,
       true,
     );
+    const labelsBeforeSpec = addedLabels.length;
+    const bodiesBeforeSpec = updatedBodies.length;
     nextJson = {
       impact: "Low",
       severity: "Medium",
       needs_human_decision: true,
       decision_reason: "Need details",
     };
-    const specDeferred = await writer.handle({
+    const specNeedsDecisionWritten = await writer.handle({
       issue: { ...blankIssue, labels: [new LabelName("AI")], status: null },
       config,
       eventAction: "labeled",
     });
     assert.equal(
-      specDeferred.success &&
-        specDeferred.data?.outcome === "deferred_blank_human_decision" &&
-        specDeferred.data.status?.equals(KanbanStatus.Backlog),
+      specNeedsDecisionWritten.success &&
+        specNeedsDecisionWritten.data?.outcome === "written" &&
+        specNeedsDecisionWritten.data.status?.equals(KanbanStatus.Backlog),
       true,
     );
+    assert.equal(addedLabels.length, labelsBeforeSpec);
+    assert.equal(updatedBodies.length, bodiesBeforeSpec + 1);
+    assert.match(updatedBodies.at(-1)?.body ?? "", /Need details/);
     nextJson = {
       impact: "Low",
       severity: "Low",
@@ -812,5 +853,89 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(h.claudeRequests[3]?.model, "opus");
     assert.equal(h.claudeRequests[3]?.effort, "high");
+  });
+
+  it("writes Spec without human-decision-required label even on blank body or disallowed risk cell, while keeping banner and catch behavior (#586)", async () => {
+    const h = createHarness(600);
+    const config = h.configLogic.normalizeConfig({});
+    const blankIssue: IssueContextDto = {
+      ...h.projIssue,
+      issueNumber: new IssueNumber(601),
+      title: new TextVo("Blank spec with human decision"),
+      body: new BodyVo(""),
+      labels: [new LabelName("AI")],
+      status: null,
+    };
+
+    // 1. 空本文 + needs_human_decision: true + リスク許可セル外 (High x High)
+    h.state.nextJson = {
+      impact: "High",
+      severity: "High",
+      needs_human_decision: true,
+      decision_reason: "Clarify authentication strategy",
+      overview: "Draft overview",
+    };
+    const resDecision = await h.writer.handle({
+      issue: blankIssue,
+      config,
+      eventAction: "labeled",
+      reloadLatestState: async () => ({
+        issue: blankIssue,
+        hasParent: false,
+        subIssueCount: 0,
+      }),
+    });
+    assert.equal(resDecision.success, true);
+    assert.equal(resDecision.data?.outcome, "written");
+    assert.equal(resDecision.data?.status?.equals(KanbanStatus.Backlog), true);
+    assert.equal(h.addedLabels.length, 0);
+    assert.equal(h.postedComments.length, 0);
+    assert.equal(h.updatedBodies.length, 1);
+    assert.match(
+      String(h.specVarsCalls[0]?.HUMAN_DECISION_BANNER ?? ""),
+      /Clarify authentication strategy/,
+    );
+    assert.match(
+      h.updatedBodies[0]?.body ?? "",
+      /Clarify authentication strategy/,
+    );
+    assert.equal(h.synced.at(-1)?.status?.equals(KanbanStatus.Backlog), true);
+    assert.equal(h.synced.at(-1)?.impact?.equals(RiskImpact.High), true);
+    assert.equal(h.synced.at(-1)?.severity?.equals(RiskSeverity.High), true);
+
+    // 2. needs_human_decision: false のときバナーは空文字
+    h.state.nextJson = {
+      impact: "Low",
+      severity: "Low",
+      needs_human_decision: false,
+      overview: "No decision banner",
+    };
+    const resNoDecision = await h.writer.handle({
+      issue: blankIssue,
+      config,
+      eventAction: "labeled",
+    });
+    assert.equal(resNoDecision.success, true);
+    assert.equal(resNoDecision.data?.outcome, "written");
+    assert.equal(h.specVarsCalls[1]?.HUMAN_DECISION_BANNER, "");
+    assert.equal(h.addedLabels.length, 0);
+
+    // 3. 例外発生時はエラーコメント投稿・human-decision-required 付与・Backlog 戻し・ExternalServiceError
+    h.state.failClaude = true;
+    const resErr = await h.writer.handle({
+      issue: blankIssue,
+      config,
+      eventAction: "labeled",
+    });
+    assert.equal(resErr.success, false);
+    assert.equal(resErr.code, ErrorCode.ExternalServiceError);
+    assert.equal(h.postedComments.length, 1);
+    assert.deepEqual(h.addedLabels, [
+      {
+        issueNumber: 601,
+        labels: [LABEL_HUMAN_DECISION_REQUIRED],
+      },
+    ]);
+    assert.equal(h.synced.at(-1)?.status?.equals(KanbanStatus.Backlog), true);
   });
 });
