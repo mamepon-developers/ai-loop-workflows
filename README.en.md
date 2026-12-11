@@ -289,7 +289,7 @@ The role of each status (column) and the workflow it triggers are as follows.
 | **`InProgress`** | `status:inprogress` | 🤖 | Implementation started / `Request changes` on the PR | Implements the code or fixes review feedback, and runs the `lint` / `typecheck` / `build` / `test` quality gates (`implementer.yml` / `revise-pr.yml`). |
 | **`InReview`** | `status:inreview` | 🤖👤 | PR created / updated | Creates the PR, assigns reviewers, updates the acceptance criteria, and checks the diff. The result is recorded on the Issue, and if it passes, `auto-release:eligible` is added to the PR to await human review (`review-gate.yml`). |
 | **`Release`** | `status:release` | 🤖👤 | PR approved / child or standalone Issue closed | The **completed state for child Issues and standalone Issues**. After the squash merge (`approve-release.yml`), once the smoke test passes, it closes the Issue as completed and files the next Issue (`deploy-and-loop.yml`). |
-| **`Wait`** | `status:wait` | 🤖👤 | A problem occurred / `status:wait` added | The **waiting-for-human-decision state**. The AI stops work and comments the reason on the Issue; when a human answers in a comment and re-adds `status:ready`, work resumes. |
+| **`Wait`** | `status:wait` | 🤖👤 | A problem occurred / `status:wait` added | The **waiting-for-human-decision state**. The AI stops work, automatically removes the `AI` label from the Issue, and comments the reason; when a human responds or answers, removes `human-decision-required`, and re-adds `AI` and `status:ready`, work resumes. |
 | **`Done`** | `status:done` | 🤖👤 | Integration PR merged / Project closed | The **completed state for a Project (parent Issue)**. It transitions when a human reviews and merges the integration PR created after all child Issues reach `Release`, or when the parent Issue is closed. |
 
 The main cases that transition to `Wait` (an Issue in `Backlog` is not moved to `Wait`; transitions happen only from `Ready` onward):
@@ -666,7 +666,7 @@ block-beta
 
 ### Execution sequence (example: `write-spec`)
 
-All 9 stages run through the same launch pipeline. The flow in which `WorkflowRouter.run()` builds the Context DTO with `WorkflowContextLoader` and delegates it to the corresponding Handler is shown using `write-spec` (`WriteSpecHandler`) as an example, for when the `AI` label is added to an empty-body Issue (on error, it posts a comment and adds `human-decision-required`, then stops in `Backlog`).
+All 9 stages run through the same launch pipeline. The flow in which `WorkflowRouter.run()` builds the Context DTO with `WorkflowContextLoader` and delegates it to the corresponding Handler is shown using `write-spec` (`WriteSpecHandler`) as an example, for when the `AI` label is added to an empty-body Issue (on error, it posts a comment, adds `human-decision-required`, and removes the `AI` label, then stops in `Backlog`).
 
 ```mermaid
 sequenceDiagram
