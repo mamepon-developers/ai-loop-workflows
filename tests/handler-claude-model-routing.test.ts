@@ -14,6 +14,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -146,7 +147,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
   ): IssueContextDto => ({
     repository: repo,
     issueNumber: new IssueNumber(n),
-    state: "open",
+    state: ItemStateVo.Open,
     title: new TextVo(`Issue ${n}`),
     body: new BodyVo(body),
     labels: labels.map((l) => new LabelName(l)),
@@ -221,7 +222,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
     h.setJson({ summary: "Revised" });
     await h.c.get<IRevisePrHandler>(DI_TYPES.RevisePrHandler).handle({
       pullRequest: prCtx,
-      prState: "open",
+      prState: ItemStateVo.Open,
       linkedIssue: ready,
       config,
       reviews: [
@@ -240,7 +241,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
       .get<IPromoteReleaseHandler>(DI_TYPES.PromoteReleaseHandler)
       .handle({
         pullRequest: prCtx,
-        prState: "open",
+        prState: ItemStateVo.Open,
         linkedIssue: ready,
         config,
         defaultBranch: baseBranch,

@@ -1,4 +1,24 @@
 export type {
+  BranchCreateResultValue,
+  ClientActorMembers,
+  ClientActorPlain,
+  IssueStateFilterValue,
+  ItemStateValue,
+  LabelTargetValue,
+} from "./ClientVo.ts";
+export {
+  BRANCH_CREATE_RESULT_VALUES,
+  BranchCreateResultVo,
+  ClientActorVo,
+  ISSUE_STATE_FILTER_VALUES,
+  IssueStateFilterVo,
+  ITEM_STATE_VALUES,
+  ItemStateVo,
+  LABEL_TARGET_VALUES,
+  LabelColorVo,
+  LabelTargetVo,
+} from "./ClientVo.ts";
+export type {
   AnthropicConfigPlain,
   AnthropicEffortsPlain,
   AnthropicMaxBudgetUsdMembers,

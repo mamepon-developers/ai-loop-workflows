@@ -7,6 +7,7 @@ import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchName,
   IssueNumber,
+  ItemStateVo,
   LabelName,
 } from "../../../core/entities/vo/index.ts";
 import type { IssueCommentInputDto } from "./IKanbanLogic.ts";
@@ -141,7 +142,7 @@ export interface IPrMergeLogic {
   ): string;
   evaluateReviewRevision(
     input: {
-      readonly prState: string;
+      readonly prState: ItemStateVo | string;
       readonly prLabels: readonly (LabelName | string)[];
       readonly linkedIssueLabels?: readonly (LabelName | string)[];
       readonly reviews?: readonly PullRequestReviewInputDto[];
@@ -155,7 +156,7 @@ export interface IPrMergeLogic {
   ): ReviewRevisionDecisionDto;
   evaluateReleasePromotion(input: {
     readonly issueNumber: IssueNumber;
-    readonly prState: string;
+    readonly prState: ItemStateVo | string;
     readonly prLabels: readonly (LabelName | string)[];
     readonly linkedIssueLabels?: readonly (LabelName | string)[];
     readonly aiLabel?: LabelName | string;

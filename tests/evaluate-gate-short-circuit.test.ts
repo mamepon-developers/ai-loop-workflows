@@ -11,6 +11,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -117,7 +118,7 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
   const linkedIssue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(162),
-    state: "open",
+    state: ItemStateVo.Open,
     title: new TextVo("Task"),
     body: new BodyVo("Spec"),
     labels: [new LabelName("AI")],

@@ -17,6 +17,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -125,7 +126,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
     issue: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(163),
-      state: "open",
+      state: ItemStateVo.Open,
       title: new TextVo("child"),
       body: new BodyVo(""),
       labels: [new LabelName("AI")],
@@ -149,7 +150,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
       labels = okLabels,
     ): AutoMergeGate3ContextDto => ({
       pullRequest: pullRequest(labels),
-      prState: "open",
+      prState: ItemStateVo.Open,
       linkedIssue: issue,
       config,
       defaultBranch: new BranchName("develop"),

@@ -46,14 +46,15 @@ function buildHarness(failGate = false, cleanStatus = false) {
     requestReviewers: noop,
     replyToReviewComment: noop,
     squashMerge: noop,
-    create: async (_r: unknown, inp: { body: string }) => {
-      prBodies.push(inp.body);
+    create: async (_r: unknown, inp: { body: vo.BodyVo }) => {
+      prBodies.push(inp.body.getValue());
       return {
-        kind: "created",
+        created: new vo.FlagVo(true),
         pullRequest: {
           pullRequestNumber: new vo.PullRequestNumber(500),
-          htmlUrl: "https://e/500",
+          htmlUrl: new vo.TextVo("https://e/500"),
         },
+        conflictReason: null,
       };
     },
   });
@@ -104,7 +105,7 @@ describe("Execution handlers i18n", () => {
       issue: IssueContextDto = {
         repository: REPO,
         issueNumber: new vo.IssueNumber(303),
-        state: "open",
+        state: vo.ItemStateVo.Open,
         title: new vo.TextVo("Exec i18n"),
         body: new vo.BodyVo("## 1. Overview\nTest"),
         labels: [lbl("AI"), lbl("impact:low"), lbl("severity:low")],
@@ -152,7 +153,7 @@ describe("Execution handlers i18n", () => {
     };
     await h.run(DI_TYPES.RevisePrHandler, {
       ...basePr,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev],
       inlineComments: [],
     });
@@ -164,7 +165,7 @@ describe("Execution handlers i18n", () => {
     };
     await h.run(DI_TYPES.PromoteReleaseHandler, {
       ...basePr,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: false,
       defaultBranch: dev,
       config: noReb,
@@ -197,7 +198,7 @@ describe("Execution handlers i18n", () => {
       issue: IssueContextDto = {
         repository: REPO,
         issueNumber: new vo.IssueNumber(312),
-        state: "open",
+        state: vo.ItemStateVo.Open,
         title: new vo.TextVo("Gate2 & Implement i18n"),
         body: new vo.BodyVo("## 3. Acceptance Criteria\n- [ ] Passes check"),
         labels: [lbl("AI"), lbl("impact:low"), lbl("severity:low")],

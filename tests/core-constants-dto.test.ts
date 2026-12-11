@@ -17,6 +17,7 @@ import {
   BranchName,
   FlagVo,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -68,7 +69,7 @@ test("context and decision DTOs are built from value objects", () => {
   const issue: IssueContextDto = {
     repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(155),
-    state: "open",
+    state: ItemStateVo.Open,
     title: new TextVo("constants and DTOs"),
     body: new BodyVo(""),
     labels: [new LabelName("AI"), new LabelName("status:ready")],
@@ -113,7 +114,7 @@ test("context and decision DTOs are built from value objects", () => {
   );
   assert.ok(pr.headBranch.isValid() && pr.baseBranch.isValid());
   assert.equal(pr.linkedIssueNumber?.getValue(), 155);
-  assert.equal(issue.state, "open");
+  assert.equal(issue.state.getValue(), "open");
   assert.ok(pr.labels.some((l) => l.getValue() === "auto-release:eligible"));
   assert.equal(hierarchy.parent.status?.equals(KanbanStatus.Project), true);
   assert.equal(verdict.nextStatus.getValue(), "inreview");
@@ -148,12 +149,12 @@ test("AiLoopConfigDto can wrap the caller-repo starter config with VO-typed fiel
 });
 
 test("ClientItemStateDto is exported from core/entities/dto and compatible with deprecated GitHubItemStateDto", () => {
-  const openClientState: ClientItemStateDto = "open";
-  const closedLegacyState: GitHubItemStateDto = "closed";
+  const openClientState: ClientItemStateDto = ItemStateVo.Open;
+  const closedLegacyState: GitHubItemStateDto = ItemStateVo.Closed;
   const asLegacy: GitHubItemStateDto = openClientState;
   const asClient: ClientItemStateDto = closedLegacyState;
-  assert.equal(asLegacy, "open");
-  assert.equal(asClient, "closed");
+  assert.equal(asLegacy.getValue(), "open");
+  assert.equal(asClient.getValue(), "closed");
 
   const clientDtoSrc = readFileSync(
     join(ROOT, "core", "entities", "dto", "ClientDto.ts"),
@@ -194,7 +195,7 @@ test("IssueContextDto / PullRequestContextDto の title と body は VO で保�
   const issue: IssueContextDto = {
     repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(590),
-    state: "open",
+    state: ItemStateVo.Open,
     title: new TextVo("VO 化"),
     body: new BodyVo(""),
     labels: [],

@@ -9,6 +9,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -166,7 +167,7 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const parent: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(152),
-      state: "open",
+      state: ItemStateVo.Open,
       title: new TextVo("DIP Project"),
       body: new BodyVo("Overview"),
       labels: [new LabelName("status:project")],
@@ -177,7 +178,7 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const child: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(161),
-      state: "closed",
+      state: ItemStateVo.Closed,
       title: new TextVo("Handler Part 1"),
       body: new BodyVo(""),
       labels: [new LabelName("AI"), new LabelName("status:release")],

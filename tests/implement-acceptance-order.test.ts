@@ -11,6 +11,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -200,7 +201,7 @@ const runImplement = async (scenario: Scenario) => {
   const issue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(243),
-    state: "open",
+    state: ItemStateVo.Open,
     title: new TextVo("Acceptance order"),
     body: new BodyVo("- [ ] A\n- [ ] B"),
     labels: [

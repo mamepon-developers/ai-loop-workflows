@@ -6,11 +6,16 @@ import { describe, it } from "node:test";
 import type { BoardConfigDto } from "../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
 import {
+  CountVo,
+  FlagVo,
   IssueNumber,
   KanbanStatus,
+  LabelName,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
@@ -306,26 +311,32 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
     const issueApi = {
       getIssue: async (_r: RepositorySlug, num: IssueNumber) => ({
         issueNumber: num,
-        nodeId: "I_273",
-        labels: ["AI", "status:backlog"],
+        nodeId: new TextVo("I_273"),
+        labels: [new LabelName("AI"), new LabelName("status:backlog")],
       }),
     } as unknown as IClientIssueApi;
     const boardApi: IClientBoardApi = {
       resolveBoard: async () => ({
-        id: "PVT_273",
-        number: 1,
+        id: new TextVo("PVT_273"),
+        number: new CountVo(1),
         fields: [
           {
-            id: "F_ST",
-            name: "Status",
-            options: [{ id: "O_RDY", name: "Ready" }],
+            id: new TextVo("F_ST"),
+            name: new TitleVo("Status"),
+            options: [{ id: new TextVo("O_RDY"), name: new TitleVo("Ready") }],
           },
         ],
       }),
       findItemId: async () => null,
-      addItem: async () => ({ kind: "added", itemId: "PVTI_273" }),
+      addItem: async () => ({
+        added: new FlagVo(true),
+        itemId: new TextVo("PVTI_273"),
+        conflictReason: null,
+      }),
       updateSingleSelectField: async (u) => {
-        log.push(`field:${u.itemId}:${u.fieldId}=${u.optionId}`);
+        log.push(
+          `field:${u.itemId.getValue()}:${u.fieldId.getValue()}=${u.optionId.getValue()}`,
+        );
       },
     };
     const presenter = new KanbanPresenter(labelApi, boardApi, issueApi);
@@ -364,6 +375,6 @@ describe("KanbanPresenter.syncIssueLabels / ensureItemId (search-first)", () => 
     await presenter.ensureLabel(repo, "AI");
     await presenter.ensureLabel(repo, "AI", { target: "pull_request" });
     assert.equal("target" in (seen[0] ?? {}), false);
-    assert.equal(seen[1]?.target, "pull_request");
+    assert.equal(String(seen[1]?.target), "pull_request");
   });
 });

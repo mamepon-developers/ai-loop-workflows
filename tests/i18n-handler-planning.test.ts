@@ -32,20 +32,22 @@ function buildHarness(
     addLabels: async () => {},
   });
   c.rebind(DI_TYPES.ClientPullRequestApi).toConstantValue({
-    createBranchFromBase: async () => "created",
+    createBranchFromBase: async () => vo.BranchCreateResultVo.Created,
   });
   c.rebind(DI_TYPES.ClientIssueApi).toConstantValue({
     updateBody: async (_r: unknown, _i: unknown, b: string) =>
       void bodies.push(b),
     createComment: async (_r: unknown, _i: unknown, b: string) =>
       void comments.push(b),
-    create: async (_r: unknown, inp: { title: string }) => ({
-      id: ++n,
-      nodeId: `N_${n}`,
-      issueNumber: new vo.IssueNumber(n),
-      htmlUrl: `https://e/${n}`,
-      title: inp.title,
-    }),
+    create: async () => {
+      const next = ++n;
+      return {
+        id: new vo.CountVo(next),
+        nodeId: new vo.TextVo(`N_${next}`),
+        issueNumber: new vo.IssueNumber(next),
+        htmlUrl: new vo.TextVo(`https://e/${next}`),
+      };
+    },
     linkSubIssue: async () => {},
     close: async () => {},
   });
@@ -84,7 +86,7 @@ describe("Planning handlers i18n", () => {
       issue: IssueContextDto = {
         repository: REPO,
         issueNumber: new vo.IssueNumber(302),
-        state: "open",
+        state: vo.ItemStateVo.Open,
         title: new vo.TextVo("EN spec"),
         body: new vo.BodyVo(""),
         labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],
@@ -193,7 +195,7 @@ describe("Planning handlers i18n", () => {
     const blankIssue: IssueContextDto = {
       repository: REPO,
       issueNumber: new vo.IssueNumber(310),
-      state: "open",
+      state: vo.ItemStateVo.Open,
       title: new vo.TextVo("EN fallback test"),
       body: new vo.BodyVo(""),
       labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],
@@ -259,7 +261,7 @@ describe("Planning handlers i18n", () => {
     const specIssue: IssueContextDto = {
       repository: REPO,
       issueNumber: new vo.IssueNumber(401),
-      state: "open",
+      state: vo.ItemStateVo.Open,
       title: new vo.TextVo("Separate gate file limits"),
       body: new vo.BodyVo(""),
       labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],

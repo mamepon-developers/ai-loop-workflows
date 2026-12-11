@@ -14,6 +14,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
@@ -242,7 +243,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     const specIssue: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(188),
-      state: "open",
+      state: ItemStateVo.Open,
       title: new TextVo("Spec"),
       body: new BodyVo(""),
       labels: [new LabelName("AI")],

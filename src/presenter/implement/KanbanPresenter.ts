@@ -16,7 +16,13 @@ import type {
   RiskImpact,
   RiskSeverity,
 } from "../../../core/entities/vo/index.ts";
-import { LabelName } from "../../../core/entities/vo/index.ts";
+import {
+  CountVo,
+  LabelColorVo,
+  LabelName,
+  LabelTargetVo,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 import type { IClientBoardApi } from "../../client/interfaces/IClientBoardApi.ts";
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
@@ -55,9 +61,9 @@ export class KanbanPresenter implements IKanbanPresenter {
       color = LABEL_COLORS[name] ?? DEFAULT_FALLBACK_LABEL_COLOR,
       description = LABEL_DESCRIPTIONS[name];
     await this.labelApi.ensureLabel(repository, name, {
-      color,
-      description,
-      ...(options?.target ? { target: options.target } : {}),
+      color: new LabelColorVo(color),
+      ...(description ? { description: new TextVo(description) } : {}),
+      ...(options?.target ? { target: new LabelTargetVo(options.target) } : {}),
     });
   }
 
@@ -82,10 +88,10 @@ export class KanbanPresenter implements IKanbanPresenter {
   }
 
   private async findProjectItemId(
-    projectId: string,
-    contentId: string,
+    projectId: TextVo,
+    contentId: TextVo,
     attempts: number,
-  ): Promise<string | null> {
+  ): Promise<TextVo | null> {
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (attempt > 0)
         await this.sleep(PROJECT_ITEM_RESEARCH_BACKOFF_MS * attempt);
@@ -96,9 +102,9 @@ export class KanbanPresenter implements IKanbanPresenter {
   }
 
   private async ensureItemId(
-    projectId: string,
-    contentId: string,
-  ): Promise<string> {
+    projectId: TextVo,
+    contentId: TextVo,
+  ): Promise<TextVo> {
     const existing = await this.findProjectItemId(
       projectId,
       contentId,
@@ -106,18 +112,16 @@ export class KanbanPresenter implements IKanbanPresenter {
     ).catch(() => null);
     if (existing) return existing;
     const added = await this.boardApi.addItem(projectId, contentId);
-    if (added.kind === "added") return added.itemId;
+    if (added.added.getValue() && added.itemId) return added.itemId;
     const found = await this.findProjectItemId(
       projectId,
       contentId,
       PROJECT_ITEM_RESEARCH_ATTEMPTS,
     );
     if (found) return found;
-    throw (
-      added.error ??
-      new Error(
-        `Board item conflict for project=${projectId}, content=${contentId}`,
-      )
+    throw new Error(
+      added.conflictReason?.getValue() ||
+        `Board item conflict for project=${projectId.getValue()}, content=${contentId.getValue()}`,
     );
   }
 
@@ -167,7 +171,7 @@ export class KanbanPresenter implements IKanbanPresenter {
     await this.applyIssueLabels(
       repository,
       issueNumber,
-      issue.labels,
+      issue.labels.map((l) => l.getValue()),
       status,
       impact,
       severity,
@@ -187,16 +191,20 @@ export class KanbanPresenter implements IKanbanPresenter {
     await this.applyIssueLabels(
       repository,
       issueNumber,
-      issue.labels,
+      issue.labels.map((l) => l.getValue()),
       status,
       impact,
       severity,
     );
     const project = await this.boardApi.resolveBoard({
       repository,
-      owner: board.owner.getValue(),
+      owner: board.owner,
       projectNumber:
-        projectNumberOverride ?? board.projectNumber?.getValue() ?? null,
+        projectNumberOverride !== undefined
+          ? projectNumberOverride !== null
+            ? new CountVo(projectNumberOverride)
+            : null
+          : board.projectNumber,
     });
     if (!project) return { projectItemId: null };
     const itemId = await this.ensureItemId(project.id, issue.nodeId);
@@ -209,10 +217,12 @@ export class KanbanPresenter implements IKanbanPresenter {
       [board.fields.severity.getValue(), severity ? severity.getValue() : ""],
     ] as const) {
       const field = optVal
-          ? project.fields.find((f) => normKey(f.name) === normKey(fieldName))
+          ? project.fields.find(
+              (f) => normKey(f.name.getValue()) === normKey(fieldName),
+            )
           : undefined,
         option = field?.options.find(
-          (o) => normKey(o.name) === normKey(optVal),
+          (o) => normKey(o.name.getValue()) === normKey(optVal),
         );
       if (field && option)
         await this.boardApi.updateSingleSelectField({
@@ -222,6 +232,6 @@ export class KanbanPresenter implements IKanbanPresenter {
           optionId: option.id,
         });
     }
-    return { projectItemId: itemId };
+    return { projectItemId: itemId.getValue() };
   }
 }

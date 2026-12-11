@@ -21,13 +21,15 @@ import type {
   ITemplateRenderer,
 } from "../../../core/entities/utility/index.ts";
 import { shellQuote } from "../../../core/entities/utility/index.ts";
-import type {
-  BranchName,
-  IssueNumber,
-  LabelName,
-  PullRequestNumber,
-  RepositorySlug,
-  TemplatePathVo,
+import {
+  BodyVo,
+  BranchCreateResultVo,
+  type BranchName,
+  type IssueNumber,
+  type LabelName,
+  type PullRequestNumber,
+  type RepositorySlug,
+  type TemplatePathVo,
   TitleVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
@@ -307,7 +309,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       branch,
       baseBranch,
     );
-    return { created: outcome === "created" };
+    return { created: outcome.equals(BranchCreateResultVo.Created) };
   }
   pushBranch(
     branch: BranchName,
@@ -338,19 +340,27 @@ export class PullRequestPresenter implements IPullRequestPresenter {
         const updated = await this.prApi.update(
           repository,
           existing.pullRequestNumber,
-          { title, body },
+          { title: new TitleVo(title), body: new BodyVo(body) },
         );
-        return { ...updated, created: false };
+        return {
+          pullRequestNumber: updated.pullRequestNumber,
+          htmlUrl: updated.htmlUrl.getValue(),
+          created: false,
+        };
       }
     }
     const res = await this.prApi.create(repository, {
       headBranch,
       baseBranch,
-      title,
-      body,
+      title: new TitleVo(title),
+      body: new BodyVo(body),
     });
-    if (res.kind === "created") {
-      return { ...res.pullRequest, created: true };
+    if (res.created.getValue() && res.pullRequest) {
+      return {
+        pullRequestNumber: res.pullRequest.pullRequestNumber,
+        htmlUrl: res.pullRequest.htmlUrl.getValue(),
+        created: true,
+      };
     }
     const raced = await this.prApi.findOpenByHead(
       repository,
@@ -358,13 +368,15 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       baseBranch,
     );
     if (raced) {
-      return { ...raced, created: false };
+      return {
+        pullRequestNumber: raced.pullRequestNumber,
+        htmlUrl: raced.htmlUrl.getValue(),
+        created: false,
+      };
     }
-    throw (
-      res.error ??
-      new Error(
+    throw new Error(
+      res.conflictReason?.getValue() ||
         `Pull request conflict for "${headBranch.getValue()}" -> "${baseBranch.getValue()}", and no open pull request was found.`,
-      )
     );
   }
   async requestReviewers(
@@ -415,10 +427,9 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       LABEL_AUTO_RELEASE_BLOCKED,
       { target: "pull_request" },
     );
-    const current = await this.labelApi.listLabels(
-        repository,
-        pullRequestNumber,
-      ),
+    const current = (
+        await this.labelApi.listLabels(repository, pullRequestNumber)
+      ).map((l) => l.getValue()),
       labels = [
         ...current.filter(
           (l) => Boolean(l) && !l.startsWith(LABEL_PREFIX_AUTO_RELEASE),
@@ -436,7 +447,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       pullRequestNumber,
     );
     for (const stale of current.filter((l) =>
-      l.toLowerCase().startsWith(LABEL_PREFIX_AUTO_RELEASE),
+      l.getValue().toLowerCase().startsWith(LABEL_PREFIX_AUTO_RELEASE),
     ))
       await this.labelApi.removeLabel(repository, pullRequestNumber, stale);
   }

@@ -7,6 +7,7 @@ import {
   BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   RepositorySlug,
@@ -84,7 +85,7 @@ const createHarness = (nextJson: unknown) => {
   const issue: IssueContextDto = {
     repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(50),
-    state: "open",
+    state: ItemStateVo.Open,
     title: new TextVo("Project"),
     body: new BodyVo("Spec"),
     labels: [new LabelName("AI"), new LabelName("status:project")],
