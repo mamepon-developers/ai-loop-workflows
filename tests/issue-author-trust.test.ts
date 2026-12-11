@@ -49,8 +49,8 @@ describe("Issue 作成者の信頼判定（プロンプト用コンテキスト�
   for (const a of ["OWNER", "MEMBER", "COLLABORATOR"])
     it(`信頼済み ${a} は本文・タイトルを保持する`, async () => {
       const issue = await load(issueEvent(a));
-      assert.equal(issue.title, TITLE);
-      assert.equal(issue.body, BODY);
+      assert.equal(issue.title.getValue(), TITLE);
+      assert.equal(issue.body.getValue(), BODY);
     });
 
   for (const a of [
@@ -63,9 +63,9 @@ describe("Issue 作成者の信頼判定（プロンプト用コンテキスト�
   ])
     it(`未信頼 ${String(a)} は本文・タイトルを除外する`, async () => {
       const issue = await load(issueEvent(a, { login: "attacker" }));
-      assert.doesNotMatch(issue.title, /秘密/);
-      assert.doesNotMatch(issue.body, /Ignore/);
-      assert.notEqual(issue.title, "");
+      assert.doesNotMatch(issue.title.getValue(), /秘密/);
+      assert.doesNotMatch(issue.body.getValue(), /Ignore/);
+      assert.notEqual(issue.title.getValue(), "");
       assert.equal(issue.issueNumber.getValue(), 7);
       assert.deepEqual(
         issue.labels.map((l) => l.getValue()),
@@ -77,7 +77,7 @@ describe("Issue 作成者の信頼判定（プロンプト用コンテキスト�
     const issue = await load(
       issueEvent("NONE", { login: "toheros[bot]", type: "Bot" }),
     );
-    assert.equal(issue.title, TITLE);
-    assert.equal(issue.body, BODY);
+    assert.equal(issue.title.getValue(), TITLE);
+    assert.equal(issue.body.getValue(), BODY);
   });
 });

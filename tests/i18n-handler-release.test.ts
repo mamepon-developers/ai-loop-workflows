@@ -105,8 +105,8 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     repository: REPO,
     issueNumber: new vo.IssueNumber(313),
     state: "open",
-    title: "Release i18n",
-    body: "",
+    title: new vo.TextVo("Release i18n"),
+    body: new vo.BodyVo(""),
     labels: [lbl("AI"), lbl("status:inreview")],
     status: vo.KanbanStatus.InReview,
     impact: vo.RiskImpact.Low,
@@ -118,8 +118,8 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     linkedIssueNumber: issue.issueNumber,
     headBranch: new vo.BranchName("feature/issue-313"),
     baseBranch: dev,
-    title: "feat: release i18n",
-    body: "Refs #313",
+    title: new vo.TextVo("feat: release i18n"),
+    body: new vo.BodyVo("Refs #313"),
     labels: [lbl("AI"), lbl("auto-release:eligible")],
   };
 

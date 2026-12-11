@@ -13,6 +13,7 @@ import type {
   ReviewGateVerdictDto,
 } from "../core/entities/dto/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -21,6 +22,7 @@ import {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -63,8 +65,8 @@ test("context and decision DTOs are built from value objects", () => {
     repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(155),
     state: "open",
-    title: "constants and DTOs",
-    body: "",
+    title: new TextVo("constants and DTOs"),
+    body: new BodyVo(""),
     labels: [new LabelName("AI"), new LabelName("status:ready")],
     status: KanbanStatus.Ready,
     impact: RiskImpact.Low,
@@ -76,8 +78,8 @@ test("context and decision DTOs are built from value objects", () => {
     linkedIssueNumber: issue.issueNumber,
     headBranch: new BranchName("feature/issue-155"),
     baseBranch: new BranchName("feature/base-issue-152"),
-    title: "feat",
-    body: "",
+    title: new TextVo("feat"),
+    body: new BodyVo(""),
     labels: [
       new LabelName("AI"),
       new LabelName(coreConstants.LABEL_AUTO_RELEASE_ELIGIBLE),
@@ -176,4 +178,23 @@ test("ClientItemStateDto is exported from core/entities/dto and compatible with 
 test("設定ファイルの既定パスは .github/toheros.json で、旧パスが LEGACY_CONFIG_PATH に定義されている", () => {
   assert.equal(coreConstants.DEFAULT_CONFIG_PATH, ".github/toheros.json");
   assert.equal(coreConstants.LEGACY_CONFIG_PATH, ".github/ai-loop.config.json");
+});
+
+test("IssueContextDto / PullRequestContextDto の title と body は VO で保持される", () => {
+  const issue: IssueContextDto = {
+    repository: new RepositorySlug("mamepon-developers/toheros"),
+    issueNumber: new IssueNumber(590),
+    state: "open",
+    title: new TextVo("VO 化"),
+    body: new BodyVo(""),
+    labels: [],
+    status: null,
+    impact: null,
+    severity: null,
+  };
+  assert.ok(issue.title instanceof TextVo);
+  assert.ok(issue.body instanceof BodyVo);
+  assert.equal(issue.title.getValue(), "VO 化");
+  assert.equal(issue.body.getValue(), "");
+  assert.ok(issue.body.isValid());
 });

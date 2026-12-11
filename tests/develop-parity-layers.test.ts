@@ -11,6 +11,7 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -19,6 +20,7 @@ import {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -238,8 +240,8 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       repository: repo,
       issueNumber: new IssueNumber(188),
       state: "open",
-      title: "Spec",
-      body: "",
+      title: new TextVo("Spec"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI")],
       status: KanbanStatus.Backlog,
       impact: null,
@@ -252,7 +254,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
 
     const readyIssue: IssueContextDto = {
       ...specIssue,
-      body: "Spec body",
+      body: new BodyVo("Spec body"),
       labels: [
         new LabelName("AI"),
         new LabelName("impact:low"),

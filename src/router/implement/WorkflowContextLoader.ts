@@ -30,11 +30,13 @@ import {
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   LabelName,
   PullRequestNumber,
   type RepositorySlug,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
@@ -234,8 +236,12 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       repository: repo,
       issueNumber: new IssueNumber(raw.number),
       state: toState(raw.state),
-      title: untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.title ?? ""),
-      body: untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.body ?? ""),
+      title: new TextVo(
+        untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.title ?? ""),
+      ),
+      body: new BodyVo(
+        untrusted ? UNTRUSTED_ISSUE_PLACEHOLDER : (raw.body ?? ""),
+      ),
       labels,
       status: this.kanbanLogic.resolveLatestStatus(
         labels,
@@ -547,7 +553,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       hasParent: h ? Boolean(h.parent) : Boolean(raw.hasParent),
       existingSubIssueCount: h ? h.subIssues.length : (raw.subIssueCount ?? 0),
       runUrl: this.runUrl(repo),
-      reloadParentBody: async () => (await this.fetchIssue(repo, num)).dto.body,
+      reloadParentBody: async () =>
+        (await this.fetchIssue(repo, num)).dto.body.getValue(),
     };
   }
   async loadWriteSpecContext(): Promise<WriteSpecContextDto> {
@@ -687,7 +694,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       issueComments: comments,
       commitAuthor: this.commitAuthor(),
       runUrl: this.runUrl(repo),
-      reloadIssueBody: async () => (await this.fetchIssue(repo, num)).dto.body,
+      reloadIssueBody: async () =>
+        (await this.fetchIssue(repo, num)).dto.body.getValue(),
       detectReviewResume,
     };
   }
@@ -741,8 +749,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         linkedIssueNumber: linkedNum,
         headBranch: raw.headBranch,
         baseBranch: raw.baseBranch,
-        title: raw.title,
-        body: raw.body,
+        title: new TextVo(raw.title),
+        body: new BodyVo(raw.body),
         labels: raw.labels.map((l) => new LabelName(l)),
       };
     if (!linkedNum)

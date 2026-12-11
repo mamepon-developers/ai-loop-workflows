@@ -8,6 +8,7 @@ import { getMessages } from "../core/entities/i18n/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
 import { ShellExecutor } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -16,6 +17,7 @@ import {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { EvaluateGateHandler } from "../src/handler/implement/EvaluateGateHandler.ts";
@@ -116,8 +118,8 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
     repository: repo,
     issueNumber: new IssueNumber(162),
     state: "open",
-    title: "Task",
-    body: "Spec",
+    title: new TextVo("Task"),
+    body: new BodyVo("Spec"),
     labels: [new LabelName("AI")],
     status: KanbanStatus.InReview,
     impact: RiskImpact.Low,
@@ -129,8 +131,8 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
     linkedIssueNumber: new IssueNumber(162),
     headBranch: new BranchName("feature/issue-162"),
     baseBranch: new BranchName("develop"),
-    title: "feat",
-    body: "Closes #162",
+    title: new TextVo("feat"),
+    body: new BodyVo("Closes #162"),
     labels: [new LabelName("AI")],
   };
   return {

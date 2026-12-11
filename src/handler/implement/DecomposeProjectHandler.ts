@@ -83,7 +83,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     if (
       !this.projectLogic.evaluateDecompositionEligibility({
         issueState: issue.state,
-        issueBody: issue.body,
+        issueBody: issue.body.getValue(),
         currentLabels: issue.labels,
         issueEvents: ctx.issueEvents,
         aiLabel: config.aiLabel,
@@ -115,8 +115,8 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         maxBudgetUsd: config.anthropic?.maxBudgetUsd?.projectDecomposer,
         oidcConfig: config.anthropic.oidc,
         variables: {
-          ISSUE_TITLE: issue.title,
-          ISSUE_BODY: issue.body.trim() || msg.noBody,
+          ISSUE_TITLE: issue.title.getValue(),
+          ISSUE_BODY: issue.body.getValue().trim() || msg.noBody,
           HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
             ctx.issueComments ?? [],
             undefined,
@@ -271,7 +271,9 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         );
       }
       const baseBody = (
-          ctx.reloadParentBody ? await ctx.reloadParentBody() : issue.body
+          ctx.reloadParentBody
+            ? await ctx.reloadParentBody()
+            : issue.body.getValue()
         ).trim(),
         summary = out.decomposition_summary?.trim() ?? "";
       const section = [

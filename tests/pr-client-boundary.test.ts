@@ -206,8 +206,8 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
     repository: REPO,
     issueNumber: new vo.IssueNumber(419),
     state: "open",
-    title: "Boundary",
-    body: "## Spec",
+    title: new vo.TextVo("Boundary"),
+    body: new vo.BodyVo("## Spec"),
     labels: readyLabels.map((n) => new vo.LabelName(n)),
     status: vo.KanbanStatus.Ready,
     impact: vo.RiskImpact.Low,
@@ -272,8 +272,8 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
       linkedIssueNumber: readyIssue.issueNumber,
       headBranch: new vo.BranchName("feature/issue-419"),
       baseBranch: DEV,
-      title: "refactor: #419",
-      body: "Refs #419",
+      title: new vo.TextVo("refactor: #419"),
+      body: new vo.BodyVo("Refs #419"),
       labels: [new vo.LabelName("AI")],
     };
     const res = await h.revise.handle({

@@ -17,6 +17,7 @@ import {
   isTransientGraphQLError,
 } from "../../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -27,6 +28,7 @@ import {
   RiskImpact,
   type RiskLevelValue,
   RiskSeverity,
+  TextVo,
 } from "../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../src/DITypes.ts";
 import { createContainer } from "../../src/di.config.ts";
@@ -191,8 +193,8 @@ export function createGitHubClient(
         String(node.state ?? "open").toLowerCase() === "closed"
           ? "closed"
           : "open",
-      title: node.title ?? "",
-      body: node.body ?? "",
+      title: new TextVo(node.title ?? ""),
+      body: new BodyVo(node.body ?? ""),
       labels,
       status: kanbanLogic.resolveLatestStatus(labels),
       impact: risk.impact,

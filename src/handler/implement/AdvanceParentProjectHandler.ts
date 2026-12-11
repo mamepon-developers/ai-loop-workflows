@@ -80,13 +80,13 @@ export class AdvanceParentProjectHandler
     }
     if (decision.action === "already_open") {
       const prNum = ctx.existingIntegrationPrNumber ?? null;
-      if (prNum && isPendingBody(parent.body)) {
+      if (prNum && isPendingBody(parent.body.getValue())) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
-          parent.body,
+          parent.body.getValue(),
           { number: prNum.getValue() },
           locale,
         );
-        if (nextBody !== parent.body)
+        if (nextBody !== parent.body.getValue())
           await this.issuePresenter.updateIssueBody(
             ctx.repository,
             parent.issueNumber,
@@ -101,11 +101,11 @@ export class AdvanceParentProjectHandler
 
     const rendered = this.prPresenter.renderProjectIntegrationPr({
       parentIssueNumber: parent.issueNumber,
-      parentTitle: parent.title,
-      parentBody: parent.body,
+      parentTitle: parent.title.getValue(),
+      parentBody: parent.body.getValue(),
       subIssues: subIssues.map((s) => ({
         number: s.issueNumber.getValue(),
-        title: s.title,
+        title: s.title.getValue(),
       })),
       headBranch: expectedBranch,
       baseBranch: ctx.defaultBranch,
@@ -125,16 +125,16 @@ export class AdvanceParentProjectHandler
       },
     );
     if (pr.created === false) {
-      if (isPendingBody(parent.body)) {
+      if (isPendingBody(parent.body.getValue())) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
-          parent.body,
+          parent.body.getValue(),
           {
             number: pr.pullRequestNumber.getValue(),
             htmlUrl: pr.htmlUrl || null,
           },
           locale,
         );
-        if (nextBody !== parent.body)
+        if (nextBody !== parent.body.getValue())
           await this.issuePresenter.updateIssueBody(
             ctx.repository,
             parent.issueNumber,
@@ -158,18 +158,23 @@ export class AdvanceParentProjectHandler
       },
       // 同じ PR 行が既に記録済みなら、本文を書き換えない（不要な PATCH を避ける）。
       alreadyRecorded =
-        parent.body.includes(PROJECT_INTEGRATION_PR_LINE_MARKER) &&
-        parent.body.includes(
-          this.issuePresenter.formatProjectIntegrationPrLine(createdPr, locale),
-        ),
+        parent.body.getValue().includes(PROJECT_INTEGRATION_PR_LINE_MARKER) &&
+        parent.body
+          .getValue()
+          .includes(
+            this.issuePresenter.formatProjectIntegrationPrLine(
+              createdPr,
+              locale,
+            ),
+          ),
       nextBody = alreadyRecorded
-        ? parent.body
+        ? parent.body.getValue()
         : this.issuePresenter.upsertProjectIntegrationPrLine(
-            parent.body,
+            parent.body.getValue(),
             createdPr,
             locale,
           );
-    if (nextBody !== parent.body)
+    if (nextBody !== parent.body.getValue())
       await this.issuePresenter.updateIssueBody(
         ctx.repository,
         parent.issueNumber,

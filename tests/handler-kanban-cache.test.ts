@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { Container } from "inversify";
 import type { IssueContextDto } from "../core/entities/dto/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -14,6 +15,7 @@ import {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -165,8 +167,8 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
       repository: repo,
       issueNumber: new IssueNumber(152),
       state: "open",
-      title: "DIP Project",
-      body: "Overview",
+      title: new TextVo("DIP Project"),
+      body: new BodyVo("Overview"),
       labels: [new LabelName("status:project")],
       status: KanbanStatus.Project,
       impact: RiskImpact.Medium,
@@ -176,8 +178,8 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
       repository: repo,
       issueNumber: new IssueNumber(161),
       state: "closed",
-      title: "Handler Part 1",
-      body: "",
+      title: new TextVo("Handler Part 1"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI"), new LabelName("status:release")],
       status: KanbanStatus.Release,
       impact: RiskImpact.Medium,

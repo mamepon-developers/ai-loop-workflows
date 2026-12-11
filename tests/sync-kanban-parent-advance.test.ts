@@ -8,6 +8,7 @@ import { Container } from "inversify";
 import type { IssueContextDto } from "../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -16,6 +17,7 @@ import {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -52,8 +54,8 @@ function issue(
     repository: repo,
     issueNumber: new IssueNumber(num),
     state,
-    title: `Issue ${num}`,
-    body: "",
+    title: new TextVo(`Issue ${num}`),
+    body: new BodyVo(""),
     labels: labels.map((l) => new LabelName(l)),
     status,
     impact: RiskImpact.Medium,
