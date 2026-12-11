@@ -140,6 +140,8 @@ export const jaMessages: MessageCatalog = {
     `## 既存 PR #${pr} へのレビュー指摘（Wait からの再開）\n既存 PR のブランチを引き継いでいます。以下のレビュー指摘をすべて反映してください。\n\n${fb}\n\n### 現在の PR 差分\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自動実装または品質ゲートで問題が発生しました${log}。`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **品質ゲートが失敗しました**。失敗内容（末尾の抜粋）:${truncated ? "\n（出力が長いため末尾のみ表示しています）" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **関門②（PR #${pr} CI 品質検証）に失敗したため \`Wait\` へ移動しました**: 人間の確認・判断をお願いします。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>

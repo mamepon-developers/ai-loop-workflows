@@ -43,6 +43,20 @@ type AcceptanceJson = {
 };
 type SummaryJson = { summary?: string; replies?: unknown };
 
+const QUALITY_GATE_DETAIL_MAX_CHARS = 3000;
+
+/** 品質ゲート失敗の内容を末尾優先で切り詰め、コードフェンスを壊さないブロックに整形する。 */
+const formatQualityGateFailure = (
+  err: unknown,
+): { block: string; truncated: boolean } => {
+  const raw = err instanceof Error ? err.message : String(err),
+    truncated = raw.length > QUALITY_GATE_DETAIL_MAX_CHARS,
+    text = truncated ? raw.slice(-QUALITY_GATE_DETAIL_MAX_CHARS) : raw,
+    longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length)),
+    fence = "`".repeat(Math.max(3, longestRun + 1));
+  return { block: `${fence}text\n${text}\n${fence}`, truncated };
+};
+
 @injectable()
 export class ImplementHandler implements IImplementHandler {
   constructor(
@@ -121,6 +135,8 @@ export class ImplementHandler implements IImplementHandler {
       issueNumber: num,
       status: KanbanStatus.InProgress,
     });
+    let createdPrNumber: number | null = null;
+    let qualityGateDetail: { block: string; truncated: boolean } | null = null;
     try {
       this.shell.setupPackageManager(
         { packageManager: config.packageManager, commands: config.commands },
@@ -381,11 +397,25 @@ export class ImplementHandler implements IImplementHandler {
         title: rendered.title,
         body: rendered.body,
       });
+      createdPrNumber = pr.pullRequestNumber.getValue();
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
-      // PR 作成後に例外を投げ、catch 側で Wait 同期 + Wait コメント + fail を行う（InReview へは同期しない）。
-      if (qualityGateError !== null) throw qualityGateError;
+      // PR 作成後に失敗内容を PR コメントへ残し、例外を投げて catch 側で Wait 同期 + Wait コメント + fail を行う（InReview へは同期しない）。
+      if (qualityGateError !== null) {
+        qualityGateDetail = formatQualityGateFailure(qualityGateError);
+        await this.prPresenter
+          .postComment(
+            repo,
+            pr.pullRequestNumber,
+            m.qualityGateFailureDetail(
+              qualityGateDetail.block,
+              qualityGateDetail.truncated,
+            ),
+          )
+          .catch(() => {});
+        throw qualityGateError;
+      }
       const reviewers = [
         ...(resume?.targetReview.user?.login
           ? [resume.targetReview.user.login]
@@ -437,7 +467,13 @@ export class ImplementHandler implements IImplementHandler {
         .postWaitComment(
           repo,
           num,
-          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
+          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)) +
+            (createdPrNumber !== null && qualityGateDetail !== null
+              ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
+                  qualityGateDetail.block,
+                  qualityGateDetail.truncated,
+                )}`
+              : ""),
           locale,
           WaitReasonCategory.ExecutionError,
         )

@@ -139,6 +139,8 @@ export const koMessages: MessageCatalog = {
     `## 기존 PR #${pr}에 대한 리뷰 피드백 (Wait에서 재개)\n기존 PR 브랜치에서 작업을 이어갑니다. 아래의 모든 리뷰 피드백을 반영해 주세요.\n\n${fb}\n\n### 현재 PR diff\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `자율 구현 또는 품질 게이트 중 문제가 발생했습니다${log}.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **품질 게이트가 실패했습니다**. 실패 내용(끝부분 발췌):${truncated ? "\n(출력이 길어 끝부분만 표시합니다.)" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **Gate 2 (PR #${pr} CI 품질 검사) 실패 — \`Wait\`로 이동**: 사람의 검토와 판단이 필요합니다.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>

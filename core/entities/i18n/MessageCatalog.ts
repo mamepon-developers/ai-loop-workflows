@@ -123,6 +123,10 @@ export interface MessageCatalog {
     d: string,
   ) => string;
   readonly implementErrorWaitReason: (log: string) => string;
+  readonly qualityGateFailureDetail: (
+    block: string,
+    truncated: boolean,
+  ) => string;
   readonly gate2CiFailedWaitComment: (p: NumStr, detail?: string) => string;
   readonly gate2DisabledEligibleComment: (p: NumStr) => string;
   readonly gate2SkipAiHardViolationReason: string;

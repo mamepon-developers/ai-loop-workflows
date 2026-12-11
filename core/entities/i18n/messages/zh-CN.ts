@@ -135,6 +135,8 @@ export const zhCNMessages: MessageCatalog = {
     `## 现有 PR #${pr} 的审查反馈（从 Wait 恢复）\n在现有 PR 分支上继续工作。请处理以下所有审查反馈。\n\n${fb}\n\n### 当前 PR 差异\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自主实现或质量门禁过程中发生问题${log}。`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **质量门禁失败**。失败详情（末尾摘录）：${truncated ? "\n（输出过长，仅显示末尾部分。）" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **Gate 2（PR #${pr} 的 CI 质量检查）失败，已移至 \`Wait\`**：需要人工审查和判断。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>

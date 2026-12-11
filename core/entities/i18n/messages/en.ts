@@ -142,6 +142,8 @@ export const enMessages: MessageCatalog = {
     `## Review Feedback on Existing PR #${pr} (Resumed from Wait)\nContinuing from the existing PR branch. Address all review feedback below.\n\n${fb}\n\n### Current PR Diff\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `An issue occurred during autonomous implementation or quality gates${log}.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **A quality gate failed**. Failure details (tail excerpt):${truncated ? "\n(Output was long; only the tail is shown.)" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **Gate 2 (PR #${pr} CI quality check) failed — moved to \`Wait\`**: Human review and decision are required.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
