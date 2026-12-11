@@ -219,6 +219,12 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           })),
         },
         resultJson = JSON.stringify(thinkResult);
+      const qualityGateErrorMessage =
+        gateErr === null
+          ? null
+          : gateErr instanceof Error
+            ? gateErr.message
+            : String(gateErr);
       if (ctx.artifactDir) {
         mkdirSync(ctx.artifactDir, { recursive: true });
         const paths = resolveImplementArtifactPaths(ctx.artifactDir);
@@ -227,6 +233,10 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           JSON.stringify({
             ...artifact,
             baseSha: artifact.baseSha.getValue(),
+            verifiedChecklistIndices: verifiedIndices,
+            unmetRequiredIndices: unmetIndices,
+            qualityGateErrorMessage,
+            revisionSummary,
           }),
           "utf8",
         );
@@ -238,12 +248,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
         resultJson,
         verifiedChecklistIndices: verifiedIndices,
         unmetRequiredIndices: unmetIndices,
-        qualityGateErrorMessage:
-          gateErr === null
-            ? null
-            : gateErr instanceof Error
-              ? gateErr.message
-              : String(gateErr),
+        qualityGateErrorMessage,
         revisionSummary,
       });
     } catch (err) {

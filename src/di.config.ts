@@ -241,8 +241,12 @@ export async function runWorkflowStage(
   stage: WorkflowStageName,
   options: RunWorkflowStageOptions = {},
 ): Promise<LogicResult<unknown>> {
+  const env = options.env ?? process.env;
   const container =
-    options.container ?? createContainer(options.env ?? process.env);
+    options.container ??
+    (stage === "implement-think"
+      ? buildThinkContainer(env)
+      : createContainer(env));
   const res = await container
     .get<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
     .run(stage);

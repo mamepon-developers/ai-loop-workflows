@@ -80,6 +80,23 @@ describe("PatchVerificationLogic", () => {
       }),
       /mode changes/,
     );
+    rejected(
+      run(simple("src/a.ts"), {
+        modeChanges: [
+          { path: "src/a.ts", oldMode: "000000", newMode: "100755" },
+        ],
+      }),
+      /mode changes/,
+    );
+    assert.equal(
+      run(simple("src/a.ts"), {
+        modeChanges: [
+          { path: "src/a.ts", oldMode: "000000", newMode: "100644" },
+          { path: "src/old.ts", oldMode: "100644", newMode: "000000" },
+        ],
+      }).success,
+      true,
+    );
   });
   it("../ と絶対パスを拒否する", () => {
     rejected(run(simple("src/../x.ts")), /Unsafe path/);

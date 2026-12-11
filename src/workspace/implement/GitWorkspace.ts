@@ -112,6 +112,37 @@ export class GitWorkspace implements IGitWorkspace {
     );
   }
 
+  checkoutCommit(
+    commit: CommitSha,
+    branch?: string | null,
+    options?: GitWorkspaceOptions,
+  ): void {
+    const sha = commit.getValue();
+    if (!commit.isValid()) throw new Error(`Invalid commit SHA: ${sha}`);
+    const cmd = branch
+      ? `git checkout -B ${shellQuote(branch)} ${shellQuote(sha)}`
+      : `git checkout --detach ${shellQuote(sha)}`;
+    this.shell.run(cmd, { cwd: options?.cwd });
+  }
+
+  remoteBranchSha(
+    branch: string,
+    options?: GitWorkspaceOptions,
+  ): CommitSha | null {
+    try {
+      const raw = this.shell
+        .capture(
+          `git rev-parse --verify --quiet ${shellQuote(`refs/remotes/origin/${branch}`)}`,
+          { cwd: options?.cwd },
+        )
+        .trim();
+      const sha = CommitSha.of(raw);
+      return sha.isValid() ? sha : null;
+    } catch {
+      return null;
+    }
+  }
+
   exportPatch(
     base: CommitSha,
     options?: GitWorkspaceOptions,
