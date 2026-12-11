@@ -145,6 +145,8 @@ export const esMessages: MessageCatalog = {
     `## Comentarios de revisión del PR existente #${pr} (reanudado desde Wait)\nSe continúa desde la rama del PR existente. Atiende todos los comentarios de revisión siguientes.\n\n${fb}\n\n### Diff actual del PR\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `Se produjo un problema durante la implementación autónoma o las puertas de calidad${log}.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **Falló una puerta de calidad**. Detalles del fallo (extracto final):${truncated ? "\n(La salida era larga; solo se muestra el final.)" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **Gate 2 (comprobación de calidad de CI del PR #${pr}) falló — movido a \`Wait\`**: Se requieren revisión y decisión humanas.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>

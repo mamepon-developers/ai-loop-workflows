@@ -145,6 +145,8 @@ export const frMessages: MessageCatalog = {
     `## Retours de revue sur la PR existante #${pr} (reprise depuis Wait)\nPoursuite depuis la branche de la PR existante. Traitez tous les retours de revue ci-dessous.\n\n${fb}\n\n### Diff actuel de la PR\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `Un problème est survenu lors de l'implémentation autonome ou des portes de qualité${log}.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **Une porte de qualité a échoué**. Détails de l'échec (extrait de fin) :${truncated ? "\n(La sortie était longue ; seule la fin est affichée.)" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **Échec de la Gate 2 (contrôle qualité CI de la PR #${pr}) — déplacé vers \`Wait\`** : une revue et une décision humaines sont requises.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>

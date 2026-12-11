@@ -146,6 +146,8 @@ export const ptMessages: MessageCatalog = {
     `## Feedback de revisão no PR existente #${pr} (retomado de Wait)\nContinuando a partir da branch do PR existente. Trate todo o feedback de revisão abaixo.\n\n${fb}\n\n### Diff atual do PR\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `Ocorreu um problema durante a implementação autônoma ou os quality gates${log}.`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **Um quality gate falhou**. Detalhes da falha (trecho final):${truncated ? "\n(A saída era longa; apenas o final é exibido.)" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **O Gate 2 (verificação de qualidade de CI do PR #${pr}) falhou — movido para \`Wait\`**: São necessárias revisão e decisão humanas.${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
