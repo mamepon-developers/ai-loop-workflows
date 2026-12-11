@@ -45,6 +45,8 @@ import type {
 } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
 
 type HarnessState = {
   nextJson: unknown;
@@ -163,6 +165,7 @@ const createHarness = (startIssueNum: number) => {
     mockPr,
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+  c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).to(GitWorkspace);
 
   const repo = new RepositorySlug("mamepon-developers/toheros");
   const projIssue: IssueContextDto = {
@@ -312,6 +315,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       DI_TYPES.PullRequestPresenter,
     ).toConstantValue(mockPr);
     c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+    c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).to(GitWorkspace);
 
     const repo = new RepositorySlug("mamepon-developers/toheros"),
       config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({

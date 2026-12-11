@@ -8,7 +8,6 @@ import {
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
-import { shellQuote } from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
@@ -21,6 +20,7 @@ import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
 import type {
   EvaluateGateContextDto,
   EvaluateGateResultDto,
@@ -43,6 +43,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+    @inject(DI_TYPES.GitWorkspace) private readonly git: IGitWorkspace,
   ) {}
 
   async handle(
@@ -98,21 +99,13 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     let numstat = ctx.numstatOutput,
       rawDiff = ctx.rawDiffOutput;
     if (numstat === undefined || rawDiff === undefined) {
-      this.shell.run(`git fetch origin ${shellQuote(baseRef)}`, {
-        cwd: ctx.cwd,
-      });
-      numstat =
-        numstat ??
-        this.shell.capture(
-          `git diff --numstat ${shellQuote(`origin/${baseRef}...HEAD`)}`,
-          { cwd: ctx.cwd },
-        );
+      this.git.fetchBase(baseRef, { cwd: ctx.cwd });
+      numstat = numstat ?? this.git.numstatAgainst(baseRef, { cwd: ctx.cwd });
       rawDiff =
         rawDiff ??
-        this.shell.capture(
-          `git diff ${shellQuote(`origin/${baseRef}...HEAD`)}`,
-          { cwd: ctx.cwd },
-        );
+        this.git.diffAgainst(baseRef, Number.POSITIVE_INFINITY, {
+          cwd: ctx.cwd,
+        });
     }
     if (config.guardrails.gate2.enabled.getValue() === false) {
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, true);

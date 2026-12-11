@@ -9,7 +9,23 @@ export {
   isRetryableStatus,
   isTransientGraphQLError,
 } from "./GitHubHttpClient.ts";
-export { ENGINE_ROOT, PROMPTS_DIR, TEMPLATES_DIR } from "./Paths.ts";
+export {
+  ENGINE_ROOT,
+  IMPLEMENT_CONTEXT_FILENAME,
+  IMPLEMENT_PATCH_FILENAME,
+  IMPLEMENT_THINK_RESULT_FILENAME,
+  PROMOTE_RELEASE_CONTEXT_FILENAME,
+  PROMOTE_RELEASE_PATCH_FILENAME,
+  PROMOTE_RELEASE_THINK_RESULT_FILENAME,
+  PROMPTS_DIR,
+  REVISE_PR_CONTEXT_FILENAME,
+  REVISE_PR_PATCH_FILENAME,
+  REVISE_PR_THINK_RESULT_FILENAME,
+  resolveImplementArtifactPaths,
+  resolvePromoteReleaseArtifactPaths,
+  resolveRevisePrArtifactPaths,
+  TEMPLATES_DIR,
+} from "./Paths.ts";
 export type {
   IShellExecutor,
   PackageManagerSetupInput,

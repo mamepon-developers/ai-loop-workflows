@@ -14,6 +14,43 @@ export const ENGINE_TSCONFIG_PATH: string = canonicalizeIfExists(
 );
 export const PROMPTS_DIR: string = resolve(ENGINE_ROOT, "prompts");
 export const TEMPLATES_DIR: string = resolve(ENGINE_ROOT, "templates");
+export const IMPLEMENT_CONTEXT_FILENAME = "implement-context.json";
+export const IMPLEMENT_PATCH_FILENAME = "implement-patch.json";
+export const IMPLEMENT_THINK_RESULT_FILENAME = "implement-think-result.json";
+export const REVISE_PR_CONTEXT_FILENAME = "revise-pr-context.json";
+export const REVISE_PR_PATCH_FILENAME = "revise-pr-patch.json";
+export const REVISE_PR_THINK_RESULT_FILENAME = "revise-pr-think-result.json";
+export const PROMOTE_RELEASE_CONTEXT_FILENAME = "promote-release-context.json";
+export const PROMOTE_RELEASE_PATCH_FILENAME = "promote-release-patch.json";
+export const PROMOTE_RELEASE_THINK_RESULT_FILENAME =
+  "promote-release-think-result.json";
+
+export const resolveImplementArtifactPaths = (artifactDir: string) => {
+  const base = resolve(artifactDir);
+  return {
+    contextPath: resolve(base, IMPLEMENT_CONTEXT_FILENAME),
+    patchPath: resolve(base, IMPLEMENT_PATCH_FILENAME),
+    thinkResultPath: resolve(base, IMPLEMENT_THINK_RESULT_FILENAME),
+  };
+};
+
+export const resolveRevisePrArtifactPaths = (artifactDir: string) => {
+  const base = resolve(artifactDir);
+  return {
+    contextPath: resolve(base, REVISE_PR_CONTEXT_FILENAME),
+    patchPath: resolve(base, REVISE_PR_PATCH_FILENAME),
+    thinkResultPath: resolve(base, REVISE_PR_THINK_RESULT_FILENAME),
+  };
+};
+
+export const resolvePromoteReleaseArtifactPaths = (artifactDir: string) => {
+  const base = resolve(artifactDir);
+  return {
+    contextPath: resolve(base, PROMOTE_RELEASE_CONTEXT_FILENAME),
+    patchPath: resolve(base, PROMOTE_RELEASE_PATCH_FILENAME),
+    thinkResultPath: resolve(base, PROMOTE_RELEASE_THINK_RESULT_FILENAME),
+  };
+};
 
 const RESTORE_FLAG_ENV = "AI_LOOP_RESTORE_TSX_TSCONFIG";
 const ORIG_TSCONFIG_ENV = "AI_LOOP_ORIG_TSX_TSCONFIG_PATH";

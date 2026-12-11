@@ -82,6 +82,7 @@ describe("PromoteReleaseHandler (#408)", () => {
       } as never,
       {} as never,
       {} as never,
+      {} as never,
     );
     const config = newConfigLogic().normalizeConfig({});
     const ctx = {

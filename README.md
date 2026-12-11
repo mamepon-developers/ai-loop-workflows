@@ -421,6 +421,18 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 > [!WARNING]
 > AI エージェントは GitHub ホストランナー上で、エンジン本体と同じ OS ユーザーとして動きます。そのため、上記の対策だけではシークレットを完全には隔離できません（親プロセスの `/proc/<pid>/environ` を読む等の経路が残ります）。Public リポジトリでは、`develop` のブランチ保護（書き込み権限者の承認を必須にし、App にバイパスさせない）と、GitHub App の `workflows` 権限を付与しない設定も併せて行ってください。
 
+### 3 ジョブ構成（Think / Apply / Publish）のセキュリティ前提
+
+AI 実行を「Think（推論のみ）」「Apply（検証と適用）」「Publish（push）」の 3 ジョブに分ける構成では、次の前提を守ってください。
+
+- **OIDC の波及リスクと対策**: Think に `id-token: write` を与えると、AI が実行するコードが OIDC トークンを取得し、同じ Subject を信頼する他のクラウド（AWS / GCP / Azure 等）へ波及するおそれがあります。次の (a)(b) で対策します。
+  - (a) **クラウド側の信頼ポリシーで除外する（標準ワークフロー採用方式）**: 各クラウドの OIDC 信頼ポリシーで `job_workflow_ref` を条件にし、toheros の Reusable Workflow（`mamepon-developers/toheros/.github/workflows/*`）から発行されたトークンを信頼対象から除外（または許可リストに含めない）してください。標準配布の `reusable-implementer.yml`・`reusable-revise-pr.yml`・`reusable-approve-release.yml`（および各スターター呼び出しワークフロー）はこの **(a) OIDC 専用方式** に統一しており、Think ジョブは `permissions: { contents: read, id-token: write }` のみで、`GH_APP_PRIVATE_KEY`・`PROJECT_PAT`・`ANTHROPIC_API_KEY` を含む一切の `secrets` を受け取りません（`prepare` / `apply` ジョブは `permissions: { contents: read }` のみとし `id-token` を付与しません）。
+  - (b) **Think のみ Anthropic API キー方式にする**: 独自フォーク等で OIDC を使わない場合、Think に `ANTHROPIC_API_KEY` を使い、Anthropic の Workspace に支出上限を設定して漏えい時の被害を限定します。この場合 Think に `id-token: write` は不要です。
+- **キャッシュ**: Think は cache の **restore のみ**行い、save はしません（AI 実行環境からキャッシュを汚染させないため）。save は信頼できるジョブだけが行います。
+- **artifact**: Apply は Think の成果物を **artifact 名を指定して取得**し、内容（差分・保護領域・規模上限など）を検証してから適用します。名前指定なしの一括ダウンロードや未検証の適用はしません。
+- **コスト**: ジョブが 3 つに分かれるため、ランナーが 3 回起動し、実行時間（分課金）とセットアップのオーバーヘッドが増えます。
+- **ランナー前提**: **GitHub ホスト型のエフェメラルランナー**を前提とします。セルフホストランナーは、ジョブ間でファイル・認証情報・キャッシュが残り得るため、使用する場合はジョブごとに使い捨て（ephemeral）で分離し、AI 実行ジョブと信頼ジョブでランナーを共用しないでください。
+
 ---
 
 ## 4. ワークフローの分類と責務分担

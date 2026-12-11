@@ -28,7 +28,9 @@ import { AutoMergeGate3Handler } from "./handler/implement/AutoMergeGate3Handler
 import { DecomposeProjectHandler } from "./handler/implement/DecomposeProjectHandler.ts";
 import { DeployAndDiscoverHandler } from "./handler/implement/DeployAndDiscoverHandler.ts";
 import { EvaluateGateHandler } from "./handler/implement/EvaluateGateHandler.ts";
+import { ImplementApplyHandler } from "./handler/implement/ImplementApplyHandler.ts";
 import { ImplementHandler } from "./handler/implement/ImplementHandler.ts";
+import { ImplementThinkHandler } from "./handler/implement/ImplementThinkHandler.ts";
 import { PromoteReleaseHandler } from "./handler/implement/PromoteReleaseHandler.ts";
 import { ResolveCacheHandler } from "./handler/implement/ResolveCacheHandler.ts";
 import { RevisePrHandler } from "./handler/implement/RevisePrHandler.ts";
@@ -44,6 +46,7 @@ import { CacheLogic } from "./logic/implement/CacheLogic.ts";
 import { ConfigLogic } from "./logic/implement/ConfigLogic.ts";
 import { DiffGuardrailLogic } from "./logic/implement/DiffGuardrailLogic.ts";
 import { KanbanLogic } from "./logic/implement/KanbanLogic.ts";
+import { PatchVerificationLogic } from "./logic/implement/PatchVerificationLogic.ts";
 import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
 import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
 import { ReadmeTranslationLogic } from "./logic/implement/ReadmeTranslationLogic.ts";
@@ -63,6 +66,8 @@ import type {
   IWorkflowRouter,
   WorkflowStageName,
 } from "./router/interfaces/IWorkflowRouter.ts";
+import { GitPublisher } from "./workspace/implement/GitPublisher.ts";
+import { GitWorkspace } from "./workspace/implement/GitWorkspace.ts";
 
 /**
  * Builds the lazy Claude Code CLI setup: detects `claude` on PATH, plans via
@@ -105,8 +110,11 @@ export function createClaudeCliSetup(
   };
 }
 
-/** Composition Root: sole file binding interfaces (`DI_TYPES`) to `@injectable()` concrete implementations. */
-export function createContainer(
+/**
+ * Composition Root: sole file binding interfaces (`DI_TYPES`) to `@injectable()` concrete implementations.
+ * 共通バインド。IGitWorkspace / IGitPublisher / PatchVerificationLogic は含まない。
+ */
+export function buildBaseContainer(
   env: NodeJS.ProcessEnv = process.env,
 ): Container {
   const container = new Container();
@@ -182,6 +190,53 @@ export function createContainer(
   return container;
 }
 
+const bindSingletons = (
+  container: Container,
+  pairs: ReadonlyArray<readonly [symbol, unknown]>,
+): Container => {
+  for (const [token, impl] of pairs)
+    container
+      .bind(token)
+      .to(impl as never)
+      .inSingletonScope();
+  return container;
+};
+
+/** Think 用: 読み取り専用の IGitWorkspace のみ。IGitPublisher は登録しない（push 不可）。 */
+export function buildThinkContainer(
+  env: NodeJS.ProcessEnv = process.env,
+): Container {
+  return bindSingletons(buildBaseContainer(env), [
+    [DI_TYPES.GitWorkspace, GitWorkspace],
+    [DI_TYPES.ImplementThinkHandler, ImplementThinkHandler],
+  ]);
+}
+
+/** Apply 用: Think の構成に IGitPublisher と PatchVerificationLogic を追加する。 */
+export function buildApplyContainer(
+  env: NodeJS.ProcessEnv = process.env,
+): Container {
+  return bindSingletons(buildThinkContainer(env), [
+    [DI_TYPES.GitPublisher, GitPublisher],
+    [DI_TYPES.PatchVerificationLogic, PatchVerificationLogic],
+    [DI_TYPES.ImplementApplyHandler, ImplementApplyHandler],
+  ]);
+}
+
+/** 互換用: 従来の 1 ジョブ構成（Think + Apply の全バインド）。 */
+export function buildLegacyContainer(
+  env: NodeJS.ProcessEnv = process.env,
+): Container {
+  return buildApplyContainer(env);
+}
+
+/** 既存呼び出し互換: 統合コンテナを返す。 */
+export function createContainer(
+  env: NodeJS.ProcessEnv = process.env,
+): Container {
+  return buildLegacyContainer(env);
+}
+
 export type RunWorkflowStageOptions = {
   env?: NodeJS.ProcessEnv;
   container?: Container;
@@ -229,15 +284,19 @@ export async function runWorkflowStage(
   stage: ComposedStageName,
   options: RunWorkflowStageOptions = {},
 ): Promise<LogicResult<unknown>> {
+  const env = options.env ?? process.env;
+  const isThinkStage =
+    stage === "implement-think" ||
+    stage === "revise-pr-think" ||
+    stage === "promote-release-think";
   const container =
-    options.container ?? createContainer(options.env ?? process.env);
+    options.container ??
+    (isThinkStage ? buildThinkContainer(env) : createContainer(env));
   const res =
     stage === TRANSLATE_README_STAGE
       ? await container
           .get<ITranslateReadmeHandler>(DI_TYPES.TranslateReadmeHandler)
-          .handle(
-            loadTranslateReadmeContext(container, options.env ?? process.env),
-          )
+          .handle(loadTranslateReadmeContext(container, env))
       : await container
           .get<IWorkflowRouter>(DI_TYPES.WorkflowRouter)
           .run(stage);

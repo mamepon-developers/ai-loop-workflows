@@ -50,6 +50,7 @@ import type {
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
 
 const setup = (gate3Enabled: boolean, failMerge = false) => {
   const shellCmds: string[] = [],
@@ -66,6 +67,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
     [DI_TYPES.RiskLogic, RiskLogic],
     [DI_TYPES.ProjectLogic, ProjectLogic],
     [DI_TYPES.PrMergeLogic, PrMergeLogic],
+    [DI_TYPES.GitWorkspace, GitWorkspace],
     [DI_TYPES.AdvanceParentProjectHandler, AdvanceParentProjectHandler],
     [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
     [DI_TYPES.AutoMergeGate3Handler, AutoMergeGate3Handler],

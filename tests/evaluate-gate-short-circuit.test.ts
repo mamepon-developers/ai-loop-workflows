@@ -36,6 +36,8 @@ import type {
 } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
 
 type ReviewGateCommentInput = Parameters<
   IIssuePresenter["renderReviewGateComment"]
@@ -113,6 +115,7 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
     mockPr,
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+  c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).to(GitWorkspace);
 
   const repo = new RepositorySlug("mamepon-developers/toheros");
   const linkedIssue: IssueContextDto = {

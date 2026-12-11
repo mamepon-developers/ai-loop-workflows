@@ -18,6 +18,7 @@ export {
   LabelColorVo,
   LabelTargetVo,
 } from "./ClientVo.ts";
+export { CommitSha } from "./CommitSha.ts";
 export type {
   AnthropicConfigPlain,
   AnthropicEffortsPlain,
@@ -86,8 +87,10 @@ export { CountVo } from "./NumericVo.ts";
 export type { StructMembers } from "./StructVo.ts";
 export { StructVo } from "./StructVo.ts";
 export { BodyVo, TextVo, TitleVo } from "./TextVo.ts";
+export type { ThinkResultStatus } from "./ThinkResultVo.ts";
+export { THINK_RESULT_STATUSES, ThinkResultStatusVo } from "./ThinkResultVo.ts";
 export type { Primitive } from "./ValueObject.ts";
-export { ValueObject } from "./ValueObject.ts";
+export { stringifyWithVo, ValueObject } from "./ValueObject.ts";
 export type {
   DisplayLocaleValue,
   KanbanStatusValue,
