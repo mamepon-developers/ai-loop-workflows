@@ -6,7 +6,10 @@ import type { IssueContextDto } from "../core/entities/dto/index.ts";
 import { ErrorCode } from "../core/entities/errors/index.ts";
 import { getMessages } from "../core/entities/i18n/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
-import { ShellExecutor } from "../core/entities/utility/index.ts";
+import {
+  QUALITY_GATE_DETAIL_MAX_CHARS,
+  ShellExecutor,
+} from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
@@ -292,13 +295,46 @@ describe("EvaluateGateHandler 関門② CI 失敗コメントに失敗詳細を�
     assert.match(h.comments.at(-1) ?? "", /plain failure/);
   });
 
-  it("詳細が長い場合は 500 文字で切り詰める", async () => {
+  it("詳細が長い場合は末尾優先で 3000 文字に切り詰め、二重表示しない", async () => {
     const { h } = await runGate(
-      failingShell(undefined, new Error("x".repeat(2000))),
+      failingShell(
+        undefined,
+        new Error(`HEAD_ONLY_${"x".repeat(4000)}_TAIL_ONLY`),
+      ),
     );
     const body = h.comments.at(-1) ?? "";
-    assert.ok(body.includes("x".repeat(500)));
-    assert.ok(!body.includes("x".repeat(501)));
+    assert.ok(body.includes("_TAIL_ONLY"));
+    assert.equal(body.includes("HEAD_ONLY_"), false);
+    assert.equal(body.split("_TAIL_ONLY").length - 1, 1);
+    assert.ok(
+      body.includes(
+        "x".repeat(QUALITY_GATE_DETAIL_MAX_CHARS - "_TAIL_ONLY".length),
+      ),
+    );
+    assert.ok(!body.includes("x".repeat(QUALITY_GATE_DETAIL_MAX_CHARS)));
+  });
+
+  it("実 ShellExecutor の品質ゲート失敗出力（末尾抜粋とバッククォート保護）をコメントに含める", async () => {
+    const h = createHarness(LGTM, new ShellExecutor({ captureFn: () => "" }));
+    const res = await h.gate.handle({
+      pullRequest: h.pullRequest,
+      linkedIssue: h.linkedIssue,
+      config: h.configLogic.normalizeConfig({
+        packageManager: "npm",
+        commands: {
+          install: "",
+          lint: "echo 'lint error: ```bad_token```' >&2 && exit 1",
+          typecheck: "",
+          build: "",
+          test: "",
+        },
+      }),
+    });
+    assert.equal(res.success, false);
+    const body = h.comments.at(-1) ?? "";
+    assert.match(body, /Command failed \(exit 1\):/);
+    assert.ok(body.includes("lint error: ```bad_token```"));
+    assert.ok(body.includes("````text\n"));
   });
 
   it("詳細が空の場合は固定文言のみで投稿する", () => {

@@ -1,7 +1,19 @@
 import { execSync, spawnSync } from "node:child_process";
 import {
+  chmodSync,
+  closeSync,
+  fstatSync,
+  mkdtempSync,
+  openSync,
+  readSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
   COREPACK_NPM_PACKAGE,
   SHELL_CAPTURE_MAX_BUFFER_BYTES,
+  SHELL_RUN_ERROR_TAIL_MAX_BYTES,
 } from "../constants/index.ts";
 import type { RepoCommandsDto } from "../dto/index.ts";
 import {
@@ -94,18 +106,80 @@ const toPathSet = (output: string): Set<string> =>
       .filter(Boolean),
   );
 
+const readTailUtf8 = (filePath: string, maxBytes: number): string => {
+  let fd: number | null = null;
+  try {
+    fd = openSync(filePath, "r");
+    const { size } = fstatSync(fd);
+    if (size <= 0) return "";
+    const len = Math.min(size, maxBytes);
+    const offset = size - len;
+    const buf = Buffer.allocUnsafe(len);
+    const bytesRead = readSync(fd, buf, 0, len, offset);
+    let start = 0;
+    if (offset > 0) {
+      while (
+        start < bytesRead &&
+        start < 3 &&
+        ((buf[start] ?? 0) & 0xc0) === 0x80
+      )
+        start += 1;
+    }
+    return buf.subarray(start, bytesRead).toString("utf8");
+  } catch {
+    return "";
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+};
+
 const defaultRun: ShellRunFn = (
   command,
   { cwd = process.cwd(), env = process.env } = {},
 ) => {
   console.log(`[shell] $ ${command}`);
-  const res = spawnSync("bash", ["-euo", "pipefail", "-c", command], {
-    cwd,
-    env,
-    stdio: "inherit",
-  });
-  if (res.status !== 0)
-    throw new Error(`Command failed (exit ${res.status}): ${command}`);
+  const tempDir = mkdtempSync(join(tmpdir(), "toheros-run-"));
+  let tail = "";
+  let status: number | null = 0;
+  try {
+    chmodSync(tempDir, 0o700);
+    const logPath = join(tempDir, "output.log");
+    const res = spawnSync(
+      "bash",
+      [
+        "-eo",
+        "pipefail",
+        "-c",
+        '"$BASH" -euo pipefail -c "$1" 2>&1 | PATH="$PATH:/usr/bin:/bin" tee "$2"',
+        "bash",
+        command,
+        logPath,
+      ],
+      {
+        cwd,
+        env,
+        stdio: "inherit",
+      },
+    );
+    status = res.status;
+    if (status !== 0) {
+      tail = readTailUtf8(logPath, SHELL_RUN_ERROR_TAIL_MAX_BYTES)
+        .replace(/^\r?\n/, "")
+        .trimEnd();
+    }
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+  if (status !== 0) {
+    const suffix = tail ? `\n--- output (tail) ---\n${tail}` : "";
+    throw new Error(`Command failed (exit ${status}): ${command}${suffix}`);
+  }
 };
 
 const defaultCapture: ShellCaptureFn = (

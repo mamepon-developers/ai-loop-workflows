@@ -1508,12 +1508,18 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               allowedReplyIds,
             ),
           }
-        : null;
+        : null,
+      qualityGateErrorMessage =
+        typeof p.qualityGateErrorMessage === "string" &&
+        p.qualityGateErrorMessage
+          ? p.qualityGateErrorMessage
+          : null;
     return {
       context: {
         ...context,
         revisionSummary,
         thinkResult: parsed.thinkResult,
+        qualityGateErrorMessage,
       },
       prepared,
       patch: parsed.artifact,

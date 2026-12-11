@@ -17,12 +17,16 @@ import {
   ok,
 } from "../../../core/entities/errors/index.ts";
 import {
+  extractProtectedPathFailureReason,
+  formatQualityGateFailure,
   type IShellExecutor,
+  type QualityGateFailureDetail,
   resolveImplementArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
   KanbanStatus,
+  type PullRequestNumber,
   stringifyWithVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -53,20 +57,6 @@ type AcceptanceJson = {
   summary?: string;
 };
 type SummaryJson = { summary?: string; replies?: unknown };
-
-const QUALITY_GATE_DETAIL_MAX_CHARS = 3000;
-
-/** 品質ゲート失敗の内容を末尾優先で切り詰め、コードフェンスを壊さないブロックに整形する。 */
-const formatQualityGateFailure = (
-  err: unknown,
-): { block: string; truncated: boolean } => {
-  const raw = err instanceof Error ? err.message : String(err),
-    truncated = raw.length > QUALITY_GATE_DETAIL_MAX_CHARS,
-    text = truncated ? raw.slice(-QUALITY_GATE_DETAIL_MAX_CHARS) : raw,
-    longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length)),
-    fence = "`".repeat(Math.max(3, longestRun + 1));
-  return { block: `${fence}text\n${text}\n${fence}`, truncated };
-};
 
 @injectable()
 export class ImplementHandler implements IImplementHandler {
@@ -418,7 +408,8 @@ export class ImplementHandler implements IImplementHandler {
       status: KanbanStatus.InProgress,
     });
     let createdPrNumber: number | null = null;
-    let qualityGateDetail: { block: string; truncated: boolean } | null = null;
+    let resumePrNumber: PullRequestNumber | null = null;
+    let qualityGateDetail: QualityGateFailureDetail | null = null;
     try {
       this.shell.setupPackageManager(
         {
@@ -434,6 +425,7 @@ export class ImplementHandler implements IImplementHandler {
         : null;
       let resumeDiff = "";
       if (resume) {
+        resumePrNumber = resume.pullRequestNumber;
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
           .catch(() => {});
@@ -490,8 +482,13 @@ export class ImplementHandler implements IImplementHandler {
       } catch (gateErr) {
         qualityGateError = gateErr;
       }
-      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
+      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd })) {
+        if (qualityGateError !== null) {
+          qualityGateDetail = formatQualityGateFailure(qualityGateError);
+          throw qualityGateError;
+        }
         throw new Error("No code changes were produced by Claude Code.");
+      }
       const author = ctx.commitAuthor ?? {
           name: "toheros-bot",
           email: "toheros-bot@users.noreply.github.com",
@@ -724,6 +721,29 @@ export class ImplementHandler implements IImplementHandler {
         resumedFromWait: Boolean(resume),
       });
     } catch (err) {
+      const protectedReason = extractProtectedPathFailureReason(err);
+      if (protectedReason !== null && resumePrNumber !== null) {
+        await this.prPresenter
+          .setAutoReleaseGateLabel?.(repo, resumePrNumber, false)
+          .catch(() => {});
+        await this.prPresenter
+          .postComment(repo, resumePrNumber, protectedReason)
+          .catch(() => {});
+      }
+      const detailSuffix =
+        createdPrNumber !== null && qualityGateDetail !== null
+          ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
+              qualityGateDetail.block,
+              qualityGateDetail.truncated,
+            )}`
+          : qualityGateDetail !== null
+            ? `\n\n${m.qualityGateFailureDetail(
+                qualityGateDetail.block,
+                qualityGateDetail.truncated,
+              )}`
+            : protectedReason !== null
+              ? `\n\n${protectedReason}`
+              : "";
       await this.kanbanPresenter
         .syncIssueLabels({
           repository: repo,
@@ -735,13 +755,7 @@ export class ImplementHandler implements IImplementHandler {
         .postWaitComment(
           repo,
           num,
-          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)) +
-            (createdPrNumber !== null && qualityGateDetail !== null
-              ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
-                  qualityGateDetail.block,
-                  qualityGateDetail.truncated,
-                )}`
-              : ""),
+          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)) + detailSuffix,
           locale,
           WaitReasonCategory.ExecutionError,
           config.aiLabel,

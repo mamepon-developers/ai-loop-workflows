@@ -56,6 +56,8 @@ type Scenario = {
   linkFail?: boolean;
   gateMessage?: string;
   prCommentFail?: boolean;
+  changedFilesOutput?: string;
+  useRealShellRunForGates?: boolean;
 };
 
 const runImplement = async (scenario: Scenario) => {
@@ -151,9 +153,17 @@ const runImplement = async (scenario: Scenario) => {
     },
     replyToReviewComment: async () => {},
   } as unknown as IPullRequestPresenter;
+  const realShell = new ShellExecutor();
   const mockShell = new ShellExecutor({
-    runFn: (cmd) => {
-      if (cmd.includes("git commit")) calls.push("commit");
+    runFn: (cmd, opts) => {
+      if (cmd.includes("git commit")) {
+        calls.push("commit");
+        return;
+      }
+      if (scenario.useRealShellRunForGates && cmd.startsWith("gate-real:")) {
+        realShell.run(cmd.slice("gate-real:".length), opts);
+        return;
+      }
       if (cmd === "run-gate-test" && scenario.gateFail)
         throw new Error(scenario.gateMessage ?? "quality gate failed");
     },
@@ -162,7 +172,9 @@ const runImplement = async (scenario: Scenario) => {
         ? scenario.noChanges
           ? ""
           : "M src/a.ts"
-        : "abc1234",
+        : cmd.includes("diff --name-only") && scenario.changedFilesOutput
+          ? scenario.changedFilesOutput
+          : "abc1234",
   });
   const c = new Container();
   for (const [t, impl] of [
@@ -201,7 +213,14 @@ const runImplement = async (scenario: Scenario) => {
   const repo = new RepositorySlug("mamepon-developers/toheros");
   const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
     reviewers: ["alice"],
-    commands: scenario.gateFail ? { test: "run-gate-test" } : {},
+    guardrails: {
+      protectedGlobs: [".github/**", "core/entities/utility/ShellExecutor.ts"],
+    },
+    commands: scenario.useRealShellRunForGates
+      ? { lint: "gate-real:printf 'lint error: %s\\n' foo >&2 && exit 1" }
+      : scenario.gateFail
+        ? { test: "run-gate-test" }
+        : {},
   });
   const issue: IssueContextDto = {
     repository: repo,
@@ -484,5 +503,41 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
     });
     assert.equal(res.success && res.data?.outcome, "implemented");
     assert.ok(calls.includes(`sync:${KanbanStatus.InReview.getValue()}`));
+  });
+
+  it("保護パス（ShellExecutor.ts）変更時は push・PR 作成を行わず理由を明示して Wait にする (#585)", async () => {
+    const { res, calls, waitReasons } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      changedFilesOutput: "core/entities/utility/ShellExecutor.ts",
+    });
+    assert.equal(res.success, false);
+    assert.match(
+      res.message ?? "",
+      /Refusing to push changes to protected paths: core\/entities\/utility\/ShellExecutor\.ts/,
+    );
+    assert.equal(count(calls, "pushBranch"), 0);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
+    assert.match(
+      waitReasons[0] ?? "",
+      /Refusing to push changes to protected paths: core\/entities\/utility\/ShellExecutor\.ts/,
+    );
+  });
+
+  it("実 ShellExecutor の品質ゲート失敗時に出力末尾を二重表示せず PR コメントと Wait コメントへ載せる (#585)", async () => {
+    const { res, prComments, waitReasons } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      useRealShellRunForGates: true,
+    });
+    assert.equal(res.success, false);
+    const prBody = prComments[0]?.body ?? "";
+    const waitBody = waitReasons[0] ?? "";
+    assert.match(prBody, /Command failed \(exit 1\):/);
+    assert.ok(prBody.includes("lint error: foo"));
+    assert.equal(prBody.split("lint error: foo").length - 1, 1);
+    assert.ok(waitBody.includes("PR: #500"));
+    assert.ok(waitBody.includes("lint error: foo"));
+    assert.equal(waitBody.split("lint error: foo").length - 1, 1);
   });
 });

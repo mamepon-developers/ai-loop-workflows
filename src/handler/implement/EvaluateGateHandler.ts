@@ -7,7 +7,10 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
-import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
+import {
+  formatQualityGateFailure,
+  type IShellExecutor,
+} from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
@@ -73,6 +76,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       );
       this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
     } catch (ciErr) {
+      const detail = formatQualityGateFailure(ciErr);
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, false);
       if (linkedIssue) {
         await this.kanbanPresenter.syncIssueLabels({
@@ -90,10 +94,10 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         await this.issuePresenter.postComment(
           repo,
           linkedIssue.issueNumber,
-          m.gate2CiFailedWaitComment(
-            prNum.getValue(),
-            ciErr instanceof Error ? ciErr.message : String(ciErr),
-          ),
+          `${m.gate2CiFailedWaitComment(prNum.getValue())}\n\n${m.qualityGateFailureDetail(
+            detail.block,
+            detail.truncated,
+          )}`,
         );
       }
       return fail(
