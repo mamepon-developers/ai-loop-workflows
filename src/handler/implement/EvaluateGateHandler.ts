@@ -158,8 +158,8 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           oidcConfig: config.anthropic.oidc,
           cwd: ctx.cwd,
           variables: {
-            ISSUE_TITLE: linkedIssue?.title || m.noLinkedIssue,
-            ISSUE_BODY: linkedIssue?.body || "",
+            ISSUE_TITLE: linkedIssue?.title.getValue() || m.noLinkedIssue,
+            ISSUE_BODY: linkedIssue?.body.getValue() || "",
             HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
               ctx.linkedIssueComments ?? [],
               undefined,

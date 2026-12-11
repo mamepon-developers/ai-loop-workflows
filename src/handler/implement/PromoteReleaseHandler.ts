@@ -281,8 +281,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
             PR_NUMBER: prNum.getValue(),
             BASE_BRANCH: baseRef,
             ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A",
-            ISSUE_TITLE: linkedIssue?.title || pr.title,
-            ISSUE_BODY: linkedIssue?.body || "",
+            ISSUE_TITLE: linkedIssue?.title.getValue() || pr.title.getValue(),
+            ISSUE_BODY: linkedIssue?.body.getValue() || "",
             CONFLICTED_FILES_LIST: conflicted
               .map((f) => `- \`${f}\``)
               .join("\n"),

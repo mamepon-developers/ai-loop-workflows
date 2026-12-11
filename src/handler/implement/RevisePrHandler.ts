@@ -129,8 +129,8 @@ export class RevisePrHandler implements IRevisePrHandler {
         variables: {
           PR_NUMBER: prNum.getValue(),
           ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A",
-          ISSUE_TITLE: linkedIssue?.title || pr.title,
-          ISSUE_BODY: linkedIssue?.body || m.noLinkedIssueBody,
+          ISSUE_TITLE: linkedIssue?.title.getValue() || pr.title.getValue(),
+          ISSUE_BODY: linkedIssue?.body.getValue() || m.noLinkedIssueBody,
           HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
             ctx.linkedIssueComments ?? [],
             undefined,

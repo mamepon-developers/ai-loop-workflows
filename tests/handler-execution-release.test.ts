@@ -13,6 +13,7 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -21,6 +22,7 @@ import {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -214,8 +216,8 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       repository: repo,
       issueNumber: new IssueNumber(152),
       state: "open",
-      title: "Project",
-      body: "Overview",
+      title: new TextVo("Project"),
+      body: new BodyVo("Overview"),
       labels: [new LabelName("status:project")],
       status: KanbanStatus.Project,
       impact: null,
@@ -225,8 +227,8 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       repository: repo,
       issueNumber: new IssueNumber(163),
       state: "open",
-      title: "Part 3",
-      body: "- [ ] tests pass",
+      title: new TextVo("Part 3"),
+      body: new BodyVo("- [ ] tests pass"),
       labels: [
         new LabelName("AI"),
         new LabelName("impact:medium"),
@@ -271,8 +273,8 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       linkedIssueNumber: new IssueNumber(163),
       headBranch: new BranchName("feature/issue-163"),
       baseBranch: new BranchName("feature/base-issue-152"),
-      title: "feat",
-      body: "Closes #163",
+      title: new TextVo("feat"),
+      body: new BodyVo("Closes #163"),
       labels: [new LabelName("AI"), new LabelName("auto-release:eligible")],
     };
     nextJson = {

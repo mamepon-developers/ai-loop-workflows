@@ -11,6 +11,7 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
@@ -19,6 +20,7 @@ import {
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -145,8 +147,8 @@ describe("Handler Claude model and effort routing (#381)", () => {
     repository: repo,
     issueNumber: new IssueNumber(n),
     state: "open",
-    title: `Issue ${n}`,
-    body,
+    title: new TextVo(`Issue ${n}`),
+    body: new BodyVo(body),
     labels: labels.map((l) => new LabelName(l)),
     status,
     impact: RiskImpact.Low,
@@ -170,8 +172,8 @@ describe("Handler Claude model and effort routing (#381)", () => {
       linkedIssueNumber: new IssueNumber(3),
       headBranch: new BranchName("feature/issue-3"),
       baseBranch,
-      title: "feat",
-      body: "Closes #3",
+      title: new TextVo("feat"),
+      body: new BodyVo("Closes #3"),
       labels: [new LabelName("AI"), new LabelName("auto-release:eligible")],
     };
 

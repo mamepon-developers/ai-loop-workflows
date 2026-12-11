@@ -4,11 +4,13 @@ import { describe, it } from "node:test";
 import { Container } from "inversify";
 import type { IssueContextDto } from "../core/entities/dto/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
   KanbanStatus,
   LabelName,
   RepositorySlug,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { DecomposeProjectHandler } from "../src/handler/implement/DecomposeProjectHandler.ts";
@@ -83,8 +85,8 @@ const createHarness = (nextJson: unknown) => {
     repository: new RepositorySlug("mamepon-developers/toheros"),
     issueNumber: new IssueNumber(50),
     state: "open",
-    title: "Project",
-    body: "Spec",
+    title: new TextVo("Project"),
+    body: new BodyVo("Spec"),
     labels: [new LabelName("AI"), new LabelName("status:project")],
     status: KanbanStatus.Project,
     impact: null,
