@@ -17,6 +17,7 @@ import {
   resolveImplementArtifactPaths,
 } from "../core/entities/utility/index.ts";
 import {
+  AuthorAssociationVo,
   BodyVo,
   BranchName,
   ClientActorVo,
@@ -27,7 +28,9 @@ import {
   ItemStateVo,
   KanbanStatus,
   LabelName,
+  PullRequestMergeableStateVo,
   PullRequestNumber,
+  PullRequestReviewStateVo,
   RepositorySlug,
   TextVo,
 } from "../core/entities/vo/index.ts";
@@ -717,7 +720,9 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
           baseBranch: new BranchName("develop"),
           labels: [new LabelName("AI"), new LabelName("auto-release:eligible")],
           mergeable: new FlagVo(!opts.rebaseFails),
-          mergeableState: new TextVo(opts.rebaseFails ? "dirty" : "clean"),
+          mergeableState: opts.rebaseFails
+            ? PullRequestMergeableStateVo.Dirty
+            : PullRequestMergeableStateVo.Clean,
         };
       },
       listReviews: async () => {
@@ -725,11 +730,11 @@ describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", (
         return [
           {
             id: new CountVo(99),
-            state: new TextVo("CHANGES_REQUESTED"),
+            state: PullRequestReviewStateVo.ChangesRequested,
             body: new BodyVo("Please refine variable name"),
             submittedAt: null,
             htmlUrl: null,
-            authorAssociation: new TextVo("OWNER"),
+            authorAssociation: AuthorAssociationVo.Owner,
             user: ClientActorVo.fromPlain({ login: "alice", type: "User" }),
           },
         ];

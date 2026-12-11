@@ -33,7 +33,7 @@ function buildHarness(opts?: {
     initialLabels = opts?.initialLabels ?? ["AI", "status:project"],
     actor = vo.ClientActorVo.fromPlain({ login: "mamepone" });
   const stalePayload: ClientEventPayloadDto = {
-    action: new vo.TextVo("labeled"),
+    action: vo.EventActionVo.Labeled,
     label: new vo.LabelName(triggerLabel),
     sender: null,
     issue: {
@@ -46,7 +46,7 @@ function buildHarness(opts?: {
       isPullRequest: new vo.FlagVo(false),
       hasParent: new vo.FlagVo(false),
       subIssueCount: new vo.CountVo(0),
-      authorAssociation: new vo.TextVo("MEMBER"),
+      authorAssociation: vo.AuthorAssociationVo.Member,
       user: actor,
       labels: initialLabels.map((l) => new vo.LabelName(l)),
     },
@@ -85,7 +85,7 @@ function buildHarness(opts?: {
       isPullRequest: new vo.FlagVo(false),
       hasParent: new vo.FlagVo(false),
       subIssueCount: new vo.CountVo(live.subIssues.length),
-      authorAssociation: new vo.TextVo("MEMBER"),
+      authorAssociation: vo.AuthorAssociationVo.Member,
       user: actor,
     }),
     getHierarchy: async () => ({

@@ -8,6 +8,7 @@ import {
   CLAUDE_TOOLS_JUDGE,
   CLAUDE_TOOLS_NONE,
   getMessages,
+  QUALITY_GATE_DETAIL_MAX_CHARS,
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
@@ -53,8 +54,6 @@ type AcceptanceJson = {
   summary?: string;
 };
 type SummaryJson = { summary?: string; replies?: unknown };
-
-const QUALITY_GATE_DETAIL_MAX_CHARS = 3000;
 
 /** 品質ゲート失敗の内容を末尾優先で切り詰め、コードフェンスを壊さないブロックに整形する。 */
 const formatQualityGateFailure = (

@@ -17,16 +17,20 @@ import {
   type IGitHubHttpClient,
 } from "../../../core/entities/utility/index.ts";
 import {
+  AuthorAssociationVo,
   BodyVo,
   BranchCreateResultVo,
   BranchName,
   ClientActorVo,
+  CollaboratorPermissionVo,
   CountVo,
   FlagVo,
   ItemStateVo,
   LabelName,
   type Nullable,
+  PullRequestMergeableStateVo,
   PullRequestNumber,
+  PullRequestReviewStateVo,
   type RepositorySlug,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
@@ -161,10 +165,9 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
         raw.mergeable === null || raw.mergeable === undefined
           ? null
           : new FlagVo(Boolean(raw.mergeable)),
-      mergeableState:
-        raw.mergeable_state === null || raw.mergeable_state === undefined
-          ? null
-          : new TextVo(String(raw.mergeable_state)),
+      mergeableState: PullRequestMergeableStateVo.fromNullable(
+        raw.mergeable_state,
+      ),
     };
   }
 
@@ -187,11 +190,13 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
     );
     return (Array.isArray(rows) ? rows : []).map((raw) => ({
       id: toNonNegCount(raw.id),
-      state: toNullableText(raw.state),
+      state: PullRequestReviewStateVo.fromNullable(raw.state),
       body: toNullableBody(raw.body),
       submittedAt: toNullableText(raw.submitted_at),
       htmlUrl: toNullableText(raw.html_url),
-      authorAssociation: toNullableText(raw.author_association),
+      authorAssociation: AuthorAssociationVo.fromNullable(
+        raw.author_association,
+      ),
       user: ClientActorVo.fromPlain(raw.user),
     }));
   }
@@ -225,7 +230,9 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
       originalLine: toNullableCount(raw.original_line),
       diffHunk: toNullableText(raw.diff_hunk),
       body: new BodyVo(String(raw.body ?? "")),
-      authorAssociation: toNullableText(raw.author_association),
+      authorAssociation: AuthorAssociationVo.fromNullable(
+        raw.author_association,
+      ),
       user: ClientActorVo.fromPlain(raw.user),
     }));
   }
@@ -253,10 +260,9 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
         : {}),
       ...(raw.author_association !== undefined
         ? {
-            authorAssociation:
-              raw.author_association === null
-                ? null
-                : new TextVo(String(raw.author_association)),
+            authorAssociation: AuthorAssociationVo.fromNullable(
+              raw.author_association,
+            ),
           }
         : {}),
       ...(raw.user !== undefined
@@ -465,14 +471,14 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
   async getCollaboratorPermission(
     repository: RepositorySlug,
     login: string,
-  ): Promise<string> {
+  ): Promise<CollaboratorPermissionVo> {
     try {
       const r = await this.http.rest<{ permission?: string }>(
         `/repos/${repository.getValue()}/collaborators/${encodeURIComponent(login)}/permission`,
       );
-      return String(r?.permission ?? "none").toLowerCase();
+      return CollaboratorPermissionVo.from(r?.permission ?? "none");
     } catch {
-      return "none";
+      return CollaboratorPermissionVo.None;
     }
   }
 

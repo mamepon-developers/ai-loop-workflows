@@ -11,8 +11,11 @@ import {
   LABEL_PREFIX_STATUS,
   LABEL_STATUS_BACKLOG,
   LABEL_STATUS_RELEASE,
+  LOCKFILES,
   RECENT_ISSUES_DISCOVERY_LIMIT,
   RELEASE_ISSUES_QUERY_LIMIT,
+  TRUSTED_COLLABORATOR_PERMISSIONS,
+  UNTRUSTED_ISSUE_PLACEHOLDER,
 } from "../../../core/entities/constants/index.ts";
 import {
   type AiLoopConfigDto,
@@ -43,6 +46,7 @@ import {
   BranchName,
   CommitSha,
   CountVo,
+  EventActionVo,
   IssueNumber,
   IssueStateFilterVo,
   ItemStateVo,
@@ -107,19 +111,11 @@ import type {
   RevisePrThinkStageInputDto,
 } from "../interfaces/IWorkflowContextLoader.ts";
 
-const LOCKFILES = [
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-] as const;
 const TRACKED_PREFIXES = [
   LABEL_PREFIX_STATUS,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
 ] as const;
-/** 未信頼の作成者の Issue 本文・タイトルの代わりにプロンプトへ渡す固定文言。 */
-export const UNTRUSTED_ISSUE_PLACEHOLDER = "(未信頼の作成者のため本文を除外)";
 const toState = (s?: string | ItemStateVo): ClientItemStateDto =>
   ItemStateVo.from(s);
 const toPlainAuthor = (raw: ClientIssueDto) => ({
@@ -181,13 +177,6 @@ const needsEventsForDisambiguation = (
       !(trig.startsWith(p) && lowers.includes(trig)),
   );
 };
-
-/** Gate 3 のラベル付与者として許可するリポジトリ権限（OWNER / MEMBER / COLLABORATOR 相当の書き込み権限）。 */
-const TRUSTED_COLLABORATOR_PERMISSIONS: readonly string[] = [
-  "admin",
-  "maintain",
-  "write",
-];
 
 @injectable()
 export class WorkflowContextLoader implements IWorkflowContextLoader {
@@ -483,10 +472,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   rejectUntrustedReviewTrigger(): string | null {
     const review = this.readEventPayload()?.review;
     if (!review) return null;
-    const assoc = review.authorAssociation?.getValue() ?? null;
-    if (this.kanbanLogic.isTrustedAuthorAssociation(assoc)) return null;
+    if (review.authorAssociation?.isTrusted()) return null;
     const login = review.user?.login?.getValue() ?? "unknown";
-    return `Ignored review by untrusted author "${login}" (author_association=${assoc ?? "none"}).`;
+    return `Ignored review by untrusted author "${login}" (author_association=${review.authorAssociation?.getValue() ?? "none"}).`;
   }
   private async fetchHierarchy(
     repo: RepositorySlug,
@@ -1726,7 +1714,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
    */
   async rejectUntrustedLabelTrigger(): Promise<string | null> {
     const ev = this.readEventPayload();
-    if (ev?.action?.getValue() !== "labeled" || !ev.label)
+    if (!ev?.action?.equals(EventActionVo.Labeled) || !ev.label)
       return "Ignored: not a `labeled` event.";
     const labelName = ev.label.getValue();
     if (labelName !== LABEL_AUTO_RELEASE_ELIGIBLE)
@@ -1739,9 +1727,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       this.repo(),
       login,
     );
-    return TRUSTED_COLLABORATOR_PERMISSIONS.includes(permission)
+    return permission.isTrusted(TRUSTED_COLLABORATOR_PERMISSIONS)
       ? null
-      : `Ignored label by untrusted user "${login}" (permission=${permission}).`;
+      : `Ignored label by untrusted user "${login}" (permission=${permission.getValue()}).`;
   }
   async loadAutoMergeGate3Context(): Promise<AutoMergeGate3ContextDto> {
     const repo = this.repo(),

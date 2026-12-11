@@ -1,5 +1,8 @@
 import { injectable } from "inversify";
-import { CLAUDE_CLI_CACHE_DIR_SUFFIX } from "../../../core/entities/constants/index.ts";
+import {
+  CLAUDE_CLI_CACHE_DIR_SUFFIX,
+  PACKAGE_MANAGER_LOCKFILES,
+} from "../../../core/entities/constants/index.ts";
 import type {
   CachePlanInputDto,
   ClaudeCliInstallPlanDto,
@@ -8,15 +11,6 @@ import type {
   PackageManagerCacheName,
   StorePathsOptionsDto,
 } from "../interfaces/ICacheLogic.ts";
-
-const LOCKFILES: ReadonlyArray<{
-  readonly manager: PackageManagerCacheName;
-  readonly lockfile: string;
-}> = [
-  { manager: "pnpm", lockfile: "pnpm-lock.yaml" },
-  { manager: "yarn", lockfile: "yarn.lock" },
-  { manager: "npm", lockfile: "package-lock.json" },
-];
 
 @injectable()
 export class CacheLogic implements ICacheLogic {
@@ -29,7 +23,7 @@ export class CacheLogic implements ICacheLogic {
       .trim()
       .toLowerCase()
       .split("@")[0];
-    const sorted = [...LOCKFILES].sort(
+    const sorted = [...PACKAGE_MANAGER_LOCKFILES].sort(
       (a, b) =>
         Number(b.manager === preferred) - Number(a.manager === preferred),
     );
