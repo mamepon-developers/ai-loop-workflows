@@ -2,10 +2,11 @@ import type {
   AiLoopConfigDto,
   ClientItemStateDto,
   IssueContextDto,
+  PatchArtifactDto,
   PullRequestContextDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { BranchName } from "../../../core/entities/vo/index.ts";
+import type { BranchName, CommitSha } from "../../../core/entities/vo/index.ts";
 import type { AdvanceParentProjectContextDto } from "./IAdvanceParentProjectHandler.ts";
 export type PromoteReleaseContextDto = {
   readonly pullRequest: PullRequestContextDto;
@@ -29,7 +30,35 @@ export type PromoteReleaseResultDto = {
   readonly explicitlyClosedIssue: boolean;
   readonly advancedParent: boolean;
 };
+/** prepare の結果。`result` は prepare 内で確定した終端結果（skipped / escalated_wait / merged）。 */
+export type PromoteReleasePrepareDto = {
+  readonly outcome: "skipped" | "escalated_wait" | "merged" | "ready";
+  readonly directMergeError: string;
+  readonly rebaseClean: boolean;
+  readonly conflictedFiles: readonly string[];
+  /** `origin/<base>` の SHA（競合解消パッチの基準）。 */
+  readonly baseSha: CommitSha | null;
+  /** prepare 時点の PR ヘッド SHA（push の expectedRemote）。 */
+  readonly expectedRemote: CommitSha | null;
+  readonly result: PromoteReleaseResultDto | null;
+  readonly contextJson: string;
+};
 export interface IPromoteReleaseHandler {
+  /** 昇格判定・直接マージ・rebase 試行と競合判定。競合時は作業ツリーを競合状態のまま残す。 */
+  prepare(
+    context: PromoteReleaseContextDto,
+  ): Promise<LogicResult<PromoteReleasePrepareDto>>;
+  /** 競合解消のみ（Claude）。push / rebase 完了 / GitHub 書き込みは行わない。競合なしなら null。 */
+  think(
+    context: PromoteReleaseContextDto,
+    prepared: PromoteReleasePrepareDto,
+  ): Promise<LogicResult<PatchArtifactDto | null>>;
+  /** 検証後に rebase / commit / push / merge。検証 fail 時は merge・push しない。 */
+  apply(
+    context: PromoteReleaseContextDto,
+    prepared: PromoteReleasePrepareDto,
+    patch: PatchArtifactDto | null,
+  ): Promise<LogicResult<PromoteReleaseResultDto>>;
   handle(
     context: PromoteReleaseContextDto,
   ): Promise<LogicResult<PromoteReleaseResultDto>>;

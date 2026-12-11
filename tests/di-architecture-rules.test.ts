@@ -521,7 +521,7 @@ describe("Think / Apply コンテナ分離（Think で push できないこと�
     const allowed = [
       /^src\/workspace\//,
       /^src\/di\.config\.ts$/,
-      /^src\/handler\/implement\/(Implement|ImplementApply|RevisePr)Handler\.ts$/,
+      /^src\/handler\/implement\/(Implement|ImplementApply|RevisePr|PromoteRelease)Handler\.ts$/,
       /^src\/stages\/apply-[^/]+\.ts$/,
     ];
     const offenders = collectTsFiles(join(root, "src"))

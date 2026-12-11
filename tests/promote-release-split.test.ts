@@ -1,0 +1,222 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
+import { BranchName, CommitSha } from "../core/entities/vo/index.ts";
+import { PromoteReleaseHandler } from "../src/handler/implement/PromoteReleaseHandler.ts";
+import type { PromoteReleasePrepareDto } from "../src/handler/interfaces/IPromoteReleaseHandler.ts";
+
+const dataOf = <T>(r: { success: boolean; data?: T }) => r.data;
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const patch: PatchArtifactDto = {
+  baseSha: CommitSha.of(B),
+  patch: "diff",
+  changedFiles: ["src/a.ts"],
+  modeChanges: [],
+};
+const prepared = (over: Partial<PromoteReleasePrepareDto> = {}) =>
+  ({
+    outcome: "ready",
+    directMergeError: "",
+    rebaseClean: false,
+    conflictedFiles: ["src/a.ts"],
+    baseSha: CommitSha.of(B),
+    expectedRemote: CommitSha.of(A),
+    result: null,
+    contextJson: "{}",
+    ...over,
+  }) as PromoteReleasePrepareDto;
+
+function build(
+  opts: {
+    rebaseFails?: boolean;
+    markers?: boolean;
+    gatesFail?: boolean;
+    allow?: boolean;
+  } = {},
+) {
+  const calls: string[] = [];
+  const waits: string[] = [];
+  const shell = {
+    run: (cmd: string) => {
+      calls.push(`run:${cmd}`);
+      if (opts.rebaseFails && cmd.startsWith("git rebase 'origin"))
+        throw new Error("conflict");
+    },
+    capture: () => B,
+    setupPackageManager: () => {},
+    runQualityGates: () => {
+      calls.push("gates");
+      if (opts.gatesFail) throw new Error("gate failed");
+    },
+  };
+  const workspace = {
+    checkoutBranch: () => calls.push("checkout"),
+    headSha: () => CommitSha.of(A),
+    conflictedFiles: () => ["src/a.ts"],
+    exportPatch: () => {
+      calls.push("exportPatch");
+      return patch;
+    },
+    numstatAgainst: () => "",
+    diffAgainst: () => "",
+  };
+  const publisher = {
+    applyVerified: () => {
+      calls.push("applyVerified");
+      return CommitSha.of("c".repeat(40));
+    },
+    push: (_b: unknown, remote: CommitSha | null) =>
+      calls.push(`push:${remote?.getValue()}`),
+    rebaseOnto: () => {
+      calls.push("rebaseOnto");
+      return { rebased: true };
+    },
+  };
+  const h = new PromoteReleaseHandler(
+    { buildPromptRepoConfigJson: () => "{}" } as never,
+    {
+      evaluateReleasePromotion: () => ({ shouldPromote: true }),
+      evaluateMergeConflictAction: () => ({ action: "rebase" }),
+      canAttemptAiConflictResolution: () =>
+        opts.allow === false
+          ? { allowed: false, reason: "no" }
+          : { allowed: true },
+      hasUnresolvedConflictMarkers: () => Boolean(opts.markers),
+      shouldExplicitlyCloseLinkedIssueAfterMerge: () => false,
+    } as never,
+    {
+      evaluate: () => ({ passed: true, violations: [] }),
+    } as never,
+    { hasConfiguredAuth: () => true } as never,
+    {
+      runAgent: async () => {
+        calls.push("runAgent");
+      },
+    } as never,
+    {
+      postWaitComment: async (_r: unknown, _n: unknown, reason: string) => {
+        waits.push(reason);
+      },
+      postComment: async () => {},
+      closeIssue: async () => {},
+    } as never,
+    {
+      setAutoReleaseGateLabel: async () => {},
+      squashMerge: async () => {
+        calls.push("squashMerge");
+      },
+    } as never,
+    { syncIssueLabels: async () => {} } as never,
+    {
+      handle: async () => ({ success: true, data: { action: "none" } }),
+    } as never,
+    shell as never,
+    workspace as never,
+    publisher as never,
+  );
+  return { h, calls, waits };
+}
+
+const ctx = {
+  pullRequest: {
+    repository: { getValue: () => "o/r" },
+    pullRequestNumber: { getValue: () => 5 },
+    headBranch: new BranchName("feature/issue-1"),
+    baseBranch: new BranchName("main"),
+    labels: [],
+    title: "t",
+  },
+  prState: "open",
+  linkedIssue: {
+    issueNumber: { getValue: () => 1 },
+    labels: [],
+    title: "",
+    body: "",
+    state: "open",
+  },
+  config: {
+    locale: "ja",
+    aiLabel: "AI",
+    guardrails: { protectedGlobs: [], autoRebaseOnConflict: true },
+    commands: {},
+    anthropic: { oidc: {} },
+    language: "Japanese",
+  },
+  defaultBranch: new BranchName("main"),
+  mergeable: false,
+  readWorkspaceFile: () => "",
+} as never;
+
+describe("PromoteReleaseHandler prepare / think / apply", () => {
+  it("prepare は競合を検出し ready で返す（push / merge はしない）", async () => {
+    const { h, calls } = build({ rebaseFails: true });
+    const res = await h.prepare(ctx);
+    assert.equal(dataOf(res)?.outcome, "ready");
+    assert.equal(dataOf(res)?.rebaseClean, false);
+    assert.deepEqual(dataOf(res)?.conflictedFiles, ["src/a.ts"]);
+    assert.ok(!calls.some((c) => c.startsWith("push") || c === "squashMerge"));
+  });
+  it("think は push / rebase 完了 / merge を行わずパッチを返す", async () => {
+    const { h, calls } = build();
+    const res = await h.think(ctx, prepared());
+    assert.equal(res.success, true);
+    assert.equal(dataOf(res), patch);
+    assert.ok(calls.includes("runAgent"));
+    assert.ok(
+      !calls.some(
+        (c) =>
+          c.startsWith("push") ||
+          c === "squashMerge" ||
+          c === "rebaseOnto" ||
+          c.includes("rebase --continue"),
+      ),
+    );
+  });
+  it("think は競合なしなら Claude を呼ばず null を返す", async () => {
+    const { h, calls } = build();
+    const res = await h.think(ctx, prepared({ rebaseClean: true }));
+    assert.equal(dataOf(res), null);
+    assert.ok(!calls.includes("runAgent"));
+  });
+  it("think は競合マーカー残存で fail し push しない", async () => {
+    const { h, calls, waits } = build({ markers: true });
+    const res = await h.think(ctx, prepared());
+    assert.equal(res.success, false);
+    assert.equal(waits.length, 1);
+    assert.ok(!calls.includes("exportPatch"));
+  });
+  it("apply は expectedRemote 付きで push して merge する", async () => {
+    const { h, calls } = build();
+    const res = await h.apply(ctx, prepared(), patch);
+    assert.equal(dataOf(res)?.outcome, "merged");
+    assert.equal(dataOf(res)?.rebased, true);
+    assert.ok(calls.includes(`push:${A}`));
+    assert.ok(calls.includes("squashMerge"));
+  });
+  it("apply は品質ゲート fail 時に push / merge を行わない", async () => {
+    const { h, calls, waits } = build({ gatesFail: true });
+    const res = await h.apply(ctx, prepared(), patch);
+    assert.equal(res.success, false);
+    assert.equal(waits.length, 1);
+    assert.ok(!calls.some((c) => c.startsWith("push") || c === "squashMerge"));
+  });
+  it("apply は競合解消パッチ欠落時に push / merge を行わない", async () => {
+    const { h, calls } = build();
+    const res = await h.apply(ctx, prepared(), null);
+    assert.equal(res.success, false);
+    assert.ok(!calls.some((c) => c.startsWith("push") || c === "squashMerge"));
+  });
+  it("handle（互換パス）は競合解消後に merged を返す", async () => {
+    const { h } = build({ rebaseFails: true });
+    const res = await h.handle(ctx);
+    assert.equal(dataOf(res)?.outcome, "merged");
+    assert.equal(dataOf(res)?.rebased, true);
+  });
+  it("handle（互換パス）は AI 解消不可なら escalated_wait を返す", async () => {
+    const { h } = build({ rebaseFails: true, allow: false });
+    const res = await h.handle(ctx);
+    assert.equal(dataOf(res)?.outcome, "escalated_wait");
+  });
+});
