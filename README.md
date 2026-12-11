@@ -1248,21 +1248,6 @@ gh secret list   --repo "$TARGET_REPO"
 - **`develop` への直接マージ禁止**: 統合ブランチは tag ブランチ経由でのみ `develop` に取り込みます。
 - **リリース PR は人間が判断**: tag ブランチ → `develop` のリリース PR は人間がレビューしてマージします。
 
-```mermaid
-flowchart BT
-    child["feature/issue-&lt;子&gt;<br/>(branches.childIssue)"]
-    base["feature/base-issue-&lt;親&gt;<br/>(branches.projectBase)"]
-    tag["feature/tag-&lt;x.y.z&gt;<br/>(branches.tag)"]
-    develop["develop"]
-
-    child -->|"子 Issue PR（AI 実装）"| base
-    base -->|"統合 PR（tag ブランチ経由のみ）"| tag
-    tag -->|"リリース PR（人間がレビューしてマージ）"| develop
-    base -. "直接マージ禁止" .-x develop
-
-    label["version:major / minor / patch<br/>最大区分で次バージョンを算出"] -.->|"再利用 / 繰り上げ"| tag
-```
-
 #### 使えるプレースホルダー
 
 | プレースホルダー | 内容 | 使える場所 |
