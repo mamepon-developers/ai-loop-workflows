@@ -788,6 +788,14 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 
 **Actions アクセス許可**: private なエンジン fork 側で **Settings → Actions → General → Access** を開き、「Accessible from repositories in the organization（または user）」を選んで導入先リポジトリからの reusable workflow 呼び出しを許可してください。
 
+**エンジン取得の認証（(b)(c) で private なエンジン fork を使う場合）**: reusable workflow は、エンジン fork を checkout するための認証を次の順に試します。
+
+1. **GitHub App のトークン**: App を **導入先とエンジン fork の両方** にインストールしてください。エンジン fork に必要な権限は **Contents: Read** です（導入先には通常の運用で必要な権限を付与します）。
+2. **匿名**: App で取得できない場合は匿名で取得を試みます（public なエンジンのみ成功します）。
+3. **`PROJECT_PAT`**: 上記で取得できない場合のフォールバックです。
+
+導入先とエンジン fork の **owner が異なる** 場合、App は単一 owner にしかインストールできず取得できないため、エンジン fork を読める **`PROJECT_PAT`**（対象はエンジン fork を含む最小権限の Fine-grained PAT）が必要になります。
+
 ### Step 2. プロダクト用の設定（3ファイル）
 
 - **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: **`orchestratorRepo`（エンジンのリポジトリ。テンプレートは仮値 `<orchestrator-owner>/toheros` なので、公開エンジンを使う場合は `mamepon-developers/toheros`、private fork の場合は fork の `owner/repo` に必ず書き換えてください。仮値のままだと各ワークフローの `resolve-config` ジョブが失敗します。キー自体を省略した場合は `mamepon-developers/toheros` が使われます）**、`board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
@@ -991,7 +999,7 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイも実行したい場合 |
 | `DEPLOY_SSH_KNOWN_HOSTS` | 任意（SSH デプロイ時は推奨） | デプロイ先のホスト鍵（`ssh-keyscan -H <host>` の出力などを確認したもの）。設定するとホスト鍵を厳密に検証します（未設定時は初回接続を信頼する `accept-new` になり、警告が出ます） |
-| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
+| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です（private なエンジン fork の取得にも使う場合は、対象にエンジン fork を含め Contents: Read を付与します。エンジン取得では App → 匿名 → `PROJECT_PAT` の順に試すため、導入先とエンジンの owner が異なる場合に必要になります）。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
 | `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要） |
 
 <details>
