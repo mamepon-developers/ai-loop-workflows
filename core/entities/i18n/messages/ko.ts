@@ -95,8 +95,8 @@ export const koMessages: MessageCatalog = {
   specBlankIssueDecisionComment: (h, r, imp, sev): string =>
     `⚠️ **사람의 판단 필요 (Status: \`Backlog\`)**: 제목만 있는 Issue 본문은 변경하지 않고 Status를 **\`Backlog\`**로 유지했으며 \`${h}\` 라벨을 부착했습니다.\n\n**질문**: ${r}\n\n- 초기 Impact: **${imp}** / 초기 Severity: **${sev}**`,
   specBannerDefaultReason: "사양을 확정하려면 설계 판단이 필요합니다.",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **사람의 판단 필요 (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string =>
+    `> ⚠️ **사람의 확인을 권장합니다**: ${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **작성자 메모**: ${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` 및 \`${t}\`가 오류 없이 통과한다.`,

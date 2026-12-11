@@ -99,8 +99,8 @@ export const esMessages: MessageCatalog = {
     `⚠️ **Se requiere decisión humana (Status: \`Backlog\`)**: Se mantuvo sin cambios el cuerpo del Issue que solo tiene título, se dejó el Status en **\`Backlog\`** y se asignó la etiqueta \`${h}\`.\n\n**Preguntas**: ${r}\n\n- Impact inicial: **${imp}** / Severity inicial: **${sev}**`,
   specBannerDefaultReason:
     "Se necesitan decisiones de diseño para finalizar la especificación.",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **Se requiere decisión humana (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string =>
+    `> ⚠️ **Se recomienda una revisión humana**: ${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **Notas del autor**: ${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` y \`${t}\` pasan sin errores.`,
