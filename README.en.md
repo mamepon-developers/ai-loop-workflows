@@ -421,6 +421,18 @@ An **opt-in** mechanism that automatically squash-merges a PR that passed Check 
 > [!WARNING]
 > The AI agent runs on a GitHub-hosted runner as the same OS user as the engine itself. The measures above therefore cannot fully isolate secrets on their own (paths such as reading the parent process's `/proc/<pid>/environ` remain). For Public repositories, also set up branch protection on `develop` (require approval from someone with write access, and do not let the App bypass it) and do not grant the GitHub App the `workflows` permission.
 
+### Security assumptions of the 3-job configuration (Think / Apply / Publish)
+
+In a configuration that splits AI execution into three jobs — "Think (inference only)", "Apply (verify and apply)", and "Publish (push)" — observe the following assumptions.
+
+- **OIDC propagation risk and countermeasures**: If you grant `id-token: write` to Think, code executed by the AI could obtain an OIDC token, which might spill over to other clouds (AWS / GCP / Azure, etc.) that trust the same Subject. Address this with (a) or (b) below.
+  - (a) **Exclude it in each cloud's trust policy (the approach adopted by the standard workflows)**: In each cloud's OIDC trust policy, use `job_workflow_ref` as a condition and exclude tokens issued from toheros's Reusable Workflows (`mamepon-developers/toheros/.github/workflows/*`) from the trusted set (or do not include them in the allowlist). The standard `reusable-implementer.yml`, `reusable-revise-pr.yml`, and `reusable-approve-release.yml` (and each starter caller workflow) are unified on this **(a) OIDC-only approach**: the Think job has only `permissions: { contents: read, id-token: write }` and receives no `secrets` at all, including `GH_APP_PRIVATE_KEY`, `PROJECT_PAT`, and `ANTHROPIC_API_KEY` (the `prepare` / `apply` jobs have only `permissions: { contents: read }` and are not granted `id-token`).
+  - (b) **Use the Anthropic API key approach for Think only**: If you do not use OIDC, for example in your own fork, use `ANTHROPIC_API_KEY` for Think and set a spending limit on the Anthropic Workspace to limit the damage in case of a leak. In this case Think does not need `id-token: write`.
+- **Cache**: Think only **restores** the cache and never saves it (so that the AI execution environment cannot poison the cache). Only trusted jobs perform the save.
+- **Artifact**: Apply **fetches Think's output by specifying the artifact name** and applies it only after verifying its contents (diff, protected areas, size limits, etc.). It does not do bulk downloads without a name or apply unverified content.
+- **Cost**: Because the work is split into three jobs, runners start three times, increasing run time (billed by the minute) and setup overhead.
+- **Runner assumption**: **GitHub-hosted ephemeral runners** are assumed. Because files, credentials, and caches can persist between jobs on self-hosted runners, if you use them, isolate each job on a disposable (ephemeral) runner and do not share runners between AI execution jobs and trusted jobs.
+
 ---
 
 ## 4. Workflow Classification and Responsibilities
