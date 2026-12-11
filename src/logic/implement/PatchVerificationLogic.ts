@@ -120,7 +120,10 @@ export class PatchVerificationLogic implements IPatchVerificationLogic {
       totalLines += b.lines;
       for (const p of b.paths) paths.add(p);
     }
-    if (artifact.modeChanges.length > 0)
+    const isRegularAddOrDelete = (m: { oldMode: string; newMode: string }) =>
+      (m.oldMode === "000000" && m.newMode === "100644") ||
+      (m.oldMode === "100644" && m.newMode === "000000");
+    if (artifact.modeChanges.some((m) => !isRegularAddOrDelete(m)))
       violations.push("File mode changes are not allowed.");
 
     const globs = Array.isArray(guardrails.protectedGlobs)

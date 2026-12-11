@@ -1,4 +1,4 @@
-import { inject, injectable } from "inversify";
+import { inject, injectable, optional } from "inversify";
 import {
   ErrorCode,
   fail,
@@ -15,6 +15,8 @@ import type { IResolveCacheHandler } from "../../handler/interfaces/IResolveCach
 import type { IRevisePrHandler } from "../../handler/interfaces/IRevisePrHandler.ts";
 import type { ISyncKanbanHandler } from "../../handler/interfaces/ISyncKanbanHandler.ts";
 import type { IWriteSpecHandler } from "../../handler/interfaces/IWriteSpecHandler.ts";
+import type { IActionOutputPresenter } from "../../presenter/interfaces/IActionOutputPresenter.ts";
+import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
 import type { IWorkflowContextLoader } from "../interfaces/IWorkflowContextLoader.ts";
 import type {
   IWorkflowRouter,
@@ -44,6 +46,12 @@ export class WorkflowRouter implements IWorkflowRouter {
     private readonly promoteRelease: IPromoteReleaseHandler,
     @inject(DI_TYPES.DeployAndDiscoverHandler)
     private readonly deployAndDiscover: IDeployAndDiscoverHandler,
+    @inject(DI_TYPES.ActionOutputPresenter)
+    @optional()
+    private readonly actionOutputs?: IActionOutputPresenter,
+    @inject(DI_TYPES.GitWorkspace)
+    @optional()
+    private readonly git?: IGitWorkspace,
   ) {}
   /** 外部ユーザーのレビューで起動された場合は何もせず正常終了する（多層防御: ワークフローの if: 条件と併用）。 */
   private skipUntrusted(
@@ -71,6 +79,45 @@ export class WorkflowRouter implements IWorkflowRouter {
         return this.writeSpec.handle(await this.loader.loadWriteSpecContext());
       case "implement":
         return this.implement.handle(await this.loader.loadImplementContext());
+      case "implement-prepare": {
+        const res = await this.implement.prepare(
+          await this.loader.loadImplementContext(),
+        );
+        if (res.success && res.data?.outcome) {
+          this.actionOutputs?.writeOutputs({ outcome: res.data.outcome });
+        }
+        return res;
+      }
+      case "implement-think": {
+        const { context, prepared } =
+          await this.loader.loadImplementThinkInput();
+        if (prepared.baseSha?.isValid() && this.git?.checkoutCommit) {
+          this.git.checkoutCommit(
+            prepared.baseSha,
+            prepared.workingBranch?.getValue() ?? null,
+            { cwd: context.cwd },
+          );
+        }
+        return this.implement.think(context, prepared);
+      }
+      case "implement-apply": {
+        const input = await this.loader.loadImplementApplyInput();
+        if (!input.thought) {
+          const reason = input.thinkFailedReason ?? "Think stage failed.";
+          if (this.implement.failThink)
+            return this.implement.failThink(
+              input.context,
+              input.prepared,
+              reason,
+            );
+          return fail(ErrorCode.ExternalServiceError, reason);
+        }
+        return this.implement.apply(
+          input.context,
+          input.prepared,
+          input.thought,
+        );
+      }
       case "evaluate-gate":
         return this.evaluateGate.handle(
           await this.loader.loadEvaluateGateContext(),

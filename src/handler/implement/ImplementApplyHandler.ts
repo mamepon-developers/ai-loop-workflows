@@ -108,12 +108,19 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         baseBranch = prepared.baseBranch,
         baseVal = baseBranch.getValue(),
         resume = prepared.resume;
-      this.git.checkoutBranch(
-        baseVal,
-        workingBranch.getValue(),
-        resume ? "work" : "base",
-        { cwd: ctx.cwd },
-      );
+      if (!resume && this.git.checkoutCommit) {
+        this.git.fetchBase(baseVal, { cwd: ctx.cwd });
+        this.git.checkoutCommit(prepared.baseSha, workingBranch.getValue(), {
+          cwd: ctx.cwd,
+        });
+      } else {
+        this.git.checkoutBranch(
+          baseVal,
+          workingBranch.getValue(),
+          resume ? "work" : "base",
+          { cwd: ctx.cwd },
+        );
+      }
       const commitSha = this.publisher.applyVerified(
         thought.artifact,
         thought.artifact.baseSha,
@@ -194,8 +201,14 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
-      if (thought.qualityGateErrorMessage)
-        throw new Error(thought.qualityGateErrorMessage);
+      if (
+        thought.qualityGateErrorMessage ||
+        verified.data?.thinkResult.status === "failed"
+      )
+        throw new Error(
+          thought.qualityGateErrorMessage ??
+            "Quality gates failed in Think stage.",
+        );
       const reviewers = [
         ...(resume?.targetReview.user?.login
           ? [resume.targetReview.user.login]
@@ -234,5 +247,42 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         err instanceof Error ? err.message : String(err),
       );
     }
+  }
+
+  async failThink(
+    ctx: ImplementContextDto,
+    prepared: ImplementPrepareDto,
+    reason: string,
+  ): Promise<LogicResult<ImplementResultDto>> {
+    const { issue, config } = ctx,
+      locale = config.locale,
+      m = getMessages(locale),
+      repo = issue.repository,
+      num = issue.issueNumber,
+      prNum =
+        prepared.pullRequestNumber ??
+        prepared.resume?.pullRequestNumber ??
+        null;
+    if (prNum) {
+      await this.prPresenter
+        .setAutoReleaseGateLabel(repo, prNum, false)
+        .catch(() => {});
+    }
+    await this.kanbanPresenter
+      .syncIssueLabels({
+        repository: repo,
+        issueNumber: num,
+        status: KanbanStatus.Wait,
+      })
+      .catch(() => {});
+    await this.issuePresenter
+      .postWaitComment(
+        repo,
+        num,
+        m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
+        locale,
+      )
+      .catch(() => {});
+    return fail(ErrorCode.ExternalServiceError, reason);
   }
 }

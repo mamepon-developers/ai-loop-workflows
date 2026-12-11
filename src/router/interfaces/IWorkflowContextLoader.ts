@@ -1,12 +1,28 @@
 import type { DecomposeProjectContextDto } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
 import type { DeployAndDiscoverContextDto } from "../../handler/interfaces/IDeployAndDiscoverHandler.ts";
 import type { EvaluateGateContextDto } from "../../handler/interfaces/IEvaluateGateHandler.ts";
-import type { ImplementContextDto } from "../../handler/interfaces/IImplementHandler.ts";
+import type {
+  ImplementContextDto,
+  ImplementPrepareDto,
+  ImplementThinkOutputDto,
+} from "../../handler/interfaces/IImplementHandler.ts";
 import type { PromoteReleaseContextDto } from "../../handler/interfaces/IPromoteReleaseHandler.ts";
 import type { ResolveCacheContextDto } from "../../handler/interfaces/IResolveCacheHandler.ts";
 import type { RevisePrContextDto } from "../../handler/interfaces/IRevisePrHandler.ts";
 import type { SyncKanbanContextDto } from "../../handler/interfaces/ISyncKanbanHandler.ts";
 import type { WriteSpecContextDto } from "../../handler/interfaces/IWriteSpecHandler.ts";
+
+export type ImplementThinkStageInputDto = {
+  readonly context: ImplementContextDto;
+  readonly prepared: ImplementPrepareDto;
+};
+
+export type ImplementApplyStageInputDto = {
+  readonly context: ImplementContextDto;
+  readonly prepared: ImplementPrepareDto;
+  readonly thought: ImplementThinkOutputDto | null;
+  readonly thinkFailedReason?: string | null;
+};
 
 export interface IWorkflowContextLoader {
   loadSyncKanbanContext(): Promise<SyncKanbanContextDto>;
@@ -14,6 +30,8 @@ export interface IWorkflowContextLoader {
   loadDecomposeProjectContext(): Promise<DecomposeProjectContextDto>;
   loadWriteSpecContext(): Promise<WriteSpecContextDto>;
   loadImplementContext(): Promise<ImplementContextDto>;
+  loadImplementThinkInput(): Promise<ImplementThinkStageInputDto>;
+  loadImplementApplyInput(): Promise<ImplementApplyStageInputDto>;
   loadEvaluateGateContext(): Promise<EvaluateGateContextDto>;
   loadRevisePrContext(): Promise<RevisePrContextDto>;
   loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto>;

@@ -95,7 +95,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     }
   });
 
-  it("dispatches all 9 workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
+  it("dispatches all workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
     const container = createContainer({}),
       dispatched: string[] = [];
     container
@@ -109,6 +109,17 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
           ({ tag: "decompose-project" }) as never,
         loadWriteSpecContext: async () => ({ tag: "write-spec" }) as never,
         loadImplementContext: async () => ({ tag: "implement" }) as never,
+        loadImplementThinkInput: async () =>
+          ({
+            context: { tag: "implement-think" },
+            prepared: { baseSha: null, workingBranch: null },
+          }) as never,
+        loadImplementApplyInput: async () =>
+          ({
+            context: { tag: "implement-apply" },
+            prepared: {},
+            thought: {},
+          }) as never,
         loadEvaluateGateContext: async () =>
           ({ tag: "evaluate-gate" }) as never,
         loadRevisePrContext: async () => ({ tag: "revise-pr" }) as never,
@@ -122,7 +133,6 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.ResolveCacheHandler,
       DI_TYPES.DecomposeProjectHandler,
       DI_TYPES.WriteSpecHandler,
-      DI_TYPES.ImplementHandler,
       DI_TYPES.EvaluateGateHandler,
       DI_TYPES.RevisePrHandler,
       DI_TYPES.PromoteReleaseHandler,
@@ -135,6 +145,24 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         },
       });
     }
+    container.rebind(DI_TYPES.ImplementHandler).toConstantValue({
+      handle: async (ctx: { tag: string }) => {
+        dispatched.push(ctx.tag);
+        return ok(ErrorCode.Success, ctx.tag);
+      },
+      prepare: async () => {
+        dispatched.push("implement-prepare");
+        return ok(ErrorCode.Success, "implement-prepare");
+      },
+      think: async () => {
+        dispatched.push("implement-think");
+        return ok(ErrorCode.Success, "implement-think");
+      },
+      apply: async () => {
+        dispatched.push("implement-apply");
+        return ok(ErrorCode.Success, "implement-apply");
+      },
+    });
     const router = container.get<IWorkflowRouter>(DI_TYPES.WorkflowRouter);
     for (const stage of WORKFLOW_STAGES) {
       const res = await router.run(stage);

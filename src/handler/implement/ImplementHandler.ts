@@ -160,7 +160,9 @@ export class ImplementHandler implements IImplementHandler {
         this.git.checkoutBranch(baseVal, workVal, "base", { cwd: ctx.cwd });
       }
       const baseSha = this.git.headSha({ cwd: ctx.cwd }),
-        expectedRemote = resume ? baseSha : null,
+        expectedRemote = resume
+          ? baseSha
+          : (this.git.remoteBranchSha?.(workVal, { cwd: ctx.cwd }) ?? null),
         currentIssueBody = ctx.reloadIssueBody
           ? await ctx.reloadIssueBody()
           : issue.body,
@@ -174,6 +176,29 @@ export class ImplementHandler implements IImplementHandler {
           baseSha: baseSha.getValue(),
           expectedRemote: expectedRemote?.getValue() ?? null,
           pullRequestNumber: resume?.pullRequestNumber.getValue() ?? null,
+          currentIssueBody,
+          resumeDiff,
+          resume: resume
+            ? {
+                pullRequestNumber: resume.pullRequestNumber.getValue(),
+                targetReview: resume.targetReview,
+                inlineComments: resume.inlineComments,
+                reviewFeedbackMarkdown: resume.reviewFeedbackMarkdown,
+                iteration: resume.iteration,
+              }
+            : null,
+          issue: {
+            state: issue.state,
+            title: issue.title,
+            body: issue.body,
+            labels: issue.labels.map((l) => l.getValue()),
+          },
+          config,
+          defaultBranch: ctx.defaultBranch.getValue(),
+          parentIssueNumber: ctx.parentIssueNumber?.getValue() ?? null,
+          issueComments: ctx.issueComments ?? [],
+          commitAuthor: ctx.commitAuthor ?? null,
+          runUrl: ctx.runUrl ?? null,
         });
       if (ctx.artifactDir) {
         mkdirSync(ctx.artifactDir, { recursive: true });
@@ -249,6 +274,19 @@ export class ImplementHandler implements IImplementHandler {
         "IImplementApplyHandler is not bound in this container.",
       );
     return this.applyDelegate.apply(ctx, prepared, thought);
+  }
+
+  async failThink(
+    ctx: ImplementContextDto,
+    prepared: ImplementPrepareDto,
+    reason: string,
+  ): Promise<LogicResult<ImplementResultDto>> {
+    if (!this.applyDelegate?.failThink)
+      return fail(
+        ErrorCode.InternalError,
+        "IImplementApplyHandler is not bound in this container.",
+      );
+    return this.applyDelegate.failThink(ctx, prepared, reason);
   }
 
   async handle(

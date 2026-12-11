@@ -94,6 +94,11 @@ export interface IImplementApplyHandler {
     prepared: ImplementPrepareDto,
     thought: ImplementThinkOutputDto,
   ): Promise<LogicResult<ImplementResultDto>>;
+  failThink?(
+    context: ImplementContextDto,
+    prepared: ImplementPrepareDto,
+    reason: string,
+  ): Promise<LogicResult<ImplementResultDto>>;
 }
 export interface IImplementHandler
   extends IImplementThinkHandler,

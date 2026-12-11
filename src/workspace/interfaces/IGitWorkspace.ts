@@ -35,6 +35,17 @@ export interface IGitWorkspace {
   conflictedFiles(options?: GitWorkspaceOptions): string[];
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean;
   headSha(options?: GitWorkspaceOptions): CommitSha;
+  /** ローカルに取得済みの `commit` を（必要に応じて `branch` として）ネットワーク通信なしでチェックアウトする。 */
+  checkoutCommit?(
+    commit: CommitSha,
+    branch?: string | null,
+    options?: GitWorkspaceOptions,
+  ): void;
+  /** `refs/remotes/origin/<branch>` がローカルに存在すればその SHA、存在しなければ `null` を返す。 */
+  remoteBranchSha?(
+    branch: string,
+    options?: GitWorkspaceOptions,
+  ): CommitSha | null;
   /** 作業ツリーの `base` からの差分（binary / full-index）をパッチ成果物として出力する。 */
   exportPatch(base: CommitSha, options?: GitWorkspaceOptions): PatchArtifactDto;
 }
