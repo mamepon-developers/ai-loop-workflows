@@ -69,25 +69,33 @@ export class GitWorkspace implements IGitWorkspace {
     });
   }
 
-  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
-    return this.shell.capture(
-      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
-      { cwd: options?.cwd },
-    );
-  }
-
-  lastCommitDiff(maxBytes: number, options?: GitWorkspaceOptions): string {
+  diffLastCommit(maxBytes: number, options?: GitWorkspaceOptions): string {
     return this.shell
       .capture("git diff HEAD~1 HEAD", { cwd: options?.cwd })
       .slice(0, maxBytes);
   }
 
-  lastCommitChangedFiles(options?: GitWorkspaceOptions): string[] {
+  changedFilesInLastCommit(options?: GitWorkspaceOptions): string[] {
     return this.shell
       .capture("git diff --name-only HEAD~1 HEAD", { cwd: options?.cwd })
       .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+  }
+
+  conflictedFiles(options?: GitWorkspaceOptions): string[] {
+    return this.shell
+      .capture("git diff --name-only --diff-filter=U", { cwd: options?.cwd })
+      .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
+  }
+
+  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
+    return this.shell.capture(
+      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
+      { cwd: options?.cwd },
+    );
   }
 
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean {

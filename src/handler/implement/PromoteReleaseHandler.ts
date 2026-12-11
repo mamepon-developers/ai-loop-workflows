@@ -25,6 +25,7 @@ import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresent
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../../repository/interfaces/IOidcAuthProvider.ts";
+import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
 import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
 import type {
   IPromoteReleaseHandler,
@@ -52,6 +53,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     @inject(DI_TYPES.AdvanceParentProjectHandler)
     private readonly advanceParentHandler: IAdvanceParentProjectHandler,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+    @inject(DI_TYPES.GitWorkspace) private readonly workspace: IGitWorkspace,
   ) {}
   private async escalateWait(
     ctx: PromoteReleaseContextDto,
@@ -207,9 +209,12 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         email: "ai-loop-bot@users.noreply.github.com",
       };
       this.shell.run(
-        `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git fetch origin ${shellQuote(baseRef)} ${shellQuote(headRef)} && git checkout -B ${shellQuote(headRef)} ${shellQuote(`origin/${headRef}`)}`,
+        `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)}`,
         { cwd: ctx.cwd },
       );
+      this.workspace.checkoutBranch(baseRef, headRef, "work", {
+        cwd: ctx.cwd,
+      });
       let rebaseClean = true;
       try {
         this.shell.run(`git rebase ${shellQuote(`origin/${baseRef}`)}`, {
@@ -219,11 +224,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         rebaseClean = false;
       }
       if (!rebaseClean) {
-        const conflicted = this.shell
-          .capture("git diff --name-only --diff-filter=U", { cwd: ctx.cwd })
-          .split("\n")
-          .map((f) => f.trim())
-          .filter(Boolean);
+        const conflicted = this.workspace.conflictedFiles({ cwd: ctx.cwd });
         const allow = this.prMergeLogic.canAttemptAiConflictResolution({
           conflictedFiles: conflicted,
           protectedGlobs: config.guardrails.protectedGlobs,
@@ -284,12 +285,12 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         );
       this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
       const gr = this.diffGuardrailLogic.evaluate({
-        numstatOutput: this.shell.capture(
-          `git diff --numstat ${shellQuote(`origin/${baseRef}...HEAD`)}`,
-          { cwd: ctx.cwd },
-        ),
-        rawDiffOutput: this.shell.capture(
-          `git diff ${shellQuote(`origin/${baseRef}...HEAD`)}`,
+        numstatOutput: this.workspace.numstatAgainst(baseRef, {
+          cwd: ctx.cwd,
+        }),
+        rawDiffOutput: this.workspace.diffAgainst(
+          baseRef,
+          Number.POSITIVE_INFINITY,
           { cwd: ctx.cwd },
         ),
         guardrails: config.guardrails,

@@ -65,8 +65,8 @@ describe("GitWorkspace", () => {
     ws.fetchBase("main");
     assert.deepEqual(runs, ["git fetch origin 'main'"]);
     assert.equal(ws.numstatAgainst("main"), "1\t2\ta.ts\n");
-    assert.equal(ws.lastCommitDiff(3), "abc");
-    assert.deepEqual(ws.lastCommitChangedFiles(), ["a.ts", "b.ts"]);
+    assert.equal(ws.diffLastCommit(3), "abc");
+    assert.deepEqual(ws.changedFilesInLastCommit(), ["a.ts", "b.ts"]);
     assert.equal(captures.length, 3);
   });
 
@@ -107,5 +107,33 @@ describe("GitWorkspace", () => {
     const ws = createContainer({}).get<IGitWorkspace>(DI_TYPES.GitWorkspace);
     assert.ok(ws instanceof GitWorkspace);
     for (const m of ["commit", "push", "rebase"]) assert.equal(m in ws, false);
+  });
+
+  it("直近コミットの diff / 変更ファイルが従来と同一のコマンドで取得される", () => {
+    const f = fake({
+      "git diff HEAD~1 HEAD": "abcdef",
+      "git diff --name-only HEAD~1 HEAD": " a.ts\n\nb.ts \n",
+    });
+    assert.equal(f.ws.diffLastCommit(3), "abc");
+    assert.deepEqual(f.ws.changedFilesInLastCommit(), ["a.ts", "b.ts"]);
+    assert.deepEqual(f.captures, [
+      "git diff HEAD~1 HEAD",
+      "git diff --name-only HEAD~1 HEAD",
+    ]);
+  });
+});
+
+describe("GitWorkspace (PromoteRelease 用)", () => {
+  it("numstatAgainst / conflictedFiles が置換前と同一のコマンドを発行する", () => {
+    const { ws, captures } = fake({
+      "git diff --numstat 'origin/main...HEAD'": "1\t2\ta.ts\n",
+      "git diff --name-only --diff-filter=U": "a.ts\n b.ts \n\n",
+    });
+    assert.equal(ws.numstatAgainst("main"), "1\t2\ta.ts\n");
+    assert.deepEqual(ws.conflictedFiles(), ["a.ts", "b.ts"]);
+    assert.deepEqual(captures, [
+      "git diff --numstat 'origin/main...HEAD'",
+      "git diff --name-only --diff-filter=U",
+    ]);
   });
 });

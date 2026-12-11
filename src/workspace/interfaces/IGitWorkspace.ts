@@ -25,12 +25,14 @@ export interface IGitWorkspace {
   changedFiles(base: string, options?: GitWorkspaceOptions): string[];
   /** `origin/<base>` のみを fetch する（チェックアウトはしない）。 */
   fetchBase(base: string, options?: GitWorkspaceOptions): void;
-  /** `origin/<base>...HEAD` の `--numstat` 出力。 */
-  numstatAgainst(base: string, options?: GitWorkspaceOptions): string;
   /** 直近コミット（`HEAD~1 HEAD`）の差分を最大 `maxBytes` 文字に切り詰めて返す。 */
-  lastCommitDiff(maxBytes: number, options?: GitWorkspaceOptions): string;
+  diffLastCommit(maxBytes: number, options?: GitWorkspaceOptions): string;
   /** 直近コミット（`HEAD~1 HEAD`）で変更されたファイルパス一覧。 */
-  lastCommitChangedFiles(options?: GitWorkspaceOptions): string[];
+  changedFilesInLastCommit(options?: GitWorkspaceOptions): string[];
+  /** `origin/<base>...HEAD` の `git diff --numstat` 出力。 */
+  numstatAgainst(base: string, options?: GitWorkspaceOptions): string;
+  /** rebase 競合中（unmerged）のファイルパス一覧。 */
+  conflictedFiles(options?: GitWorkspaceOptions): string[];
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean;
   headSha(options?: GitWorkspaceOptions): CommitSha;
   /** 作業ツリーの `base` からの差分（binary / full-index）をパッチ成果物として出力する。 */

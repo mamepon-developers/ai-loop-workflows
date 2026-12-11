@@ -198,7 +198,9 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       DI_TYPES.PullRequestPresenter,
     ).toConstantValue(mockPr);
     c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
-    c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).to(GitWorkspace);
+    c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue(
+      new GitWorkspace(mockShell),
+    );
     const repo = new RepositorySlug("mamepon-developers/toheros");
     const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
       branches: {

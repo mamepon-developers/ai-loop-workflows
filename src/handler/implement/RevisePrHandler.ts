@@ -189,7 +189,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           )
           .at(-1);
       const sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
-        changedFiles = this.git.lastCommitChangedFiles({ cwd: ctx.cwd });
+        changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd });
       const replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
         ctx.inlineComments,
         targetRev?.id ?? ctx.targetReviewId,
@@ -219,7 +219,7 @@ export class RevisePrHandler implements IRevisePrHandler {
                 body: c.body,
               })),
             ),
-            REVISION_DIFF: this.git.lastCommitDiff(35_000, {
+            REVISION_DIFF: this.git.diffLastCommit(35_000, {
               cwd: ctx.cwd,
             }),
             OUTPUT_LANGUAGE: config.language,
