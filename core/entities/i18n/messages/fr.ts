@@ -100,8 +100,8 @@ export const frMessages: MessageCatalog = {
     `⚠️ **Décision humaine requise (Status : \`Backlog\`)** : le corps de l'Issue (titre uniquement) a été conservé tel quel, le statut est resté **\`Backlog\`** et le label \`${h}\` a été attaché.\n\n**Questions** : ${r}\n\n- Impact initial : **${imp}** / Severity initiale : **${sev}**`,
   specBannerDefaultReason:
     "Des décisions de conception sont nécessaires pour finaliser la spécification.",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **Décision humaine requise (Status : \`Backlog\` / \`${h}\`)** : ${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string =>
+    `> ⚠️ **Une revue humaine est recommandée** : ${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **Notes de l'auteur** : ${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` et \`${t}\` passent sans erreur.`,

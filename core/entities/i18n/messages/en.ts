@@ -97,8 +97,8 @@ export const enMessages: MessageCatalog = {
     `⚠️ **Human decision required (Status: \`Backlog\`)**: Kept the title-only Issue body unchanged, left Status as **\`Backlog\`**, and attached the \`${h}\` label.\n\n**Questions**: ${r}\n\n- Initial Impact: **${imp}** / Initial Severity: **${sev}**`,
   specBannerDefaultReason:
     "Design decisions are needed to finalize the specification.",
-  specHumanDecisionBanner: (h, r): string =>
-    `> ⚠️ **Human decision required (Status: \`Backlog\` / \`${h}\`)**: ${r}\n\n`,
+  specHumanDecisionBanner: (_h, r): string =>
+    `> ⚠️ **Human review recommended**: ${r}\n\n`,
   specAuthorNotesBlock: (n): string => `> **Author Notes**: ${n}\n\n`,
   defaultAcceptanceCriteriaLine: (tc, t): string =>
     `- [ ] \`${tc}\` and \`${t}\` pass without errors.`,
