@@ -1,9 +1,24 @@
 import type { ClaudeRoleKey } from "../constants/index.ts";
 import type {
-  DisplayLocaleValue,
-  KanbanStatusValue,
+  AnthropicConfigVo,
+  AnthropicEffortsVo,
+  AnthropicMaxBudgetUsdVo,
+  AnthropicModelsVo,
+  BoardFieldsVo,
+  BranchPatternsVo,
+  BranchPatternVo,
+  CountVo,
+  DisplayLocale,
+  FlagVo,
   LabelName,
+  PullRequestTemplatesVo,
+  PullRequestTemplateVo,
+  RepoCommandsVo,
   RiskLevelValue,
+  StatusOptionMapVo,
+  TemplatePathVo,
+  TextVo,
+  TitleVo,
 } from "../vo/index.ts";
 
 export type { ClaudeRoleKey };
@@ -12,23 +27,23 @@ export type RiskMatrixDto = Readonly<
   Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>
 >;
 
+/** Board 設定 DTO。`projectNumber` が `null` のときは自動検出。 */
 export interface BoardConfigDto {
-  readonly owner: string;
-  readonly projectNumber: number | null;
-  readonly fields: {
-    readonly status: string;
-    readonly impact: string;
-    readonly severity: string;
-  };
-  readonly statuses: Readonly<Record<KanbanStatusValue, string>>;
+  readonly owner: TextVo;
+  readonly projectNumber: CountVo | null;
+  readonly fields: BoardFieldsVo;
+  readonly statuses: StatusOptionMapVo;
 }
 
-export type RepoCommandsDto = Readonly<
-  Record<
-    "install" | "lint" | "typecheck" | "build" | "test" | "smokeTest",
-    string
-  >
->;
+/** リポジトリコマンド設定 DTO。各コマンドは {@link TextVo}（空文字は未設定）。 */
+export interface RepoCommandsDto {
+  readonly install: TextVo;
+  readonly lint: TextVo;
+  readonly typecheck: TextVo;
+  readonly build: TextVo;
+  readonly test: TextVo;
+  readonly smokeTest: TextVo;
+}
 
 export interface GuardrailsConfigDto {
   readonly gate1: {
@@ -60,62 +75,51 @@ export interface GuardrailsConfigDto {
   readonly forbidTestDeletion: boolean;
 }
 
-type OidcConfigKey =
-  | "federationRuleId"
-  | "organizationId"
-  | "serviceAccountId"
-  | "workspaceId"
-  | "audience";
-export type AnthropicModelsConfigDto = Readonly<Record<ClaudeRoleKey, string>>;
-export type AnthropicEffortsConfigDto = Readonly<Record<ClaudeRoleKey, string>>;
+export type AnthropicModelsConfigDto = AnthropicModelsVo;
+export type AnthropicEffortsConfigDto = AnthropicEffortsVo;
 /** ロール別の --max-budget-usd 上限（USD）。null は上限なし。 */
-export type AnthropicMaxBudgetUsdConfigDto = Readonly<
-  Record<ClaudeRoleKey, number | null>
->;
-export interface AnthropicConfigDto {
-  readonly oidc: Readonly<Record<OidcConfigKey, string>>;
-  readonly models: AnthropicModelsConfigDto;
-  readonly efforts: AnthropicEffortsConfigDto;
-  readonly maxBudgetUsd: AnthropicMaxBudgetUsdConfigDto;
-}
+export type AnthropicMaxBudgetUsdConfigDto = AnthropicMaxBudgetUsdVo;
 
 export interface LoopConfigDto {
-  readonly enabled: boolean;
-  readonly maxOpenAiBacklogIssues: number;
+  readonly enabled: FlagVo;
+  readonly maxOpenAiBacklogIssues: CountVo;
   /** push（通常デプロイ）ごとに探索するか。`false` 時は `discoverOnly` 実行時のみ探索（既定 `true`）。 */
-  readonly discoverOnPush?: boolean;
-  readonly focusAreas: readonly string[];
+  readonly discoverOnPush?: FlagVo;
+  readonly focusAreas: readonly TextVo[];
 }
 
 /** Branch name patterns containing the `{{ISSUE_NUMBER}}` placeholder. */
-export type BranchPatternsDto = Readonly<
-  Record<"projectBase" | "issue" | "childIssue", string>
->;
+export interface BranchPatternsDto {
+  readonly projectBase: BranchPatternVo;
+  readonly issue: BranchPatternVo;
+  readonly childIssue: BranchPatternVo;
+}
 
-export type PullRequestTemplateDto = Readonly<
-  Record<"titleTemplate" | "bodyTemplatePath", string>
->;
+export interface PullRequestTemplateDto {
+  readonly titleTemplate: TitleVo;
+  readonly bodyTemplatePath: TemplatePathVo;
+}
 
 export interface PullRequestTemplatesDto {
-  readonly issue: PullRequestTemplateDto;
-  readonly projectIntegration: PullRequestTemplateDto;
+  readonly issue: PullRequestTemplateVo;
+  readonly projectIntegration: PullRequestTemplateVo;
 }
 
 /** Fully-resolved `toheros.json` passed between layers. */
 export interface AiLoopConfigDto {
   readonly aiLabel: LabelName;
-  readonly language: string;
+  readonly language: TitleVo;
   /** 外部チケットキー接頭辞（例: `PROJ`）。空文字は従来の `#123` 形式。 */
-  readonly issueKeyPrefix: string;
-  readonly locale: DisplayLocaleValue;
-  readonly anthropic: AnthropicConfigDto;
+  readonly issueKeyPrefix: TextVo;
+  readonly locale: DisplayLocale;
+  readonly anthropic: AnthropicConfigVo;
   readonly board: BoardConfigDto;
-  readonly nodeVersion: string;
-  readonly packageManager: string;
-  readonly commands: RepoCommandsDto;
+  readonly nodeVersion: TitleVo;
+  readonly packageManager: TextVo;
+  readonly commands: RepoCommandsVo;
   readonly guardrails: GuardrailsConfigDto;
-  readonly reviewers: readonly string[];
+  readonly reviewers: readonly TextVo[];
   readonly loop: LoopConfigDto;
-  readonly branches: BranchPatternsDto;
-  readonly pullRequest: PullRequestTemplatesDto;
+  readonly branches: BranchPatternsVo;
+  readonly pullRequest: PullRequestTemplatesVo;
 }

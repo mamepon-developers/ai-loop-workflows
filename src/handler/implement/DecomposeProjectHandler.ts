@@ -74,7 +74,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     ctx: DecomposeProjectContextDto,
   ): Promise<LogicResult<DecomposeProjectResultDto>> {
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       msg = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
@@ -109,11 +109,14 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
         model:
-          config.anthropic?.models?.projectDecomposer ??
+          config.anthropic?.models?.projectDecomposer?.getValue() ??
           CLAUDE_DEFAULT_MODELS.projectDecomposer,
-        effort: config.anthropic?.efforts?.projectDecomposer,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.projectDecomposer,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.projectDecomposer?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.projectDecomposer?.getValue() ??
+            null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         variables: {
           ISSUE_TITLE: issue.title.getValue(),
           ISSUE_BODY: issue.body.getValue().trim() || msg.noBody,
@@ -123,7 +126,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
             locale,
           ),
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          OUTPUT_LANGUAGE: config.language,
+          OUTPUT_LANGUAGE: config.language.getValue(),
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
             g.gate1.riskMatrix,
             locale,
@@ -207,12 +210,12 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           ACCEPTANCE_CRITERIA_SECTION:
             stripHeading(raw.acceptance_criteria) ||
             msg.defaultAcceptanceCriteriaLine(
-              config.commands.typecheck,
-              config.commands.test,
+              config.commands.typecheck.getValue(),
+              config.commands.test.getValue(),
             ),
           TEST_PLAN_SECTION:
             stripHeading(raw.test_plan) ||
-            msg.defaultTestPlanLine(config.commands.test),
+            msg.defaultTestPlanLine(config.commands.test.getValue()),
           RISK_RATIONALE_SECTION:
             stripHeading(raw.risk_rationale) ||
             `- Impact: ${norm.impact.getValue()} / Severity: ${norm.severity.getValue()}`,

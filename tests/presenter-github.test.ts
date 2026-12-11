@@ -40,22 +40,12 @@ import type { IActionOutputPresenter } from "../src/presenter/interfaces/IAction
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+import { buildBoardConfig } from "./helpers/di-policy-adapters.ts";
 
-const BOARD: BoardConfigDto = {
+const BOARD: BoardConfigDto = buildBoardConfig({
   owner: "mamepon-developers",
   projectNumber: 1,
-  fields: { status: "Status", impact: "Impact", severity: "Severity" },
-  statuses: {
-    project: "Project",
-    backlog: "Backlog",
-    ready: "Ready",
-    inprogress: "InProgress",
-    inreview: "InReview",
-    release: "Release",
-    done: "Done",
-    wait: "Wait",
-  },
-};
+});
 
 describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => {
   it("keeps src/presenter/ free of router / handler / repository / logic / legacy dependencies and cross-implement imports", () => {

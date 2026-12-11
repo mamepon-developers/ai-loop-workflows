@@ -36,7 +36,7 @@ describe("ConfigLogic.buildPromptRepoConfigJson", () => {
     ]);
     assert.equal(parsed.aiLabel, "CustomAI");
     assert.equal(parsed.language, "English");
-    assert.deepEqual(parsed.commands, config.commands);
+    assert.deepEqual(parsed.commands, config.commands.toPlain());
     assert.deepEqual(parsed.guardrails, config.guardrails);
 
     for (const excluded of [

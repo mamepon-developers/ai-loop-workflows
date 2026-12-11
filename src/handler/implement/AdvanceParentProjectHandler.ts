@@ -36,7 +36,7 @@ export class AdvanceParentProjectHandler
         integrationPrNumber: null,
       });
     const { parent, subIssues, integrationBranch } = ctx.hierarchy,
-      locale = ctx.config.locale,
+      locale = ctx.config.locale.getValue(),
       m = getMessages(locale),
       isPendingBody = (body: string): boolean =>
         !body.includes(PROJECT_INTEGRATION_PR_LINE_MARKER) ||
@@ -112,7 +112,7 @@ export class AdvanceParentProjectHandler
       template: ctx.config.pullRequest.projectIntegration,
       repoRoot: ctx.repoRoot,
       locale,
-      issueKeyPrefix: ctx.config.issueKeyPrefix,
+      issueKeyPrefix: ctx.config.issueKeyPrefix.getValue(),
     });
     const pr = await this.prPresenter.createOrUpdatePullRequest(
       ctx.repository,
@@ -150,7 +150,7 @@ export class AdvanceParentProjectHandler
       await this.prPresenter.requestReviewers(
         ctx.repository,
         pr.pullRequestNumber,
-        ctx.config.reviewers,
+        ctx.config.reviewers.map((r) => r.getValue()),
       );
     const createdPr = {
         number: pr.pullRequestNumber.getValue(),

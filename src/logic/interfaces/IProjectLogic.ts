@@ -5,6 +5,7 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type {
   BranchName,
+  BranchPatternVo,
   IssueNumber,
   KanbanStatus,
   LabelName,
@@ -80,12 +81,19 @@ export interface IProjectLogic {
   ): ChildTaskDependencyGraphDto;
   buildProjectBaseBranch(
     parentIssueNumber: IssueNumber,
-    pattern?: string,
+    pattern?: BranchPatternVo | string,
   ): BranchName;
   buildIssueWorkingBranch(input: {
     readonly issueNumber: IssueNumber;
     readonly hasParentProject: boolean;
-    readonly branches?: Partial<BranchPatternsDto>;
+    readonly branches?:
+      | Partial<BranchPatternsDto>
+      | Partial<
+          Record<
+            "projectBase" | "issue" | "childIssue",
+            BranchPatternVo | string
+          >
+        >;
   }): BranchName;
   resolveImplementationBaseBranch(input: {
     readonly defaultBranch: BranchName;
@@ -93,7 +101,7 @@ export interface IProjectLogic {
     readonly parentLabels?: readonly (LabelName | string)[];
     readonly parentEvents?: readonly IssueEventInputDto[];
     readonly projectBranchExists?: boolean;
-    readonly projectBranchPattern?: string;
+    readonly projectBranchPattern?: BranchPatternVo | string;
   }): ImplementationBaseBranchDecisionDto;
   evaluateParentProjectCompletion(input: {
     readonly parentState: string;

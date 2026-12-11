@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ShellExecutor } from "../core/entities/utility/ShellExecutor.ts";
+import { TextVo } from "../core/entities/vo/index.ts";
 
 describe("保護パスの env 引き継ぎ (#443)", () => {
   it("runUntrusted / runQualityGates は ANTHROPIC_API_KEY など *_API_KEY を除去する", () => {
@@ -15,7 +16,7 @@ describe("保護パスの env 引き継ぎ (#443)", () => {
         },
       });
       sh.runUntrusted("x");
-      sh.runQualityGates({ lint: "x" });
+      sh.runQualityGates({ lint: new TextVo("x") });
     } finally {
       keys.forEach((k, i) => {
         if (saved[i] === undefined) delete process.env[k];

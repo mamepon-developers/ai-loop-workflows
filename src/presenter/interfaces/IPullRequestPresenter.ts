@@ -6,7 +6,15 @@ import type {
   LabelName,
   PullRequestNumber,
   RepositorySlug,
+  TemplatePathVo,
+  TitleVo,
 } from "../../../core/entities/vo/index.ts";
+export type PullRequestTemplateInputDto =
+  | Partial<PullRequestTemplateDto>
+  | {
+      readonly titleTemplate?: TitleVo | string;
+      readonly bodyTemplatePath?: TemplatePathVo | string;
+    };
 export type CreatedPullRequestDto = {
   readonly pullRequestNumber: PullRequestNumber;
   readonly htmlUrl: string;
@@ -22,14 +30,14 @@ export type ProjectIntegrationPrRenderInputDto = {
   }>;
   readonly headBranch: BranchName;
   readonly baseBranch: BranchName;
-  readonly template?: Partial<PullRequestTemplateDto>;
+  readonly template?: PullRequestTemplateInputDto;
   readonly repoRoot?: string;
   readonly locale?: SupportedLocale;
   readonly issueKeyPrefix?: string;
 };
 export interface IPullRequestPresenter {
   renderTitle(
-    template: string | null | undefined,
+    template: TitleVo | string | null | undefined,
     variables: {
       readonly ISSUE_NUMBER: number;
       readonly ISSUE_TITLE: string;
@@ -51,7 +59,7 @@ export interface IPullRequestPresenter {
       readonly headBranch: BranchName;
       readonly baseBranch: BranchName;
       readonly parentProjectIssueNumber?: IssueNumber | null;
-      readonly template?: Partial<PullRequestTemplateDto>;
+      readonly template?: PullRequestTemplateInputDto;
       readonly repoRoot?: string;
       readonly locale?: SupportedLocale;
       readonly issueKeyPrefix?: string;

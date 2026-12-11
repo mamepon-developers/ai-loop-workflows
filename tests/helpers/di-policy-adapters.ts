@@ -19,6 +19,8 @@ import {
 import type {
   AiLoopConfigDto,
   BoardConfigDto,
+  GuardrailsConfigDto,
+  RepoCommandsDto,
 } from "../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../core/entities/i18n/index.ts";
 import {
@@ -30,13 +32,21 @@ import {
   usesCorepack,
 } from "../../core/entities/utility/index.ts";
 import {
+  type AnthropicConfigPlain,
+  type BoardFieldsPlain,
   BranchName,
+  type BranchPatternsPlain,
+  type DisplayLocaleValue,
   FlagVo,
   IssueNumber,
   KanbanStatus,
   type KanbanStatusValue,
   PullRequestNumber,
+  type PullRequestTemplatesPlain,
+  type RepoCommandsPlain,
   type RiskLevelValue,
+  type StatusOptionMapPlain,
+  TextVo,
 } from "../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../src/DITypes.ts";
 import { createContainer } from "../../src/di.config.ts";
@@ -88,7 +98,13 @@ export interface GuardrailEvaluationView {
 
 export type RiskLevel = RiskLevelValue;
 export type KanbanStatusKey = KanbanStatusValue;
-export type BoardConfig = BoardConfigDto;
+export interface PlainBoardConfig {
+  readonly owner: string;
+  readonly projectNumber: number | null;
+  readonly fields: BoardFieldsPlain;
+  readonly statuses: StatusOptionMapPlain;
+}
+export type BoardConfig = BoardConfigDto | PlainBoardConfig;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PartialAiLoopConfig = Record<string, any>;
 export type GitHubComment = IssueCommentInputDto & {
@@ -140,12 +156,58 @@ const templateRenderer = container.get<ITemplateRenderer>(
   DI_TYPES.TemplateRenderer,
 );
 
-export type PlainAiLoopConfig = Omit<AiLoopConfigDto, "aiLabel"> & {
+export interface PlainAiLoopConfig {
   readonly aiLabel: string;
-};
+  readonly language: string;
+  readonly issueKeyPrefix: string;
+  readonly locale: DisplayLocaleValue;
+  readonly anthropic: AnthropicConfigPlain;
+  readonly board: PlainBoardConfig;
+  readonly nodeVersion: string;
+  readonly packageManager: string;
+  readonly commands: RepoCommandsPlain;
+  readonly guardrails: GuardrailsConfigDto;
+  readonly reviewers: readonly string[];
+  readonly loop: {
+    readonly enabled: boolean;
+    readonly maxOpenAiBacklogIssues: number;
+    readonly discoverOnPush?: boolean;
+    readonly focusAreas: readonly string[];
+  };
+  readonly branches: BranchPatternsPlain;
+  readonly pullRequest: PullRequestTemplatesPlain;
+}
+export const buildBoardConfig = (
+  raw?: Record<string, unknown>,
+): BoardConfigDto => configLogic.normalizeConfig({ board: raw }).board;
+
 const toPlainConfig = (dto: AiLoopConfigDto): PlainAiLoopConfig => ({
-  ...dto,
   aiLabel: dto.aiLabel.getValue(),
+  language: dto.language.getValue(),
+  issueKeyPrefix: dto.issueKeyPrefix.getValue(),
+  locale: dto.locale.getValue(),
+  anthropic: dto.anthropic.toPlain(),
+  board: {
+    owner: dto.board.owner.getValue(),
+    projectNumber: dto.board.projectNumber?.getValue() ?? null,
+    fields: dto.board.fields.toPlain(),
+    statuses: dto.board.statuses.toPlain(),
+  },
+  nodeVersion: dto.nodeVersion.getValue(),
+  packageManager: dto.packageManager.getValue(),
+  commands: dto.commands.toPlain(),
+  guardrails: dto.guardrails,
+  reviewers: dto.reviewers.map((r) => r.getValue()),
+  loop: {
+    enabled: dto.loop.enabled.getValue(),
+    maxOpenAiBacklogIssues: dto.loop.maxOpenAiBacklogIssues.getValue(),
+    ...(dto.loop.discoverOnPush !== undefined
+      ? { discoverOnPush: dto.loop.discoverOnPush.getValue() }
+      : {}),
+    focusAreas: dto.loop.focusAreas.map((a) => a.getValue()),
+  },
+  branches: dto.branches.toPlain(),
+  pullRequest: dto.pullRequest.toPlain(),
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -263,17 +325,29 @@ export function buildPackageManagerSetupCommands(config: {
     cmds.push(config.commands.install.trim());
   return cmds;
 }
+const toVoCommands = (
+  commands: Record<string, string | TextVo | undefined>,
+): Partial<RepoCommandsDto> => {
+  const out: Record<string, TextVo> = {};
+  for (const [k, v] of Object.entries(commands))
+    if (v !== undefined) out[k] = v instanceof TextVo ? v : new TextVo(v);
+  return out as Partial<RepoCommandsDto>;
+};
+
 export function setupPackageManagerAndDeps(
   config: { packageManager?: string; commands: Record<string, string> },
   runFn?: (cmd: string, opts?: ShellOptions) => void,
 ): void {
-  new ShellExecutor({ runFn }).setupPackageManager(config);
+  new ShellExecutor({ runFn }).setupPackageManager({
+    packageManager: config.packageManager,
+    commands: toVoCommands(config.commands),
+  });
 }
 export function runQualityGates(
   config: { commands: Record<string, string> },
   runFn?: (cmd: string, opts?: ShellOptions) => void,
 ): void {
-  new ShellExecutor({ runFn }).runQualityGates(config.commands);
+  new ShellExecutor({ runFn }).runQualityGates(toVoCommands(config.commands));
 }
 
 export const parseNumstat = (numstatOutput: string): DiffFileStatDto[] => [

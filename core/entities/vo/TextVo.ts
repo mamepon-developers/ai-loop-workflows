@@ -5,12 +5,20 @@ export class TextVo extends ValueObject<string> {
   protected validator(value: string): boolean {
     return typeof value === "string";
   }
+
+  override toString(): string {
+    return typeof this.value === "string" ? this.value : String(this.value);
+  }
 }
 
 /** タイトル VO。空文字・空白のみの文字列は不正（Issue / PR タイトル等）。 */
 export class TitleVo extends ValueObject<string> {
   protected validator(value: string): boolean {
     return typeof value === "string" && value.trim().length > 0;
+  }
+
+  override toString(): string {
+    return typeof this.value === "string" ? this.value : String(this.value);
   }
 }
 

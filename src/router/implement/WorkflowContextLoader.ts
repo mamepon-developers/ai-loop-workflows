@@ -427,7 +427,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const defBranch =
         defaultBranch ?? (await this.resolveDefaultBranch(repo, ev)),
       intBranch = this.branchLogic.expandPattern(
-        config.branches.projectBase,
+        config.branches.projectBase.getValue(),
         h.parent.issueNumber,
       ),
       exists = await this.fetchBranchExists(repo, intBranch);
@@ -458,7 +458,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   async loadResolveCacheContext(): Promise<ResolveCacheContextDto> {
     let packageManager: string | undefined;
     try {
-      packageManager = this.loadConfig().packageManager;
+      packageManager = this.loadConfig().packageManager.getValue();
     } catch {
       packageManager = undefined;
     }
@@ -643,7 +643,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       ? await this.fetchBranchExists(
           repo,
           this.branchLogic.expandPattern(
-            config.branches.projectBase,
+            config.branches.projectBase.getValue(),
             h.parent.issueNumber,
           ),
         )
@@ -702,7 +702,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   private async resolvePrBundle(
     repo: RepositorySlug,
     ev: ClientEventPayloadDto | null,
-    issueKeyPrefix: string,
+    issueKeyPrefix: TextVo,
     opts: {
       readonly requireMergeable?: boolean;
       readonly includeLinkedComments?: boolean;
@@ -741,7 +741,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       : await this.prApi.get(repo, prNum);
     const linkedNum = this.prMergeLogic.extractLinkedIssueNumber(
         raw.body,
-        issueKeyPrefix,
+        issueKeyPrefix.getValue(),
       ),
       pr: PullRequestContextDto = {
         repository: repo,
@@ -908,7 +908,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       ciSucceeded,
       unresolvedReviewComments,
       isParentProjectPr: this.isProjectIntegrationBranch(
-        config.branches.projectBase,
+        config.branches.projectBase.getValue(),
         b.pr.headBranch.getValue(),
       ),
       loadParentAdvanceContext: () =>
@@ -946,13 +946,12 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       });
       let nums = relRaw.map((i) => i.issueNumber);
       if (nums.length === 0) {
-        const commitMsg =
+        const prefix = config.issueKeyPrefix.getValue(),
+          commitMsg =
             ev?.head_commit?.message ||
             this.shell.capture("git log -1 --pretty=%B"),
           m = commitMsg.match(
-            config.issueKeyPrefix
-              ? new RegExp(`\\b${config.issueKeyPrefix}-(\\d+)\\b`, "i")
-              : /#(\d+)/,
+            prefix ? new RegExp(`\\b${prefix}-(\\d+)\\b`, "i") : /#(\d+)/,
           );
         if (m) {
           try {

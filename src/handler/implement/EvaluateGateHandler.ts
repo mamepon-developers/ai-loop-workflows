@@ -49,7 +49,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     ctx: EvaluateGateContextDto,
   ): Promise<LogicResult<EvaluateGateResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
@@ -64,7 +64,10 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     }
     try {
       this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
+        {
+          packageManager: config.packageManager.getValue(),
+          commands: config.commands,
+        },
         { cwd: ctx.cwd },
       );
       this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
@@ -151,11 +154,13 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
           model:
-            config.anthropic?.models?.reviewJudge ??
+            config.anthropic?.models?.reviewJudge?.getValue() ??
             CLAUDE_DEFAULT_MODELS.reviewJudge,
-          effort: config.anthropic?.efforts?.reviewJudge,
-          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.reviewJudge,
-          oidcConfig: config.anthropic.oidc,
+          effort: config.anthropic?.efforts?.reviewJudge?.getValue(),
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd
+            ? (config.anthropic.maxBudgetUsd.reviewJudge?.getValue() ?? null)
+            : undefined,
+          oidcConfig: config.anthropic?.oidc?.toPlain(),
           cwd: ctx.cwd,
           variables: {
             ISSUE_TITLE: linkedIssue?.title.getValue() || m.noLinkedIssue,
@@ -179,7 +184,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
               2,
             ),
             PR_DIFF: rawDiff.slice(0, 35_000),
-            OUTPUT_LANGUAGE: config.language,
+            OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
     const verdict = this.riskLogic.evaluateGate2({

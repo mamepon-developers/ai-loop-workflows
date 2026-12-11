@@ -21,12 +21,7 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
-  AnthropicEffortsConfigDto,
-  AnthropicMaxBudgetUsdConfigDto,
-  AnthropicModelsConfigDto,
-  BranchPatternsDto,
   GuardrailsConfigDto,
-  PullRequestTemplatesDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import {
@@ -36,7 +31,25 @@ import {
   resolveLocale,
   type SupportedLocale,
 } from "../../../core/entities/i18n/index.ts";
-import { DisplayLocale, LabelName } from "../../../core/entities/vo/index.ts";
+import {
+  AnthropicConfigVo,
+  AnthropicEffortsVo,
+  AnthropicMaxBudgetUsdVo,
+  AnthropicModelsVo,
+  AnthropicOidcVo,
+  BoardFieldsVo,
+  BranchPatternsVo,
+  CountVo,
+  DisplayLocale,
+  FlagVo,
+  LabelName,
+  PullRequestTemplatesVo,
+  type RepoCommandsPlain,
+  RepoCommandsVo,
+  StatusOptionMapVo,
+  TextVo,
+  TitleVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type {
@@ -250,9 +263,7 @@ export class ConfigLogic implements IConfigLogic {
     return DisplayLocale.from(resolveLocale(undefined, normalizedLanguage));
   }
 
-  normalizeBranches(
-    raw?: Readonly<Record<string, unknown>>,
-  ): BranchPatternsDto {
+  normalizeBranches(raw?: Readonly<Record<string, unknown>>): BranchPatternsVo {
     const s = rec(raw),
       projectBase = this.branchLogic.normalizePattern(
         s.projectBase,
@@ -262,11 +273,11 @@ export class ConfigLogic implements IConfigLogic {
         s.issue,
         DEFAULT_ISSUE_BRANCH_PATTERN,
       );
-    return {
+    return BranchPatternsVo.fromPlain({
       projectBase,
       issue,
       childIssue: this.branchLogic.normalizePattern(s.childIssue, issue),
-    };
+    });
   }
 
   normalizeTemplatePath(raw: unknown): string {
@@ -282,7 +293,7 @@ export class ConfigLogic implements IConfigLogic {
   normalizePullRequest(
     raw?: Readonly<Record<string, unknown>>,
     locale: SupportedLocale = DEFAULT_LOCALE,
-  ): PullRequestTemplatesDto {
+  ): PullRequestTemplatesVo {
     const s = rec(raw),
       tpl = (v: unknown, def: string) => ({
         titleTemplate: trimmed(rec(v).titleTemplate, def),
@@ -292,44 +303,44 @@ export class ConfigLogic implements IConfigLogic {
         locale !== "ja"
           ? DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN
           : DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE;
-    return {
+    return PullRequestTemplatesVo.fromPlain({
       issue: tpl(s.issue, DEFAULT_ISSUE_PR_TITLE_TEMPLATE),
       projectIntegration: tpl(s.projectIntegration, defaultProjectTitle),
-    };
+    });
   }
 
   private normalizeAnthropicModels(
     raw?: Readonly<Record<string, unknown>>,
-  ): AnthropicModelsConfigDto {
+  ): AnthropicModelsVo {
     const s = rec(raw);
     const out = {} as Record<ClaudeRoleKey, string>;
     for (const role of CLAUDE_ROLE_KEYS) {
       out[role] = trimmed(s[role], CLAUDE_DEFAULT_MODELS[role]);
     }
-    return out;
+    return AnthropicModelsVo.fromPlain(out);
   }
 
   private normalizeAnthropicEfforts(
     raw?: Readonly<Record<string, unknown>>,
-  ): AnthropicEffortsConfigDto {
+  ): AnthropicEffortsVo {
     const s = rec(raw);
     const out = {} as Record<ClaudeRoleKey, string>;
     for (const role of CLAUDE_ROLE_KEYS) {
       out[role] = typeof s[role] === "string" ? s[role].trim() : "";
     }
-    return out;
+    return AnthropicEffortsVo.fromPlain(out);
   }
 
   /** 数値（全ロール共通）またはロール別オブジェクトを正規化する。不正値・0以下は null。 */
   private normalizeAnthropicMaxBudgetUsd(
     raw: unknown,
-  ): AnthropicMaxBudgetUsdConfigDto {
+  ): AnthropicMaxBudgetUsdVo {
     const out = {} as Record<ClaudeRoleKey, number | null>;
     const perRole = typeof raw === "object" && raw !== null ? rec(raw) : null;
     for (const role of CLAUDE_ROLE_KEYS) {
       out[role] = positiveNumberOrNull(perRole ? perRole[role] : raw);
     }
-    return out;
+    return AnthropicMaxBudgetUsdVo.fromPlain(out);
   }
 
   normalizeIssueKeyPrefix(raw: unknown): string {
@@ -352,33 +363,37 @@ export class ConfigLogic implements IConfigLogic {
       st = rec(b.statuses),
       c = rec(s.commands),
       l = rec(s.loop),
-      mb = l.maxOpenAiBacklogIssues;
+      mb = l.maxOpenAiBacklogIssues,
+      projectNumber = positiveIntOrNull(b.projectNumber);
     return {
       aiLabel: new LabelName(trimmed(s.aiLabel, DEFAULT_AI_LABEL)),
-      language,
-      issueKeyPrefix: this.normalizeIssueKeyPrefix(s.issueKeyPrefix),
-      locale,
-      anthropic: {
-        oidc: {
+      language: new TitleVo(language),
+      issueKeyPrefix: new TextVo(
+        this.normalizeIssueKeyPrefix(s.issueKeyPrefix),
+      ),
+      locale: DisplayLocale.from(locale),
+      anthropic: new AnthropicConfigVo({
+        oidc: AnthropicOidcVo.fromPlain({
           federationRuleId: str(oidc.federationRuleId, ""),
           organizationId: str(oidc.organizationId, ""),
           serviceAccountId: str(oidc.serviceAccountId, ""),
           workspaceId: str(oidc.workspaceId, ""),
           audience: trimmed(oidc.audience, "https://api.anthropic.com"),
-        },
+        }),
         models: this.normalizeAnthropicModels(rec(anth.models)),
         efforts: this.normalizeAnthropicEfforts(rec(anth.efforts)),
         maxBudgetUsd: this.normalizeAnthropicMaxBudgetUsd(anth.maxBudgetUsd),
-      },
+      }),
       board: {
-        owner: str(b.owner, ""),
-        projectNumber: positiveIntOrNull(b.projectNumber),
-        fields: {
+        owner: new TextVo(str(b.owner, "")),
+        projectNumber:
+          projectNumber !== null ? new CountVo(projectNumber) : null,
+        fields: BoardFieldsVo.fromPlain({
           status: trimmed(f.status, "Status"),
           impact: trimmed(f.impact, "Impact"),
           severity: trimmed(f.severity, "Severity"),
-        },
-        statuses: {
+        }),
+        statuses: StatusOptionMapVo.fromPlain({
           project: trimmed(st.project, "Project"),
           backlog: trimmed(st.backlog, "Backlog"),
           ready: trimmed(st.ready, "Ready"),
@@ -387,32 +402,41 @@ export class ConfigLogic implements IConfigLogic {
           release: trimmed(st.release, "Release"),
           done: trimmed(st.done, "Done"),
           wait: trimmed(st.wait, "Wait"),
-        },
+        }),
       },
-      nodeVersion: trimmed(s.nodeVersion, DEFAULT_NODE_VERSION),
-      packageManager: trimmed(s.packageManager, DEFAULT_PACKAGE_MANAGER),
-      commands: {
+      nodeVersion: new TitleVo(trimmed(s.nodeVersion, DEFAULT_NODE_VERSION)),
+      packageManager: new TextVo(
+        trimmed(s.packageManager, DEFAULT_PACKAGE_MANAGER),
+      ),
+      commands: RepoCommandsVo.fromPlain({
         install: str(c.install, "pnpm install --frozen-lockfile"),
         lint: str(c.lint, "pnpm lint"),
         typecheck: str(c.typecheck, "pnpm typecheck"),
         build: str(c.build, "pnpm build"),
         test: str(c.test, "pnpm test"),
         smokeTest: str(c.smokeTest, ""),
-      },
+      }),
       guardrails: this.normalizeGuardrails(rec(s.guardrails)),
-      reviewers: strArr(s.reviewers, []),
+      reviewers: strArr(s.reviewers, []).map((r) => new TextVo(r)),
       loop: {
-        enabled: bool(l.enabled, true),
-        maxOpenAiBacklogIssues:
+        enabled: new FlagVo(bool(l.enabled, true)),
+        maxOpenAiBacklogIssues: new CountVo(
           typeof mb === "number" && Number.isInteger(mb) && mb >= 0
             ? mb
             : DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
-        discoverOnPush: bool(l.discoverOnPush, true),
-        focusAreas: strArr(l.focusAreas, []),
+        ),
+        discoverOnPush: new FlagVo(bool(l.discoverOnPush, true)),
+        focusAreas: strArr(l.focusAreas, []).map((area) => new TextVo(area)),
       },
       branches: this.normalizeBranches(rec(s.branches)),
       pullRequest: this.normalizePullRequest(rec(s.pullRequest), locale),
     };
+  }
+
+  private resolvePlainCommands(config: AiLoopConfigDto): RepoCommandsPlain {
+    return config.commands instanceof RepoCommandsVo
+      ? config.commands.toPlain()
+      : (config.commands as unknown as RepoCommandsPlain);
   }
 
   buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigDto {
@@ -420,13 +444,19 @@ export class ConfigLogic implements IConfigLogic {
       typeof config.aiLabel === "string"
         ? config.aiLabel
         : config.aiLabel.getValue();
+    const language =
+      typeof config.language === "string"
+        ? config.language
+        : config.language.getValue();
     return {
       aiLabel,
-      language: config.language,
-      commands: config.commands,
+      language,
+      commands: this.resolvePlainCommands(config),
       guardrails: config.guardrails,
       loop: {
-        focusAreas: config.loop?.focusAreas ?? [],
+        focusAreas: (config.loop?.focusAreas ?? []).map((area) =>
+          typeof area === "string" ? area : area.getValue(),
+        ),
       },
     };
   }
@@ -436,10 +466,14 @@ export class ConfigLogic implements IConfigLogic {
       typeof config.aiLabel === "string"
         ? config.aiLabel
         : config.aiLabel.getValue();
+    const language =
+      typeof config.language === "string"
+        ? config.language
+        : config.language.getValue();
     return JSON.stringify({
       aiLabel,
-      language: config.language,
-      commands: config.commands,
+      language,
+      commands: this.resolvePlainCommands(config),
       guardrails: config.guardrails,
     });
   }

@@ -62,7 +62,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
     ctx: WriteSpecContextDto,
   ): Promise<LogicResult<WriteSpecResultDto>> {
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       msg = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
@@ -94,11 +94,13 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.SPEC_WRITER,
         model:
-          config.anthropic?.models?.specWriter ??
+          config.anthropic?.models?.specWriter?.getValue() ??
           CLAUDE_DEFAULT_MODELS.specWriter,
-        effort: config.anthropic?.efforts?.specWriter,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.specWriter,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.specWriter?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.specWriter?.getValue() ?? null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         variables: {
           ISSUE_TITLE: issue.title.getValue(),
           ISSUE_NOTES: authorNotes || msg.none,
@@ -108,7 +110,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             locale,
           ),
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          OUTPUT_LANGUAGE: config.language,
+          OUTPUT_LANGUAGE: config.language.getValue(),
           ALLOWED_RISK_CELLS: this.riskLogic.formatAllowedRiskCells(
             g.gate1.riskMatrix,
             locale,
@@ -202,12 +204,12 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         ACCEPTANCE_CRITERIA_SECTION:
           stripHeading(spec.acceptance_criteria) ||
           msg.defaultAcceptanceCriteriaLine(
-            config.commands.typecheck,
-            config.commands.test,
+            config.commands.typecheck.getValue(),
+            config.commands.test.getValue(),
           ),
         TEST_PLAN_SECTION:
           stripHeading(spec.test_plan) ||
-          msg.defaultTestPlanLine(config.commands.test),
+          msg.defaultTestPlanLine(config.commands.test.getValue()),
         RISK_RATIONALE_SECTION:
           stripHeading(spec.risk_rationale) ||
           `- Impact: ${impact.getValue()} / Severity: ${severity.getValue()}`,

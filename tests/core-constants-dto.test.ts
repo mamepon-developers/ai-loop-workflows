@@ -25,6 +25,8 @@ import {
   RiskSeverity,
   TextVo,
 } from "../core/entities/vo/index.ts";
+import { BranchLogic } from "../src/logic/implement/BranchLogic.ts";
+import { ConfigLogic } from "../src/logic/implement/ConfigLogic.ts";
 import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -123,18 +125,24 @@ test("AiLoopConfigDto can wrap the caller-repo starter config with VO-typed fiel
       join(ROOT, "templates", "caller-repo", ".github", "toheros.config.json"),
       "utf8",
     ),
-  );
-  const config: AiLoopConfigDto = {
-    ...raw,
-    aiLabel: new LabelName(raw.aiLabel),
-  };
+  ) as Record<string, unknown>;
+  const config: AiLoopConfigDto = new ConfigLogic(
+    new BranchLogic(),
+  ).normalizeConfig(raw);
   assert.equal(config.aiLabel.isValid(), true);
+  assert.equal(config.language.isValid(), true);
+  assert.equal(config.board.fields.isValid(), true);
+  assert.equal(config.board.statuses.isValid(), true);
+  assert.equal(config.commands.isValid(), true);
+  assert.equal(config.branches.isValid(), true);
+  assert.equal(config.pullRequest.isValid(), true);
+  assert.equal(config.anthropic.isValid(), true);
   assert.equal(
-    config.branches.issue,
+    config.branches.issue.getValue(),
     coreConstants.DEFAULT_ISSUE_BRANCH_PATTERN,
   );
   assert.equal(
-    config.pullRequest.issue.titleTemplate,
+    config.pullRequest.issue.titleTemplate.getValue(),
     coreConstants.DEFAULT_ISSUE_PR_TITLE_TEMPLATE,
   );
 });

@@ -26,6 +26,7 @@ import {
   TEMPLATES_DIR,
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
+import { TextVo } from "../core/entities/vo/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -228,14 +229,14 @@ test("ShellExecutor builds setup commands and runs quality gates via injected ru
   assert.deepEqual(
     buildSetupCommands({
       packageManager: "npm",
-      commands: { install: "npm ci" },
+      commands: { install: new TextVo("npm ci") },
     }),
     ["npm ci"],
   );
   assert.equal(
     buildSetupCommands({
       packageManager: "pnpm@10.11.0",
-      commands: { install: "" },
+      commands: { install: new TextVo("") },
     }).length,
     3,
   );
@@ -246,7 +247,7 @@ test("ShellExecutor builds setup commands and runs quality gates via injected ru
   });
   shell.setupPackageManager({
     packageManager: "yarn@4",
-    commands: { install: "yarn install" },
+    commands: { install: new TextVo("yarn install") },
   });
   assert.deepEqual(
     [
@@ -256,7 +257,12 @@ test("ShellExecutor builds setup commands and runs quality gates via injected ru
     ["yarn install", "0"],
   );
   ran.splice(0);
-  shell.runQualityGates({ lint: "l", typecheck: "", build: "b", test: "t" });
+  shell.runQualityGates({
+    lint: new TextVo("l"),
+    typecheck: new TextVo(""),
+    build: new TextVo("b"),
+    test: new TextVo("t"),
+  });
   assert.deepEqual(
     ran.map((r) => r.cmd),
     ["l", "b", "t"],
@@ -270,7 +276,10 @@ test("ShellExecutor restores files newly changed by quality gates (formatter sna
     runFn: (cmd) => ran.push(cmd),
     captureFn: () => snapshots.shift() ?? "",
   });
-  shell.runQualityGates({ lint: "fmt" }, { restoreFormatterChanges: true });
+  shell.runQualityGates(
+    { lint: new TextVo("fmt") },
+    { restoreFormatterChanges: true },
+  );
   assert.deepEqual(ran, ["fmt", "git checkout -- 'b.ts' 'c d.ts'"]);
   assert.equal(shellQuote("$id's `x`.tsx"), "'$id'\\''s `x`.tsx'");
   const opts: Array<ShellOptions | undefined> = [];
@@ -282,11 +291,11 @@ test("ShellExecutor restores files newly changed by quality gates (formatter sna
     },
   });
   cwdShell.setupPackageManager(
-    { commands: { install: "npm ci" } },
+    { commands: { install: new TextVo("npm ci") } },
     { cwd: "/repo" },
   );
   cwdShell.runQualityGates(
-    { test: "t" },
+    { test: new TextVo("t") },
     { restoreFormatterChanges: true, cwd: "/repo" },
   );
   assert.deepEqual(
