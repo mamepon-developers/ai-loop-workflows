@@ -49,11 +49,15 @@ type Scenario = {
   parent?: number;
   noProjectBranch?: boolean;
   linkFail?: boolean;
+  gateMessage?: string;
+  prCommentFail?: boolean;
 };
 
 const runImplement = async (scenario: Scenario) => {
   const calls: string[] = [],
-    bodies: string[] = [];
+    bodies: string[] = [],
+    prComments: { pr: number; body: string }[] = [],
+    waitReasons: string[] = [];
   const mockClaude: IClaudeRepository = {
     extractJson: <T>(s: string) => JSON.parse(s) as T,
     runJson: async <T>(req: Parameters<IClaudeRepository["runJson"]>[0]) => {
@@ -94,7 +98,12 @@ const runImplement = async (scenario: Scenario) => {
     postComment: async () => {
       calls.push("postComment");
     },
-    postWaitComment: async () => {
+    postWaitComment: async (
+      _r: RepositorySlug,
+      _n: IssueNumber,
+      reason: string,
+    ) => {
+      waitReasons.push(reason);
       calls.push("postWaitComment");
     },
     updateIssueBody: async (_r: RepositorySlug, _n: IssueNumber, b: string) => {
@@ -114,8 +123,15 @@ const runImplement = async (scenario: Scenario) => {
       calls.push("requestReviewers");
     },
     clearAutoReleaseGateLabels: async () => {},
-    postComment: async () => {
+    postComment: async (
+      _r: RepositorySlug,
+      pr: PullRequestNumber,
+      body: string,
+    ) => {
       calls.push("postComment");
+      prComments.push({ pr: pr.getValue(), body });
+      if (scenario.prCommentFail && body.includes("```"))
+        throw new Error("comment failed");
     },
     addLabels: async () => {
       calls.push("addLabels");
@@ -134,7 +150,7 @@ const runImplement = async (scenario: Scenario) => {
     runFn: (cmd) => {
       if (cmd.includes("git commit")) calls.push("commit");
       if (cmd === "run-gate-test" && scenario.gateFail)
-        throw new Error("quality gate failed");
+        throw new Error(scenario.gateMessage ?? "quality gate failed");
     },
     captureFn: (cmd) =>
       cmd.includes("status --porcelain")
@@ -226,7 +242,7 @@ const runImplement = async (scenario: Scenario) => {
   const res = await c
     .get<IImplementHandler>(DI_TYPES.ImplementHandler)
     .handle(ctx);
-  return { res, calls, bodies };
+  return { res, calls, bodies, prComments, waitReasons };
 };
 
 const count = (calls: string[], name: string) =>
@@ -323,6 +339,57 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
         calls.indexOf(`sync:${KanbanStatus.Wait.getValue()}`),
     );
     assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("品質ゲート失敗時は PR に失敗内容をコメントし、Wait コメントに PR 番号と抜粋を含める", async () => {
+    const { res, prComments, waitReasons } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+      gateMessage: "Command failed: pnpm test",
+    });
+    assert.equal(res.success, false);
+    assert.equal(prComments.length, 1);
+    assert.equal(prComments[0]?.pr, 500);
+    assert.ok(prComments[0]?.body.includes("Command failed: pnpm test"));
+    assert.ok(prComments[0]?.body.includes("```"));
+    assert.ok(waitReasons[0]?.includes("#500"));
+    assert.ok(waitReasons[0]?.includes("Command failed: pnpm test"));
+  });
+
+  it("長大な品質ゲートエラーは末尾側を残して切り詰める", async () => {
+    const { prComments } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+      gateMessage: `HEAD${"x".repeat(5000)}TAIL`,
+    });
+    const body = prComments[0]?.body ?? "";
+    assert.ok(body.includes("TAIL"));
+    assert.equal(body.includes("HEAD"), false);
+    assert.ok(body.length < 3500);
+  });
+
+  it("PR コメント投稿が失敗しても Wait + fail は変わらない", async () => {
+    const { res, calls } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+      prCommentFail: true,
+    });
+    assert.equal(res.success, false);
+    assert.equal(res.message, "quality gate failed");
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("resume 経路でも品質ゲート失敗時に PR コメントを投稿する", async () => {
+    const { prComments } = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      gateFail: true,
+      resume: true,
+    });
+    assert.ok(prComments.some((c) => c.body.includes("quality gate failed")));
   });
 
   it("品質ゲート失敗かつ変更なしの場合は PR を作成せず Wait + fail にする", async () => {

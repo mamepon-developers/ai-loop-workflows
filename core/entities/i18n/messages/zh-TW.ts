@@ -137,6 +137,8 @@ export const zhTWMessages: MessageCatalog = {
     `## 現有 PR #${pr} 的審查意見（從 Wait 恢復）\n延續現有 PR 分支繼續作業。請處理以下所有審查意見。\n\n${fb}\n\n### 目前的 PR 差異\n\`\`\`diff\n${diff}\n\`\`\``,
   implementErrorWaitReason: (log): string =>
     `自主實作或品質關卡執行時發生問題${log}。`,
+  qualityGateFailureDetail: (block, truncated): string =>
+    `❌ **品質關卡失敗**。失敗詳情（末尾摘錄）：${truncated ? "\n（輸出過長，僅顯示末尾部分。）" : ""}\n\n${block}`,
   gate2CiFailedWaitComment: (pr, detail): string =>
     `❌ **Gate 2（PR #${pr} 的 CI 品質檢查）失敗 — 已移至 \`Wait\`**：需要人工審查與判斷。${formatCiFailureDetail(detail)}`,
   gate2DisabledEligibleComment: (pr): string =>
