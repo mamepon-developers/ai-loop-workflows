@@ -74,6 +74,12 @@ export interface IIssuePresenter {
     reason: string,
     locale?: SupportedLocale,
     category?: WaitReasonCategory,
+    aiLabel?: LabelName | string,
+  ): Promise<void>;
+  removeAiLabel?(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+    aiLabel?: LabelName | string,
   ): Promise<void>;
   createIssue(
     repository: RepositorySlug,

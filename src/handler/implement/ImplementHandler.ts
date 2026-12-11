@@ -140,6 +140,7 @@ export class ImplementHandler implements IImplementHandler {
         gate1.reason,
         locale,
         WaitReasonCategory.GateRejected,
+        config.aiLabel,
       );
       return emptyPrep("escalated_wait");
     }
@@ -256,6 +257,7 @@ export class ImplementHandler implements IImplementHandler {
           m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
       return fail(
@@ -344,6 +346,7 @@ export class ImplementHandler implements IImplementHandler {
               m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
               loc,
               WaitReasonCategory.ExecutionError,
+              ctx.config.aiLabel,
             )
             .catch(() => {});
           return !thought.success
@@ -386,6 +389,7 @@ export class ImplementHandler implements IImplementHandler {
         gate1.reason,
         locale,
         WaitReasonCategory.GateRejected,
+        config.aiLabel,
       );
       return ok(ErrorCode.Success, {
         outcome: "escalated_wait",
@@ -740,6 +744,7 @@ export class ImplementHandler implements IImplementHandler {
               : ""),
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
       return fail(

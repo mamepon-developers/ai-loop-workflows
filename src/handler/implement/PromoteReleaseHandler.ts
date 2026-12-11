@@ -113,6 +113,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         ),
         locale,
         WaitReasonCategory.ReleaseHold,
+        ctx.config.aiLabel,
       );
     }
     return ok(ErrorCode.Success, {
@@ -460,6 +461,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           ),
           locale,
           WaitReasonCategory.ReleaseHold,
+          config.aiLabel,
         );
       }
       return this.terminal({

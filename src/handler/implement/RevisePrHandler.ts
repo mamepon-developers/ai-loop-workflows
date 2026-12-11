@@ -191,6 +191,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           m.reviseHoldWaitReason(prNum.getValue(), dec.reason),
           locale,
           WaitReasonCategory.ReviewLimitExceeded,
+          config.aiLabel,
         );
       }
       return ok(ErrorCode.Success, {
@@ -657,6 +658,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           m.reviseErrorWaitReason(prNum.getValue(), m.runLogSuffix(ctx.runUrl)),
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
     }

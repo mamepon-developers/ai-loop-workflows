@@ -201,6 +201,9 @@ export class WriteSpecHandler implements IWriteSpecHandler {
       await this.issuePresenter
         .addLabels(repo, num, [LABEL_HUMAN_DECISION_REQUIRED])
         .catch(() => {});
+      await Promise.resolve(
+        this.issuePresenter.removeAiLabel?.(repo, num, config.aiLabel),
+      ).catch(() => {});
       await this.kanbanPresenter
         .syncIssueLabels({
           repository: repo,
