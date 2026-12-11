@@ -403,23 +403,55 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 - **不許可時は人間 Approve 待ち**: 条件を満たさない場合はマージせず、これまでどおり人間の Approve を待ちます。
 - **既存の Approve 経路は不変**: 人間が Approve したときの `approve-release.yml` によるマージ動作は変わりません。
 
-### 信頼性・安全性・パフォーマンス
+### 信頼性
 
-| 分類 | 項目 | 内容 |
+一時的な障害や AI の余計な編集があっても、処理が不安定にならず同じ結果に収束するようにするための仕組みです。
+
+| 項目 | 対応内容 |
+| :--- | :--- |
+| **フォーマッタによる無関係な差分の除外** | Biome / Prettier 等が AI 未編集のファイルまで書き換えてチェック②に引っかかるのを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存差分を記録し、AI が編集していないファイルの差分はコミット前に巻き戻します。 |
+| **GitHub API 一時エラーの自動リトライ** | レート制限（`403` / `429`）、サーバーエラー（`5xx`）、ネットワーク切断などの一時的障害は、待機時間を段階的に延ばす指数バックオフで自動再実行します。 |
+
+### 安全性
+
+AI に外部入力やシークレットを渡さず、AI が実行するコードの影響範囲と改ざん経路を絞るための仕組みです。表の「区分」は、認証・権限 / 実行環境 / 改ざん防止の別を示します。
+
+| 区分 | 項目 | 対応内容 |
 | :--- | :--- | :--- |
-| 信頼性 | **フォーマッタによる無関係な差分の除外** | Biome / Prettier 等が AI 未編集のファイルまで書き換えてチェック②に引っかかるのを防ぐため、作業前にベースブランチで `commands.lint` を実行して既存差分を記録し、AI が編集していないファイルの差分はコミット前に巻き戻します。 |
-| 信頼性 | **GitHub API 一時エラーの自動リトライ** | レート制限（`403` / `429`）、サーバーエラー（`5xx`）、ネットワーク切断などの一時的障害は、待機時間を段階的に延ばす指数バックオフで自動再実行します。 |
-| パフォーマンス | **依存関係と Claude Code CLI のキャッシュ** | 各 Reusable Workflow 先頭の `src/stages/resolve-cache.ts`（`CacheLogic`）がロックファイル（`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`）の有無を判定してパッケージストアを `actions/cache` で保存・復元します（ロックファイルなしでもエラーにならずスキップ）。あわせて `AI_LOOP_CLAUDE_CLI_PREFIX` ディレクトリを週次キャッシュし、ヒット時は Claude Code CLI の再インストールを省略します。 |
-| 安全性（認証・権限） | **短命トークンと OIDC による認証セキュリティ** | GitHub 側は GitHub App のジョブ単位トークン（有効期限1時間・Bot 名義）で権限を最小化し、Anthropic 側は Workload Identity Federation（OIDC）で長期 API キーの保管を不要にしています。 |
-| 安全性（認証・権限） | **外部ユーザー入力の遮断** | Issue / PR のコメントやレビューのうち、AI のプロンプトに渡すのは `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のもの（と Bot）だけです。`revise-pr` / `approve-release` も、これらのユーザーのレビューでのみ起動します（ワークフローの `if:` とエンジン側の二重チェック）。 |
-| 安全性（実行環境） | **AI 実行環境からのシークレット隔離** | Claude Code と品質ゲート（AI が書いたコードを実行するコマンド）には `GH_TOKEN` / `PROJECT_PAT` / OIDC 発行用トークン / デプロイ用シークレット等を渡しません。checkout は `persist-credentials: false` で、git の認証はエンジン本体が持つ `GH_TOKEN` から実行時にだけ解決します。実行後は Git 設定・フックの改ざんを元に戻します。 |
-| 安全性（認証・権限） | **トークンの最小権限化** | GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests、およびカンバン利用時のみ Organization Projects）だけで発行します。App のインストールも `Only select repositories` で対象リポジトリに限定します（[Step 4](#step-4-github-appbotの準備)）。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。 |
-| 安全性（実行環境） | **デプロイ時の秘密情報の扱い** | smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。 |
-| 安全性（改ざん防止） | **エンジン参照の固定** | スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。 |
-| 安全性（改ざん防止） | **保護領域とガードレール設定の改ざん防止** | `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `toheros.config.json` を読み込みます（取得できない場合は安全側の既定値）。 |
+| 認証・権限 | **短命トークンと OIDC による認証セキュリティ** | GitHub 側は GitHub App のジョブ単位トークン（有効期限1時間・Bot 名義）で権限を最小化し、Anthropic 側は Workload Identity Federation（OIDC）で長期 API キーの保管を不要にしています。 |
+| 認証・権限 | **外部ユーザー入力の遮断** | Issue / PR のコメントやレビューのうち、AI のプロンプトに渡すのは `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のもの（と Bot）だけです。`revise-pr` / `approve-release` も、これらのユーザーのレビューでのみ起動します（ワークフローの `if:` とエンジン側の二重チェック）。 |
+| 認証・権限 | **トークンの最小権限化** | GitHub App のトークンは、呼び出し元リポジトリ限定・必要な権限（Contents / Issues / Pull requests、およびカンバン利用時のみ Organization Projects）だけで発行します。App のインストールも `Only select repositories` で対象リポジトリに限定します（[Step 4](#step-4-github-appbotの準備)）。エンジンを PAT で取得する場合も、PAT を URL や `.git/config` に残しません。 |
+| 実行環境 | **AI 実行環境からのシークレット隔離** | Claude Code と品質ゲート（AI が書いたコードを実行するコマンド）には `GH_TOKEN` / `PROJECT_PAT` / OIDC 発行用トークン / デプロイ用シークレット等を渡しません。checkout は `persist-credentials: false` で、git の認証はエンジン本体が持つ `GH_TOKEN` から実行時にだけ解決します。実行後は Git 設定・フックの改ざんを元に戻します。 |
+| 実行環境 | **デプロイ時の秘密情報の扱い** | smoke test / build はトークン・デプロイ鍵を除去した環境で実行します。SSH 秘密鍵は ssh 実行中だけ一時ファイルに置き、終了後すぐ削除します。`DEPLOY_SSH_KNOWN_HOSTS` を設定するとホスト鍵を厳密に検証します。`DEPLOY_ENVIRONMENT` を設定すると、GitHub Environment の承認ルールをデプロイに適用できます。 |
+| 改ざん防止 | **エンジン参照の固定** | スターターワークフローは、エンジンをリリースタグで固定して呼び出します（Step 1 参照）。 |
+| 改ざん防止 | **保護領域とガードレール設定の改ざん防止** | `protectedGlobs`（`.github/**` 等）への変更は push 前に拒否します。review-gate / revise-pr / approve-release では、PR 側ではなく **ベースブランチ側** の `toheros.config.json` を読み込みます（取得できない場合は安全側の既定値）。 |
 
 > [!WARNING]
 > AI エージェントは GitHub ホストランナー上で、エンジン本体と同じ OS ユーザーとして動きます。そのため、上記の対策だけではシークレットを完全には隔離できません（親プロセスの `/proc/<pid>/environ` を読む等の経路が残ります）。Public リポジトリでは、`develop` のブランチ保護（書き込み権限者の承認を必須にし、App にバイパスさせない）と、GitHub App の `workflows` 権限を付与しない設定も併せて行ってください。
+
+### パフォーマンス
+
+同じ依存関係や CLI を毎回取得し直さないことで、ワークフローの待ち時間を短縮するための仕組みです。
+
+| 項目 | 対応内容 |
+| :--- | :--- |
+| **依存関係と Claude Code CLI のキャッシュ** | 各 Reusable Workflow 先頭の `src/stages/resolve-cache.ts`（`CacheLogic`）がロックファイル（`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`）の有無を判定してパッケージストアを `actions/cache` で保存・復元します（ロックファイルなしでもエラーにならずスキップ）。あわせて `AI_LOOP_CLAUDE_CLI_PREFIX` ディレクトリを週次キャッシュし、ヒット時は Claude Code CLI の再インストールを省略します。 |
+
+### コスト
+
+Claude の利用量（モデル単価・ターン数・入力量・起動回数）を抑えつつ、精度を保つための工夫です。いずれも既定値で有効です。
+
+| 項目 | 対応内容 |
+| :--- | :--- |
+| **決定論的コードで確定する経路では Claude を起動しない** | Gate 1 不可、ハード違反、`maxReviewIterations` 超過、保護パス競合などは、Claude を起動せずに `Wait` へ退避します。 |
+| **Claude CLI の遅延起動** | Claude CLI は必要になった時点でのみ起動します。Claude の担当は 9 つの推論・編集タスクに限定しています。 |
+| **役割別モデルと推論強度** | 既定は `specWriter` / `projectDecomposer` / `implementer` / `prReviser` / `conflictResolver` / `reviewJudge` が `sonnet`、軽量な `acceptanceChecker` / `revisionSummarizer` / `issueDiscoverer` が `haiku` です。`models` で役割ごとに変更でき、`efforts` で役割ごとの推論強度（`--effort`）も指定できます。 |
+| **役割別 `maxTurns` の上限** | 推論ターン数に上限を設けています（`implementer` / `prReviser` は 50、`projectDecomposer` は 20、`specWriter` / `conflictResolver` は 15、`issueDiscoverer` は 12、`reviewJudge` は 8、`acceptanceChecker` / `revisionSummarizer` は 6）。差分を入力に埋め込んでツールが不要な処理は 1 ターンです。 |
+| **入力差分・ログの切り詰め** | Claude に渡す差分は 35,000 文字までに制限します。品質ゲート失敗ログは末尾 3,000 文字、人間コメントは 1 件あたり 4,000 文字で切り詰めます。 |
+| **読み取り専用ツール + 構造化 JSON による出力の限定** | 判定・要約系の役割は読み取り専用ツールと構造化 JSON の出力に限定し、ワークスペースを編集するエージェントは実装・手直し・コンフリクト解消の役割に分けています。 |
+| **Gate 1 / Gate 2 / 手直し回数上限による早期停止** | 仕様段階の Gate 1、実差分の Gate 2、`maxReviewIterations`（既定 3）で、規模超過やリスク違反、収束しない手直しの無駄な実行を早めに止めます。 |
+| **受け入れ条件検収・品質ゲートによる精度担保** | 仕様書・`CLAUDE.md`・人間コメントを入力にし、`acceptance-checker` による受け入れ条件の検収と、品質ゲート（lint / typecheck / test 等）の失敗ログを使った自己修正ループで、手戻りを減らします。AI が編集していないファイルの差分も巻き戻します。 |
+| **自律起票の上限** | `loop.maxOpenAiBacklogIssues`（既定 2）で、AI が起票した未着手 Issue の数を制限し、起票と実装の連鎖による利用量の増加を防ぎます。 |
 
 ### 3 ジョブ構成（Think / Apply / Publish）のセキュリティ前提
 
