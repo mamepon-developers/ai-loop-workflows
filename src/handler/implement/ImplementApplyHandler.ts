@@ -82,6 +82,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           `${m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl))}${extra}`,
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
     };
@@ -335,6 +336,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
         locale,
         WaitReasonCategory.ExecutionError,
+        config.aiLabel,
       )
       .catch(() => {});
     return fail(ErrorCode.ExternalServiceError, reason);

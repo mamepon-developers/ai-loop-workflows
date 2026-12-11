@@ -170,6 +170,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           ),
           locale,
           WaitReasonCategory.HumanDecisionRequired,
+          config.aiLabel,
         );
         return ok(ErrorCode.Success, {
           outcome: "escalated_wait",
@@ -375,6 +376,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           msg.decomposeErrorWaitReason(msg.runLogSuffix(ctx.runUrl), partial),
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
       return fail(

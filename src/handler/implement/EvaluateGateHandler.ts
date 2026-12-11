@@ -80,6 +80,13 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           issueNumber: linkedIssue.issueNumber,
           status: KanbanStatus.Wait,
         });
+        await Promise.resolve(
+          this.issuePresenter.removeAiLabel?.(
+            repo,
+            linkedIssue.issueNumber,
+            config.aiLabel,
+          ),
+        ).catch(() => {});
         await this.issuePresenter.postComment(
           repo,
           linkedIssue.issueNumber,
@@ -207,6 +214,14 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         impact: keepRiskLabels ? null : verdict.impact,
         severity: keepRiskLabels ? null : verdict.severity,
       });
+      if (verdict.nextStatus.equals(KanbanStatus.Wait))
+        await Promise.resolve(
+          this.issuePresenter.removeAiLabel?.(
+            repo,
+            linkedIssue.issueNumber,
+            config.aiLabel,
+          ),
+        ).catch(() => {});
       await this.issuePresenter.postComment(
         repo,
         linkedIssue.issueNumber,
