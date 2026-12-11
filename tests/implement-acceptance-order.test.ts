@@ -38,6 +38,8 @@ import type {
 } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
 
 type Scenario = {
   checklist: boolean;
@@ -162,6 +164,9 @@ const runImplement = async (scenario: Scenario) => {
     mockPr,
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+  c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue(
+    new GitWorkspace(mockShell),
+  );
   const repo = new RepositorySlug("mamepon-developers/toheros");
   const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
     reviewers: ["alice"],

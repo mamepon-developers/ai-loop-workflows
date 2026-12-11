@@ -94,6 +94,19 @@ describe("GitWorkspace", () => {
     assert.ok(ws instanceof GitWorkspace);
     for (const m of ["commit", "push", "rebase"]) assert.equal(m in ws, false);
   });
+
+  it("直近コミットの diff / 変更ファイルが従来と同一のコマンドで取得される", () => {
+    const f = fake({
+      "git diff HEAD~1 HEAD": "abcdef",
+      "git diff --name-only HEAD~1 HEAD": " a.ts\n\nb.ts \n",
+    });
+    assert.equal(f.ws.diffLastCommit(3), "abc");
+    assert.deepEqual(f.ws.changedFilesInLastCommit(), ["a.ts", "b.ts"]);
+    assert.deepEqual(f.captures, [
+      "git diff HEAD~1 HEAD",
+      "git diff --name-only HEAD~1 HEAD",
+    ]);
+  });
 });
 
 describe("GitWorkspace (PromoteRelease 用)", () => {

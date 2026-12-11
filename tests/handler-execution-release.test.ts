@@ -49,6 +49,7 @@ import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullReq
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
 
 describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAndDiscover)", () => {
   it("keeps src/handler/ free of concrete implement/* imports across layers", () => {
@@ -169,7 +170,6 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       [DI_TYPES.ImplementHandler, ImplementHandler],
       [DI_TYPES.RevisePrHandler, RevisePrHandler],
       [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
-      [DI_TYPES.GitWorkspace, GitWorkspace],
       [DI_TYPES.DeployAndDiscoverHandler, DeployAndDiscoverHandler],
     ] as const)
       c.bind(t)
@@ -198,6 +198,9 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       DI_TYPES.PullRequestPresenter,
     ).toConstantValue(mockPr);
     c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+    c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue(
+      new GitWorkspace(mockShell),
+    );
     const repo = new RepositorySlug("mamepon-developers/toheros");
     const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
       branches: {

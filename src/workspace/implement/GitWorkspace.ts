@@ -63,6 +63,20 @@ export class GitWorkspace implements IGitWorkspace {
       .filter(Boolean);
   }
 
+  diffLastCommit(maxBytes: number, options?: GitWorkspaceOptions): string {
+    return this.shell
+      .capture("git diff HEAD~1 HEAD", { cwd: options?.cwd })
+      .slice(0, maxBytes);
+  }
+
+  changedFilesInLastCommit(options?: GitWorkspaceOptions): string[] {
+    return this.shell
+      .capture("git diff --name-only HEAD~1 HEAD", { cwd: options?.cwd })
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+  }
+
   numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
     return this.shell.capture(
       `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
