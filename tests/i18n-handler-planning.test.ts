@@ -105,8 +105,14 @@ describe("Planning handlers i18n", () => {
       severity: "Low",
       needs_human_decision: true,
     });
-    await hB.spec.handle({ eventAction: "labeled", issue, config: enCfg });
-    assert.match(hB.comments[0], /Human decision required/);
+    const resB = await hB.spec.handle({
+      eventAction: "labeled",
+      issue,
+      config: enCfg,
+    });
+    assert.equal(resB.success && resB.data?.outcome, "written");
+    assert.equal(hB.comments.length, 0);
+    assert.match(hB.bodies[0], /Human decision required/);
 
     const hD = buildHarness({
       decomposition_summary: "1 task",

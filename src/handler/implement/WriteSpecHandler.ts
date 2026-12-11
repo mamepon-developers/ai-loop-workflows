@@ -127,7 +127,6 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         severity = this.riskLogic.normalizeSeverity(spec.severity, "Medium"),
         targetStatus = this.riskLogic.evaluateSpecInitialStatus(),
         needsDecision = spec.needs_human_decision === true;
-      let latestBody = issue.body;
       if (ctx.reloadLatestState) {
         const l = await ctx.reloadLatestState(),
           recheck = this.riskLogic.evaluateSpecWriteEligibility({
@@ -146,40 +145,6 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             outcome: "skipped",
             status: recheck.effectiveStatus,
           });
-        latestBody = l.issue.body;
-      }
-      if (needsDecision)
-        await this.issuePresenter.addLabels(repo, num, [
-          LABEL_HUMAN_DECISION_REQUIRED,
-        ]);
-      if (
-        this.riskLogic.shouldDeferBlankIssueSpec({
-          needsHumanDecision: needsDecision,
-          issueBody: latestBody,
-        })
-      ) {
-        await this.issuePresenter.postComment(
-          repo,
-          num,
-          msg.specBlankIssueDecisionComment(
-            LABEL_HUMAN_DECISION_REQUIRED,
-            String(spec.decision_reason ?? "").trim() ||
-              msg.specBlankDecisionDefaultReason,
-            impact.getValue(),
-            severity.getValue(),
-          ),
-        );
-        await this.kanbanPresenter.syncIssueLabels({
-          repository: repo,
-          issueNumber: num,
-          status: targetStatus,
-          impact,
-          severity,
-        });
-        return ok(ErrorCode.Success, {
-          outcome: "deferred_blank_human_decision",
-          status: targetStatus,
-        });
       }
       const banner = needsDecision
         ? msg.specHumanDecisionBanner(
