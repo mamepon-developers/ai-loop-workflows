@@ -4,6 +4,7 @@ import type {
   IssueContextDto,
   PatchArtifactDto,
   PullRequestContextDto,
+  ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { BranchName, CommitSha } from "../../../core/entities/vo/index.ts";
@@ -23,6 +24,8 @@ export type PromoteReleaseContextDto = {
   readonly readWorkspaceFile?: (filePath: string) => string;
   readonly runUrl?: string;
   readonly cwd?: string;
+  readonly artifactDir?: string;
+  readonly thinkResult?: ThinkResultDto | null;
 };
 export type PromoteReleaseResultDto = {
   readonly outcome: "skipped" | "escalated_wait" | "merged";
@@ -58,6 +61,11 @@ export interface IPromoteReleaseHandler {
     context: PromoteReleaseContextDto,
     prepared: PromoteReleasePrepareDto,
     patch: PatchArtifactDto | null,
+  ): Promise<LogicResult<PromoteReleaseResultDto>>;
+  failThink?(
+    context: PromoteReleaseContextDto,
+    prepared: PromoteReleasePrepareDto,
+    reason: string,
   ): Promise<LogicResult<PromoteReleaseResultDto>>;
   handle(
     context: PromoteReleaseContextDto,

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { inject, injectable, optional } from "inversify";
 import {
   CLAUDE_DEFAULT_MODELS,
@@ -6,7 +6,11 @@ import {
   CLAUDE_TOOLS_AGENT_WRITE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
-import type { PatchArtifactDto } from "../../../core/entities/dto/index.ts";
+import {
+  type PatchArtifactDto,
+  THINK_RESULT_SCHEMA_VERSION,
+  type ThinkResultDto,
+} from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
   fail,
@@ -15,6 +19,7 @@ import {
 } from "../../../core/entities/errors/index.ts";
 import {
   type IShellExecutor,
+  resolvePromoteReleaseArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
@@ -25,6 +30,7 @@ import {
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
+import type { IPatchVerificationLogic } from "../../logic/interfaces/IPatchVerificationLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
@@ -65,6 +71,9 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     @inject(DI_TYPES.GitPublisher)
     @optional()
     private readonly publisher?: IGitPublisher,
+    @inject(DI_TYPES.PatchVerificationLogic)
+    @optional()
+    private readonly patchVerifier?: IPatchVerificationLogic,
   ) {}
   private async escalateWait(
     ctx: PromoteReleaseContextDto,
@@ -337,21 +346,52 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           );
         }
       }
+      const contextJson = JSON.stringify({
+        repository: repo.getValue(),
+        prNumber: prNum.getValue(),
+        prState: ctx.prState,
+        baseRef,
+        headRef,
+        prTitle: pr.title,
+        prBody: pr.body,
+        prLabels: pr.labels.map((l) => l.getValue()),
+        linkedIssue: linkedIssue
+          ? {
+              issueNumber: linkedIssue.issueNumber.getValue(),
+              state: linkedIssue.state,
+              title: linkedIssue.title,
+              body: linkedIssue.body,
+              labels: linkedIssue.labels.map((l) => l.getValue()),
+            }
+          : null,
+        config,
+        defaultBranch: ctx.defaultBranch.getValue(),
+        mergeable: ctx.mergeable ?? null,
+        mergeableState: ctx.mergeableState ?? null,
+        commitAuthor: ctx.commitAuthor ?? null,
+        runUrl: ctx.runUrl ?? null,
+        directMergeError,
+        rebaseClean,
+        conflictedFiles: conflicted,
+        baseSha: baseSha.getValue(),
+        headSha: expectedRemote.getValue(),
+      });
+      if (ctx.artifactDir) {
+        if (!rebaseClean) this.abortRebase(ctx);
+        mkdirSync(ctx.artifactDir, { recursive: true });
+        writeFileSync(
+          resolvePromoteReleaseArtifactPaths(ctx.artifactDir).contextPath,
+          contextJson,
+          "utf8",
+        );
+      }
       return ok(ErrorCode.Success, {
         ...base,
         rebaseClean,
         conflictedFiles: conflicted,
         baseSha,
         expectedRemote,
-        contextJson: JSON.stringify({
-          prNumber: prNum.getValue(),
-          baseRef,
-          headRef,
-          rebaseClean,
-          conflictedFiles: conflicted,
-          baseSha: baseSha.getValue(),
-          headSha: expectedRemote.getValue(),
-        }),
+        contextJson,
       });
     } catch (err) {
       this.abortRebase(ctx);
@@ -374,52 +414,118 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     ctx: PromoteReleaseContextDto,
     prepared: PromoteReleasePrepareDto,
   ): Promise<LogicResult<PatchArtifactDto | null>> {
-    if (prepared.outcome !== "ready" || prepared.rebaseClean)
+    if (prepared.outcome !== "ready") return ok(ErrorCode.Success, null);
+    if (prepared.rebaseClean && !ctx.artifactDir)
       return ok(ErrorCode.Success, null);
     const { pullRequest: pr, linkedIssue, config } = ctx;
     try {
       if (!prepared.baseSha)
         throw new Error("prepare did not record base SHA.");
+      let conflicted = [...prepared.conflictedFiles];
+      if (ctx.artifactDir) {
+        if (!prepared.expectedRemote)
+          throw new Error("prepare did not record PR head SHA.");
+        const author = this.commitAuthorOf(ctx);
+        this.shell.run(
+          `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)}`,
+          { cwd: ctx.cwd },
+        );
+        if (this.workspace.checkoutCommit) {
+          this.workspace.checkoutCommit(
+            prepared.expectedRemote,
+            pr.headBranch.getValue(),
+            { cwd: ctx.cwd },
+          );
+        }
+        let clean = true;
+        try {
+          this.shell.run(
+            `git rebase ${shellQuote(prepared.baseSha.getValue())}`,
+            { cwd: ctx.cwd },
+          );
+        } catch {
+          clean = false;
+        }
+        if (!clean) {
+          conflicted = this.workspace.conflictedFiles({ cwd: ctx.cwd });
+        }
+      }
       this.shell.setupPackageManager(
         { packageManager: config.packageManager, commands: config.commands },
         { cwd: ctx.cwd },
       );
-      await this.claudeRepo.runAgent({
-        promptFileName: "conflict-resolver.md",
-        allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
-        maxTurns: CLAUDE_MAX_TURNS.CONFLICT_RESOLVER,
-        model:
-          config.anthropic?.models?.conflictResolver ??
-          CLAUDE_DEFAULT_MODELS.conflictResolver,
-        effort: config.anthropic?.efforts?.conflictResolver,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.conflictResolver,
-        oidcConfig: config.anthropic.oidc,
-        cwd: ctx.cwd,
-        variables: {
-          PR_NUMBER: pr.pullRequestNumber.getValue(),
-          BASE_BRANCH: pr.baseBranch.getValue(),
-          ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A",
-          ISSUE_TITLE: linkedIssue?.title || pr.title,
-          ISSUE_BODY: linkedIssue?.body || "",
-          CONFLICTED_FILES_LIST: prepared.conflictedFiles
-            .map((f) => `- \`${f}\``)
-            .join("\n"),
-          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          OUTPUT_LANGUAGE: config.language,
-        },
-      });
-      const readFn =
-        ctx.readWorkspaceFile ?? ((p: string) => readFileSync(p, "utf8"));
-      for (const f of prepared.conflictedFiles)
-        if (this.prMergeLogic.hasUnresolvedConflictMarkers(readFn(f)))
-          throw new Error(`Unresolved conflict markers in "${f}".`);
+      if (!prepared.rebaseClean || conflicted.length > 0) {
+        await this.claudeRepo.runAgent({
+          promptFileName: "conflict-resolver.md",
+          allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
+          maxTurns: CLAUDE_MAX_TURNS.CONFLICT_RESOLVER,
+          model:
+            config.anthropic?.models?.conflictResolver ??
+            CLAUDE_DEFAULT_MODELS.conflictResolver,
+          effort: config.anthropic?.efforts?.conflictResolver,
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.conflictResolver,
+          oidcConfig: config.anthropic.oidc,
+          cwd: ctx.cwd,
+          variables: {
+            PR_NUMBER: pr.pullRequestNumber.getValue(),
+            BASE_BRANCH: pr.baseBranch.getValue(),
+            ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A",
+            ISSUE_TITLE: linkedIssue?.title || pr.title,
+            ISSUE_BODY: linkedIssue?.body || "",
+            CONFLICTED_FILES_LIST: conflicted
+              .map((f) => `- \`${f}\``)
+              .join("\n"),
+            REPO_CONFIG_JSON:
+              this.configLogic.buildPromptRepoConfigJson(config),
+            OUTPUT_LANGUAGE: config.language,
+          },
+        });
+        const readFn =
+          ctx.readWorkspaceFile ?? ((p: string) => readFileSync(p, "utf8"));
+        for (const f of conflicted)
+          if (this.prMergeLogic.hasUnresolvedConflictMarkers(readFn(f)))
+            throw new Error(`Unresolved conflict markers in "${f}".`);
+      }
+      if (ctx.artifactDir) {
+        this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
+      }
       this.shell.run("git add -A", { cwd: ctx.cwd });
-      return ok(
-        ErrorCode.Success,
-        this.workspace.exportPatch(prepared.baseSha, { cwd: ctx.cwd }),
-      );
+      const artifact = this.workspace.exportPatch(prepared.baseSha, {
+        cwd: ctx.cwd,
+      });
+      if (ctx.artifactDir) {
+        this.abortRebase(ctx);
+        const thinkResult: ThinkResultDto = {
+            schemaVersion: THINK_RESULT_SCHEMA_VERSION,
+            status: "success",
+            qualityGates: [{ name: "quality-gates", passed: true }],
+            acceptanceCriteria: [],
+          },
+          paths = resolvePromoteReleaseArtifactPaths(ctx.artifactDir);
+        mkdirSync(ctx.artifactDir, { recursive: true });
+        writeFileSync(
+          paths.patchPath,
+          JSON.stringify({
+            ...artifact,
+            baseSha: artifact.baseSha.getValue(),
+          }),
+          "utf8",
+        );
+        writeFileSync(
+          paths.thinkResultPath,
+          JSON.stringify(thinkResult),
+          "utf8",
+        );
+      }
+      return ok(ErrorCode.Success, artifact);
     } catch (err) {
       this.abortRebase(ctx);
+      if (ctx.artifactDir) {
+        return fail(
+          ErrorCode.ExternalServiceError,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
       return this.failWithWait(ctx, prepared, err);
     }
   }
@@ -445,31 +551,67 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)}`,
         { cwd: ctx.cwd },
       );
-      if (prepared.rebaseClean) {
-        this.workspace.checkoutBranch(baseRef, headRef, "work", {
-          cwd: ctx.cwd,
-        });
-        const r = this.publisher.rebaseOnto(baseRef, pr.headBranch, {
-          cwd: ctx.cwd,
-        });
-        if (!r.rebased)
-          throw new Error("Rebase conflicted unexpectedly during apply.");
-      } else {
-        if (!patch) throw new Error("Conflict resolution patch is missing.");
-        this.workspace.checkoutBranch(baseRef, headRef, "base", {
-          cwd: ctx.cwd,
-        });
-        this.publisher.applyVerified(patch, patch.baseSha, {
+      if (ctx.artifactDir) {
+        if (!patch || !prepared.baseSha)
+          throw new Error("Rebased patch artifact is missing.");
+        if (this.patchVerifier && ctx.thinkResult) {
+          const verified = this.patchVerifier.verify({
+            expectedBaseSha: prepared.baseSha,
+            artifact: patch,
+            thinkResult: ctx.thinkResult,
+            guardrails: config.guardrails,
+          });
+          if (!verified.success)
+            throw new Error(verified.message ?? "Patch verification failed.");
+          if (verified.data?.thinkResult.status !== "success")
+            throw new Error(
+              "Think stage did not complete with success status.",
+            );
+        }
+        this.workspace.fetchBase(baseRef, { cwd: ctx.cwd });
+        if (this.workspace.checkoutCommit) {
+          this.workspace.checkoutCommit(prepared.baseSha, headRef, {
+            cwd: ctx.cwd,
+          });
+        } else {
+          this.workspace.checkoutBranch(baseRef, headRef, "base", {
+            cwd: ctx.cwd,
+          });
+        }
+        this.publisher.applyVerified(patch, prepared.baseSha, {
           cwd: ctx.cwd,
           author,
-          message: `fix: resolve merge conflicts with ${baseRef} on #${pr.pullRequestNumber.getValue()}`,
+          message: prepared.rebaseClean
+            ? `chore: rebase #${pr.pullRequestNumber.getValue()} onto ${baseRef}`
+            : `fix: resolve merge conflicts with ${baseRef} on #${pr.pullRequestNumber.getValue()}`,
         });
+      } else {
+        if (prepared.rebaseClean) {
+          this.workspace.checkoutBranch(baseRef, headRef, "work", {
+            cwd: ctx.cwd,
+          });
+          const r = this.publisher.rebaseOnto(baseRef, pr.headBranch, {
+            cwd: ctx.cwd,
+          });
+          if (!r.rebased)
+            throw new Error("Rebase conflicted unexpectedly during apply.");
+        } else {
+          if (!patch) throw new Error("Conflict resolution patch is missing.");
+          this.workspace.checkoutBranch(baseRef, headRef, "base", {
+            cwd: ctx.cwd,
+          });
+          this.publisher.applyVerified(patch, patch.baseSha, {
+            cwd: ctx.cwd,
+            author,
+            message: `fix: resolve merge conflicts with ${baseRef} on #${pr.pullRequestNumber.getValue()}`,
+          });
+        }
+        this.shell.setupPackageManager(
+          { packageManager: config.packageManager, commands: config.commands },
+          { cwd: ctx.cwd },
+        );
+        this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
       }
-      this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
-        { cwd: ctx.cwd },
-      );
-      this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
       const gr = this.diffGuardrailLogic.evaluate({
         numstatOutput: this.workspace.numstatAgainst(baseRef, {
           cwd: ctx.cwd,
@@ -503,6 +645,13 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       this.abortRebase(ctx);
       return this.failWithWait(ctx, prepared, err);
     }
+  }
+  async failThink(
+    ctx: PromoteReleaseContextDto,
+    prepared: PromoteReleasePrepareDto,
+    reason: string,
+  ): Promise<LogicResult<PromoteReleaseResultDto>> {
+    return this.failWithWait(ctx, prepared, new Error(reason));
   }
   /** 互換パス: prepare → think → apply を直列実行し従来と同一の結果を返す。 */
   async handle(

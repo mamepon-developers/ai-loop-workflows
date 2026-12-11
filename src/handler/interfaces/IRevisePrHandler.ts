@@ -4,6 +4,7 @@ import type {
   IssueContextDto,
   PatchArtifactDto,
   PullRequestContextDto,
+  ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { CommitSha } from "../../../core/entities/vo/index.ts";
@@ -11,7 +12,12 @@ import type { IssueCommentInputDto } from "../../logic/interfaces/IKanbanLogic.t
 import type {
   PullRequestInlineCommentInputDto,
   PullRequestReviewInputDto,
+  RevisionReplyDto,
 } from "../../logic/interfaces/IPrMergeLogic.ts";
+export type RevisePrRevisionSummaryDto = {
+  readonly summary: string;
+  readonly replies: readonly RevisionReplyDto[];
+};
 export type RevisePrContextDto = {
   readonly pullRequest: PullRequestContextDto;
   readonly prState: ClientItemStateDto;
@@ -28,6 +34,9 @@ export type RevisePrContextDto = {
   readonly commitAuthor?: { readonly name: string; readonly email: string };
   readonly runUrl?: string;
   readonly cwd?: string;
+  readonly artifactDir?: string;
+  readonly revisionSummary?: RevisePrRevisionSummaryDto | null;
+  readonly thinkResult?: ThinkResultDto | null;
 };
 export type RevisePrResultDto = {
   readonly outcome: "skipped" | "escalated_wait" | "revised";
@@ -64,5 +73,9 @@ export interface IRevisePrHandler {
     prepared: RevisePrPrepareDto,
     patch: PatchArtifactDto,
   ): Promise<LogicResult<RevisePrApplyResultDto>>;
+  failThink?(
+    context: RevisePrContextDto,
+    reason: string,
+  ): Promise<LogicResult<RevisePrResultDto>>;
   handle(context: RevisePrContextDto): Promise<LogicResult<RevisePrResultDto>>;
 }

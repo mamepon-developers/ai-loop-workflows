@@ -22,13 +22,17 @@ import {
   type ClientPullRequestReviewDto,
   type ClientReviewCommentDto,
   type IssueContextDto,
+  type PatchArtifactDto,
   type PatchModeChangeDto,
   type PullRequestContextDto,
   parseThinkResult,
+  type ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import {
   type IShellExecutor,
   resolveImplementArtifactPaths,
+  resolvePromoteReleaseArtifactPaths,
+  resolveRevisePrArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
@@ -55,9 +59,16 @@ import type {
   ImplementPrepareDto,
   ImplementReviewResumeDto,
 } from "../../handler/interfaces/IImplementHandler.ts";
-import type { PromoteReleaseContextDto } from "../../handler/interfaces/IPromoteReleaseHandler.ts";
+import type {
+  PromoteReleaseContextDto,
+  PromoteReleasePrepareDto,
+} from "../../handler/interfaces/IPromoteReleaseHandler.ts";
 import type { ResolveCacheContextDto } from "../../handler/interfaces/IResolveCacheHandler.ts";
-import type { RevisePrContextDto } from "../../handler/interfaces/IRevisePrHandler.ts";
+import type {
+  RevisePrContextDto,
+  RevisePrPrepareDto,
+  RevisePrRevisionSummaryDto,
+} from "../../handler/interfaces/IRevisePrHandler.ts";
 import type { SyncKanbanContextDto } from "../../handler/interfaces/ISyncKanbanHandler.ts";
 import type { WriteSpecContextDto } from "../../handler/interfaces/IWriteSpecHandler.ts";
 import type { IBranchLogic } from "../../logic/interfaces/IBranchLogic.ts";
@@ -78,6 +89,10 @@ import type {
   ImplementApplyStageInputDto,
   ImplementThinkStageInputDto,
   IWorkflowContextLoader,
+  PromoteReleaseApplyStageInputDto,
+  PromoteReleaseThinkStageInputDto,
+  RevisePrApplyStageInputDto,
+  RevisePrThinkStageInputDto,
 } from "../interfaces/IWorkflowContextLoader.ts";
 
 const LOCKFILES = [
@@ -1051,6 +1066,269 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         : null,
       commitAuthor: this.commitAuthor(),
       runUrl: this.runUrl(repo),
+      artifactDir: this.env.STAGE_ARTIFACT_DIR?.trim() || undefined,
+    };
+  }
+  private parseThinkAndPatchArtifacts(
+    patchPath: string,
+    thinkResultPath: string,
+  ):
+    | {
+        readonly ok: true;
+        readonly artifact: PatchArtifactDto;
+        readonly thinkResult: ThinkResultDto;
+        readonly rawPatchRecord: Record<string, unknown>;
+      }
+    | { readonly ok: false; readonly reason: string } {
+    if (!existsSync(patchPath) || !existsSync(thinkResultPath)) {
+      return {
+        ok: false,
+        reason: "Missing Think patch or result JSON artifact.",
+      };
+    }
+    let rawThink: unknown, rawPatch: unknown;
+    try {
+      rawThink = JSON.parse(readFileSync(thinkResultPath, "utf8"));
+      rawPatch = JSON.parse(readFileSync(patchPath, "utf8"));
+    } catch (err) {
+      return {
+        ok: false,
+        reason:
+          err instanceof Error
+            ? err.message
+            : "Malformed Think JSON artifacts.",
+      };
+    }
+    const parsedThink = parseThinkResult(rawThink);
+    if (!parsedThink.success) {
+      return {
+        ok: false,
+        reason: parsedThink.message ?? "Invalid ThinkResult JSON schema.",
+      };
+    }
+    if (!parsedThink.data) {
+      return { ok: false, reason: "Invalid ThinkResult JSON schema." };
+    }
+    if (
+      typeof rawPatch !== "object" ||
+      rawPatch === null ||
+      Array.isArray(rawPatch)
+    ) {
+      return { ok: false, reason: "Patch artifact must be a JSON object." };
+    }
+    const p = rawPatch as Record<string, unknown>;
+    if (
+      typeof p.baseSha !== "string" ||
+      typeof p.patch !== "string" ||
+      !Array.isArray(p.changedFiles) ||
+      !p.changedFiles.every((f) => typeof f === "string") ||
+      !Array.isArray(p.modeChanges)
+    ) {
+      return { ok: false, reason: "Invalid PatchArtifact JSON structure." };
+    }
+    const modeChanges: PatchModeChangeDto[] = [];
+    for (const entry of p.modeChanges) {
+      if (
+        typeof entry !== "object" ||
+        entry === null ||
+        typeof (entry as Record<string, unknown>).path !== "string" ||
+        typeof (entry as Record<string, unknown>).oldMode !== "string" ||
+        typeof (entry as Record<string, unknown>).newMode !== "string"
+      ) {
+        return {
+          ok: false,
+          reason: "Invalid modeChanges entry in PatchArtifact.",
+        };
+      }
+      const mc = entry as { path: string; oldMode: string; newMode: string };
+      modeChanges.push({
+        path: mc.path,
+        oldMode: mc.oldMode,
+        newMode: mc.newMode,
+      });
+    }
+    return {
+      ok: true,
+      artifact: {
+        baseSha: CommitSha.of(p.baseSha),
+        patch: p.patch,
+        changedFiles: p.changedFiles as string[],
+        modeChanges,
+      },
+      thinkResult: parsedThink.data,
+      rawPatchRecord: p,
+    };
+  }
+  private readRevisePrBundle(artifactDir: string): RevisePrThinkStageInputDto {
+    const paths = resolveRevisePrArtifactPaths(artifactDir);
+    if (!existsSync(paths.contextPath))
+      throw new Error(
+        `Missing revise-pr context artifact: ${paths.contextPath}`,
+      );
+    const raw = JSON.parse(readFileSync(paths.contextPath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    const repo = new RepositorySlug(
+        String(raw.repository || this.repo().getValue()),
+      ),
+      prNum = new PullRequestNumber(Number(raw.prNumber)),
+      config = this.configLogic.normalizeConfig(
+        (raw.config ?? {}) as Readonly<Record<string, unknown>>,
+      ),
+      prBody = typeof raw.prBody === "string" ? raw.prBody : "",
+      rawLinked = raw.linkedIssue as {
+        issueNumber?: number;
+        state?: string;
+        title?: string;
+        body?: string;
+        labels?: readonly string[];
+      } | null,
+      linkedIssue =
+        rawLinked && typeof rawLinked.issueNumber === "number"
+          ? this.toIssueDto(repo, {
+              number: rawLinked.issueNumber,
+              title: rawLinked.title ?? "",
+              body: rawLinked.body ?? "",
+              state: rawLinked.state ?? "open",
+              labels: Array.isArray(rawLinked.labels) ? rawLinked.labels : [],
+            })
+          : null,
+      author = raw.commitAuthor as { name?: string; email?: string } | null;
+    const context: RevisePrContextDto = {
+      pullRequest: {
+        repository: repo,
+        pullRequestNumber: prNum,
+        linkedIssueNumber:
+          linkedIssue?.issueNumber ??
+          this.prMergeLogic.extractLinkedIssueNumber(
+            prBody,
+            config.issueKeyPrefix,
+          ),
+        headBranch: new BranchName(String(raw.headRef ?? "")),
+        baseBranch: new BranchName(String(raw.baseRef ?? "main")),
+        title: typeof raw.prTitle === "string" ? raw.prTitle : "",
+        body: prBody,
+        labels: Array.isArray(raw.prLabels)
+          ? raw.prLabels
+              .filter((l): l is string => typeof l === "string")
+              .map((l) => new LabelName(l))
+          : [],
+      },
+      prState: toState(typeof raw.prState === "string" ? raw.prState : "open"),
+      linkedIssue,
+      linkedIssueComments: Array.isArray(raw.linkedIssueComments)
+        ? (raw.linkedIssueComments as IssueCommentInputDto[])
+        : [],
+      config,
+      reviews: Array.isArray(raw.reviews)
+        ? (raw.reviews as RevisePrContextDto["reviews"])
+        : [],
+      inlineComments: Array.isArray(raw.inlineComments)
+        ? (raw.inlineComments as RevisePrContextDto["inlineComments"])
+        : [],
+      targetReviewId:
+        typeof raw.targetReviewId === "number" ? raw.targetReviewId : null,
+      commitAuthor:
+        author &&
+        typeof author.name === "string" &&
+        typeof author.email === "string"
+          ? { name: author.name, email: author.email }
+          : undefined,
+      runUrl:
+        typeof raw.runUrl === "string" && raw.runUrl
+          ? raw.runUrl
+          : this.runUrl(repo),
+      artifactDir,
+    };
+    const prepared: RevisePrPrepareDto = {
+      outcome: "ready",
+      iteration: Number(raw.iteration ?? 1),
+      maxIterations: Number(raw.maxIterations ?? 3),
+      feedbackMarkdown:
+        typeof raw.feedbackMarkdown === "string" ? raw.feedbackMarkdown : "",
+      expectedRemote:
+        typeof raw.headSha === "string" && raw.headSha
+          ? CommitSha.of(raw.headSha)
+          : null,
+      contextJson: JSON.stringify(raw),
+    };
+    return { context, prepared };
+  }
+  async loadRevisePrThinkInput(): Promise<RevisePrThinkStageInputDto> {
+    const dir = (this.env.STAGE_ARTIFACT_DIR ?? "").trim();
+    if (!dir)
+      throw new Error("STAGE_ARTIFACT_DIR is required for revise-pr-think.");
+    return this.readRevisePrBundle(dir);
+  }
+  async loadRevisePrApplyInput(): Promise<RevisePrApplyStageInputDto> {
+    const dir = (this.env.STAGE_ARTIFACT_DIR ?? "").trim();
+    if (!dir)
+      throw new Error("STAGE_ARTIFACT_DIR is required for revise-pr-apply.");
+    const { context, prepared } = this.readRevisePrBundle(dir);
+    const thinkJobResult = (this.env.STAGE_THINK_JOB_RESULT ?? "").trim();
+    if (thinkJobResult && thinkJobResult !== "success") {
+      return {
+        context,
+        prepared,
+        patch: null,
+        thinkFailedReason: `Think job completed with status "${thinkJobResult}".`,
+      };
+    }
+    const paths = resolveRevisePrArtifactPaths(dir);
+    const parsed = this.parseThinkAndPatchArtifacts(
+      paths.patchPath,
+      paths.thinkResultPath,
+    );
+    if (!parsed.ok) {
+      return {
+        context,
+        prepared,
+        patch: null,
+        thinkFailedReason: parsed.reason,
+      };
+    }
+    const p = parsed.rawPatchRecord,
+      rawRev =
+        typeof p.revisionSummary === "object" &&
+        p.revisionSummary !== null &&
+        !Array.isArray(p.revisionSummary)
+          ? (p.revisionSummary as { summary?: unknown; replies?: unknown })
+          : null,
+      targetRev =
+        (context.targetReviewId
+          ? context.reviews.find((r) => r.id === context.targetReviewId)
+          : undefined) ??
+        context.reviews
+          .filter(
+            (r) =>
+              String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+              !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
+          )
+          .at(-1),
+      allowedReplyIds = this.prMergeLogic
+        .selectRevisionReplyTargetComments(
+          context.inlineComments,
+          targetRev?.id ?? context.targetReviewId,
+        )
+        .map((c) => c.id),
+      revisionSummary: RevisePrRevisionSummaryDto | null = rawRev
+        ? {
+            summary: typeof rawRev.summary === "string" ? rawRev.summary : "",
+            replies: this.prMergeLogic.sanitizeRevisionReplies(
+              rawRev.replies,
+              allowedReplyIds,
+            ),
+          }
+        : null;
+    return {
+      context: {
+        ...context,
+        revisionSummary,
+        thinkResult: parsed.thinkResult,
+      },
+      prepared,
+      patch: parsed.artifact,
     };
   }
   async loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto> {
@@ -1063,7 +1341,12 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           includeLinkedComments: false,
         }),
         this.resolveDefaultBranch(repo, ev),
-      ]);
+      ]),
+      rawAuthFlag = (
+        this.env.STAGE_CONFLICT_AI_ENABLED ??
+        this.env.STAGE_HAS_ANTHROPIC_AUTH ??
+        ""
+      ).trim();
     return {
       pullRequest: b.pr,
       prState: b.prState,
@@ -1072,8 +1355,15 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       defaultBranch,
       mergeable: b.mergeable,
       mergeableState: b.mergeableState,
+      hasAnthropicAuth:
+        rawAuthFlag === "true"
+          ? true
+          : rawAuthFlag === "false"
+            ? false
+            : undefined,
       commitAuthor: this.commitAuthor(),
       runUrl: this.runUrl(repo),
+      artifactDir: this.env.STAGE_ARTIFACT_DIR?.trim() || undefined,
       loadParentAdvanceContext: () =>
         b.linkedIssue
           ? this.buildParentAdvanceContext(
@@ -1084,6 +1374,160 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               ev,
             )
           : Promise.resolve(null),
+    };
+  }
+  private readPromoteReleaseBundle(
+    artifactDir: string,
+    attachParentLoader: boolean,
+  ): PromoteReleaseThinkStageInputDto {
+    const paths = resolvePromoteReleaseArtifactPaths(artifactDir);
+    if (!existsSync(paths.contextPath))
+      throw new Error(
+        `Missing promote-release context artifact: ${paths.contextPath}`,
+      );
+    const raw = JSON.parse(readFileSync(paths.contextPath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    const repo = new RepositorySlug(
+        String(raw.repository || this.repo().getValue()),
+      ),
+      prNum = new PullRequestNumber(Number(raw.prNumber)),
+      config = this.configLogic.normalizeConfig(
+        (raw.config ?? {}) as Readonly<Record<string, unknown>>,
+      ),
+      defaultBranch = new BranchName(String(raw.defaultBranch || "main")),
+      prBody = typeof raw.prBody === "string" ? raw.prBody : "",
+      rawLinked = raw.linkedIssue as {
+        issueNumber?: number;
+        state?: string;
+        title?: string;
+        body?: string;
+        labels?: readonly string[];
+      } | null,
+      linkedIssue =
+        rawLinked && typeof rawLinked.issueNumber === "number"
+          ? this.toIssueDto(repo, {
+              number: rawLinked.issueNumber,
+              title: rawLinked.title ?? "",
+              body: rawLinked.body ?? "",
+              state: rawLinked.state ?? "open",
+              labels: Array.isArray(rawLinked.labels) ? rawLinked.labels : [],
+            })
+          : null,
+      author = raw.commitAuthor as { name?: string; email?: string } | null;
+    const context: PromoteReleaseContextDto = {
+      pullRequest: {
+        repository: repo,
+        pullRequestNumber: prNum,
+        linkedIssueNumber:
+          linkedIssue?.issueNumber ??
+          this.prMergeLogic.extractLinkedIssueNumber(
+            prBody,
+            config.issueKeyPrefix,
+          ),
+        headBranch: new BranchName(String(raw.headRef ?? "")),
+        baseBranch: new BranchName(String(raw.baseRef ?? "main")),
+        title: typeof raw.prTitle === "string" ? raw.prTitle : "",
+        body: prBody,
+        labels: Array.isArray(raw.prLabels)
+          ? raw.prLabels
+              .filter((l): l is string => typeof l === "string")
+              .map((l) => new LabelName(l))
+          : [],
+      },
+      prState: toState(typeof raw.prState === "string" ? raw.prState : "open"),
+      linkedIssue,
+      config,
+      defaultBranch,
+      mergeable: typeof raw.mergeable === "boolean" ? raw.mergeable : null,
+      mergeableState:
+        typeof raw.mergeableState === "string" ? raw.mergeableState : null,
+      commitAuthor:
+        author &&
+        typeof author.name === "string" &&
+        typeof author.email === "string"
+          ? { name: author.name, email: author.email }
+          : undefined,
+      runUrl:
+        typeof raw.runUrl === "string" && raw.runUrl
+          ? raw.runUrl
+          : this.runUrl(repo),
+      artifactDir,
+      loadParentAdvanceContext: attachParentLoader
+        ? () =>
+            linkedIssue
+              ? this.buildParentAdvanceContext(
+                  repo,
+                  config,
+                  linkedIssue.issueNumber,
+                  defaultBranch,
+                )
+              : Promise.resolve(null)
+        : undefined,
+    };
+    const prepared: PromoteReleasePrepareDto = {
+      outcome: "ready",
+      directMergeError:
+        typeof raw.directMergeError === "string" ? raw.directMergeError : "",
+      rebaseClean: Boolean(raw.rebaseClean),
+      conflictedFiles: Array.isArray(raw.conflictedFiles)
+        ? raw.conflictedFiles.filter((f): f is string => typeof f === "string")
+        : [],
+      baseSha:
+        typeof raw.baseSha === "string" && raw.baseSha
+          ? CommitSha.of(raw.baseSha)
+          : null,
+      expectedRemote:
+        typeof raw.headSha === "string" && raw.headSha
+          ? CommitSha.of(raw.headSha)
+          : null,
+      result: null,
+      contextJson: JSON.stringify(raw),
+    };
+    return { context, prepared };
+  }
+  async loadPromoteReleaseThinkInput(): Promise<PromoteReleaseThinkStageInputDto> {
+    const dir = (this.env.STAGE_ARTIFACT_DIR ?? "").trim();
+    if (!dir)
+      throw new Error(
+        "STAGE_ARTIFACT_DIR is required for promote-release-think.",
+      );
+    return this.readPromoteReleaseBundle(dir, false);
+  }
+  async loadPromoteReleaseApplyInput(): Promise<PromoteReleaseApplyStageInputDto> {
+    const dir = (this.env.STAGE_ARTIFACT_DIR ?? "").trim();
+    if (!dir)
+      throw new Error(
+        "STAGE_ARTIFACT_DIR is required for promote-release-apply.",
+      );
+    const { context, prepared } = this.readPromoteReleaseBundle(dir, true);
+    const thinkJobResult = (this.env.STAGE_THINK_JOB_RESULT ?? "").trim();
+    if (thinkJobResult && thinkJobResult !== "success") {
+      return {
+        context,
+        prepared,
+        patch: null,
+        thinkFailedReason: `Think job completed with status "${thinkJobResult}".`,
+      };
+    }
+    const paths = resolvePromoteReleaseArtifactPaths(dir);
+    const parsed = this.parseThinkAndPatchArtifacts(
+      paths.patchPath,
+      paths.thinkResultPath,
+    );
+    if (!parsed.ok) {
+      return {
+        context,
+        prepared,
+        patch: null,
+        thinkFailedReason: parsed.reason,
+      };
+    }
+    return {
+      context: { ...context, thinkResult: parsed.thinkResult },
+      prepared,
+      patch: parsed.artifact,
     };
   }
   async loadDeployAndDiscoverContext(): Promise<DeployAndDiscoverContextDto> {

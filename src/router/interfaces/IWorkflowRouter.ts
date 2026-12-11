@@ -10,7 +10,13 @@ export const WORKFLOW_STAGES = [
   "implement-apply",
   "evaluate-gate",
   "revise-pr",
+  "revise-pr-prepare",
+  "revise-pr-think",
+  "revise-pr-apply",
   "promote-release",
+  "promote-release-prepare",
+  "promote-release-think",
+  "promote-release-apply",
   "deploy-and-discover",
 ] as const;
 export type WorkflowStageName = (typeof WORKFLOW_STAGES)[number];

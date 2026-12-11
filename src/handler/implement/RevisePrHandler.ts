@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { inject, injectable, optional } from "inversify";
 import {
   CLAUDE_DEFAULT_MODELS,
@@ -7,7 +8,11 @@ import {
   CLAUDE_TOOLS_NONE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
-import type { PatchArtifactDto } from "../../../core/entities/dto/index.ts";
+import {
+  type PatchArtifactDto,
+  THINK_RESULT_SCHEMA_VERSION,
+  type ThinkResultDto,
+} from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
   fail,
@@ -16,12 +21,14 @@ import {
 } from "../../../core/entities/errors/index.ts";
 import {
   type IShellExecutor,
+  resolveRevisePrArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import { CommitSha, KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
+import type { IPatchVerificationLogic } from "../../logic/interfaces/IPatchVerificationLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
@@ -35,6 +42,7 @@ import type {
   RevisePrContextDto,
   RevisePrPrepareDto,
   RevisePrResultDto,
+  RevisePrRevisionSummaryDto,
 } from "../interfaces/IRevisePrHandler.ts";
 
 type SummaryJson = { summary?: string; replies?: unknown };
@@ -58,6 +66,9 @@ export class RevisePrHandler implements IRevisePrHandler {
     @inject(DI_TYPES.GitPublisher)
     @optional()
     private readonly publisher?: IGitPublisher,
+    @inject(DI_TYPES.PatchVerificationLogic)
+    @optional()
+    private readonly patchVerifier?: IPatchVerificationLogic,
   ) {}
   async handle(
     ctx: RevisePrContextDto,
@@ -264,37 +275,134 @@ export class RevisePrHandler implements IRevisePrHandler {
         status: KanbanStatus.InProgress,
       });
     try {
-      this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
-        { cwd: ctx.cwd },
-      );
+      if (!ctx.artifactDir) {
+        this.shell.setupPackageManager(
+          { packageManager: config.packageManager, commands: config.commands },
+          { cwd: ctx.cwd },
+        );
+      }
       this.git.checkoutBranch(
         pr.baseBranch.getValue(),
         pr.headBranch.getValue(),
         "work",
         { cwd: ctx.cwd },
       );
-      const expectedRemote = this.git.headSha({ cwd: ctx.cwd });
+      const expectedRemote = this.git.headSha({ cwd: ctx.cwd }),
+        contextJson = JSON.stringify({
+          repository: repo.getValue(),
+          prNumber: prNum.getValue(),
+          prState: ctx.prState,
+          headRef: pr.headBranch.getValue(),
+          baseRef: pr.baseBranch.getValue(),
+          prTitle: pr.title,
+          prBody: pr.body,
+          prLabels: pr.labels.map((l) => l.getValue()),
+          linkedIssue: linkedIssue
+            ? {
+                issueNumber: linkedIssue.issueNumber.getValue(),
+                state: linkedIssue.state,
+                title: linkedIssue.title,
+                body: linkedIssue.body,
+                labels: linkedIssue.labels.map((l) => l.getValue()),
+              }
+            : null,
+          linkedIssueComments: ctx.linkedIssueComments ?? [],
+          config,
+          reviews: ctx.reviews,
+          inlineComments: ctx.inlineComments,
+          targetReviewId: ctx.targetReviewId ?? null,
+          commitAuthor: ctx.commitAuthor ?? null,
+          runUrl: ctx.runUrl ?? null,
+          iteration: dec.iteration,
+          maxIterations: dec.maxIterations,
+          feedbackMarkdown: dec.feedbackMarkdown,
+          headSha: expectedRemote.getValue(),
+        });
+      if (ctx.artifactDir) {
+        mkdirSync(ctx.artifactDir, { recursive: true });
+        writeFileSync(
+          resolveRevisePrArtifactPaths(ctx.artifactDir).contextPath,
+          contextJson,
+          "utf8",
+        );
+      }
       return ok(ErrorCode.Success, {
         outcome: "ready",
         iteration: dec.iteration,
         maxIterations: dec.maxIterations,
         feedbackMarkdown: dec.feedbackMarkdown,
         expectedRemote,
-        contextJson: JSON.stringify({
-          prNumber: prNum.getValue(),
-          prState: ctx.prState,
-          headRef: pr.headBranch.getValue(),
-          baseRef: pr.baseBranch.getValue(),
-          iteration: dec.iteration,
-          maxIterations: dec.maxIterations,
-          feedbackMarkdown: dec.feedbackMarkdown,
-          headSha: expectedRemote.getValue(),
-        }),
+        contextJson,
       });
     } catch (err) {
       return this.failWithWait(ctx, err);
     }
+  }
+
+  private async summarizeRevision(
+    ctx: RevisePrContextDto,
+    dec: { iteration: number; maxIterations: number; feedbackMarkdown: string },
+    revisionDiff: string,
+  ): Promise<RevisePrRevisionSummaryDto> {
+    const { pullRequest: pr, config } = ctx,
+      m = getMessages(config.locale),
+      targetRev = this.resolveTargetReview(ctx),
+      replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
+        ctx.inlineComments,
+        targetRev?.id ?? ctx.targetReviewId,
+      );
+    const sumOut = await this.claudeRepo
+      .runJson<SummaryJson>({
+        promptFileName: "revision-summarizer.md",
+        tools: CLAUDE_TOOLS_NONE,
+        maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
+        model:
+          config.anthropic?.models?.revisionSummarizer ??
+          CLAUDE_DEFAULT_MODELS.revisionSummarizer,
+        effort: config.anthropic?.efforts?.revisionSummarizer,
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
+        oidcConfig: config.anthropic.oidc,
+        cwd: ctx.cwd,
+        variables: {
+          PR_NUMBER: pr.pullRequestNumber.getValue(),
+          ITERATION: dec.iteration,
+          MAX_ITERATIONS: dec.maxIterations,
+          REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown || m.noFeedbackBody,
+          REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
+            replyTargets.map((c) => ({
+              id: c.id,
+              path: c.path,
+              line: c.line ?? c.original_line,
+              body: c.body,
+            })),
+          ),
+          REVISION_DIFF: revisionDiff,
+          OUTPUT_LANGUAGE: config.language,
+        },
+      })
+      .catch((): SummaryJson => ({}));
+    return {
+      summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
+      replies: this.prMergeLogic.sanitizeRevisionReplies(
+        sumOut.replies,
+        replyTargets.map((c) => c.id),
+      ),
+    };
+  }
+
+  private resolveTargetReview(ctx: RevisePrContextDto) {
+    return (
+      (ctx.targetReviewId
+        ? ctx.reviews.find((r) => r.id === ctx.targetReviewId)
+        : undefined) ??
+      ctx.reviews
+        .filter(
+          (r) =>
+            String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+            !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
+        )
+        .at(-1)
+    );
   }
 
   async think(
@@ -304,6 +412,15 @@ export class RevisePrHandler implements IRevisePrHandler {
     try {
       if (!prepared.expectedRemote)
         throw new Error("prepare did not record the PR head SHA.");
+      if (ctx.artifactDir) {
+        this.shell.setupPackageManager(
+          {
+            packageManager: ctx.config.packageManager,
+            commands: ctx.config.commands,
+          },
+          { cwd: ctx.cwd },
+        );
+      }
       await this.runReviser(ctx, prepared);
       this.shell.runQualityGates(ctx.config.commands, {
         restoreFormatterChanges: true,
@@ -313,11 +430,46 @@ export class RevisePrHandler implements IRevisePrHandler {
         throw new Error(
           "No code changes were produced to address the review feedback.",
         );
-      return ok(
-        ErrorCode.Success,
-        this.git.exportPatch(prepared.expectedRemote, { cwd: ctx.cwd }),
-      );
+      const artifact = this.git.exportPatch(prepared.expectedRemote, {
+        cwd: ctx.cwd,
+      });
+      if (ctx.artifactDir) {
+        const revisionSummary = await this.summarizeRevision(
+            ctx,
+            prepared,
+            artifact.patch.slice(0, 35_000),
+          ),
+          thinkResult: ThinkResultDto = {
+            schemaVersion: THINK_RESULT_SCHEMA_VERSION,
+            status: "success",
+            qualityGates: [{ name: "quality-gates", passed: true }],
+            acceptanceCriteria: [],
+          },
+          paths = resolveRevisePrArtifactPaths(ctx.artifactDir);
+        mkdirSync(ctx.artifactDir, { recursive: true });
+        writeFileSync(
+          paths.patchPath,
+          JSON.stringify({
+            ...artifact,
+            baseSha: artifact.baseSha.getValue(),
+            revisionSummary,
+          }),
+          "utf8",
+        );
+        writeFileSync(
+          paths.thinkResultPath,
+          JSON.stringify(thinkResult),
+          "utf8",
+        );
+      }
+      return ok(ErrorCode.Success, artifact);
     } catch (err) {
+      if (ctx.artifactDir) {
+        return fail(
+          ErrorCode.ExternalServiceError,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
       return this.failWithWait(ctx, err);
     }
   }
@@ -330,6 +482,17 @@ export class RevisePrHandler implements IRevisePrHandler {
     const { pullRequest: pr, config } = ctx;
     try {
       if (!this.publisher) throw new Error("IGitPublisher is not available.");
+      if (this.patchVerifier && ctx.thinkResult && prepared.expectedRemote) {
+        const verified = this.patchVerifier.verify({
+          expectedBaseSha: prepared.expectedRemote,
+          artifact: patch,
+          thinkResult: ctx.thinkResult,
+          guardrails: config.guardrails,
+        });
+        if (!verified.success) {
+          throw new Error(verified.message ?? "Patch verification failed.");
+        }
+      }
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
         patch.changedFiles.join("\n"),
         config.guardrails.protectedGlobs,
@@ -372,6 +535,13 @@ export class RevisePrHandler implements IRevisePrHandler {
     }
   }
 
+  async failThink(
+    ctx: RevisePrContextDto,
+    reason: string,
+  ): Promise<LogicResult<RevisePrResultDto>> {
+    return this.failWithWait(ctx, new Error(reason));
+  }
+
   private async publishAfterPush(
     ctx: RevisePrContextDto,
     iteration: number,
@@ -383,56 +553,23 @@ export class RevisePrHandler implements IRevisePrHandler {
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber,
-      dec = { iteration, maxIterations, feedbackMarkdown };
-    const targetRev =
-      (ctx.targetReviewId
-        ? ctx.reviews.find((r) => r.id === ctx.targetReviewId)
-        : undefined) ??
-      ctx.reviews
-        .filter(
-          (r) =>
-            String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
-            !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
-        )
-        .at(-1);
-    const sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
-      changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd });
-    const replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
-      ctx.inlineComments,
-      targetRev?.id ?? ctx.targetReviewId,
-    );
-    const sumOut = await this.claudeRepo
-      .runJson<SummaryJson>({
-        promptFileName: "revision-summarizer.md",
-        tools: CLAUDE_TOOLS_NONE,
-        maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
-        model:
-          config.anthropic?.models?.revisionSummarizer ??
-          CLAUDE_DEFAULT_MODELS.revisionSummarizer,
-        effort: config.anthropic?.efforts?.revisionSummarizer,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
-        oidcConfig: config.anthropic.oidc,
-        cwd: ctx.cwd,
-        variables: {
-          PR_NUMBER: prNum.getValue(),
-          ITERATION: dec.iteration,
-          MAX_ITERATIONS: dec.maxIterations,
-          REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown || m.noFeedbackBody,
-          REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
-            replyTargets.map((c) => ({
-              id: c.id,
-              path: c.path,
-              line: c.line ?? c.original_line,
-              body: c.body,
-            })),
-          ),
-          REVISION_DIFF: this.git.diffLastCommit(35_000, {
-            cwd: ctx.cwd,
-          }),
-          OUTPUT_LANGUAGE: config.language,
-        },
-      })
-      .catch((): SummaryJson => ({}));
+      dec = { iteration, maxIterations, feedbackMarkdown },
+      targetRev = this.resolveTargetReview(ctx),
+      sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
+      changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd }),
+      replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
+        ctx.inlineComments,
+        targetRev?.id ?? ctx.targetReviewId,
+      );
+    const resolvedSummary: RevisePrRevisionSummaryDto =
+      ctx.revisionSummary ??
+      (ctx.artifactDir
+        ? { summary: "", replies: [] }
+        : await this.summarizeRevision(
+            ctx,
+            dec,
+            this.git.diffLastCommit(35_000, { cwd: ctx.cwd }),
+          ));
     await this.prPresenter
       .postComment(
         repo,
@@ -443,19 +580,13 @@ export class RevisePrHandler implements IRevisePrHandler {
           iteration: dec.iteration,
           maxIterations: dec.maxIterations,
           commitSha: sha,
-          summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
+          summary: resolvedSummary.summary,
           changedFiles,
           locale,
         }),
       )
       .catch(() => {});
-    for (const {
-      comment_id: id,
-      reply,
-    } of this.prMergeLogic.sanitizeRevisionReplies(
-      sumOut.replies,
-      replyTargets.map((c) => c.id),
-    ))
+    for (const { comment_id: id, reply } of resolvedSummary.replies)
       await this.prPresenter
         .replyToReviewComment(
           repo,
