@@ -1,6 +1,10 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import type { ClientRunContextDto } from "../core/entities/dto/index.ts";
 import {
   GitHubHttpError,
   type IGitHubHttpClient,
@@ -24,6 +28,7 @@ import {
   TitleVo,
   ValueObject,
 } from "../core/entities/vo/index.ts";
+import { GitHubActionsRunContext } from "../src/client/implement/GitHubActionsRunContext.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
 import { GitHubProjectBoardApi } from "../src/client/implement/GitHubProjectBoardApi.ts";
@@ -305,5 +310,274 @@ describe("GitHub 具象クライアントの VO 生成検証 (#594)", () => {
     );
     assert.ok(added.added instanceof FlagVo && added.added.getValue());
     assert.ok(added.itemId instanceof TextVo);
+  });
+});
+
+describe("ClientEvent* / Review* / ClientRunContext* の VO 生成・Nullable 検証 (#595)", () => {
+  const dummyHttp: IGitHubHttpClient = {
+    async rest<T>(): Promise<T> {
+      return { default_branch: "main" } as T;
+    },
+    async graphql<T>(): Promise<T> {
+      throw new Error("unexpected graphql");
+    },
+  };
+
+  it("GitHubActionsRunContext が完全なイベントペイロードを VO のみの DTO に変換し ClientRunContextDto を返す", () => {
+    const dir = mkdtempSync(join(tmpdir(), "event-vo-"));
+    try {
+      const eventPath = join(dir, "event.json");
+      writeFileSync(
+        eventPath,
+        JSON.stringify({
+          action: "submitted",
+          label: { name: "status:inreview" },
+          sender: { login: "reviewer", type: "User" },
+          issue: {
+            number: 595,
+            id: 100595,
+            node_id: "I_595",
+            title: "VO event",
+            body: "body text",
+            state: "OPEN",
+            pull_request: undefined,
+            parent_issue_url:
+              "https://api.github.com/repos/acme/toheros/issues/588",
+            sub_issues_summary: { total: 8 },
+            author_association: "MEMBER",
+            user: { login: "author", type: "User" },
+            labels: [{ name: "AI" }, "impact:medium"],
+          },
+          pull_request: {
+            number: 604,
+            state: "open",
+            title: "feat: #595",
+            body: "Closes #595",
+            mergeable: true,
+            mergeable_state: "clean",
+            head: { ref: "feature/issue-595" },
+            base: { ref: "feature/base-issue-588" },
+            labels: [{ name: "AI" }],
+          },
+          repository: { default_branch: "develop" },
+          head_commit: { message: "feat: implement (#595)" },
+          review: {
+            id: 901,
+            state: "APPROVED",
+            author_association: "OWNER",
+            user: { login: "lead", type: "User" },
+          },
+        }),
+      );
+      const ctx = new GitHubActionsRunContext(
+        {
+          GITHUB_EVENT_PATH: eventPath,
+          GITHUB_REPOSITORY: "acme/toheros",
+          GITHUB_SERVER_URL: "https://github.com",
+          GITHUB_RUN_ID: "777",
+          GITHUB_OUTPUT: "/tmp/out",
+        },
+        dummyHttp,
+      );
+      const snap: ClientRunContextDto = ctx.toDto();
+      assert.ok(
+        snap.repository instanceof RepositorySlug && snap.repository.isValid(),
+      );
+      assert.ok(snap.runUrl instanceof TextVo && snap.runUrl.isValid());
+      assert.equal(snap.outputFilePath?.getValue(), "/tmp/out");
+
+      const ev = snap.eventPayload;
+      assert.ok(ev);
+      assert.equal(ev.action?.getValue(), "submitted");
+      assert.equal(ev.label?.getValue(), "status:inreview");
+      assert.equal(ev.sender?.login?.getValue(), "reviewer");
+      assert.equal(ev.defaultBranch?.getValue(), "develop");
+      assert.equal(ev.headCommitMessage?.getValue(), "feat: implement (#595)");
+
+      assert.ok(ev.issue);
+      assert.equal(ev.issue.issueNumber.getValue(), 595);
+      assert.equal(ev.issue.id?.getValue(), 100595);
+      assert.equal(ev.issue.nodeId?.getValue(), "I_595");
+      assert.equal(ev.issue.state?.equals(ItemStateVo.Open), true);
+      assert.equal(ev.issue.isPullRequest.getValue(), false);
+      assert.equal(ev.issue.hasParent?.getValue(), true);
+      assert.equal(ev.issue.subIssueCount?.getValue(), 8);
+      assert.deepEqual(
+        ev.issue.labels.map((l) => l.getValue()),
+        ["AI", "impact:medium"],
+      );
+
+      assert.ok(ev.pullRequest);
+      assert.equal(ev.pullRequest.pullRequestNumber.getValue(), 604);
+      assert.equal(ev.pullRequest.headBranch?.getValue(), "feature/issue-595");
+      assert.equal(
+        ev.pullRequest.baseBranch?.getValue(),
+        "feature/base-issue-588",
+      );
+      assert.equal(ev.pullRequest.mergeable?.getValue(), true);
+      assert.equal(ev.pullRequest.mergeableState?.getValue(), "clean");
+
+      assert.ok(ev.review);
+      assert.equal(ev.review.id?.getValue(), 901);
+      assert.equal(ev.review.state?.getValue(), "APPROVED");
+      assert.equal(ev.review.authorAssociation?.getValue(), "OWNER");
+      assert.equal(ev.review.user?.login?.getValue(), "lead");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("欠損・null・不正値を含むペイロードが Nullable<Vo> 方針に従い null へ正規化される", () => {
+    const dir = mkdtempSync(join(tmpdir(), "event-null-"));
+    try {
+      const eventPath = join(dir, "event.json");
+      writeFileSync(
+        eventPath,
+        JSON.stringify({
+          action: "   ",
+          label: { name: "" },
+          sender: null,
+          issue: {
+            number: 12,
+            body: null,
+            labels: [null, { name: "  " }, { name: "AI" }],
+          },
+          pull_request: {
+            number: 34,
+            mergeable: null,
+            mergeable_state: null,
+            head: { ref: "bad..branch" },
+            base: null,
+          },
+          repository: { default_branch: "" },
+          head_commit: null,
+          review: { id: -1, state: null, author_association: null, user: null },
+        }),
+      );
+      const ctx = new GitHubActionsRunContext(
+        { GITHUB_EVENT_PATH: eventPath, GITHUB_REPOSITORY: "acme/toheros" },
+        dummyHttp,
+      );
+      assert.equal(ctx.outputFilePath(), null);
+      const ev = ctx.readEventPayload();
+      assert.ok(ev);
+      assert.equal(ev.action, null);
+      assert.equal(ev.label, null);
+      assert.equal(ev.sender, null);
+      assert.equal(ev.defaultBranch, null);
+      assert.equal(ev.headCommitMessage, null);
+
+      assert.ok(ev.issue);
+      assert.equal(ev.issue.id, null);
+      assert.equal(ev.issue.nodeId, null);
+      assert.equal(ev.issue.title, null);
+      assert.equal(ev.issue.body, null);
+      assert.equal(ev.issue.state, null);
+      assert.equal(ev.issue.hasParent, null);
+      assert.equal(ev.issue.subIssueCount, null);
+      assert.equal(ev.issue.authorAssociation, null);
+      assert.equal(ev.issue.user, null);
+      assert.deepEqual(
+        ev.issue.labels.map((l) => l.getValue()),
+        ["AI"],
+      );
+
+      assert.ok(ev.pullRequest);
+      assert.equal(ev.pullRequest.mergeable, null);
+      assert.equal(ev.pullRequest.mergeableState, null);
+      assert.equal(ev.pullRequest.headBranch, null);
+      assert.equal(ev.pullRequest.baseBranch, null);
+
+      assert.ok(ev.review);
+      assert.equal(ev.review.id, null);
+      assert.equal(ev.review.state, null);
+      assert.equal(ev.review.authorAssociation, null);
+      assert.equal(ev.review.user, null);
+
+      // 非オブジェクト JSON や壊れた JSON は null を返す
+      writeFileSync(eventPath, "[]");
+      assert.equal(ctx.readEventPayload(), null);
+      writeFileSync(eventPath, "{broken");
+      assert.equal(ctx.readEventPayload(), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("GitHubPullRequestApi.listReviews / listReviewComments が VO と null のみで構成された DTO を返す", async () => {
+    const http: IGitHubHttpClient = {
+      async rest<T>(path: string): Promise<T> {
+        if (path.includes("/reviews?"))
+          return [
+            {
+              id: 51,
+              state: "CHANGES_REQUESTED",
+              body: null,
+              submitted_at: "2026-12-11T00:00:00Z",
+              html_url: null,
+              author_association: "MEMBER",
+              user: { login: "rev", type: null },
+            },
+          ] as T;
+        return [
+          {
+            id: 61,
+            pull_request_review_id: 51,
+            in_reply_to_id: null,
+            path: "src/x.ts",
+            line: 12,
+            original_line: null,
+            diff_hunk: "@@ -1 +1 @@",
+            body: "fix this",
+            author_association: null,
+            user: null,
+          },
+        ] as T;
+      },
+      async graphql<T>(): Promise<T> {
+        throw new Error("unexpected graphql");
+      },
+    };
+    const api = new GitHubPullRequestApi(http),
+      repo = new RepositorySlug("acme/toheros"),
+      prNum = new PullRequestNumber(10);
+    const [rev] = await api.listReviews(repo, prNum);
+    assert.ok(rev.id instanceof CountVo && rev.id.getValue() === 51);
+    assert.equal(rev.state?.getValue(), "CHANGES_REQUESTED");
+    assert.equal(rev.body, null);
+    assert.equal(rev.htmlUrl, null);
+    assert.equal(rev.user?.login?.getValue(), "rev");
+    assert.equal(rev.user?.type, null);
+
+    const [cm] = await api.listReviewComments(repo, prNum);
+    assert.ok(cm.id instanceof CountVo && cm.id.getValue() === 61);
+    assert.equal(cm.pullRequestReviewId?.getValue(), 51);
+    assert.equal(cm.inReplyToId, null);
+    assert.equal(cm.path.getValue(), "src/x.ts");
+    assert.equal(cm.line?.getValue(), 12);
+    assert.equal(cm.originalLine, null);
+    assert.equal(cm.diffHunk?.getValue(), "@@ -1 +1 @@");
+    assert.equal(cm.body.getValue(), "fix this");
+    assert.equal(cm.authorAssociation, null);
+    assert.equal(cm.user, null);
+  });
+
+  it("ClientDto.ts に生プリミティブやインライン構造体型のプロパティが残っていない", () => {
+    const src = readFileSync(
+      join(import.meta.dirname, "..", "core/entities/dto/ClientDto.ts"),
+      "utf8",
+    );
+    const withoutComments = src
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    assert.doesNotMatch(
+      withoutComments,
+      /:\s*(?:readonly\s+)?(?:string|number|boolean|unknown|any)\b/,
+    );
+    for (const block of withoutComments.matchAll(
+      /export\s+interface\s+\w+\s*\{([\s\S]*?)\}/g,
+    )) {
+      assert.doesNotMatch(block[1], /\{/, block[0]);
+    }
   });
 });

@@ -25,6 +25,7 @@ import {
   FlagVo,
   ItemStateVo,
   LabelName,
+  type Nullable,
   PullRequestNumber,
   type RepositorySlug,
   TextVo,
@@ -39,6 +40,17 @@ const toNonNegCount = (v: unknown): CountVo => {
   const n = Number(v ?? 0);
   return new CountVo(Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
 };
+
+const toNullableCount = (v: unknown): Nullable<CountVo> =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= 0
+    ? new CountVo(v)
+    : null;
+
+const toNullableText = (v: unknown): Nullable<TextVo> =>
+  v === null || v === undefined ? null : new TextVo(String(v));
+
+const toNullableBody = (v: unknown): Nullable<BodyVo> =>
+  v === null || v === undefined ? null : new BodyVo(String(v));
 
 @injectable()
 export class GitHubPullRequestApi implements IClientPullRequestApi {
@@ -160,18 +172,62 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<ClientPullRequestReviewDto[]> {
-    return this.http.rest<ClientPullRequestReviewDto[]>(
+    const rows = await this.http.rest<
+      Array<{
+        id?: number;
+        state?: string | null;
+        body?: string | null;
+        submitted_at?: string | null;
+        html_url?: string | null;
+        author_association?: string | null;
+        user?: { login?: string | null; type?: string | null } | null;
+      }>
+    >(
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
+    return (Array.isArray(rows) ? rows : []).map((raw) => ({
+      id: toNonNegCount(raw.id),
+      state: toNullableText(raw.state),
+      body: toNullableBody(raw.body),
+      submittedAt: toNullableText(raw.submitted_at),
+      htmlUrl: toNullableText(raw.html_url),
+      authorAssociation: toNullableText(raw.author_association),
+      user: ClientActorVo.fromPlain(raw.user),
+    }));
   }
 
   async listReviewComments(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<ClientReviewCommentDto[]> {
-    return this.http.rest<ClientReviewCommentDto[]>(
+    const rows = await this.http.rest<
+      Array<{
+        id?: number;
+        pull_request_review_id?: number | null;
+        in_reply_to_id?: number | null;
+        path?: string;
+        line?: number | null;
+        original_line?: number | null;
+        diff_hunk?: string | null;
+        body?: string | null;
+        author_association?: string | null;
+        user?: { login?: string | null; type?: string | null } | null;
+      }>
+    >(
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
+    return (Array.isArray(rows) ? rows : []).map((raw) => ({
+      id: toNonNegCount(raw.id),
+      pullRequestReviewId: toNullableCount(raw.pull_request_review_id),
+      inReplyToId: toNullableCount(raw.in_reply_to_id),
+      path: new TextVo(String(raw.path ?? "")),
+      line: toNullableCount(raw.line),
+      originalLine: toNullableCount(raw.original_line),
+      diffHunk: toNullableText(raw.diff_hunk),
+      body: new BodyVo(String(raw.body ?? "")),
+      authorAssociation: toNullableText(raw.author_association),
+      user: ClientActorVo.fromPlain(raw.user),
+    }));
   }
 
   async listComments(

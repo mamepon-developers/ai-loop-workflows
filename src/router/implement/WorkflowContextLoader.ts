@@ -33,9 +33,8 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import {
   BodyVo,
-  BranchName,
+  type BranchName,
   CountVo,
-  FlagVo,
   IssueNumber,
   IssueStateFilterVo,
   ItemStateVo,
@@ -70,7 +69,11 @@ import type {
   IssueCommentInputDto,
   IssueEventInputDto,
 } from "../../logic/interfaces/IKanbanLogic.ts";
-import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
+import type {
+  IPrMergeLogic,
+  PullRequestInlineCommentInputDto,
+  PullRequestReviewInputDto,
+} from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
 import type { IWorkflowContextLoader } from "../interfaces/IWorkflowContextLoader.ts";
 
@@ -107,13 +110,35 @@ const toPlainComment = (c: ClientIssueCommentDto): IssueCommentInputDto => ({
     : {}),
   ...(c.user !== undefined ? { user: c.user?.toPlain() ?? undefined } : {}),
 });
-const extractNames = (
-  labels?: ReadonlyArray<{ readonly name?: string } | string>,
-): string[] =>
-  (labels ?? [])
-    .map((l) => (typeof l === "string" ? l : (l?.name ?? "")))
-    .map((s) => s.trim())
-    .filter(Boolean);
+type PlainTrustedReview = PullRequestReviewInputDto & {
+  readonly author_association?: string | null;
+};
+type PlainTrustedReviewComment = PullRequestInlineCommentInputDto & {
+  readonly author_association?: string | null;
+};
+const toPlainReview = (r: ClientPullRequestReviewDto): PlainTrustedReview => ({
+  id: r.id.getValue(),
+  state: r.state?.getValue() ?? null,
+  body: r.body?.getValue() ?? null,
+  submitted_at: r.submittedAt?.getValue() ?? null,
+  html_url: r.htmlUrl?.getValue() ?? null,
+  author_association: r.authorAssociation?.getValue() ?? null,
+  ...(r.user ? { user: r.user.toPlain() } : {}),
+});
+const toPlainReviewComment = (
+  c: ClientReviewCommentDto,
+): PlainTrustedReviewComment => ({
+  id: c.id.getValue(),
+  pull_request_review_id: c.pullRequestReviewId?.getValue() ?? null,
+  in_reply_to_id: c.inReplyToId?.getValue() ?? null,
+  path: c.path.getValue(),
+  line: c.line?.getValue() ?? null,
+  original_line: c.originalLine?.getValue() ?? null,
+  diff_hunk: c.diffHunk?.getValue() ?? null,
+  body: c.body.getValue(),
+  author_association: c.authorAssociation?.getValue() ?? null,
+  ...(c.user ? { user: c.user.toPlain() } : {}),
+});
 const needsEventsForDisambiguation = (
   labels: readonly string[],
   triggerLabel = "",
@@ -203,9 +228,15 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     repo: RepositorySlug,
     ev: ClientEventPayloadDto | null,
   ): Promise<string> {
-    const prNum = Number(this.env.STAGE_PR_NUMBER || ev?.pull_request?.number);
-    if (ev?.pull_request && ev.pull_request.number === prNum)
-      return ev.pull_request.base.ref;
+    const prNum = Number(
+      this.env.STAGE_PR_NUMBER || ev?.pullRequest?.pullRequestNumber.getValue(),
+    );
+    if (
+      ev?.pullRequest &&
+      ev.pullRequest.pullRequestNumber.getValue() === prNum &&
+      ev.pullRequest.baseBranch
+    )
+      return ev.pullRequest.baseBranch.getValue();
     return (
       await this.prApi.get(repo, new PullRequestNumber(prNum))
     ).baseBranch.getValue();
@@ -223,7 +254,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     return this.runContext.repository();
   }
   private runUrl(repo: RepositorySlug): string {
-    return this.runContext.runUrl(repo);
+    return this.runContext.runUrl(repo).getValue();
   }
   private commitAuthor(): { readonly name: string; readonly email: string } {
     const slug = (this.env.GH_APP_SLUG ?? "").trim();
@@ -326,28 +357,28 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     events: IssueEventInputDto[];
     fromEvent: boolean;
   }> {
-    if (ev?.issue && ev.issue.number === num.getValue()) {
-      const names = extractNames(ev.issue.labels),
+    const evIssue = ev?.issue;
+    if (evIssue?.issueNumber.equals(num)) {
+      const names = evIssue.labels.map((l) => l.getValue()),
         events = needsEventsForDisambiguation(names, triggerLabel)
           ? await this.fetchIssueEvents(repo, num)
           : [],
-        subTotal = ev.issue.sub_issues_summary?.total,
         raw: ClientIssueDto = {
           issueNumber: num,
-          nodeId: new TextVo(ev.issue.node_id ?? ""),
-          state: toState(ev.issue.state),
-          title: new TextVo(ev.issue.title ?? ""),
-          body: new BodyVo(ev.issue.body ?? ""),
-          labels: names.map((n) => new LabelName(n)),
-          isPullRequest: new FlagVo(Boolean(ev.issue.pull_request)),
-          ...(ev.issue.parent_issue_url !== undefined
-            ? { hasParent: new FlagVo(Boolean(ev.issue.parent_issue_url)) }
+          nodeId: evIssue.nodeId ?? new TextVo(""),
+          state: evIssue.state ?? ItemStateVo.Open,
+          title: evIssue.title ?? new TextVo(""),
+          body: evIssue.body ?? new BodyVo(""),
+          labels: evIssue.labels,
+          isPullRequest: evIssue.isPullRequest,
+          ...(evIssue.hasParent !== null
+            ? { hasParent: evIssue.hasParent }
             : {}),
-          ...(typeof subTotal === "number" &&
-          Number.isSafeInteger(subTotal) &&
-          subTotal >= 0
-            ? { subIssueCount: new CountVo(subTotal) }
+          ...(evIssue.subIssueCount !== null
+            ? { subIssueCount: evIssue.subIssueCount }
             : {}),
+          authorAssociation: evIssue.authorAssociation,
+          user: evIssue.user,
         };
       return {
         raw,
@@ -356,12 +387,12 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         dto: this.toIssueDto(
           repo,
           {
-            number: ev.issue.number,
-            title: ev.issue.title,
-            body: ev.issue.body,
-            state: ev.issue.state,
-            labels: names,
-            author: ev.issue,
+            number: num.getValue(),
+            title: evIssue.title?.getValue(),
+            body: evIssue.body?.getValue(),
+            state: evIssue.state ?? undefined,
+            labels: evIssue.labels,
+            author: toPlainAuthor(raw),
           },
           events,
           triggerLabel,
@@ -399,18 +430,20 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   private async listTrustedReviews(
     repo: RepositorySlug,
     prNum: PullRequestNumber,
-  ): Promise<ClientPullRequestReviewDto[]> {
+  ): Promise<PlainTrustedReview[]> {
     return this.kanbanLogic.filterTrustedAuthors(
-      await this.prApi.listReviews(repo, prNum),
+      (await this.prApi.listReviews(repo, prNum)).map(toPlainReview),
     );
   }
   /** 信頼済み作成者（OWNER / MEMBER / COLLABORATOR）または bot のインラインコメントのみを返す。 */
   private async listTrustedReviewComments(
     repo: RepositorySlug,
     prNum: PullRequestNumber,
-  ): Promise<ClientReviewCommentDto[]> {
+  ): Promise<PlainTrustedReviewComment[]> {
     return this.kanbanLogic.filterTrustedAuthors(
-      await this.prApi.listReviewComments(repo, prNum),
+      (await this.prApi.listReviewComments(repo, prNum)).map(
+        toPlainReviewComment,
+      ),
     );
   }
   /**
@@ -420,9 +453,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   rejectUntrustedReviewTrigger(): string | null {
     const review = this.readEventPayload()?.review;
     if (!review) return null;
-    if (this.kanbanLogic.isTrustedAuthorAssociation(review.author_association))
-      return null;
-    return `Ignored review by untrusted author "${review.user?.login ?? "unknown"}" (author_association=${review.author_association ?? "none"}).`;
+    const assoc = review.authorAssociation?.getValue() ?? null;
+    if (this.kanbanLogic.isTrustedAuthorAssociation(assoc)) return null;
+    const login = review.user?.login?.getValue() ?? "unknown";
+    return `Ignored review by untrusted author "${login}" (author_association=${assoc ?? "none"}).`;
   }
   private async fetchHierarchy(
     repo: RepositorySlug,
@@ -523,7 +557,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       lockfileHash,
       npmCacheDir,
       pnpmHome: this.env.PNPM_HOME,
-      outputFilePath: this.runContext.outputFilePath(),
+      outputFilePath: this.runContext.outputFilePath()?.getValue(),
     };
   }
   async loadSyncKanbanContext(): Promise<SyncKanbanContextDto> {
@@ -531,10 +565,14 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       config = this.loadConfig(),
       ev = this.readEventPayload(),
       num = new IssueNumber(
-        Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
+        Number(
+          this.env.STAGE_ISSUE_NUMBER || ev?.issue?.issueNumber.getValue(),
+        ),
       ),
-      eventAction = this.env.STAGE_EVENT_ACTION || ev?.action || "labeled",
-      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
+      eventAction =
+        this.env.STAGE_EVENT_ACTION || ev?.action?.getValue() || "labeled",
+      triggerLabel =
+        this.env.STAGE_TRIGGER_LABEL || ev?.label?.getValue() || "";
     const { dto, raw, events } = await this.resolveTriggerIssue(
       repo,
       num,
@@ -562,9 +600,12 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       config = this.loadConfig(),
       ev = this.readEventPayload(),
       num = new IssueNumber(
-        Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
+        Number(
+          this.env.STAGE_ISSUE_NUMBER || ev?.issue?.issueNumber.getValue(),
+        ),
       ),
-      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
+      triggerLabel =
+        this.env.STAGE_TRIGGER_LABEL || ev?.label?.getValue() || "";
     const [{ dto, raw, events, fromEvent }, comments, defaultBranch] =
       await Promise.all([
         this.resolveTriggerIssue(repo, num, ev, triggerLabel),
@@ -596,12 +637,19 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       config = this.loadConfig(),
       ev = this.readEventPayload(),
       num = new IssueNumber(
-        Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
+        Number(
+          this.env.STAGE_ISSUE_NUMBER || ev?.issue?.issueNumber.getValue(),
+        ),
       ),
-      eventAction = (this.env.STAGE_EVENT_ACTION || ev?.action || "labeled")
+      eventAction = (
+        this.env.STAGE_EVENT_ACTION ||
+        ev?.action?.getValue() ||
+        "labeled"
+      )
         .trim()
         .toLowerCase(),
-      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
+      triggerLabel =
+        this.env.STAGE_TRIGGER_LABEL || ev?.label?.getValue() || "";
     const [{ dto, raw, events, fromEvent }, issueComments] = await Promise.all([
       this.resolveTriggerIssue(repo, num, ev, triggerLabel),
       eventAction !== "labeled"
@@ -657,9 +705,12 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       config = this.loadConfig(),
       ev = this.readEventPayload(),
       num = new IssueNumber(
-        Number(this.env.STAGE_ISSUE_NUMBER || ev?.issue?.number),
+        Number(
+          this.env.STAGE_ISSUE_NUMBER || ev?.issue?.issueNumber.getValue(),
+        ),
       ),
-      triggerLabel = this.env.STAGE_TRIGGER_LABEL || ev?.label?.name || "";
+      triggerLabel =
+        this.env.STAGE_TRIGGER_LABEL || ev?.label?.getValue() || "";
     const [{ dto, raw, fromEvent }, comments, defaultBranch] =
       await Promise.all([
         this.resolveTriggerIssue(repo, num, ev, triggerLabel),
@@ -756,35 +807,35 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     linkedIssueComments: IssueCommentInputDto[];
   }> {
     const prNum = new PullRequestNumber(
-        Number(this.env.STAGE_PR_NUMBER || ev?.pull_request?.number),
+        Number(
+          this.env.STAGE_PR_NUMBER ||
+            ev?.pullRequest?.pullRequestNumber.getValue(),
+        ),
       ),
-      evPr =
-        ev?.pull_request && ev.pull_request.number === prNum.getValue()
-          ? ev.pull_request
-          : null,
+      evPr = ev?.pullRequest?.pullRequestNumber.equals(prNum)
+        ? ev.pullRequest
+        : null,
+      evHead = evPr?.headBranch ?? null,
+      evBase = evPr?.baseBranch ?? null,
       canUseEventPr =
         evPr !== null &&
-        (!opts.requireMergeable ||
-          (evPr.mergeable !== null && evPr.mergeable !== undefined));
-    const raw: ClientPullRequestDto = canUseEventPr
-      ? {
-          pullRequestNumber: prNum,
-          state: toState(evPr.state),
-          title: new TextVo(evPr.title ?? ""),
-          body: new BodyVo(evPr.body ?? ""),
-          headBranch: new BranchName(evPr.head.ref),
-          baseBranch: new BranchName(evPr.base.ref),
-          labels: extractNames(evPr.labels).map((l) => new LabelName(l)),
-          mergeable:
-            evPr.mergeable === null || evPr.mergeable === undefined
-              ? null
-              : new FlagVo(Boolean(evPr.mergeable)),
-          mergeableState:
-            evPr.mergeable_state === null || evPr.mergeable_state === undefined
-              ? null
-              : new TextVo(evPr.mergeable_state),
-        }
-      : await this.prApi.get(repo, prNum);
+        evHead !== null &&
+        evBase !== null &&
+        (!opts.requireMergeable || evPr.mergeable !== null);
+    const raw: ClientPullRequestDto =
+      canUseEventPr && evPr && evHead && evBase
+        ? {
+            pullRequestNumber: prNum,
+            state: evPr.state ?? ItemStateVo.Open,
+            title: evPr.title ?? new TextVo(""),
+            body: evPr.body ?? new BodyVo(""),
+            headBranch: evHead,
+            baseBranch: evBase,
+            labels: evPr.labels,
+            mergeable: evPr.mergeable,
+            mergeableState: evPr.mergeableState,
+          }
+        : await this.prApi.get(repo, prNum);
     const linkedNum = this.prMergeLogic.extractLinkedIssueNumber(
         raw.body.getValue(),
         issueKeyPrefix.getValue(),
@@ -901,13 +952,15 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
    */
   async rejectUntrustedLabelTrigger(): Promise<string | null> {
     const ev = this.readEventPayload();
-    if (ev?.action !== "labeled" || !ev.label)
+    if (ev?.action?.getValue() !== "labeled" || !ev.label)
       return "Ignored: not a `labeled` event.";
-    if (ev.label.name !== LABEL_AUTO_RELEASE_ELIGIBLE)
-      return `Ignored label "${ev.label.name ?? "unknown"}" (only \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` triggers Gate 3).`;
-    const login = String(ev.sender?.login ?? "").trim();
+    const labelName = ev.label.getValue();
+    if (labelName !== LABEL_AUTO_RELEASE_ELIGIBLE)
+      return `Ignored label "${labelName || "unknown"}" (only \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` triggers Gate 3).`;
+    const login = (ev.sender?.login?.getValue() ?? "").trim();
     if (!login) return "Ignored: label sender is unknown.";
-    if (this.kanbanLogic.isBotLogin(login, ev.sender?.type)) return null;
+    if (this.kanbanLogic.isBotLogin(login, ev.sender?.type?.getValue()))
+      return null;
     const permission = await this.prApi.getCollaboratorPermission(
       this.repo(),
       login,
@@ -997,7 +1050,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       if (nums.length === 0) {
         const prefix = config.issueKeyPrefix.getValue(),
           commitMsg =
-            ev?.head_commit?.message ||
+            ev?.headCommitMessage?.getValue() ||
             this.shell.capture("git log -1 --pretty=%B"),
           m = commitMsg.match(
             prefix ? new RegExp(`\\b${prefix}-(\\d+)\\b`, "i") : /#(\d+)/,

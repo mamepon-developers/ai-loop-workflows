@@ -16,26 +16,36 @@ const issueEvent = (
   association?: string,
   user?: { login: string; type?: string },
 ): ClientEventPayloadDto => ({
-  action: "labeled",
-  label: { name: "AI" },
+  action: new vo.TextVo("labeled"),
+  label: new vo.LabelName("AI"),
+  sender: null,
   issue: {
-    number: 7,
-    node_id: "I_7",
-    title: TITLE,
-    body: BODY,
-    state: "open",
-    labels: [{ name: "AI" }],
-    ...(association !== undefined ? { author_association: association } : {}),
-    ...(user ? { user } : {}),
+    issueNumber: new vo.IssueNumber(7),
+    id: null,
+    nodeId: new vo.TextVo("I_7"),
+    title: new vo.TextVo(TITLE),
+    body: new vo.BodyVo(BODY),
+    state: vo.ItemStateVo.Open,
+    isPullRequest: new vo.FlagVo(false),
+    hasParent: null,
+    subIssueCount: null,
+    authorAssociation:
+      association !== undefined ? new vo.TextVo(association) : null,
+    user: user ? vo.ClientActorVo.fromPlain(user) : null,
+    labels: [new vo.LabelName("AI")],
   },
+  pullRequest: null,
+  defaultBranch: null,
+  headCommitMessage: null,
+  review: null,
 });
 
 const load = async (ev: ClientEventPayloadDto) => {
   const c = createContainer({});
   c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
     repository: () => REPO,
-    runUrl: () => "https://e.test/runs/1",
-    outputFilePath: () => undefined,
+    runUrl: () => new vo.TextVo("https://e.test/runs/1"),
+    outputFilePath: () => null,
     readEventPayload: () => ev,
     resolveDefaultBranch: async () => new vo.BranchName("develop"),
   });

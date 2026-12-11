@@ -848,11 +848,11 @@ describe("Client layer — GitHubActionsRunContext", () => {
       const repo = ctx.repository();
       assert.equal(repo.getValue(), "acme/repo");
       assert.equal(
-        ctx.runUrl(repo),
+        ctx.runUrl(repo).getValue(),
         "https://ghe.example.com/acme/repo/actions/runs/98765",
       );
-      assert.equal(ctx.outputFilePath(), "/tmp/gh-out");
-      assert.equal(ctx.readEventPayload()?.action, "labeled");
+      assert.equal(ctx.outputFilePath()?.getValue(), "/tmp/gh-out");
+      assert.equal(ctx.readEventPayload()?.action?.getValue(), "labeled");
       assert.equal(
         (await ctx.resolveDefaultBranch(repo)).getValue(),
         "develop",
@@ -1086,8 +1086,11 @@ describe("Client layer — GitHubPullRequestApi read operations & loader purity"
       pr.labels.map((l) => l.getValue()),
       ["AI"],
     );
-    assert.equal((await api.listReviews(repo, prNum))[0]?.id, 11);
-    assert.equal((await api.listReviewComments(repo, prNum))[0]?.id, 22);
+    assert.equal((await api.listReviews(repo, prNum))[0]?.id.getValue(), 11);
+    assert.equal(
+      (await api.listReviewComments(repo, prNum))[0]?.id.getValue(),
+      22,
+    );
     assert.deepEqual(paths, [
       "/repos/org/repo/pulls/277",
       "/repos/org/repo/pulls/277/reviews?per_page=100",
