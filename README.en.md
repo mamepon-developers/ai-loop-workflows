@@ -780,6 +780,14 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 
 **Actions access permission**: On the private engine fork, open **Settings → Actions → General → Access**, choose "Accessible from repositories in the organization (or user)", and allow reusable workflow calls from the adopting repository.
 
+**Authentication for fetching the engine (when using a private engine fork in (b) or (c))**: The reusable workflow tries the following authentication methods, in this order, to check out the engine fork.
+
+1. **GitHub App token**: Install the App on **both the adopting repository and the engine fork**. The permission required on the engine fork is **Contents: Read** (grant the adopting repository the permissions needed for normal operation).
+2. **Anonymous**: If the App cannot fetch it, an anonymous fetch is attempted (this succeeds only for public engines).
+3. **`PROJECT_PAT`**: A fallback when the above cannot fetch it.
+
+If the **owners differ** between the adopting repository and the engine fork, the App can be installed on only a single owner and cannot fetch the engine, so you need a **`PROJECT_PAT`** that can read the engine fork (a least-privilege Fine-grained PAT whose scope includes the engine fork).
+
 ### Step 2. Product settings (3 files)
 
 - **`.github/toheros.config.json`** (see [8. Configuration Reference](#8-configuration-reference) for details): Set **`orchestratorRepo` (the engine repository; the template ships a placeholder `<orchestrator-owner>/toheros`, so be sure to rewrite it to `mamepon-developers/toheros` for the public engine, or to your fork's `owner/repo` for a private fork; while the placeholder remains, the `resolve-config` job in each workflow fails; if the key is omitted, `mamepon-developers/toheros` is used)**, `board.owner` (the Org name), `packageManager` / `nodeVersion` / `commands` (skip unneeded steps with `""`), `guardrails.protectedGlobs` (protected paths), `reviewers`, `branches` / `pullRequest` (see [Branch naming and PR templates](#branch-naming-and-pr-templates)), and `loop.focusAreas` (directories to explore for improvements).
@@ -983,7 +991,7 @@ Register them under **Settings > Secrets and variables > Actions** of the produc
 | `GH_APP_PRIVATE_KEY` | ✅ | The entire contents of the `.pem` file downloaded in Step 4 (from `-----BEGIN ...` to the end) |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | Optional | When you also want to deploy over SSH at release time |
 | `DEPLOY_SSH_KNOWN_HOSTS` | Optional (recommended for SSH deployment) | The deployment target's host key (for example the verified output of `ssh-keyscan -H <host>`). When set, the host key is verified strictly (when unset, it uses `accept-new`, which trusts the first connection, and a warning appears) |
-| `PROJECT_PAT` | Optional | When using a PAT (`repo` + `project`) instead of a GitHub App. If possible, limit it to the target repository with a **Fine-grained PAT** |
+| `PROJECT_PAT` | Optional | When using a PAT instead of a GitHub App. A **Fine-grained PAT limited to the target repositories with least privilege is required** (if you also use it to fetch a private engine fork, include the engine fork in its scope and grant Contents: Read. The engine fetch tries App → anonymous → `PROJECT_PAT` in that order, so it is needed when the owners of the adopting repository and the engine differ). Do not use cross-repository PATs such as Classic PATs or PATs covering all repositories |
 | `ANTHROPIC_API_KEY` | Optional | When using an API key instead of OIDC (no workflow rewrite needed) |
 
 <details>
