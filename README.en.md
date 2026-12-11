@@ -320,9 +320,9 @@ The main cases that transition to `Wait` (an Issue in `Backlog` is not moved to 
 
 ### Safety mechanisms (two-stage guardrails)
 
-To keep the AI from merging dangerous changes as is, inspection happens in two stages: **before implementation starts (Check 1)** and **after the PR is created (Check 2)**. Every check can be tuned or disabled through `guardrails` in `.github/toheros.config.json`.
+To keep the AI from merging dangerous changes as is, inspection happens in two stages: **before implementation starts (Check 1)** and **after the PR is created (Check 2)**. In addition, the opt-in **Check 3 (auto-merge)** lets only PRs that meet the conditions be merged without waiting for a human Approve (disabled by default). Every check can be tuned or disabled through `guardrails` in `.github/toheros.config.json`.
 
-The decision flow for Check 1 and Check 2 alone is as follows.
+The decision flow for Checks 1 to 3 is as follows.
 
 ```mermaid
 flowchart LR
@@ -331,7 +331,10 @@ flowchart LR
     G1 -->|"✅ OK"| IMPL["🤖 Implement → create PR<br/>(InReview)"]
     IMPL --> G2{"Check 2 Gate 2<br/>After PR creation"}
     G2 -->|"🛑 Violation<br/>(protectedGlobs / maxChangedFiles / maxChangedLines / forbidTestDeletion / AI audit: risk re-evaluation, spec alignment)"| BL["auto-release:blocked<br/>+ Wait"]
-    G2 -->|"✅ Pass"| EL["auto-release:eligible<br/>(then 👤 human review)"]
+    G2 -->|"✅ Pass"| EL["auto-release:eligible"]
+    EL --> G3{"Check 3 Gate 3<br/>(only when gate3.enabled: true)"}
+    G3 -->|"Disabled / conditions not met<br/>(risk table / limits / protected paths / CI / conflicts, etc.)"| HR["👤 Human review → merge on Approve"]
+    G3 -->|"✅ All conditions met"| AM["🤖 Auto Squash Merge"]
 ```
 
 #### Risk table (`Impact × Severity`)
@@ -709,6 +712,29 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 > [!IMPORTANT]
 > The starter workflows call the engine **pinned to a release tag (for example `v1.0.0`)** (`uses: ...@v1.0.0` and `orchestrator-ref: "v1.0.0"`). If they referenced a mutable branch (`develop`), changes on the engine side would run immediately with the adopting repository's secrets. For stricter pinning, pin to a **commit SHA (40 characters)** instead of a tag. When updating, always set the `@ref` of `uses:` and `orchestrator-ref` to the same value. If `orchestrator-ref` is a mutable branch, a warning appears in the workflow log.
+
+### Private operation (passing orchestrator-repo and replacing `uses:`)
+
+Depending on the visibility of the adopting repository and the engine, there are three patterns.
+
+| Pattern | Setup | Required action |
+| :--- | :--- | :--- |
+| (a) Only the adopting repository is private | Use the public `mamepon-developers/toheros` engine as is | No extra action is needed (leave `uses:` / `orchestrator-repo` at their defaults). |
+| (b) Engine is a private fork | The adopting repository is public, and the engine is your organization's private fork | Replace `uses:` and `orchestrator-repo` with the fork, and set the Actions access permission on the fork side. |
+| (c) Both are private | Both the adopting repository and the engine are private | Do the same replacement and permission setup as (b). |
+
+**How to pass `orchestrator-repo`**: `orchestrator-repo` is a **value needed before checkout** to check out the engine, and the engine-side config loader cannot read it, so the caller resolves it first. Write the value in `orchestratorRepo` of the config file (default `mamepon-developers/toheros`). Each caller workflow reads this value from the default branch's config file in its leading `resolve-config` job and passes it to `with: orchestrator-repo:` (the PR branch's config is not referenced, so it cannot be rewritten from a PR).
+
+**Replacing `uses:`**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` cannot be parameterized with `${{ }}`. When using a private fork, replace `uses:` and `orchestrator-repo` in the following 8 files for each adopting repository (keep `@ref` and `orchestrator-ref` at the same value).
+
+- `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml` (all under `.github/workflows/`)
+
+```bash
+# Example: replace with <your-org>/toheros-private
+sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workflows/*.yml
+```
+
+**Actions access permission**: On the private engine fork, open **Settings → Actions → General → Access**, choose "Accessible from repositories in the organization (or user)", and allow reusable workflow calls from the adopting repository.
 
 ### Step 2. Product settings (3 files)
 
@@ -1244,6 +1270,10 @@ bash .github/scripts/setup-board.sh --check-workflows # Audit the Kanban built-i
 ```
 
 - **Parallel CI workflows**: On Push / Pull Request, the 3 workflows [`.github/workflows/lint.yml`](./.github/workflows/lint.yml), [`.github/workflows/typecheck.yml`](./.github/workflows/typecheck.yml), and [`.github/workflows/test.yml`](./.github/workflows/test.yml) run automatically in parallel.
+
+### Automatic README translation
+
+`README.en.md` is automatically translated and updated by [`.github/workflows/translate-readme.yml`](./.github/workflows/translate-readme.yml) (`TranslateReadmeHandler` / `prompts/translate-readme.md`) when `README.md` changes on a push to `develop`. **Do not edit `README.en.md` by hand; update only `README.md` (the Japanese version).**
 
 ---
 
