@@ -17,7 +17,14 @@ import {
 } from "../core/entities/utility/index.ts";
 import { KanbanStatus } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
-import { createContainer, runWorkflowStage } from "../src/di.config.ts";
+import {
+  buildApplyContainer,
+  buildBaseContainer,
+  buildLegacyContainer,
+  buildThinkContainer,
+  createContainer,
+  runWorkflowStage,
+} from "../src/di.config.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   type IWorkflowRouter,
@@ -484,5 +491,47 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       assert.ok(first, `Expected instance for ${String(token)}`);
       assert.equal(first, second, `Expected singleton for ${String(token)}`);
     }
+  });
+});
+
+describe("Think / Apply コンテナ分離（Think で push できないことの保証）", () => {
+  const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
+
+  it("buildThinkContainer では IGitPublisher の解決が例外になる", () => {
+    const c = buildThinkContainer({});
+    assert.throws(() => c.get(DI_TYPES.GitPublisher));
+    assert.ok(c.get(DI_TYPES.GitWorkspace));
+    assert.throws(() => c.get(DI_TYPES.PatchVerificationLogic));
+  });
+
+  it("buildApplyContainer では IGitPublisher と PatchVerificationLogic が解決できる", () => {
+    const c = buildApplyContainer({});
+    assert.ok(c.get(DI_TYPES.GitPublisher));
+    assert.ok(c.get(DI_TYPES.PatchVerificationLogic));
+    assert.ok(c.get(DI_TYPES.GitWorkspace));
+  });
+
+  it("base / legacy コンテナのバインド定義: base に IGitPublisher はなく legacy にはある", () => {
+    assert.equal(buildBaseContainer({}).isBound(DI_TYPES.GitPublisher), false);
+    assert.equal(buildThinkContainer({}).isBound(DI_TYPES.GitPublisher), false);
+    assert.equal(buildLegacyContainer({}).isBound(DI_TYPES.GitPublisher), true);
+  });
+
+  it("IGitPublisher を import してよいのは workspace / di.config / Apply 系 Handler / stages の apply 入口のみ", () => {
+    const allowed = [
+      /^src\/workspace\//,
+      /^src\/di\.config\.ts$/,
+      /^src\/handler\/implement\/(Implement|RevisePr)Handler\.ts$/,
+      /^src\/stages\/apply-[^/]+\.ts$/,
+    ];
+    const offenders = collectTsFiles(join(root, "src"))
+      .map((f) => f.slice(root.length + 1).replaceAll("\\", "/"))
+      .filter((rel) =>
+        extractImports(readFileSync(join(root, rel), "utf8")).some((i) =>
+          /IGitPublisher(\.ts)?$|GitPublisher(\.ts)?$/.test(i),
+        ),
+      )
+      .filter((rel) => !allowed.some((re) => re.test(rel)));
+    assert.deepEqual(offenders, []);
   });
 });
