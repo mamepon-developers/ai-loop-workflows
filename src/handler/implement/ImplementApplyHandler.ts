@@ -1,5 +1,8 @@
 import { inject, injectable } from "inversify";
-import { getMessages } from "../../../core/entities/constants/index.ts";
+import {
+  getMessages,
+  QUALITY_GATE_DETAIL_MAX_CHARS,
+} from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   ErrorCode,
@@ -26,8 +29,6 @@ import type {
   ImplementResultDto,
   ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
-
-const QUALITY_GATE_DETAIL_MAX_CHARS = 3000;
 
 const formatQualityGateFailure = (
   raw: string,

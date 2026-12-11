@@ -11,6 +11,7 @@ import {
   DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
   LABEL_HUMAN_DECISION_REQUIRED,
   LABEL_PREFIX_STATUS,
+  LOCKFILES,
   PR_SECTION_END_MARKER,
   PR_SECTION_START_MARKER,
   PROJECT_DECOMPOSED_MARKER,
@@ -251,12 +252,6 @@ export const normalizeBranchNamePattern = (raw: unknown, fb: string): string =>
 export const expandBranchNamePattern = (pattern: string, num: number): string =>
   branchLogic.expandPattern(pattern, num).getValue();
 
-const LOCKFILES = [
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-] as const;
 export const resolvePackageManagerCache = (
   existsFn: (path: string) => boolean,
   packageManager?: string,

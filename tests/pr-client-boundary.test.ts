@@ -119,16 +119,16 @@ function buildHarness(opts?: {
       baseBranch: DEV,
       labels: [new vo.LabelName("AI")],
       mergeable: new vo.FlagVo(true),
-      mergeableState: new vo.TextVo("clean"),
+      mergeableState: vo.PullRequestMergeableStateVo.Clean,
     }),
     listReviews: async () => [
       {
         id: new vo.CountVo(77),
-        state: new vo.TextVo("CHANGES_REQUESTED"),
+        state: vo.PullRequestReviewStateVo.ChangesRequested,
         body: new vo.BodyVo("Fix"),
         submittedAt: new vo.TextVo("2026-12-09T00:00:00Z"),
         htmlUrl: null,
-        authorAssociation: new vo.TextVo("MEMBER"),
+        authorAssociation: vo.AuthorAssociationVo.Member,
         user: vo.ClientActorVo.fromPlain({ login: "rev" }),
       },
     ],
@@ -158,7 +158,7 @@ function buildHarness(opts?: {
     listChangedFiles: async () => [],
     isHeadCiSucceeded: async () => false,
     countUnresolvedReviewThreads: async () => 0,
-    getCollaboratorPermission: async () => "none",
+    getCollaboratorPermission: async () => vo.CollaboratorPermissionVo.None,
     squashMerge: noop,
   });
 
@@ -221,7 +221,7 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
     severity: vo.RiskSeverity.Low,
   };
   const makeEvent = (labels: readonly string[]): ClientEventPayloadDto => ({
-    action: new vo.TextVo("labeled"),
+    action: vo.EventActionVo.Labeled,
     label: new vo.LabelName("AI"),
     sender: null,
     issue: {

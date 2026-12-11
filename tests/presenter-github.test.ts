@@ -18,6 +18,7 @@ import {
 import {
   BranchCreateResultVo,
   BranchName,
+  CollaboratorPermissionVo,
   CountVo,
   FlagVo,
   IssueNumber,
@@ -408,7 +409,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       listChangedFiles: async () => [],
       isHeadCiSucceeded: async () => false,
       countUnresolvedReviewThreads: async () => 0,
-      getCollaboratorPermission: async () => "none",
+      getCollaboratorPermission: async () => CollaboratorPermissionVo.None,
       squashMerge: async () => {},
     };
     const pres = new PullRequestPresenter(
@@ -563,7 +564,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       listChangedFiles: async () => [],
       isHeadCiSucceeded: async () => false,
       countUnresolvedReviewThreads: async () => 0,
-      getCollaboratorPermission: async () => "none",
+      getCollaboratorPermission: async () => CollaboratorPermissionVo.None,
       squashMerge: async (_r, num, title) => {
         log.push(`merge:${num.getValue()}:${title ?? ""}`);
       },
