@@ -1,9 +1,9 @@
 {
-  "orchestratorRepo": "<orchestrator-owner>/toheros",
+  "orchestratorRepo": "mamepon-developers/toheros",
   "aiLabel": "AI",
   "language": "ja",
   "board": {
-    "owner": "<github-owner>",
+    "owner": "mamepon-developers",
     "projectNumber": 1,
     "fields": {
       "status": "Status",
@@ -25,7 +25,7 @@
   "packageManager": "pnpm@10.11.0",
   "commands": {
     "install": "pnpm install --frozen-lockfile",
-    "lint": "pnpm lint",
+    "lint": "pnpm lint:check",
     "typecheck": "pnpm typecheck",
     "build": "pnpm build",
     "test": "pnpm test",
@@ -70,15 +70,18 @@
     "protectedGlobs": [
       ".github/**",
       "**/Dockerfile",
-      "migrations/**",
-      "src/auth/**",
       "package.json",
       "pnpm-lock.yaml",
-      "package-lock.json"
+      "package-lock.json",
+      "templates/caller-repo/.github/workflows/**",
+      "core/entities/utility/ShellExecutor.ts",
+      "core/entities/utility/UntrustedExecution.ts",
+      "src/repository/**",
+      "src/router/implement/WorkflowRouter.ts"
     ],
     "forbidTestDeletion": true
   },
-  "reviewers": ["<github-username>"],
+  "reviewers": ["mamepone"],
   "loop": {
     "enabled": true,
     "maxOpenAiBacklogIssues": 2,

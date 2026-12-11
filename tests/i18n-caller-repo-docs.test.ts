@@ -27,7 +27,7 @@ describe("README and templates/caller-repo i18n documentation & starter template
     assert.equal(normalized.language.getValue(), "Japanese");
   });
 
-  it("configures explicit locale: ja in .github/toheros.config.json and normalizes via ConfigLogic", () => {
+  it("configures unified language: ja in .github/toheros.config.json and normalizes via ConfigLogic", () => {
     const raw = readFileSync(
       join(ROOT, ".github", "toheros.config.json"),
       "utf8",
@@ -36,7 +36,8 @@ describe("README and templates/caller-repo i18n documentation & starter template
       DI_TYPES.ConfigLogic,
     );
     const parsed = configLogic.parseConfigJson(raw, "repo config");
-    assert.equal(parsed.locale, "ja");
+    assert.equal(parsed.language, "ja");
+    assert.ok(!("locale" in parsed));
     const normalized = configLogic.normalizeConfig(parsed);
     assert.equal(normalized.locale.getValue(), "ja");
     assert.equal(normalized.language.getValue(), "Japanese");
