@@ -1,8 +1,7 @@
 {
   "orchestratorRepo": "mamepon-developers/toheros",
   "aiLabel": "AI",
-  "language": "Japanese",
-  "locale": "ja",
+  "language": "ja",
   "board": {
     "owner": "mamepon-developers",
     "projectNumber": 1,
@@ -26,9 +25,9 @@
   "packageManager": "pnpm@10.11.0",
   "commands": {
     "install": "pnpm install --frozen-lockfile",
-    "lint": "",
+    "lint": "pnpm lint:check",
     "typecheck": "pnpm typecheck",
-    "build": "",
+    "build": "pnpm build",
     "test": "pnpm test",
     "smokeTest": "bash .github/scripts/smoke-test.sh"
   },
@@ -83,14 +82,24 @@
     "forbidTestDeletion": true
   },
   "reviewers": ["mamepone"],
+  "loop": {
+    "enabled": true,
+    "maxOpenAiBacklogIssues": 2,
+    "focusAreas": ["core", "src", "prompts", "templates", "tests"]
+  },
   "branches": {
     "projectBase": "feature/base-issue-{{ISSUE_NUMBER}}",
     "issue": "feature/issue-{{ISSUE_NUMBER}}",
     "childIssue": "feature/issue-{{ISSUE_NUMBER}}"
   },
-  "loop": {
-    "enabled": true,
-    "maxOpenAiBacklogIssues": 2,
-    "focusAreas": ["core", "src", "prompts", "templates", "tests"]
+  "pullRequest": {
+    "issue": {
+      "titleTemplate": "feat: {{ISSUE_TITLE}} (#{{ISSUE_NUMBER}})",
+      "bodyTemplatePath": ""
+    },
+    "projectIntegration": {
+      "titleTemplate": "Project #{{ISSUE_NUMBER}}: 統合ブランチ {{HEAD_BRANCH}} を {{BASE_BRANCH}} へマージ",
+      "bodyTemplatePath": ""
+    }
   }
 }
