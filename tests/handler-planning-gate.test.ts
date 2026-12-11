@@ -861,8 +861,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const blankIssue: IssueContextDto = {
       ...h.projIssue,
       issueNumber: new IssueNumber(601),
-      title: "Blank spec with human decision",
-      body: "",
+      title: new TextVo("Blank spec with human decision"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI")],
       status: null,
     };
