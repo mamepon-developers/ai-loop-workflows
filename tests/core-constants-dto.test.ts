@@ -15,6 +15,7 @@ import type {
 import {
   BodyVo,
   BranchName,
+  FlagVo,
   IssueNumber,
   KanbanStatus,
   LabelName,
@@ -24,6 +25,7 @@ import {
   RiskSeverity,
   TextVo,
 } from "../core/entities/vo/index.ts";
+import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 test("core/entities/constants and core/entities/dto do not depend on src/", () => {
@@ -95,14 +97,14 @@ test("context and decision DTOs are built from value objects", () => {
     integrationBranch: pr.baseBranch,
   };
   const verdict: ReviewGateVerdictDto = {
-    eligible: true,
+    eligible: new FlagVo(true),
     nextStatus: KanbanStatus.InReview,
     impact: RiskImpact.Low,
     severity: RiskSeverity.Low,
-    specAligned: true,
-    hardPassed: true,
-    verdictHeader: "ok",
-    nextStepGuide: "",
+    specAligned: new FlagVo(true),
+    hardPassed: new FlagVo(true),
+    verdictHeader: new TextVo("ok"),
+    nextStepGuide: new TextVo(""),
   };
   assert.ok(
     issue.repository.isValid() && issue.labels.every((l) => l.isValid()),
@@ -197,4 +199,17 @@ test("IssueContextDto / PullRequestContextDto の title と body は VO で保�
   assert.equal(issue.title.getValue(), "VO 化");
   assert.equal(issue.body.getValue(), "");
   assert.ok(issue.body.isValid());
+});
+
+test("WorkflowDecisionDto: DiffGuardrailLogic.evaluate は VO で構成された結果を返す (#591)", () => {
+  const res = new DiffGuardrailLogic().evaluate({
+    numstatOutput: "1\t1\t.github/a.yml",
+    guardrails: { protectedGlobs: [".github/**"] },
+  });
+  assert.ok(res.passed instanceof FlagVo);
+  assert.equal(res.passed.getValue(), false);
+  assert.equal(res.changedFilesCount.getValue(), 1);
+  assert.equal(res.totalLinesChanged.getValue(), 2);
+  assert.ok(res.changedFiles.every((f) => f instanceof TextVo));
+  assert.ok(res.violations.every((v) => v instanceof TextVo));
 });

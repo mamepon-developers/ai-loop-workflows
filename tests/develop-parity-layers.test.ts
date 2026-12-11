@@ -99,12 +99,15 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
         },
       },
     });
-    assert.equal(blocked.passed, false);
-    assert.match(blocked.violations[0] ?? "", /gate2\.maxChangedLines \(400\)/);
+    assert.equal(blocked.passed.getValue(), false);
+    assert.match(
+      blocked.violations[0]?.getValue() ?? "",
+      /gate2\.maxChangedLines \(400\)/,
+    );
     const renameProtected = guard.evaluate({
       numstatOutput: "1\t1\t.github/workflows/{a.yml => b.yml}",
     });
-    assert.equal(renameProtected.passed, false);
+    assert.equal(renameProtected.passed.getValue(), false);
   });
 
   it("resumes pending PR review from Wait in ImplementHandler and embeds gate1.maxChangedLines in WriteSpecHandler (#168 / #176)", async () => {

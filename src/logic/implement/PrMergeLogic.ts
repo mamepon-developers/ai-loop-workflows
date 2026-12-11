@@ -19,7 +19,12 @@ import {
   DEFAULT_LOCALE,
   getMessages,
 } from "../../../core/entities/i18n/index.ts";
-import { BranchName, IssueNumber } from "../../../core/entities/vo/index.ts";
+import {
+  BranchName,
+  FlagVo,
+  IssueNumber,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
@@ -328,9 +333,9 @@ export class PrMergeLogic implements IPrMergeLogic {
     )
       return {
         issueNumber,
-        shouldPromote: false,
-        escalateToWait: false,
-        reason: "Skipped.",
+        shouldPromote: new FlagVo(false),
+        escalateToWait: new FlagVo(false),
+        reason: new TextVo("Skipped."),
       };
     const blocked = this.riskLogic.hasLabel(
         prLabels,
@@ -340,13 +345,15 @@ export class PrMergeLogic implements IPrMergeLogic {
       ok = !blocked && eligible;
     return {
       issueNumber,
-      shouldPromote: ok,
-      escalateToWait: !ok,
-      reason: ok
-        ? "Eligible for auto-release."
-        : blocked
-          ? `Label \`${LABEL_AUTO_RELEASE_BLOCKED}\` is set on the PR.`
-          : `Label \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` is missing on the PR (Gate 2 may not have completed or re-run after the latest push).`,
+      shouldPromote: new FlagVo(ok),
+      escalateToWait: new FlagVo(!ok),
+      reason: new TextVo(
+        ok
+          ? "Eligible for auto-release."
+          : blocked
+            ? `Label \`${LABEL_AUTO_RELEASE_BLOCKED}\` is set on the PR.`
+            : `Label \`${LABEL_AUTO_RELEASE_ELIGIBLE}\` is missing on the PR (Gate 2 may not have completed or re-run after the latest push).`,
+      ),
     };
   }
   evaluateGate3AutoMerge(

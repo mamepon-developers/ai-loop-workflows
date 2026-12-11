@@ -19,7 +19,6 @@ import {
 import type {
   AiLoopConfigDto,
   BoardConfigDto,
-  GuardrailEvaluationDto,
 } from "../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../core/entities/i18n/index.ts";
 import {
@@ -32,6 +31,7 @@ import {
 } from "../../core/entities/utility/index.ts";
 import {
   BranchName,
+  FlagVo,
   IssueNumber,
   KanbanStatus,
   type KanbanStatusValue,
@@ -76,6 +76,15 @@ import type { IPullRequestPresenter } from "../../src/presenter/interfaces/IPull
 import type { OidcConfigDto } from "../../src/repository/dto/InternalClaudeInvocationDto.ts";
 import type { IClaudeRepository } from "../../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../../src/repository/interfaces/IOidcAuthProvider.ts";
+
+/** テスト用: GuardrailEvaluationDto のプリミティブ表示。 */
+export interface GuardrailEvaluationView {
+  readonly passed: boolean;
+  readonly changedFilesCount: number;
+  readonly totalLinesChanged: number;
+  readonly changedFiles: readonly string[];
+  readonly violations: readonly string[];
+}
 
 export type RiskLevel = RiskLevelValue;
 export type KanbanStatusKey = KanbanStatusValue;
@@ -287,7 +296,7 @@ export function evaluateDiffGuardrails({
   numstatOutput: string;
   rawDiffOutput?: string;
   config?: Record<string, unknown>;
-}): GuardrailEvaluationDto {
+}): GuardrailEvaluationView {
   const rawG = (config.guardrails ?? {}) as Record<string, unknown>,
     normG = configLogic.normalizeGuardrails(rawG);
   const res = diffGuardrailLogic.evaluate({
@@ -301,9 +310,11 @@ export function evaluateDiffGuardrails({
     },
   });
   return {
-    ...res,
-    changedFiles: [...res.changedFiles],
-    violations: [...res.violations],
+    passed: res.passed.getValue(),
+    changedFilesCount: res.changedFilesCount.getValue(),
+    totalLinesChanged: res.totalLinesChanged.getValue(),
+    changedFiles: res.changedFiles.map((f) => f.getValue()),
+    violations: res.violations.map((v) => v.getValue()),
   };
 }
 
@@ -590,21 +601,21 @@ export function evaluateReviewGateVerdict({
   gate2?: Record<string, unknown>;
 }) {
   const v = riskLogic.evaluateGate2({
-    guardrailResult,
+    guardrailResult: { passed: new FlagVo(guardrailResult.passed) },
     aiJudgeResult,
     guardrails: configLogic.normalizeGuardrails({
       gate2: { ...(riskMatrix ? { riskMatrix } : {}), ...gate2 },
     }),
   });
   return {
-    eligible: v.eligible,
+    eligible: v.eligible.getValue(),
     nextIssueStatusKey: v.nextStatus.getValue() as "inreview" | "wait",
     impact: v.impact.getValue(),
     severity: v.severity.getValue(),
-    specAligned: v.specAligned,
-    hardPassed: v.hardPassed,
-    verdictHeader: v.verdictHeader,
-    nextStepGuide: v.nextStepGuide,
+    specAligned: v.specAligned.getValue(),
+    hardPassed: v.hardPassed.getValue(),
+    verdictHeader: v.verdictHeader.getValue(),
+    nextStepGuide: v.nextStepGuide.getValue(),
   };
 }
 export const evaluateReleasePromotion = ({
@@ -626,9 +637,9 @@ export const evaluateReleasePromotion = ({
     aiLabel,
   });
   return {
-    shouldPromote: r.shouldPromote,
-    escalateToWait: r.escalateToWait,
-    reason: r.reason,
+    shouldPromote: r.shouldPromote.getValue(),
+    escalateToWait: r.escalateToWait.getValue(),
+    reason: r.reason.getValue(),
   };
 };
 export const evaluateReviewRevisionEligibility = ({
@@ -910,10 +921,10 @@ export function normalizeDecomposedChildTask(
     riskMatrix ? configLogic.normalizeRiskMatrix(riskMatrix) : undefined,
   );
   return {
-    title: r.title,
+    title: r.title.getValue(),
     impact: r.impact.getValue(),
     severity: r.severity.getValue(),
-    aiEligible: r.aiEligible,
+    aiEligible: r.aiEligible.getValue(),
     initialStatusKey: r.initialStatus.getValue() as "backlog" | "wait",
   };
 }

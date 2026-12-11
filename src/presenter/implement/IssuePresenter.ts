@@ -73,23 +73,23 @@ export class IssuePresenter implements IIssuePresenter {
       msg = getMessages(resolvedLocale),
       violations =
         guardrail.violations.length > 0
-          ? `\n${msg.detectedHardViolationsHeader}\n${guardrail.violations.map((v) => `- ${v}`).join("\n")}\n`
+          ? `\n${msg.detectedHardViolationsHeader}\n${guardrail.violations.map((v) => `- ${v.getValue()}`).join("\n")}\n`
           : "";
     return this.tpl.renderLocalizedMarkdownTemplate(
       "github/issue/review-gate-comment.md",
       resolvedLocale,
       {
-        VERDICT_HEADER: verdict.verdictHeader,
+        VERDICT_HEADER: verdict.verdictHeader.getValue(),
         PR_NUMBER: pullRequestNumber.getValue(),
-        CHANGED_FILES_COUNT: guardrail.changedFilesCount,
-        TOTAL_LINES_CHANGED: guardrail.totalLinesChanged,
-        HARD_GUARDRAIL_PASSED: String(verdict.hardPassed),
+        CHANGED_FILES_COUNT: guardrail.changedFilesCount.getValue(),
+        TOTAL_LINES_CHANGED: guardrail.totalLinesChanged.getValue(),
+        HARD_GUARDRAIL_PASSED: String(verdict.hardPassed.getValue()),
         AI_IMPACT: verdict.impact.getValue(),
         AI_SEVERITY: verdict.severity.getValue(),
-        SPEC_ALIGNED: String(verdict.specAligned),
+        SPEC_ALIGNED: String(verdict.specAligned.getValue()),
         AI_REASON: aiReason,
         VIOLATIONS_SECTION: violations,
-        NEXT_STEP_GUIDE: verdict.nextStepGuide,
+        NEXT_STEP_GUIDE: verdict.nextStepGuide.getValue(),
       },
     );
   }

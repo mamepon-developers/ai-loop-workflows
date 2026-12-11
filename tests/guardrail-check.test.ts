@@ -281,8 +281,10 @@ describe("evaluateDiffGuardrails gate2.maxChangedFiles (#401)", () => {
         protectedGlobs: [],
       },
     });
-    assert.equal(res.passed, false);
-    assert.ok(res.violations.some((v) => v.includes("maxChangedFiles")));
+    assert.equal(res.passed.getValue(), false);
+    assert.ok(
+      res.violations.some((v) => v.getValue().includes("maxChangedFiles")),
+    );
   });
 });
 

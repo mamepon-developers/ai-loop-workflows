@@ -67,7 +67,7 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
   const mockIssue = {
     renderReviewGateComment: (input: ReviewGateCommentInput) => {
       rendered.push(input);
-      return `${input.verdict.verdictHeader}\n${input.guardrail.violations.join("\n")}\n${input.aiReason}`;
+      return `${input.verdict.verdictHeader.getValue()}\n${input.guardrail.violations.map((v) => v.getValue()).join("\n")}\n${input.aiReason}`;
     },
     postComment: async (_r: RepositorySlug, _n: IssueNumber, body: string) => {
       comments.push(body);
@@ -170,8 +170,8 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     assert.equal(res.data?.outcome, "evaluated");
     assert.equal(h.runJsonCalls.length, 0);
     assert.deepEqual(h.gateLabels, [false]);
-    assert.equal(res.data?.verdict?.eligible, false);
-    assert.equal(res.data?.verdict?.hardPassed, false);
+    assert.equal(res.data?.verdict?.eligible.getValue(), false);
+    assert.equal(res.data?.verdict?.hardPassed.getValue(), false);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.Wait), true);
     assert.equal(sync?.impact?.equals(RiskImpact.Medium), true);
@@ -202,7 +202,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     });
     assert.equal(res.success, true);
     assert.equal(h.runJsonCalls.length, 0);
-    assert.equal(res.data?.verdict?.eligible, true);
+    assert.equal(res.data?.verdict?.eligible.getValue(), true);
     assert.deepEqual(h.gateLabels, [true]);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);
@@ -227,7 +227,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     });
     assert.equal(res.success, true);
     assert.deepEqual(h.runJsonCalls, ["review-judge.md"]);
-    assert.equal(res.data?.verdict?.eligible, true);
+    assert.equal(res.data?.verdict?.eligible.getValue(), true);
     assert.deepEqual(h.gateLabels, [true]);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);

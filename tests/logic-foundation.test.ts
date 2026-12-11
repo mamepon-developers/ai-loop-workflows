@@ -170,12 +170,14 @@ describe("Logic foundation layer (DI + isolation + boundary tests)", () => {
       rawDiffOutput: rawDiff,
       guardrails: { maxChangedFiles: 2, maxChangedLines: 400 },
     });
-    assert.equal(res.passed, false);
+    assert.equal(res.passed.getValue(), false);
     assert.equal(res.violations.length, 4);
     assert.equal(
-      guard.evaluate({
-        numstatOutput: "15\t3\tsrc/logic/implement/BranchLogic.ts",
-      }).passed,
+      guard
+        .evaluate({
+          numstatOutput: "15\t3\tsrc/logic/implement/BranchLogic.ts",
+        })
+        .passed.getValue(),
       true,
     );
   });

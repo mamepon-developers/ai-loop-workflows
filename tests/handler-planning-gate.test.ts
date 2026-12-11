@@ -493,7 +493,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       gatePass.success &&
-        gatePass.data?.verdict?.eligible === true &&
+        gatePass.data?.verdict?.eligible.getValue() === true &&
         gateLabels.at(-1) === true &&
         synced.at(-1)?.status?.equals(KanbanStatus.InReview),
       true,
@@ -513,7 +513,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       gateBlock.success &&
-        gateBlock.data?.verdict?.eligible === false &&
+        gateBlock.data?.verdict?.eligible.getValue() === false &&
         gateLabels.at(-1) === false &&
         synced.at(-1)?.status?.equals(KanbanStatus.Wait),
       true,

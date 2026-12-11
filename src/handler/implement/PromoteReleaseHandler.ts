@@ -151,8 +151,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       aiLabel: config.aiLabel,
       locale,
     });
-    if (!promo.shouldPromote) {
-      if (promo.escalateToWait && linkedIssue) {
+    if (!promo.shouldPromote.getValue()) {
+      if (promo.escalateToWait.getValue() && linkedIssue) {
         await this.kanbanPresenter.syncIssueLabels({
           repository: repo,
           issueNumber: linkedIssue.issueNumber,
@@ -163,7 +163,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           linkedIssue.issueNumber,
           m.promoteHoldWaitReason(
             prNum.getValue(),
-            promo.reason,
+            promo.reason.getValue(),
             m.runLogSuffix(ctx.runUrl),
           ),
           locale,
@@ -171,7 +171,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         );
       }
       return ok(ErrorCode.Success, {
-        outcome: promo.escalateToWait ? "escalated_wait" : "skipped",
+        outcome: promo.escalateToWait.getValue() ? "escalated_wait" : "skipped",
         rebased: false,
         explicitlyClosedIssue: false,
         advancedParent: false,
@@ -316,9 +316,9 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         ),
         guardrails: config.guardrails,
       });
-      if (!gr.passed)
+      if (!gr.passed.getValue())
         throw new Error(
-          `Post-rebase diff violated guardrails: ${gr.violations.join("; ")}`,
+          `Post-rebase diff violated guardrails: ${gr.violations.map((v) => v.getValue()).join("; ")}`,
         );
       this.prPresenter.pushBranch(pr.headBranch, {
         forceWithLease: true,

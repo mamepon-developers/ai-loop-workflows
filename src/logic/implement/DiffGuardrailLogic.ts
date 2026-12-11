@@ -6,6 +6,7 @@ import {
   DEFAULT_PROTECTED_GLOBS,
 } from "../../../core/entities/constants/index.ts";
 import type { GuardrailEvaluationDto } from "../../../core/entities/dto/index.ts";
+import { CountVo, FlagVo, TextVo } from "../../../core/entities/vo/index.ts";
 import type {
   DiffFileStatDto,
   EvaluateDiffGuardrailsInputDto,
@@ -197,11 +198,11 @@ export class DiffGuardrailLogic implements IDiffGuardrailLogic {
     if ((guardrails.forbidTestDeletion ?? true) && rawDiffOutput)
       violations.push(...this.detectTestDeletions(rawDiffOutput));
     return {
-      passed: violations.length === 0,
-      changedFilesCount: files.length,
-      totalLinesChanged,
-      changedFiles: files.map((f) => f.filePath),
-      violations,
+      passed: new FlagVo(violations.length === 0),
+      changedFilesCount: new CountVo(files.length),
+      totalLinesChanged: new CountVo(totalLinesChanged),
+      changedFiles: files.map((f) => new TextVo(f.filePath)),
+      violations: violations.map((v) => new TextVo(v)),
     };
   }
 }
