@@ -33,6 +33,8 @@ export const DI_TYPES = {
   WriteSpecHandler: Symbol.for("DI.WriteSpecHandler"),
   EvaluateGateHandler: Symbol.for("DI.EvaluateGateHandler"),
   ImplementHandler: Symbol.for("DI.ImplementHandler"),
+  ImplementThinkHandler: Symbol.for("DI.ImplementThinkHandler"),
+  ImplementApplyHandler: Symbol.for("DI.ImplementApplyHandler"),
   RevisePrHandler: Symbol.for("DI.RevisePrHandler"),
   PromoteReleaseHandler: Symbol.for("DI.PromoteReleaseHandler"),
   DeployAndDiscoverHandler: Symbol.for("DI.DeployAndDiscoverHandler"),
