@@ -21,6 +21,7 @@ import {
 } from "../../../core/entities/i18n/index.ts";
 import {
   BranchName,
+  CountVo,
   FlagVo,
   IssueNumber,
   TextVo,
@@ -486,9 +487,17 @@ export class PrMergeLogic implements IPrMergeLogic {
   }: Parameters<
     IPrMergeLogic["evaluateDiscoveryQuota"]
   >[0]): DiscoveryQuotaDecisionDto {
-    if (loopConfig.enabled === false)
+    const enabled =
+      loopConfig.enabled instanceof FlagVo
+        ? loopConfig.enabled.getValue()
+        : loopConfig.enabled;
+    if (enabled === false)
       return { shouldDiscover: false, reason: "Discovery disabled." };
-    if (loopConfig.discoverOnPush === false && discoverOnly !== true)
+    const discoverOnPush =
+      loopConfig.discoverOnPush instanceof FlagVo
+        ? loopConfig.discoverOnPush.getValue()
+        : loopConfig.discoverOnPush;
+    if (discoverOnPush === false && discoverOnly !== true)
       return {
         shouldDiscover: false,
         reason: "Discovery on push disabled (loop.discoverOnPush: false).",
@@ -503,7 +512,10 @@ export class PrMergeLogic implements IPrMergeLogic {
         reason:
           "No discovery trigger (not discoverOnly and no released AI issues).",
       };
-    const raw: unknown = loopConfig.maxOpenAiBacklogIssues;
+    const raw: unknown =
+      loopConfig.maxOpenAiBacklogIssues instanceof CountVo
+        ? loopConfig.maxOpenAiBacklogIssues.getValue()
+        : loopConfig.maxOpenAiBacklogIssues;
     const max =
       typeof raw === "number" && Number.isInteger(raw) && raw >= 0
         ? raw

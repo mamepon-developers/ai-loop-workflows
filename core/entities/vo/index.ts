@@ -1,3 +1,38 @@
+export type {
+  AnthropicConfigPlain,
+  AnthropicEffortsPlain,
+  AnthropicMaxBudgetUsdMembers,
+  AnthropicMaxBudgetUsdPlain,
+  AnthropicModelsPlain,
+  AnthropicOidcPlain,
+  AnthropicRepositoryConfigPlain,
+  BoardFieldsPlain,
+  BranchPatternsPlain,
+  OidcConfigKey,
+  PullRequestTemplatePlain,
+  PullRequestTemplatesPlain,
+  RepoCommandKey,
+  RepoCommandsPlain,
+  StatusOptionMapPlain,
+} from "./ConfigVo.ts";
+export {
+  AnthropicConfigVo,
+  AnthropicEffortsVo,
+  AnthropicMaxBudgetUsdVo,
+  AnthropicModelsVo,
+  AnthropicOidcVo,
+  BoardFieldsVo,
+  BranchPatternsVo,
+  BranchPatternVo,
+  OIDC_CONFIG_KEYS,
+  PullRequestTemplatesVo,
+  PullRequestTemplateVo,
+  REPO_COMMAND_KEYS,
+  RepoCommandsVo,
+  StatusOptionMapVo,
+  TemplatePathVo,
+  UsdBudgetVo,
+} from "./ConfigVo.ts";
 export { FlagVo } from "./FlagVo.ts";
 export {
   BranchName,
@@ -8,6 +43,8 @@ export {
 } from "./GitHubTargetVo.ts";
 export type { Nullable } from "./NullableVo.ts";
 export { CountVo } from "./NumericVo.ts";
+export type { StructMembers } from "./StructVo.ts";
+export { StructVo } from "./StructVo.ts";
 export { BodyVo, TextVo, TitleVo } from "./TextVo.ts";
 export type { Primitive } from "./ValueObject.ts";
 export { ValueObject } from "./ValueObject.ts";

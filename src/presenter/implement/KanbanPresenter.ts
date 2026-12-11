@@ -194,15 +194,19 @@ export class KanbanPresenter implements IKanbanPresenter {
     );
     const project = await this.boardApi.resolveBoard({
       repository,
-      owner: board.owner,
-      projectNumber: projectNumberOverride ?? board.projectNumber ?? null,
+      owner: board.owner.getValue(),
+      projectNumber:
+        projectNumberOverride ?? board.projectNumber?.getValue() ?? null,
     });
     if (!project) return { projectItemId: null };
     const itemId = await this.ensureItemId(project.id, issue.nodeId);
     for (const [fieldName, optVal] of [
-      [board.fields.status, status ? board.statuses[status.getValue()] : ""],
-      [board.fields.impact, impact ? impact.getValue() : ""],
-      [board.fields.severity, severity ? severity.getValue() : ""],
+      [
+        board.fields.status.getValue(),
+        status ? board.statuses.get(status.getValue()).getValue() : "",
+      ],
+      [board.fields.impact.getValue(), impact ? impact.getValue() : ""],
+      [board.fields.severity.getValue(), severity ? severity.getValue() : ""],
     ] as const) {
       const field = optVal
           ? project.fields.find((f) => normKey(f.name) === normKey(fieldName))

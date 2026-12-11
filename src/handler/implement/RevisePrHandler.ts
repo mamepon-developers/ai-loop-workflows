@@ -55,7 +55,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     ctx: RevisePrContextDto,
   ): Promise<LogicResult<RevisePrResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
@@ -106,7 +106,10 @@ export class RevisePrHandler implements IRevisePrHandler {
       });
     try {
       this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
+        {
+          packageManager: config.packageManager.getValue(),
+          commands: config.commands,
+        },
         { cwd: ctx.cwd },
       );
       const baseRef = pr.baseBranch.getValue(),
@@ -120,11 +123,13 @@ export class RevisePrHandler implements IRevisePrHandler {
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.PR_REVISER,
         model:
-          config.anthropic?.models?.prReviser ??
+          config.anthropic?.models?.prReviser?.getValue() ??
           CLAUDE_DEFAULT_MODELS.prReviser,
-        effort: config.anthropic?.efforts?.prReviser,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.prReviser,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.prReviser?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.prReviser?.getValue() ?? null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         cwd: ctx.cwd,
         variables: {
           PR_NUMBER: prNum.getValue(),
@@ -145,11 +150,11 @@ export class RevisePrHandler implements IRevisePrHandler {
             })
             .slice(0, 35_000),
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          CMD_LINT: config.commands.lint,
-          CMD_TYPECHECK: config.commands.typecheck,
-          CMD_BUILD: config.commands.build,
-          CMD_TEST: config.commands.test,
-          OUTPUT_LANGUAGE: config.language,
+          CMD_LINT: config.commands.lint.getValue(),
+          CMD_TYPECHECK: config.commands.typecheck.getValue(),
+          CMD_BUILD: config.commands.build.getValue(),
+          CMD_TEST: config.commands.test.getValue(),
+          OUTPUT_LANGUAGE: config.language.getValue(),
         },
       });
       this.shell.runQualityGates(config.commands, {
@@ -216,11 +221,14 @@ export class RevisePrHandler implements IRevisePrHandler {
           tools: CLAUDE_TOOLS_NONE,
           maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
           model:
-            config.anthropic?.models?.revisionSummarizer ??
+            config.anthropic?.models?.revisionSummarizer?.getValue() ??
             CLAUDE_DEFAULT_MODELS.revisionSummarizer,
-          effort: config.anthropic?.efforts?.revisionSummarizer,
-          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
-          oidcConfig: config.anthropic.oidc,
+          effort: config.anthropic?.efforts?.revisionSummarizer?.getValue(),
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd
+            ? (config.anthropic.maxBudgetUsd.revisionSummarizer?.getValue() ??
+              null)
+            : undefined,
+          oidcConfig: config.anthropic?.oidc?.toPlain(),
           cwd: ctx.cwd,
           variables: {
             PR_NUMBER: prNum.getValue(),
@@ -238,7 +246,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             REVISION_DIFF: this.shell
               .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
               .slice(0, 35_000),
-            OUTPUT_LANGUAGE: config.language,
+            OUTPUT_LANGUAGE: config.language.getValue(),
           },
         })
         .catch((): SummaryJson => ({}));
@@ -275,7 +283,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           .catch(() => {});
       const reviewers = [
         ...(targetRev?.user?.login ? [targetRev.user.login] : []),
-        ...config.reviewers,
+        ...config.reviewers.map((r) => r.getValue()),
       ];
       if (reviewers.length > 0)
         await this.prPresenter.requestReviewers(repo, prNum, reviewers);

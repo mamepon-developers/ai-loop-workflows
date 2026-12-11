@@ -27,6 +27,8 @@ import type {
   LabelName,
   PullRequestNumber,
   RepositorySlug,
+  TemplatePathVo,
+  TitleVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
@@ -133,7 +135,7 @@ export class PullRequestPresenter implements IPullRequestPresenter {
   ) {}
 
   renderTitle(
-    template: string | null | undefined,
+    template: TitleVo | string | null | undefined,
     vars: {
       readonly ISSUE_NUMBER: number;
       readonly ISSUE_TITLE: string;
@@ -208,7 +210,9 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       body: this.ensureLinkedIssueReference(
         this.tpl.renderMarkdownTemplateWithOverride(
           "github/pull-request/body.md",
-          template?.bodyTemplatePath,
+          typeof template?.bodyTemplatePath === "string"
+            ? template.bodyTemplatePath
+            : template?.bodyTemplatePath?.getValue(),
           {
             ISSUE_NUMBER: num,
             ISSUE_TITLE: issueTitle,
@@ -279,7 +283,9 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       body: this.ensureLinkedIssueReference(
         this.tpl.renderMarkdownTemplateWithOverride(
           "github/pull-request/project-body.md",
-          template?.bodyTemplatePath,
+          typeof template?.bodyTemplatePath === "string"
+            ? template.bodyTemplatePath
+            : template?.bodyTemplatePath?.getValue(),
           vars,
           resolvedLocale !== DEFAULT_LOCALE
             ? { repoRoot, locale: resolvedLocale }

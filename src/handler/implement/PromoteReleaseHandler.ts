@@ -70,7 +70,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         issueNumber: ctx.linkedIssue.issueNumber,
         status: KanbanStatus.Wait,
       });
-      const locale = ctx.config.locale,
+      const locale = ctx.config.locale.getValue(),
         m = getMessages(locale);
       await this.issuePresenter.postWaitComment(
         ctx.pullRequest.repository,
@@ -138,7 +138,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     ctx: PromoteReleaseContextDto,
   ): Promise<LogicResult<PromoteReleaseResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
@@ -187,7 +187,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     opts: MergeEligibleOptionsDto = {},
   ): Promise<LogicResult<PromoteReleaseResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
@@ -251,7 +251,10 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           protectedGlobs: config.guardrails.protectedGlobs,
           hasAnthropicAuth:
             ctx.hasAnthropicAuth ??
-            this.oidcAuth.hasConfiguredAuth(undefined, config.anthropic.oidc),
+            this.oidcAuth.hasConfiguredAuth(
+              undefined,
+              config.anthropic?.oidc?.toPlain(),
+            ),
           locale,
         });
         if (!allow.allowed) {
@@ -263,7 +266,10 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           return this.escalateWait(ctx, withDirectError(allow.reason));
         }
         this.shell.setupPackageManager(
-          { packageManager: config.packageManager, commands: config.commands },
+          {
+            packageManager: config.packageManager.getValue(),
+            commands: config.commands,
+          },
           { cwd: ctx.cwd },
         );
         await this.claudeRepo.runAgent({
@@ -271,11 +277,14 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
           maxTurns: CLAUDE_MAX_TURNS.CONFLICT_RESOLVER,
           model:
-            config.anthropic?.models?.conflictResolver ??
+            config.anthropic?.models?.conflictResolver?.getValue() ??
             CLAUDE_DEFAULT_MODELS.conflictResolver,
-          effort: config.anthropic?.efforts?.conflictResolver,
-          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.conflictResolver,
-          oidcConfig: config.anthropic.oidc,
+          effort: config.anthropic?.efforts?.conflictResolver?.getValue(),
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd
+            ? (config.anthropic.maxBudgetUsd.conflictResolver?.getValue() ??
+              null)
+            : undefined,
+          oidcConfig: config.anthropic?.oidc?.toPlain(),
           cwd: ctx.cwd,
           variables: {
             PR_NUMBER: prNum.getValue(),
@@ -288,7 +297,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
               .join("\n"),
             REPO_CONFIG_JSON:
               this.configLogic.buildPromptRepoConfigJson(config),
-            OUTPUT_LANGUAGE: config.language,
+            OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
         const readFn =
@@ -301,7 +310,10 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         });
       } else
         this.shell.setupPackageManager(
-          { packageManager: config.packageManager, commands: config.commands },
+          {
+            packageManager: config.packageManager.getValue(),
+            commands: config.commands,
+          },
           { cwd: ctx.cwd },
         );
       this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });

@@ -148,14 +148,23 @@ describe("Planning handlers i18n", () => {
     const hOk = buildHarness({});
     await hOk.dep.handle({
       ...baseDep,
-      config: { ...enLoopOff, loop: { ...enLoopOff.loop, enabled: false } },
+      config: {
+        ...enLoopOff,
+        loop: { ...enLoopOff.loop, enabled: new vo.FlagVo(false) },
+      },
     });
     assert.match(hOk.comments[0], /smoke health check succeeded/);
 
     const hErr = buildHarness({}, true);
     await hErr.dep.handle({
       ...baseDep,
-      config: { ...enCfg, commands: { ...enCfg.commands, smokeTest: "run" } },
+      config: {
+        ...enCfg,
+        commands: vo.RepoCommandsVo.fromPlain({
+          ...enCfg.commands.toPlain(),
+          smokeTest: "run",
+        }),
+      },
       runUrl: "https://e/run/9",
     });
     assert.match(hErr.comments[0], /run log: https:\/\/e\/run\/9/);
@@ -179,7 +188,7 @@ describe("Planning handlers i18n", () => {
           maxChangedLines: null,
         },
       },
-      loop: { ...baseCfg.loop, enabled: true, focusAreas: [] },
+      loop: { ...baseCfg.loop, enabled: new vo.FlagVo(true), focusAreas: [] },
     };
     const blankIssue: IssueContextDto = {
       repository: REPO,

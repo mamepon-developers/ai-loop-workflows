@@ -11,6 +11,7 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type {
   BranchName,
+  BranchPatternVo,
   IssueNumber,
 } from "../../../core/entities/vo/index.ts";
 import {
@@ -150,11 +151,13 @@ export class ProjectLogic implements IProjectLogic {
   }
   buildProjectBaseBranch(
     parentIssueNumber: IssueNumber,
-    pattern = DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+    pattern: BranchPatternVo | string = DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
   ): BranchName {
+    const raw =
+      typeof pattern === "string" ? pattern : (pattern?.getValue() ?? "");
     return this.branchLogic.expandPattern(
       this.branchLogic.normalizePattern(
-        pattern,
+        raw,
         DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
       ),
       parentIssueNumber,
@@ -165,13 +168,21 @@ export class ProjectLogic implements IProjectLogic {
     hasParentProject,
     branches,
   }: Parameters<IProjectLogic["buildIssueWorkingBranch"]>[0]): BranchName {
-    const issuePat = this.branchLogic.normalizePattern(
-      branches?.issue,
-      DEFAULT_ISSUE_BRANCH_PATTERN,
-    );
+    const rawIssue =
+        typeof branches?.issue === "string"
+          ? branches.issue
+          : branches?.issue?.getValue(),
+      rawChild =
+        typeof branches?.childIssue === "string"
+          ? branches.childIssue
+          : branches?.childIssue?.getValue(),
+      issuePat = this.branchLogic.normalizePattern(
+        rawIssue,
+        DEFAULT_ISSUE_BRANCH_PATTERN,
+      );
     return this.branchLogic.expandPattern(
       hasParentProject
-        ? this.branchLogic.normalizePattern(branches?.childIssue, issuePat)
+        ? this.branchLogic.normalizePattern(rawChild, issuePat)
         : issuePat,
       issueNumber,
     );

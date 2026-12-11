@@ -249,7 +249,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
       captured.join("\n"),
     );
     assert.deepEqual(ctx.config.guardrails.protectedGlobs, ["base-only/**"]);
-    assert.equal(ctx.config.commands.test, "echo base");
+    assert.equal(ctx.config.commands.test.getValue(), "echo base");
   });
 
   it("新パスが取得できない場合のみ旧パスを git show で試す", async () => {
@@ -265,7 +265,7 @@ describe("Security: PR-stage config is loaded from the base branch", () => {
     const ctx = await c
       .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .loadEvaluateGateContext();
-    assert.equal(ctx.config.commands.test, "echo legacy");
+    assert.equal(ctx.config.commands.test.getValue(), "echo legacy");
     const shows = captured.filter((cmd) => cmd.includes("git show"));
     assert.ok(shows[0].includes("FETCH_HEAD:.github/toheros.json"));
   });
@@ -422,7 +422,12 @@ describe("Security: untrusted execution environment", () => {
           },
           captureFn: () => "",
         }).runQualityGates(
-          { lint: "", typecheck: "", build: "", test: "pnpm test" },
+          {
+            lint: new vo.TextVo(""),
+            typecheck: new vo.TextVo(""),
+            build: new vo.TextVo(""),
+            test: new vo.TextVo("pnpm test"),
+          },
           { cwd: dir },
         );
       } finally {

@@ -1002,7 +1002,7 @@ describe("ConfigLogic.buildPromptConfig (#382)", () => {
     ]);
     assert.equal(promptCfg.aiLabel, "MyAI");
     assert.equal(promptCfg.language, "English");
-    assert.deepEqual(promptCfg.commands, config.commands);
+    assert.deepEqual(promptCfg.commands, config.commands.toPlain());
     assert.deepEqual(promptCfg.guardrails, config.guardrails);
     assert.deepEqual(promptCfg.loop, { focusAreas: ["core", "src"] });
 

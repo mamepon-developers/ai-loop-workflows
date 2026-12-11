@@ -193,7 +193,18 @@ export interface IPrMergeLogic {
     readonly defaultBranch: BranchName | string;
   }): boolean;
   evaluateDiscoveryQuota(input: {
-    readonly loopConfig?: Partial<LoopConfigDto>;
+    readonly loopConfig?:
+      | Partial<LoopConfigDto>
+      | {
+          readonly enabled?: LoopConfigDto["enabled"] | boolean;
+          readonly maxOpenAiBacklogIssues?:
+            | LoopConfigDto["maxOpenAiBacklogIssues"]
+            | number;
+          readonly discoverOnPush?:
+            | NonNullable<LoopConfigDto["discoverOnPush"]>
+            | boolean;
+          readonly focusAreas?: LoopConfigDto["focusAreas"] | readonly string[];
+        };
     readonly openAiBacklogCount?: number;
     /** 探索専用実行か。`releasedCount` と併せて省略した場合は従来どおり（クォータのみで判定）。 */
     readonly discoverOnly?: boolean;

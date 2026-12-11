@@ -19,22 +19,12 @@ import type { IClientBoardApi } from "../src/client/interfaces/IClientBoardApi.t
 import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
 import { KanbanPresenter } from "../src/presenter/implement/KanbanPresenter.ts";
+import { buildBoardConfig } from "./helpers/di-policy-adapters.ts";
 
-const BOARD: BoardConfigDto = {
+const BOARD: BoardConfigDto = buildBoardConfig({
   owner: "org",
   projectNumber: 1,
-  fields: { status: "Status", impact: "Impact", severity: "Severity" },
-  statuses: {
-    project: "Project",
-    backlog: "Backlog",
-    ready: "Ready",
-    inprogress: "InProgress",
-    inreview: "InReview",
-    release: "Release",
-    done: "Done",
-    wait: "Wait",
-  },
-};
+});
 
 type RestCall = { path: string; method: string; body?: unknown };
 
