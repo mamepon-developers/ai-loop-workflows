@@ -32,20 +32,22 @@ function buildHarness(
     addLabels: async () => {},
   });
   c.rebind(DI_TYPES.ClientPullRequestApi).toConstantValue({
-    createBranchFromBase: async () => "created",
+    createBranchFromBase: async () => vo.BranchCreateResultVo.Created,
   });
   c.rebind(DI_TYPES.ClientIssueApi).toConstantValue({
     updateBody: async (_r: unknown, _i: unknown, b: string) =>
       void bodies.push(b),
     createComment: async (_r: unknown, _i: unknown, b: string) =>
       void comments.push(b),
-    create: async (_r: unknown, inp: { title: string }) => ({
-      id: ++n,
-      nodeId: `N_${n}`,
-      issueNumber: new vo.IssueNumber(n),
-      htmlUrl: `https://e/${n}`,
-      title: inp.title,
-    }),
+    create: async () => {
+      const next = ++n;
+      return {
+        id: new vo.CountVo(next),
+        nodeId: new vo.TextVo(`N_${next}`),
+        issueNumber: new vo.IssueNumber(next),
+        htmlUrl: new vo.TextVo(`https://e/${next}`),
+      };
+    },
     linkSubIssue: async () => {},
     close: async () => {},
   });
@@ -84,9 +86,9 @@ describe("Planning handlers i18n", () => {
       issue: IssueContextDto = {
         repository: REPO,
         issueNumber: new vo.IssueNumber(302),
-        state: "open",
-        title: "EN spec",
-        body: "",
+        state: vo.ItemStateVo.Open,
+        title: new vo.TextVo("EN spec"),
+        body: new vo.BodyVo(""),
         labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],
         status: vo.KanbanStatus.Backlog,
         impact: null,
@@ -123,7 +125,7 @@ describe("Planning handlers i18n", () => {
     const parent: IssueContextDto = {
       ...issue,
       issueNumber: new vo.IssueNumber(264),
-      body: "Parent",
+      body: new vo.BodyVo("Parent"),
       labels: [new vo.LabelName("AI"), new vo.LabelName("status:project")],
       status: vo.KanbanStatus.Project,
     };
@@ -154,14 +156,23 @@ describe("Planning handlers i18n", () => {
     const hOk = buildHarness({});
     await hOk.dep.handle({
       ...baseDep,
-      config: { ...enLoopOff, loop: { ...enLoopOff.loop, enabled: false } },
+      config: {
+        ...enLoopOff,
+        loop: { ...enLoopOff.loop, enabled: new vo.FlagVo(false) },
+      },
     });
     assert.match(hOk.comments[0], /smoke health check succeeded/);
 
     const hErr = buildHarness({}, true);
     await hErr.dep.handle({
       ...baseDep,
-      config: { ...enCfg, commands: { ...enCfg.commands, smokeTest: "run" } },
+      config: {
+        ...enCfg,
+        commands: vo.RepoCommandsVo.fromPlain({
+          ...enCfg.commands.toPlain(),
+          smokeTest: "run",
+        }),
+      },
       runUrl: "https://e/run/9",
     });
     assert.match(hErr.comments[0], /run log: https:\/\/e\/run\/9/);
@@ -179,20 +190,20 @@ describe("Planning handlers i18n", () => {
       guardrails: {
         ...baseCfg.guardrails,
         maxChangedFiles: null,
-        gate1: {
-          ...baseCfg.guardrails.gate1,
+        gate1: vo.Gate1ConfigVo.fromPlain({
+          ...baseCfg.guardrails.gate1.toPlain(),
           maxChangedFiles: null,
           maxChangedLines: null,
-        },
+        }),
       },
-      loop: { ...baseCfg.loop, enabled: true, focusAreas: [] },
+      loop: { ...baseCfg.loop, enabled: new vo.FlagVo(true), focusAreas: [] },
     };
     const blankIssue: IssueContextDto = {
       repository: REPO,
       issueNumber: new vo.IssueNumber(310),
-      state: "open",
-      title: "EN fallback test",
-      body: "",
+      state: vo.ItemStateVo.Open,
+      title: new vo.TextVo("EN fallback test"),
+      body: new vo.BodyVo(""),
       labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],
       status: vo.KanbanStatus.Backlog,
       impact: null,
@@ -256,9 +267,9 @@ describe("Planning handlers i18n", () => {
     const specIssue: IssueContextDto = {
       repository: REPO,
       issueNumber: new vo.IssueNumber(401),
-      state: "open",
-      title: "Separate gate file limits",
-      body: "",
+      state: vo.ItemStateVo.Open,
+      title: new vo.TextVo("Separate gate file limits"),
+      body: new vo.BodyVo(""),
       labels: [new vo.LabelName("AI"), new vo.LabelName("status:backlog")],
       status: vo.KanbanStatus.Backlog,
       impact: null,
@@ -267,7 +278,7 @@ describe("Planning handlers i18n", () => {
     const projectIssue: IssueContextDto = {
       ...specIssue,
       issueNumber: new vo.IssueNumber(402),
-      body: "Project body",
+      body: new vo.BodyVo("Project body"),
       labels: [new vo.LabelName("AI"), new vo.LabelName("status:project")],
       status: vo.KanbanStatus.Project,
     };

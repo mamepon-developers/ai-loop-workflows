@@ -8,14 +8,17 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ImplementHandler } from "../src/handler/implement/ImplementHandler.ts";
@@ -38,6 +41,8 @@ import type {
 } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
 
 type Scenario = {
   checklist: boolean;
@@ -190,6 +195,9 @@ const runImplement = async (scenario: Scenario) => {
     mockPr,
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+  c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue(
+    new GitWorkspace(mockShell),
+  );
   const repo = new RepositorySlug("mamepon-developers/toheros");
   const config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
     reviewers: ["alice"],
@@ -198,9 +206,9 @@ const runImplement = async (scenario: Scenario) => {
   const issue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(243),
-    state: "open",
-    title: "Acceptance order",
-    body: "- [ ] A\n- [ ] B",
+    state: ItemStateVo.Open,
+    title: new TextVo("Acceptance order"),
+    body: new BodyVo("- [ ] A\n- [ ] B"),
     labels: [
       new LabelName("AI"),
       new LabelName("impact:low"),

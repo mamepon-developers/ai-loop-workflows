@@ -15,6 +15,7 @@ permissions:
 # セキュリティ: エンジンは可変ブランチ（develop）ではなくリリースタグで固定する。
 # develop が汚染されても導入先のシークレット付きで即座に実行されないようにするため。
 # 更新時は uses: の @ref と orchestrator-ref を同じタグ（またはコミット SHA）に揃えて変更する。
+# Think ジョブは OIDC 専用（ANTHROPIC_API_KEY シークレットは使用しない）。
 jobs:
   # エンジンのリポジトリは設定ファイルから読む（`uses:` は変数化できないため、`with:` の値だけ設定を参照する）。
   # セキュリティ: PR 側で書き換えられないよう、常にデフォルトブランチの設定を読む。
@@ -59,6 +60,5 @@ jobs:
       anthropic-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
       anthropic-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
       PROJECT_PAT: ${{ secrets.PROJECT_PAT }}

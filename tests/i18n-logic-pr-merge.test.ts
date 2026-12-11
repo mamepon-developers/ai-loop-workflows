@@ -155,6 +155,6 @@ describe("PrMergeLogic i18n (ja / en)", () => {
       prLabels: ["AI", "auto-release:eligible"],
       locale: "en",
     });
-    assert.equal(promoEn.shouldPromote, true);
+    assert.equal(promoEn.shouldPromote.getValue(), true);
   });
 });

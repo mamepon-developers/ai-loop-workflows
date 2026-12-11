@@ -2,27 +2,54 @@ import type {
   GuardrailEvaluationDto,
   GuardrailsConfigDto,
 } from "../../../core/entities/dto/index.ts";
+import type {
+  FlagVo,
+  Gate1ConfigPlain,
+  Gate1ConfigVo,
+  Gate2ConfigPlain,
+  Gate2ConfigVo,
+  Gate3ConfigPlain,
+  Gate3ConfigVo,
+  PositiveIntVo,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 
 export type DiffFileStatDto = {
   readonly filePath: string;
   readonly added: number;
   readonly deleted: number;
 };
+export type DiffGuardrailLimitInput = PositiveIntVo | number | null;
 export type EvaluateDiffGuardrailsInputDto = {
   readonly numstatOutput: string;
   readonly rawDiffOutput?: string;
-  readonly guardrails?: Omit<
-    Partial<GuardrailsConfigDto>,
-    "gate1" | "gate2"
-  > & {
-    readonly gate1?: Partial<GuardrailsConfigDto["gate1"]>;
-    readonly gate2?: Partial<GuardrailsConfigDto["gate2"]>;
-  };
+  readonly guardrails?:
+    | GuardrailsConfigDto
+    | {
+        readonly gate1?: Gate1ConfigVo | Partial<Gate1ConfigPlain>;
+        readonly gate2?:
+          | Gate2ConfigVo
+          | Partial<Gate2ConfigPlain>
+          | {
+              readonly maxChangedFiles?: DiffGuardrailLimitInput;
+              readonly maxChangedLines?: DiffGuardrailLimitInput;
+            };
+        readonly gate3?: Gate3ConfigVo | Partial<Gate3ConfigPlain>;
+        readonly maxChangedFiles?: DiffGuardrailLimitInput;
+        readonly maxChangedLines?: DiffGuardrailLimitInput;
+        readonly maxReviewIterations?: PositiveIntVo | number;
+        readonly autoRebaseOnConflict?: FlagVo | boolean;
+        readonly protectedGlobs?: readonly (TextVo | string)[];
+        readonly forbidTestDeletion?: FlagVo | boolean;
+      };
 };
 
 export interface IDiffGuardrailLogic {
   globToRegExp(glob: string): RegExp;
-  matchesAnyGlob(filePath: string, globs: readonly string[]): readonly string[];
+  matchesAnyGlob(
+    filePath: string,
+    globs: readonly (TextVo | string)[],
+  ): readonly string[];
   parseNumstat(numstatOutput: string): readonly DiffFileStatDto[];
   detectTestDeletions(rawDiffOutput: string): readonly string[];
   evaluate(input: EvaluateDiffGuardrailsInputDto): GuardrailEvaluationDto;

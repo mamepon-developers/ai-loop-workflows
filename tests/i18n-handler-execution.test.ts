@@ -46,14 +46,15 @@ function buildHarness(failGate = false, cleanStatus = false) {
     requestReviewers: noop,
     replyToReviewComment: noop,
     squashMerge: noop,
-    create: async (_r: unknown, inp: { body: string }) => {
-      prBodies.push(inp.body);
+    create: async (_r: unknown, inp: { body: vo.BodyVo }) => {
+      prBodies.push(inp.body.getValue());
       return {
-        kind: "created",
+        created: new vo.FlagVo(true),
         pullRequest: {
           pullRequestNumber: new vo.PullRequestNumber(500),
-          htmlUrl: "https://e/500",
+          htmlUrl: new vo.TextVo("https://e/500"),
         },
+        conflictReason: null,
       };
     },
   });
@@ -104,9 +105,9 @@ describe("Execution handlers i18n", () => {
       issue: IssueContextDto = {
         repository: REPO,
         issueNumber: new vo.IssueNumber(303),
-        state: "open",
-        title: "Exec i18n",
-        body: "## 1. Overview\nTest",
+        state: vo.ItemStateVo.Open,
+        title: new vo.TextVo("Exec i18n"),
+        body: new vo.BodyVo("## 1. Overview\nTest"),
         labels: [lbl("AI"), lbl("impact:low"), lbl("severity:low")],
         status: vo.KanbanStatus.Ready,
         impact: vo.RiskImpact.Low,
@@ -118,8 +119,8 @@ describe("Execution handlers i18n", () => {
         linkedIssueNumber: issue.issueNumber,
         headBranch: new vo.BranchName("feature/issue-303"),
         baseBranch: dev,
-        title: "feat",
-        body: "Refs #303",
+        title: new vo.TextVo("feat"),
+        body: new vo.BodyVo("Refs #303"),
         labels: [lbl("AI"), lbl("auto-release:eligible")],
       },
       basePr = { pullRequest: pr, linkedIssue: issue, config: enCfg };
@@ -152,7 +153,7 @@ describe("Execution handlers i18n", () => {
     };
     await h.run(DI_TYPES.RevisePrHandler, {
       ...basePr,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev],
       inlineComments: [],
     });
@@ -160,11 +161,14 @@ describe("Execution handlers i18n", () => {
 
     const noReb = {
       ...enCfg,
-      guardrails: { ...enCfg.guardrails, autoRebaseOnConflict: false },
+      guardrails: {
+        ...enCfg.guardrails,
+        autoRebaseOnConflict: new vo.FlagVo(false),
+      },
     };
     await h.run(DI_TYPES.PromoteReleaseHandler, {
       ...basePr,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: false,
       defaultBranch: dev,
       config: noReb,
@@ -197,9 +201,9 @@ describe("Execution handlers i18n", () => {
       issue: IssueContextDto = {
         repository: REPO,
         issueNumber: new vo.IssueNumber(312),
-        state: "open",
-        title: "Gate2 & Implement i18n",
-        body: "## 3. Acceptance Criteria\n- [ ] Passes check",
+        state: vo.ItemStateVo.Open,
+        title: new vo.TextVo("Gate2 & Implement i18n"),
+        body: new vo.BodyVo("## 3. Acceptance Criteria\n- [ ] Passes check"),
         labels: [lbl("AI"), lbl("impact:low"), lbl("severity:low")],
         status: vo.KanbanStatus.Ready,
         impact: vo.RiskImpact.Low,
@@ -246,8 +250,8 @@ describe("Execution handlers i18n", () => {
       linkedIssueNumber: issue.issueNumber,
       headBranch: new vo.BranchName("feature/issue-312"),
       baseBranch: dev,
-      title: "feat",
-      body: "Refs #312",
+      title: new vo.TextVo("feat"),
+      body: new vo.BodyVo("Refs #312"),
       labels: [lbl("AI")],
     };
     const hGate = buildHarness();
@@ -258,7 +262,10 @@ describe("Execution handlers i18n", () => {
         ...enCfg,
         guardrails: {
           ...enCfg.guardrails,
-          gate2: { ...enCfg.guardrails.gate2, enabled: false },
+          gate2: vo.Gate2ConfigVo.fromPlain({
+            ...enCfg.guardrails.gate2.toPlain(),
+            enabled: false,
+          }),
         },
       },
       numstatOutput: "1\t0\tsrc/a.ts",

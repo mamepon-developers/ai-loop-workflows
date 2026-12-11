@@ -17,7 +17,14 @@ import {
 } from "../core/entities/utility/index.ts";
 import { KanbanStatus } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
-import { createContainer, runWorkflowStage } from "../src/di.config.ts";
+import {
+  buildApplyContainer,
+  buildBaseContainer,
+  buildLegacyContainer,
+  buildThinkContainer,
+  createContainer,
+  runWorkflowStage,
+} from "../src/di.config.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   type IWorkflowRouter,
@@ -88,7 +95,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
     }
   });
 
-  it("dispatches all 10 workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
+  it("dispatches all workflow stages via IWorkflowRouter and rejects unknown stages", async () => {
     const container = createContainer({}),
       dispatched: string[] = [];
     container
@@ -105,11 +112,47 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
           ({ tag: "decompose-project" }) as never,
         loadWriteSpecContext: async () => ({ tag: "write-spec" }) as never,
         loadImplementContext: async () => ({ tag: "implement" }) as never,
+        loadImplementThinkInput: async () =>
+          ({
+            context: { tag: "implement-think" },
+            prepared: { baseSha: null, workingBranch: null },
+          }) as never,
+        loadImplementApplyInput: async () =>
+          ({
+            context: { tag: "implement-apply" },
+            prepared: {},
+            thought: {},
+          }) as never,
         loadEvaluateGateContext: async () =>
           ({ tag: "evaluate-gate" }) as never,
         loadRevisePrContext: async () => ({ tag: "revise-pr" }) as never,
+        loadRevisePrThinkInput: async () =>
+          ({
+            context: {
+              tag: "revise-pr-think",
+              pullRequest: { headBranch: { getValue: () => "feature/x" } },
+            },
+            prepared: { expectedRemote: null },
+          }) as never,
+        loadRevisePrApplyInput: async () =>
+          ({
+            context: { tag: "revise-pr-apply" },
+            prepared: {},
+            patch: {},
+          }) as never,
         loadPromoteReleaseContext: async () =>
           ({ tag: "promote-release" }) as never,
+        loadPromoteReleaseThinkInput: async () =>
+          ({
+            context: { tag: "promote-release-think" },
+            prepared: {},
+          }) as never,
+        loadPromoteReleaseApplyInput: async () =>
+          ({
+            context: { tag: "promote-release-apply" },
+            prepared: {},
+            patch: {},
+          }) as never,
         loadDeployAndDiscoverContext: async () =>
           ({ tag: "deploy-and-discover" }) as never,
       });
@@ -118,10 +161,7 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.ResolveCacheHandler,
       DI_TYPES.DecomposeProjectHandler,
       DI_TYPES.WriteSpecHandler,
-      DI_TYPES.ImplementHandler,
       DI_TYPES.EvaluateGateHandler,
-      DI_TYPES.RevisePrHandler,
-      DI_TYPES.PromoteReleaseHandler,
       DI_TYPES.AutoMergeGate3Handler,
       DI_TYPES.DeployAndDiscoverHandler,
     ] as const) {
@@ -129,6 +169,33 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         handle: async (ctx: { tag: string }) => {
           dispatched.push(ctx.tag);
           return ok(ErrorCode.Success, ctx.tag);
+        },
+      });
+    }
+    for (const [token, baseName] of [
+      [DI_TYPES.ImplementHandler, "implement"],
+      [DI_TYPES.RevisePrHandler, "revise-pr"],
+      [DI_TYPES.PromoteReleaseHandler, "promote-release"],
+    ] as const) {
+      container.rebind(token).toConstantValue({
+        handle: async (ctx: { tag: string }) => {
+          dispatched.push(ctx.tag);
+          return ok(ErrorCode.Success, ctx.tag);
+        },
+        prepare: async () => {
+          const tag = `${baseName}-prepare`;
+          dispatched.push(tag);
+          return ok(ErrorCode.Success, tag);
+        },
+        think: async () => {
+          const tag = `${baseName}-think`;
+          dispatched.push(tag);
+          return ok(ErrorCode.Success, tag);
+        },
+        apply: async () => {
+          const tag = `${baseName}-apply`;
+          dispatched.push(tag);
+          return ok(ErrorCode.Success, tag);
         },
       });
     }
@@ -491,5 +558,59 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       assert.ok(first, `Expected instance for ${String(token)}`);
       assert.equal(first, second, `Expected singleton for ${String(token)}`);
     }
+  });
+});
+
+describe("Think / Apply コンテナ分離（Think で push できないことの保証）", () => {
+  const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
+
+  it("buildThinkContainer では IGitPublisher の解決が例外になる", () => {
+    const c = buildThinkContainer({});
+    assert.throws(() => c.get(DI_TYPES.GitPublisher));
+    assert.ok(c.get(DI_TYPES.GitWorkspace));
+    assert.throws(() => c.get(DI_TYPES.PatchVerificationLogic));
+  });
+
+  it("buildApplyContainer では IGitPublisher と PatchVerificationLogic が解決できる", () => {
+    const c = buildApplyContainer({});
+    assert.ok(c.get(DI_TYPES.GitPublisher));
+    assert.ok(c.get(DI_TYPES.PatchVerificationLogic));
+    assert.ok(c.get(DI_TYPES.GitWorkspace));
+  });
+
+  it("base / legacy コンテナのバインド定義: base に IGitPublisher はなく legacy にはある", () => {
+    assert.equal(buildBaseContainer({}).isBound(DI_TYPES.GitPublisher), false);
+    assert.equal(buildThinkContainer({}).isBound(DI_TYPES.GitPublisher), false);
+    assert.equal(buildLegacyContainer({}).isBound(DI_TYPES.GitPublisher), true);
+  });
+
+  it("IGitPublisher を import してよいのは workspace / di.config / Apply 系 Handler / stages の apply 入口のみ", () => {
+    const allowed = [
+      /^src\/workspace\//,
+      /^src\/di\.config\.ts$/,
+      /^src\/handler\/implement\/(Implement|ImplementApply|RevisePr|PromoteRelease)Handler\.ts$/,
+      /^src\/stages\/apply-[^/]+\.ts$/,
+    ];
+    const offenders = collectTsFiles(join(root, "src"))
+      .map((f) => f.slice(root.length + 1).replaceAll("\\", "/"))
+      .filter((rel) =>
+        extractImports(readFileSync(join(root, rel), "utf8")).some((i) =>
+          /IGitPublisher(\.ts)?$|GitPublisher(\.ts)?$/.test(i),
+        ),
+      )
+      .filter((rel) => !allowed.some((re) => re.test(rel)));
+    assert.deepEqual(offenders, []);
+
+    // Think 系クラス（ImplementThinkHandler）は IGitPublisher を一切 import / 注入せず、buildThinkContainer で解決できる。
+    const thinkSrc = readFileSync(
+      join(root, "src/handler/implement/ImplementThinkHandler.ts"),
+      "utf8",
+    );
+    assert.doesNotMatch(thinkSrc, /GitPublisher/);
+    const thinkContainer = buildThinkContainer({});
+    assert.equal(thinkContainer.isBound(DI_TYPES.GitPublisher), false);
+    assert.ok(thinkContainer.get(DI_TYPES.ImplementThinkHandler));
+    assert.throws(() => thinkContainer.get(DI_TYPES.ImplementApplyHandler));
+    assert.ok(buildApplyContainer({}).get(DI_TYPES.ImplementApplyHandler));
   });
 });

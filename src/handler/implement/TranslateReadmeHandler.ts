@@ -109,11 +109,13 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
         model:
-          config.anthropic?.models?.implementer ??
+          config.anthropic?.models?.implementer?.getValue() ??
           CLAUDE_DEFAULT_MODELS.implementer,
-        effort: config.anthropic?.efforts?.implementer,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.implementer,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.implementer?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.implementer?.getValue() ?? null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         variables: {
           FULL_TRANSLATION: String(changed.fullTranslation),
           CHANGED_RANGES: rangesForPrompt || "(none)",
@@ -121,7 +123,7 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
           README_JA_PATH: jaPath,
           README_EN_PATH: enPath,
           OUTPUT_PATH: outputPath,
-          OUTPUT_LANGUAGE: config.language,
+          OUTPUT_LANGUAGE: config.language.getValue(),
         },
       });
       if (!existsSync(outputPath))

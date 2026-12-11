@@ -13,14 +13,17 @@ import { ErrorCode } from "../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
 import { ShellExecutor } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { DecomposeProjectHandler } from "../src/handler/implement/DecomposeProjectHandler.ts";
@@ -44,6 +47,8 @@ import type {
 } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
 
 type HarnessState = {
   nextJson: unknown;
@@ -178,14 +183,15 @@ const createHarness = (startIssueNum: number) => {
     mockPr,
   );
   c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+  c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).to(GitWorkspace);
 
   const repo = new RepositorySlug("mamepon-developers/toheros");
   const projIssue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(152),
-    state: "open",
-    title: "Project",
-    body: "Spec",
+    state: ItemStateVo.Open,
+    title: new TextVo("Project"),
+    body: new BodyVo("Spec"),
     labels: [new LabelName("AI"), new LabelName("status:project")],
     status: KanbanStatus.Project,
     impact: null,
@@ -345,6 +351,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       DI_TYPES.PullRequestPresenter,
     ).toConstantValue(mockPr);
     c.bind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(mockShell);
+    c.bind<IGitWorkspace>(DI_TYPES.GitWorkspace).to(GitWorkspace);
 
     const repo = new RepositorySlug("mamepon-developers/toheros"),
       config = c.get<IConfigLogic>(DI_TYPES.ConfigLogic).normalizeConfig({
@@ -353,9 +360,9 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const projIssue: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(152),
-      state: "open",
-      title: "Project",
-      body: "Spec",
+      state: ItemStateVo.Open,
+      title: new TextVo("Project"),
+      body: new BodyVo("Spec"),
       labels: [new LabelName("AI"), new LabelName("status:project")],
       status: KanbanStatus.Project,
       impact: null,
@@ -412,9 +419,9 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const blankIssue: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(162),
-      state: "open",
-      title: "Blank task",
-      body: "",
+      state: ItemStateVo.Open,
+      title: new TextVo("Blank task"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI"), new LabelName("status:backlog")],
       status: KanbanStatus.Backlog,
       impact: null,
@@ -472,7 +479,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       overview: "Clean spec",
     };
     const specWritten = await writer.handle({
-      issue: { ...blankIssue, body: "" },
+      issue: { ...blankIssue, body: new BodyVo("") },
       config,
       eventAction: "labeled",
       issueComments: [
@@ -491,8 +498,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       linkedIssueNumber: new IssueNumber(162),
       headBranch: new BranchName("feature/issue-162"),
       baseBranch: new BranchName("feature/base-issue-152"),
-      title: "feat",
-      body: "Closes #162",
+      title: new TextVo("feat"),
+      body: new BodyVo("Closes #162"),
       labels: [new LabelName("AI")],
     };
     const linked: IssueContextDto = {
@@ -532,7 +539,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       gatePass.success &&
-        gatePass.data?.verdict?.eligible === true &&
+        gatePass.data?.verdict?.eligible.getValue() === true &&
         gateLabels.at(-1) === true &&
         synced.at(-1)?.status?.equals(KanbanStatus.InReview),
       true,
@@ -552,7 +559,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       gateBlock.success &&
-        gateBlock.data?.verdict?.eligible === false &&
+        gateBlock.data?.verdict?.eligible.getValue() === false &&
         gateLabels.at(-1) === false &&
         synced.at(-1)?.status?.equals(KanbanStatus.Wait),
       true,
@@ -592,8 +599,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const issue: IssueContextDto = {
       ...projIssue,
       issueNumber: new IssueNumber(162),
-      title: "Task",
-      body: "",
+      title: new TextVo("Task"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI")],
       status: null,
     };
@@ -625,8 +632,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
         linkedIssueNumber: new IssueNumber(162),
         headBranch: new BranchName("feature/issue-162"),
         baseBranch: new BranchName("develop"),
-        title: "feat",
-        body: "Closes #162",
+        title: new TextVo("feat"),
+        body: new BodyVo("Closes #162"),
         labels: [new LabelName("AI")],
       },
       linkedIssue: {
@@ -689,8 +696,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const issue: IssueContextDto = {
       ...projIssue,
       issueNumber: new IssueNumber(162),
-      title: "Task",
-      body: "",
+      title: new TextVo("Task"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI")],
       status: null,
     };
@@ -716,8 +723,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
         linkedIssueNumber: new IssueNumber(162),
         headBranch: new BranchName("feature/issue-162"),
         baseBranch: new BranchName("develop"),
-        title: "feat",
-        body: "Closes #162",
+        title: new TextVo("feat"),
+        body: new BodyVo("Closes #162"),
         labels: [new LabelName("AI")],
       },
       linkedIssue: { ...issue, status: KanbanStatus.InReview },
@@ -744,8 +751,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     const blankIssue: IssueContextDto = {
       ...h.projIssue,
       issueNumber: new IssueNumber(501),
-      title: "Spec task",
-      body: "",
+      title: new TextVo("Spec task"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI")],
       status: null,
     };
@@ -787,8 +794,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
         linkedIssueNumber: new IssueNumber(501),
         headBranch: new BranchName("feature/issue-501"),
         baseBranch: new BranchName("develop"),
-        title: "feat",
-        body: "Closes #501",
+        title: new TextVo("feat"),
+        body: new BodyVo("Closes #501"),
         labels: [new LabelName("AI")],
       },
       linkedIssue: { ...blankIssue, status: KanbanStatus.InReview },

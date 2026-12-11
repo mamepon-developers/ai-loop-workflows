@@ -88,19 +88,19 @@ describe("DisplayLocale VO and ConfigLogic.resolveDisplayLocale (#307)", () => {
     assert.equal(configLogic.resolveDisplayLocale("   ").getValue(), "ja");
 
     const omitted = configLogic.normalizeConfig({});
-    assert.equal(omitted.language, DEFAULT_OUTPUT_LANGUAGE);
-    assert.equal(omitted.locale, "ja");
+    assert.equal(omitted.language.getValue(), DEFAULT_OUTPUT_LANGUAGE);
+    assert.equal(omitted.locale.getValue(), "ja");
 
     const blank = configLogic.normalizeConfig({ language: "   " });
-    assert.equal(blank.language, "Japanese");
-    assert.equal(blank.locale, "ja");
+    assert.equal(blank.language.getValue(), "Japanese");
+    assert.equal(blank.locale.getValue(), "ja");
 
     const english = configLogic.normalizeConfig({ language: "English" });
-    assert.equal(english.language, "English");
-    assert.equal(english.locale, "en");
+    assert.equal(english.language.getValue(), "English");
+    assert.equal(english.locale.getValue(), "en");
 
     const french = configLogic.normalizeConfig({ language: "French" });
-    assert.equal(french.language, "French");
-    assert.equal(french.locale, "fr");
+    assert.equal(french.language.getValue(), "French");
+    assert.equal(french.locale.getValue(), "fr");
   });
 });

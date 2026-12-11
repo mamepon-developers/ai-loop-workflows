@@ -90,10 +90,10 @@ describe("Logic foundation layer (DI + isolation + boundary tests)", () => {
     );
     const dto = cfg.normalizeConfig(raw);
     assert.equal(dto.aiLabel.getValue(), "BotAI");
-    assert.equal(dto.language, "Japanese");
-    assert.equal(dto.guardrails.maxReviewIterations, 5);
+    assert.equal(dto.language.getValue(), "Japanese");
+    assert.equal(dto.guardrails.maxReviewIterations.getValue(), 5);
     assert.deepEqual(
-      [dto.branches.issue, dto.branches.childIssue],
+      [dto.branches.issue.getValue(), dto.branches.childIssue.getValue()],
       ["feature/issue-{{ISSUE_NUMBER}}", "feature/issue-{{ISSUE_NUMBER}}"],
     );
     assert.deepEqual(
@@ -170,12 +170,14 @@ describe("Logic foundation layer (DI + isolation + boundary tests)", () => {
       rawDiffOutput: rawDiff,
       guardrails: { maxChangedFiles: 2, maxChangedLines: 400 },
     });
-    assert.equal(res.passed, false);
+    assert.equal(res.passed.getValue(), false);
     assert.equal(res.violations.length, 4);
     assert.equal(
-      guard.evaluate({
-        numstatOutput: "15\t3\tsrc/logic/implement/BranchLogic.ts",
-      }).passed,
+      guard
+        .evaluate({
+          numstatOutput: "15\t3\tsrc/logic/implement/BranchLogic.ts",
+        })
+        .passed.getValue(),
       true,
     );
   });

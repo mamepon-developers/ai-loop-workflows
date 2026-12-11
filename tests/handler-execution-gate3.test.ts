@@ -14,14 +14,17 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -47,6 +50,7 @@ import type {
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
+import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
 
 const setup = (gate3Enabled: boolean, failMerge = false) => {
   const shellCmds: string[] = [],
@@ -63,6 +67,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
     [DI_TYPES.RiskLogic, RiskLogic],
     [DI_TYPES.ProjectLogic, ProjectLogic],
     [DI_TYPES.PrMergeLogic, PrMergeLogic],
+    [DI_TYPES.GitWorkspace, GitWorkspace],
     [DI_TYPES.AdvanceParentProjectHandler, AdvanceParentProjectHandler],
     [DI_TYPES.PromoteReleaseHandler, PromoteReleaseHandler],
     [DI_TYPES.AutoMergeGate3Handler, AutoMergeGate3Handler],
@@ -123,9 +128,9 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
     issue: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(163),
-      state: "open",
-      title: "child",
-      body: "",
+      state: ItemStateVo.Open,
+      title: new TextVo("child"),
+      body: new BodyVo(""),
       labels: [new LabelName("AI")],
       status: KanbanStatus.Ready,
       impact: RiskImpact.Low,
@@ -137,8 +142,8 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
       linkedIssueNumber: new IssueNumber(163),
       headBranch: new BranchName("feature/issue-163"),
       baseBranch: new BranchName("feature/base-issue-152"),
-      title: "feat",
-      body: "Closes #163",
+      title: new TextVo("feat"),
+      body: new BodyVo("Closes #163"),
       labels: labels.map((l) => new LabelName(l)),
     }),
     okLabels = ["AI", "auto-release:eligible", "impact:low", "severity:low"],
@@ -147,7 +152,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
       labels = okLabels,
     ): AutoMergeGate3ContextDto => ({
       pullRequest: pullRequest(labels),
-      prState: "open",
+      prState: ItemStateVo.Open,
       linkedIssue: issue,
       config,
       defaultBranch: new BranchName("develop"),

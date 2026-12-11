@@ -120,7 +120,7 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
     }
   });
 
-  it("uses pnpm commands and disables lint in .github/toheros.config.json", () => {
+  it("uses pnpm commands and runs lint:check in .github/toheros.config.json", () => {
     const config = readJson<{
       packageManager?: string;
       commands?: Record<string, string>;
@@ -130,7 +130,7 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
     assert.match(String(config.commands?.install), /^pnpm install\b/);
     assert.match(String(config.commands?.typecheck), /^pnpm\b.*typecheck/);
     assert.match(String(config.commands?.test), /^pnpm\b.*test/);
-    assert.equal(config.commands?.lint, "");
+    assert.equal(config.commands?.lint, "pnpm lint:check");
   });
 
   it("references pnpm-lock.yaml in engine dependency install of all 9 reusable-*.yml", () => {

@@ -14,11 +14,14 @@ import { SPEC_GENERATED_MARKER } from "../core/entities/constants/index.ts";
 import { TemplateRenderer } from "../core/entities/utility/TemplateRenderer.ts";
 import {
   BranchName,
+  CountVo,
+  FlagVo,
   IssueNumber,
   KanbanStatus,
   PullRequestNumber,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -157,21 +160,21 @@ describe("templates/github/en/** and presenter locale rendering (#309)", () => {
       {
         pullRequestNumber: new PullRequestNumber(10),
         guardrail: {
-          passed: false,
-          changedFilesCount: 1,
-          totalLinesChanged: 10,
-          changedFiles: [".github/a.yml"],
-          violations: ["Touched protected path"],
+          passed: new FlagVo(false),
+          changedFilesCount: new CountVo(1),
+          totalLinesChanged: new CountVo(10),
+          changedFiles: [new TextVo(".github/a.yml")],
+          violations: [new TextVo("Touched protected path")],
         },
         verdict: {
-          eligible: false,
-          hardPassed: false,
+          eligible: new FlagVo(false),
+          hardPassed: new FlagVo(false),
           impact: RiskImpact.Low,
           severity: RiskSeverity.Low,
-          specAligned: true,
+          specAligned: new FlagVo(true),
           nextStatus: KanbanStatus.Wait,
-          verdictHeader: "### Wait",
-          nextStepGuide: "Review manually.",
+          verdictHeader: new TextVo("### Wait"),
+          nextStepGuide: new TextVo("Review manually."),
         },
         aiReason: "Protected file changed.",
       },

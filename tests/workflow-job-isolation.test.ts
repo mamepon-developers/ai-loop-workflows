@@ -1,0 +1,1031 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
+import {
+  type IShellExecutor,
+  resolveImplementArtifactPaths,
+} from "../core/entities/utility/index.ts";
+import {
+  BodyVo,
+  BranchName,
+  ClientActorVo,
+  CommitSha,
+  CountVo,
+  FlagVo,
+  IssueNumber,
+  ItemStateVo,
+  KanbanStatus,
+  LabelName,
+  PullRequestNumber,
+  RepositorySlug,
+  TextVo,
+} from "../core/entities/vo/index.ts";
+import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
+import type { IClientPullRequestApi } from "../src/client/interfaces/IClientPullRequestApi.ts";
+import type { IClientRunContext } from "../src/client/interfaces/IClientRunContext.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import {
+  buildApplyContainer,
+  buildThinkContainer,
+  runWorkflowStage,
+} from "../src/di.config.ts";
+import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import type { IGitPublisher } from "../src/workspace/interfaces/IGitPublisher.ts";
+import type { IGitWorkspace } from "../src/workspace/interfaces/IGitWorkspace.ts";
+import {
+  parseWorkflowYaml,
+  validateThreeJobWorkflowIsolation,
+} from "./helpers/workflow-yaml-parser.ts";
+
+const REPO_ROOT = join(import.meta.dirname, "..");
+const BASE_SHA = "a".repeat(40);
+const NEW_SHA = "b".repeat(40);
+
+describe("reusable-implementer.yml 3-job security isolation (#475)", () => {
+  const reusableYaml = readFileSync(
+    join(REPO_ROOT, ".github", "workflows", "reusable-implementer.yml"),
+    "utf8",
+  );
+  const selfCallerYaml = readFileSync(
+    join(REPO_ROOT, ".github", "workflows", "implementer.yml"),
+    "utf8",
+  );
+  const starterCallerYaml = readFileSync(
+    join(
+      REPO_ROOT,
+      "templates",
+      "caller-repo",
+      ".github",
+      "workflows",
+      "implementer.yml",
+    ),
+    "utf8",
+  );
+  const doc = parseWorkflowYaml(reusableYaml);
+
+  it("defines prepare / think / apply jobs with zero isolation violations", () => {
+    assert.deepEqual(Object.keys(doc.jobs ?? {}), [
+      "prepare",
+      "think",
+      "apply",
+    ]);
+    assert.deepEqual(doc.jobs?.think?.needs, ["prepare"]);
+    assert.deepEqual(doc.jobs?.apply?.needs, ["prepare", "think"]);
+    assert.deepEqual(
+      validateThreeJobWorkflowIsolation(doc, { allowOidcInThink: true }),
+      [],
+    );
+  });
+
+  it("enforces OIDC-only mode (a) on Think (contents: read + id-token: write, zero secrets, cache restore only) and documents it in README", () => {
+    const think = doc.jobs?.think;
+    assert.ok(think);
+    assert.deepEqual(think.permissions, {
+      contents: "read",
+      "id-token": "write",
+    });
+    assert.deepEqual(doc.jobs?.prepare?.permissions, { contents: "read" });
+    assert.deepEqual(doc.jobs?.apply?.permissions, { contents: "read" });
+
+    // OIDC-only: ANTHROPIC_API_KEY is not even accepted as a workflow_call secret on reusable-implementer.yml
+    const wfCallSecrets = (
+      doc.on?.workflow_call as { secrets?: Record<string, unknown> } | undefined
+    )?.secrets;
+    assert.ok(wfCallSecrets);
+    assert.equal("ANTHROPIC_API_KEY" in wfCallSecrets, false);
+    for (const callerSrc of [selfCallerYaml, starterCallerYaml]) {
+      const callerDoc = parseWorkflowYaml(callerSrc);
+      const callJobSecrets = callerDoc.jobs?.["call-implementer"]?.secrets as
+        | Record<string, unknown>
+        | undefined;
+      assert.ok(callJobSecrets);
+      assert.equal("ANTHROPIC_API_KEY" in callJobSecrets, false);
+    }
+
+    // Think restores cache strictly via actions/cache/restore (SHA-pinned) and uploads only patch + result JSON
+    const cacheSteps = (think.steps ?? []).filter((s) =>
+      (s.uses ?? "").startsWith("actions/cache"),
+    );
+    assert.equal(cacheSteps.length, 2);
+    for (const s of cacheSteps) {
+      assert.match(s.uses ?? "", /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    }
+    const uploadSteps = (think.steps ?? []).filter((s) =>
+      (s.uses ?? "").startsWith("actions/upload-artifact@"),
+    );
+    assert.equal(uploadSteps.length, 1);
+    const uploadedPaths = String(uploadSteps[0]?.with?.path ?? "");
+    assert.match(uploadedPaths, /implement-patch\.json/);
+    assert.match(uploadedPaths, /implement-think-result\.json/);
+
+    const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+    assert.match(readme, /reusable-implementer\.yml/);
+    assert.match(readme, /OIDC 専用方式/);
+  });
+
+  it("restricts Apply to explicit named artifact downloads and invokes phase-specific stages across all 3 jobs", () => {
+    const prepRun =
+      (doc.jobs?.prepare?.steps ?? []).find((s) =>
+        (s.run ?? "").includes("src/stages/"),
+      )?.run ?? "";
+    const thinkRun =
+      (doc.jobs?.think?.steps ?? []).find((s) =>
+        (s.run ?? "").includes("src/stages/implement-"),
+      )?.run ?? "";
+    const applyRun =
+      (doc.jobs?.apply?.steps ?? []).find((s) =>
+        (s.run ?? "").includes("src/stages/"),
+      )?.run ?? "";
+
+    assert.match(prepRun, /src\/stages\/implement-prepare\.ts/);
+    assert.match(thinkRun, /src\/stages\/implement-think\.ts/);
+    assert.match(applyRun, /src\/stages\/implement-apply\.ts/);
+
+    const downloads = (doc.jobs?.apply?.steps ?? []).filter((s) =>
+      (s.uses ?? "").startsWith("actions/download-artifact@"),
+    );
+    assert.equal(downloads.length, 2);
+    const ghaExpr = (inner: string) => `${"$"}{{ ${inner} }}`;
+    assert.deepEqual(
+      downloads.map((d) => d.with?.name),
+      [
+        `implement-prepare-${ghaExpr("github.run_id")}-${ghaExpr("github.run_attempt")}`,
+        `implement-think-${ghaExpr("github.run_id")}-${ghaExpr("github.run_attempt")}`,
+      ],
+    );
+  });
+
+  it("detects violations when Think leaks secrets/cache-save, Apply runs Claude, or Apply downloads unnamed artifacts", () => {
+    const withThinkSecret = parseWorkflowYaml(`
+jobs:
+  prepare:
+    permissions:
+      contents: read
+    steps:
+      - run: echo ok
+  think:
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache
+          key: k
+      - env:
+          LEAK: \${{ secrets.GH_APP_PRIVATE_KEY }}
+        run: echo bad
+  apply:
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/create-github-app-token@v2
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/all
+      - env:
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_123
+        run: node src/stages/implement-think.ts
+`);
+    const violations = validateThreeJobWorkflowIsolation(withThinkSecret);
+    assert.ok(violations.some((v) => v.includes("contents: read")));
+    assert.ok(violations.some((v) => v.includes("secrets.*")));
+    assert.ok(violations.some((v) => v.includes("must not save cache")));
+    assert.ok(
+      violations.some((v) => v.includes("Anthropic/Claude environment")),
+    );
+    assert.ok(
+      violations.some((v) =>
+        v.includes("must not execute Claude or Think/monolithic stages"),
+      ),
+    );
+    assert.ok(violations.some((v) => v.includes("explicit with.name")));
+  });
+});
+
+describe("3-stage runtime pipeline (implement-prepare -> implement-think -> implement-apply)", () => {
+  function configurePhaseContainer(
+    kind: "prepare" | "think" | "apply",
+    env: NodeJS.ProcessEnv,
+    logs: {
+      apiCalls: string[];
+      claudeCalls: string[];
+      shellCalls: string[];
+      published: string[];
+      statuses: KanbanStatus[];
+      waitComments: string[];
+    },
+  ) {
+    const c =
+      kind === "think" ? buildThinkContainer(env) : buildApplyContainer(env);
+    const repo = new RepositorySlug("mamepon-developers/toheros");
+    c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
+      repository: () => repo,
+      runUrl: () =>
+        new TextVo(
+          "https://github.com/mamepon-developers/toheros/actions/runs/1",
+        ),
+      outputFilePath: () =>
+        env.GITHUB_OUTPUT ? new TextVo(env.GITHUB_OUTPUT) : null,
+      readEventPayload: () => null,
+      resolveDefaultBranch: async () => {
+        logs.apiCalls.push("resolveDefaultBranch");
+        return new BranchName("develop");
+      },
+    });
+    c.rebind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+      getIssue: async (_r: RepositorySlug, num: IssueNumber) => {
+        logs.apiCalls.push(`getIssue:${num.getValue()}`);
+        return {
+          issueNumber: num,
+          nodeId: new TextVo(`I_${num.getValue()}`),
+          state: ItemStateVo.Open,
+          title: new TextVo("Three job implementer"),
+          body: new BodyVo("- [ ] Isolate jobs"),
+          labels: [
+            new LabelName("AI"),
+            new LabelName("impact:low"),
+            new LabelName("severity:low"),
+            new LabelName("status:ready"),
+          ],
+          hasParent: new FlagVo(false),
+          subIssueCount: new CountVo(0),
+        };
+      },
+      listComments: async () => {
+        logs.apiCalls.push("listComments");
+        return [];
+      },
+      listEvents: async () => [],
+      getHierarchy: async () => ({
+        parent: null,
+        subIssues: [],
+        parentSubIssues: [],
+      }),
+    } as unknown as IClientIssueApi);
+    c.rebind<IClientPullRequestApi>(
+      DI_TYPES.ClientPullRequestApi,
+    ).toConstantValue({
+      findOpenByHead: async () => {
+        logs.apiCalls.push("findOpenByHead");
+        return null;
+      },
+      branchExists: async () => new FlagVo(false),
+    } as unknown as IClientPullRequestApi);
+    c.rebind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
+      extractJson: <T>(raw: string) => JSON.parse(raw) as T,
+      runAgent: async (o) => {
+        logs.claudeCalls.push(`${kind}:agent:${o.promptFileName}`);
+      },
+      runJson: async <T>(o: { promptFileName: string }) => {
+        logs.claudeCalls.push(`${kind}:json:${o.promptFileName}`);
+        return {
+          verified_indices: [0],
+          unmet_required_indices: [],
+        } as unknown as T;
+      },
+    });
+    c.rebind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue({
+      run: (cmd) => logs.shellCalls.push(`${kind}:run:${cmd}`),
+      runUntrusted: (cmd) => logs.shellCalls.push(`${kind}:untrusted:${cmd}`),
+      capture: () => "{}",
+      setupPackageManager: () => logs.shellCalls.push(`${kind}:setupPM`),
+      runQualityGates: () => logs.shellCalls.push(`${kind}:qualityGates`),
+    });
+    const samplePatchText =
+      "diff --git a/src/demo.ts b/src/demo.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/demo.ts\n@@ -0,0 +1 @@\n+export const ok = 1;\n";
+    const samplePatch: PatchArtifactDto = {
+      baseSha: CommitSha.of(BASE_SHA),
+      patch: new TextVo(samplePatchText),
+      changedFiles: [new TextVo("src/demo.ts")],
+      modeChanges: [
+        {
+          path: new TextVo("src/demo.ts"),
+          oldMode: new TextVo("000000"),
+          newMode: new TextVo("100644"),
+        },
+      ],
+    };
+    c.rebind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue({
+      checkoutBranch: () => {},
+      checkoutCommit: (sha, branch) => {
+        logs.published.push(
+          `checkoutCommit:${kind}:${branch}:${sha.getValue()}`,
+        );
+      },
+      remoteBranchSha: () => null,
+      diffAgainst: () => samplePatchText,
+      changedFiles: () => ["src/demo.ts"],
+      fetchBase: () => {},
+      diffLastCommit: () => samplePatchText,
+      changedFilesInLastCommit: () => ["src/demo.ts"],
+      conflictedFiles: () => [],
+      numstatAgainst: () => "1\t0\tsrc/demo.ts\n",
+      hasUncommittedChanges: () => true,
+      headSha: () => CommitSha.of(BASE_SHA),
+      exportPatch: () => samplePatch,
+    });
+    if (c.isBound(DI_TYPES.GitPublisher)) {
+      c.rebind<IGitPublisher>(DI_TYPES.GitPublisher).toConstantValue({
+        applyVerified: (_p, base) => {
+          logs.published.push(`applyVerified:${base.getValue()}`);
+          return CommitSha.of(NEW_SHA);
+        },
+        push: (b, rem) => {
+          logs.published.push(
+            `push:${b.getValue()}:${rem ? rem.getValue() : "-"}`,
+          );
+        },
+        rebaseOnto: () => {
+          throw new Error("unexpected rebaseOnto");
+        },
+      });
+    }
+    c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      ensureLabel: async () => {},
+      syncIssueLabels: async ({ status }: { status: KanbanStatus }) => {
+        logs.statuses.push(status);
+      },
+    } as unknown as IKanbanPresenter);
+    c.rebind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
+      extractUncheckedChecklist: () => [{ index: 0, text: "Isolate jobs" }],
+      applyVerifiedChecklist: () => "- [x] Isolate jobs",
+      upsertPullRequestSection: (b: string, u: string) => `PR: ${u}\n\n${b}`,
+      updateIssueBody: async () => {},
+      postWaitComment: async (
+        _r: RepositorySlug,
+        _n: IssueNumber,
+        reason: string,
+      ) => {
+        logs.waitComments.push(reason);
+      },
+      postComment: async () => {},
+    } as unknown as IIssuePresenter);
+    c.rebind<IPullRequestPresenter>(
+      DI_TYPES.PullRequestPresenter,
+    ).toConstantValue({
+      clearAutoReleaseGateLabels: async () => {},
+      setAutoReleaseGateLabel: async () => {},
+      postComment: async () => {},
+      renderIssuePr: () => ({ title: "feat: #475", body: "Refs #475" }),
+      createOrUpdatePullRequest: async () => ({
+        pullRequestNumber: new PullRequestNumber(609),
+        htmlUrl: "https://github.com/mamepon-developers/toheros/pull/609",
+      }),
+      addLabels: async () => {},
+      requestReviewers: async () => {},
+      replyToReviewComment: async () => {},
+      pushBranch: () => {},
+    } as unknown as IPullRequestPresenter);
+    return c;
+  }
+
+  it("executes prepare -> think (no GitPublisher, zero GitHub API calls) -> apply (zero Claude/shell, ignores stray files)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wf-3job-"));
+    try {
+      const outputFile = join(dir, "github-output.txt");
+      writeFileSync(outputFile, "", "utf8");
+      const logs = {
+        apiCalls: [] as string[],
+        claudeCalls: [] as string[],
+        shellCalls: [] as string[],
+        published: [] as string[],
+        statuses: [] as KanbanStatus[],
+        waitComments: [] as string[],
+      };
+      const baseEnv: NodeJS.ProcessEnv = {
+        STAGE_ISSUE_NUMBER: String(new IssueNumber(475).getValue()),
+        STAGE_ARTIFACT_DIR: dir,
+        GITHUB_OUTPUT: outputFile,
+      };
+
+      // 1. Prepare
+      const prepRes = await runWorkflowStage("implement-prepare", {
+        env: baseEnv,
+        container: configurePhaseContainer("prepare", baseEnv, logs),
+      });
+      assert.equal(prepRes.success, true);
+      assert.match(readFileSync(outputFile, "utf8"), /outcome=ready/);
+      assert.equal(
+        logs.claudeCalls.filter((c) => c.startsWith("prepare:")).length,
+        0,
+      );
+      assert.equal(
+        logs.shellCalls.filter((c) => c.startsWith("prepare:")).length,
+        0,
+      );
+
+      // 2. Think (isolated buildThinkContainer: zero GitHub API calls, GitPublisher unbound)
+      logs.apiCalls.length = 0;
+      const thinkContainer = configurePhaseContainer("think", baseEnv, logs);
+      assert.equal(thinkContainer.isBound(DI_TYPES.GitPublisher), false);
+      const thinkRes = await runWorkflowStage("implement-think", {
+        env: baseEnv,
+        container: thinkContainer,
+      });
+      assert.equal(thinkRes.success, true);
+      assert.deepEqual(logs.apiCalls, []);
+      const paths = resolveImplementArtifactPaths(dir);
+      assert.equal(existsSync(paths.patchPath), true);
+      assert.equal(existsSync(paths.thinkResultPath), true);
+
+      // Plant an unexpected stray file in artifactDir to verify Apply ignores non-whitelisted files
+      writeFileSync(
+        join(dir, "unexpected-extra.json"),
+        "{ invalid json",
+        "utf8",
+      );
+
+      // 3. Apply (zero Claude/quality-gate execution, verifies & publishes patch)
+      const applyEnv: NodeJS.ProcessEnv = {
+        ...baseEnv,
+        STAGE_THINK_JOB_RESULT: "success",
+      };
+      const applyRes = await runWorkflowStage("implement-apply", {
+        env: applyEnv,
+        container: configurePhaseContainer("apply", applyEnv, logs),
+      });
+      assert.equal(applyRes.success, true);
+      assert.equal(
+        logs.claudeCalls.filter((c) => c.startsWith("apply:")).length,
+        0,
+      );
+      assert.equal(
+        logs.shellCalls.filter((c) => c.startsWith("apply:")).length,
+        0,
+      );
+      assert.ok(logs.published.includes(`applyVerified:${BASE_SHA}`));
+      assert.ok(logs.published.includes("push:feature/issue-475:-"));
+      assert.deepEqual(logs.statuses, [
+        KanbanStatus.InProgress,
+        KanbanStatus.InReview,
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("escalates Issue to Wait without commit or push when Think job fails before producing artifacts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wf-3job-fail-"));
+    try {
+      const logs = {
+        apiCalls: [] as string[],
+        claudeCalls: [] as string[],
+        shellCalls: [] as string[],
+        published: [] as string[],
+        statuses: [] as KanbanStatus[],
+        waitComments: [] as string[],
+      };
+      const baseEnv: NodeJS.ProcessEnv = {
+        STAGE_ISSUE_NUMBER: "475",
+        STAGE_ARTIFACT_DIR: dir,
+      };
+      await runWorkflowStage("implement-prepare", {
+        env: baseEnv,
+        container: configurePhaseContainer("prepare", baseEnv, logs),
+      });
+
+      const applyEnv: NodeJS.ProcessEnv = {
+        ...baseEnv,
+        STAGE_THINK_JOB_RESULT: "failure",
+      };
+      const exitCodes: number[] = [];
+      const applyRes = await runWorkflowStage("implement-apply", {
+        env: applyEnv,
+        container: configurePhaseContainer("apply", applyEnv, logs),
+        logError: () => {},
+        exitFn: (code) => exitCodes.push(code),
+      });
+      assert.equal(applyRes.success, false);
+      assert.deepEqual(exitCodes, [1]);
+      assert.deepEqual(logs.published, []);
+      assert.deepEqual(logs.statuses, [
+        KanbanStatus.InProgress,
+        KanbanStatus.Wait,
+      ]);
+      assert.equal(logs.waitComments.length, 1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("reusable-revise-pr.yml & reusable-approve-release.yml 3-job security isolation (#476)", () => {
+  const ghaExpr = (inner: string) => `${"$"}{{ ${inner} }}`;
+  const targets = [
+    {
+      reusable: "reusable-revise-pr.yml",
+      caller: "revise-pr.yml",
+      callerJob: "call-revise-pr",
+      stagePrefix: "revise-pr",
+      artifactPrefix: "revise-pr",
+    },
+    {
+      reusable: "reusable-approve-release.yml",
+      caller: "approve-release.yml",
+      callerJob: "call-approve-release",
+      stagePrefix: "promote-release",
+      artifactPrefix: "promote-release",
+    },
+  ] as const;
+
+  for (const t of targets) {
+    it(`${t.reusable} defines prepare / think / apply with zero isolation violations and OIDC-only Think`, () => {
+      const reusableSrc = readFileSync(
+        join(REPO_ROOT, ".github", "workflows", t.reusable),
+        "utf8",
+      );
+      const selfCallerSrc = readFileSync(
+        join(REPO_ROOT, ".github", "workflows", t.caller),
+        "utf8",
+      );
+      const starterCallerSrc = readFileSync(
+        join(
+          REPO_ROOT,
+          "templates",
+          "caller-repo",
+          ".github",
+          "workflows",
+          t.caller,
+        ),
+        "utf8",
+      );
+      const doc = parseWorkflowYaml(reusableSrc);
+
+      assert.deepEqual(Object.keys(doc.jobs ?? {}), [
+        "prepare",
+        "think",
+        "apply",
+      ]);
+      assert.deepEqual(doc.jobs?.think?.needs, ["prepare"]);
+      assert.deepEqual(doc.jobs?.apply?.needs, ["prepare", "think"]);
+      assert.deepEqual(
+        validateThreeJobWorkflowIsolation(doc, { allowOidcInThink: true }),
+        [],
+      );
+      assert.deepEqual(doc.jobs?.prepare?.permissions, { contents: "read" });
+      assert.deepEqual(doc.jobs?.think?.permissions, {
+        contents: "read",
+        "id-token": "write",
+      });
+      assert.deepEqual(doc.jobs?.apply?.permissions, { contents: "read" });
+
+      const wfCallSecrets = (
+        doc.on?.workflow_call as
+          | { secrets?: Record<string, unknown> }
+          | undefined
+      )?.secrets;
+      assert.ok(wfCallSecrets);
+      assert.equal("ANTHROPIC_API_KEY" in wfCallSecrets, false);
+
+      assert.equal(selfCallerSrc, starterCallerSrc);
+      const callerDoc = parseWorkflowYaml(selfCallerSrc);
+      const callerSecrets = callerDoc.jobs?.[t.callerJob]?.secrets as
+        | Record<string, unknown>
+        | undefined;
+      assert.ok(callerSecrets);
+      assert.equal("ANTHROPIC_API_KEY" in callerSecrets, false);
+
+      const cacheSteps = (doc.jobs?.think?.steps ?? []).filter((s) =>
+        (s.uses ?? "").startsWith("actions/cache"),
+      );
+      assert.equal(cacheSteps.length, 2);
+      for (const s of cacheSteps) {
+        assert.match(s.uses ?? "", /^actions\/cache\/restore@[0-9a-f]{40}$/);
+      }
+
+      const prepRun =
+        (doc.jobs?.prepare?.steps ?? []).find((s) =>
+          (s.run ?? "").includes("src/stages/"),
+        )?.run ?? "";
+      const thinkRun =
+        (doc.jobs?.think?.steps ?? []).find((s) =>
+          (s.run ?? "").includes(`src/stages/${t.stagePrefix}-`),
+        )?.run ?? "";
+      const applyRun =
+        (doc.jobs?.apply?.steps ?? []).find((s) =>
+          (s.run ?? "").includes("src/stages/"),
+        )?.run ?? "";
+
+      assert.match(
+        prepRun,
+        new RegExp(`src/stages/${t.stagePrefix}-prepare\\.ts`),
+      );
+      assert.match(
+        thinkRun,
+        new RegExp(`src/stages/${t.stagePrefix}-think\\.ts`),
+      );
+      assert.match(
+        applyRun,
+        new RegExp(`src/stages/${t.stagePrefix}-apply\\.ts`),
+      );
+
+      const downloads = (doc.jobs?.apply?.steps ?? []).filter((s) =>
+        (s.uses ?? "").startsWith("actions/download-artifact@"),
+      );
+      assert.equal(downloads.length, 2);
+      assert.deepEqual(
+        downloads.map((d) => d.with?.name),
+        [
+          `${t.artifactPrefix}-prepare-${ghaExpr("github.run_id")}-${ghaExpr("github.run_attempt")}`,
+          `${t.artifactPrefix}-think-${ghaExpr("github.run_id")}-${ghaExpr("github.run_attempt")}`,
+        ],
+      );
+    });
+  }
+});
+
+describe("3-stage runtime pipelines for revise-pr and promote-release (#476)", () => {
+  function configurePrPhaseContainer(
+    kind: "prepare" | "think" | "apply",
+    env: NodeJS.ProcessEnv,
+    opts: { rebaseFails?: boolean },
+    logs: {
+      apiCalls: string[];
+      claudeCalls: string[];
+      untrustedGates: string[];
+      published: string[];
+      statuses: KanbanStatus[];
+      prComments: string[];
+    },
+  ) {
+    const c =
+      kind === "think" ? buildThinkContainer(env) : buildApplyContainer(env);
+    const repo = new RepositorySlug("mamepon-developers/toheros");
+    c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
+      repository: () => repo,
+      runUrl: () =>
+        new TextVo(
+          "https://github.com/mamepon-developers/toheros/actions/runs/2",
+        ),
+      outputFilePath: () =>
+        env.GITHUB_OUTPUT ? new TextVo(env.GITHUB_OUTPUT) : null,
+      readEventPayload: () => null,
+      resolveDefaultBranch: async () => new BranchName("develop"),
+    });
+    c.rebind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+      getIssue: async (_r: RepositorySlug, num: IssueNumber) => {
+        logs.apiCalls.push(`getIssue:${num.getValue()}`);
+        return {
+          issueNumber: num,
+          nodeId: new TextVo(`I_${num.getValue()}`),
+          state: ItemStateVo.Open,
+          title: new TextVo("PR target issue"),
+          body: new BodyVo("- [x] Done"),
+          labels: [
+            new LabelName("AI"),
+            new LabelName("impact:low"),
+            new LabelName("severity:low"),
+            new LabelName("status:inreview"),
+          ],
+          hasParent: new FlagVo(false),
+          subIssueCount: new CountVo(0),
+        };
+      },
+      listComments: async () => [],
+      listEvents: async () => [],
+      getHierarchy: async () => ({
+        parent: null,
+        subIssues: [],
+        parentSubIssues: [],
+      }),
+    } as unknown as IClientIssueApi);
+    c.rebind<IClientPullRequestApi>(
+      DI_TYPES.ClientPullRequestApi,
+    ).toConstantValue({
+      get: async (_r: RepositorySlug, prNumber: PullRequestNumber) => {
+        logs.apiCalls.push(`getPr:${prNumber.getValue()}`);
+        return {
+          pullRequestNumber: prNumber,
+          state: ItemStateVo.Open,
+          title: new TextVo("feat: PR #50"),
+          body: new BodyVo("Closes #476"),
+          headBranch: new BranchName("feature/issue-476"),
+          baseBranch: new BranchName("develop"),
+          labels: [new LabelName("AI"), new LabelName("auto-release:eligible")],
+          mergeable: new FlagVo(!opts.rebaseFails),
+          mergeableState: new TextVo(opts.rebaseFails ? "dirty" : "clean"),
+        };
+      },
+      listReviews: async () => {
+        logs.apiCalls.push("listReviews");
+        return [
+          {
+            id: new CountVo(99),
+            state: new TextVo("CHANGES_REQUESTED"),
+            body: new BodyVo("Please refine variable name"),
+            submittedAt: null,
+            htmlUrl: null,
+            authorAssociation: new TextVo("OWNER"),
+            user: ClientActorVo.fromPlain({ login: "alice", type: "User" }),
+          },
+        ];
+      },
+      listReviewComments: async () => {
+        logs.apiCalls.push("listReviewComments");
+        return [];
+      },
+      listComments: async () => [],
+      branchExists: async () => new FlagVo(false),
+    } as unknown as IClientPullRequestApi);
+    c.rebind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
+      extractJson: <T>(raw: string) => JSON.parse(raw) as T,
+      runAgent: async (o) => {
+        logs.claudeCalls.push(`${kind}:agent:${o.promptFileName}`);
+      },
+      runJson: async <T>(o: { promptFileName: string }) => {
+        logs.claudeCalls.push(`${kind}:json:${o.promptFileName}`);
+        return {
+          summary: "Refined variable name per review",
+          replies: [],
+        } as unknown as T;
+      },
+    });
+    c.rebind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue({
+      run: (cmd) => {
+        if (opts.rebaseFails && cmd.startsWith("git rebase ")) {
+          throw new Error("rebase conflict");
+        }
+      },
+      runUntrusted: (cmd) =>
+        logs.untrustedGates.push(`${kind}:untrusted:${cmd}`),
+      capture: (cmd) => (cmd.includes("git rev-parse") ? BASE_SHA : "{}"),
+      setupPackageManager: () => logs.untrustedGates.push(`${kind}:setupPM`),
+      runQualityGates: () => logs.untrustedGates.push(`${kind}:qualityGates`),
+    });
+    const prPatchText =
+      "diff --git a/src/fix.ts b/src/fix.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/fix.ts\n@@ -0,0 +1 @@\n+export const fixed = true;\n";
+    const samplePatch: PatchArtifactDto = {
+      baseSha: CommitSha.of(BASE_SHA),
+      patch: new TextVo(prPatchText),
+      changedFiles: [new TextVo("src/fix.ts")],
+      modeChanges: [
+        {
+          path: new TextVo("src/fix.ts"),
+          oldMode: new TextVo("000000"),
+          newMode: new TextVo("100644"),
+        },
+      ],
+    };
+    c.rebind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue({
+      checkoutBranch: () => {},
+      checkoutCommit: () => {},
+      remoteBranchSha: () => CommitSha.of(BASE_SHA),
+      diffAgainst: () => prPatchText,
+      changedFiles: () => ["src/fix.ts"],
+      fetchBase: () => {},
+      diffLastCommit: () => prPatchText,
+      changedFilesInLastCommit: () => ["src/fix.ts"],
+      conflictedFiles: () => (opts.rebaseFails ? ["src/fix.ts"] : []),
+      numstatAgainst: () => "1\t0\tsrc/fix.ts\n",
+      hasUncommittedChanges: () => true,
+      headSha: () => CommitSha.of(BASE_SHA),
+      exportPatch: () => samplePatch,
+    });
+    if (c.isBound(DI_TYPES.GitPublisher)) {
+      c.rebind<IGitPublisher>(DI_TYPES.GitPublisher).toConstantValue({
+        applyVerified: (_p, base) => {
+          logs.published.push(`applyVerified:${base.getValue()}`);
+          return CommitSha.of(NEW_SHA);
+        },
+        push: (b, rem) => {
+          logs.published.push(
+            `push:${b.getValue()}:${rem ? rem.getValue() : "-"}`,
+          );
+        },
+        rebaseOnto: () => ({
+          branch: new BranchName("feature/issue-476"),
+          headSha: CommitSha.of(NEW_SHA),
+          rebased: new FlagVo(true),
+          conflictedFiles: [],
+        }),
+      });
+    }
+    c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+      ensureLabel: async () => {},
+      syncIssueLabels: async ({ status }: { status: KanbanStatus }) => {
+        logs.statuses.push(status);
+      },
+    } as unknown as IKanbanPresenter);
+    c.rebind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
+      postWaitComment: async () => {},
+      postComment: async () => {},
+      closeIssue: async () => {},
+    } as unknown as IIssuePresenter);
+    c.rebind<IPullRequestPresenter>(
+      DI_TYPES.PullRequestPresenter,
+    ).toConstantValue({
+      clearAutoReleaseGateLabels: async () => {},
+      setAutoReleaseGateLabel: async () => {},
+      postComment: async (
+        _r: RepositorySlug,
+        _p: PullRequestNumber,
+        body: string,
+      ) => {
+        logs.prComments.push(body);
+      },
+      replyToReviewComment: async () => {},
+      requestReviewers: async () => {},
+      squashMerge: async () => {
+        logs.published.push("squashMerge");
+      },
+      pushBranch: () => {},
+    } as unknown as IPullRequestPresenter);
+    return c;
+  }
+
+  it("revise-pr: executes prepare -> think (runs Claude & summarizer without GitPublisher) -> apply (zero Claude/quality-gates)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wf-revise-3job-"));
+    try {
+      const outputFile = join(dir, "out.txt");
+      writeFileSync(outputFile, "", "utf8");
+      const logs = {
+        apiCalls: [] as string[],
+        claudeCalls: [] as string[],
+        untrustedGates: [] as string[],
+        published: [] as string[],
+        statuses: [] as KanbanStatus[],
+        prComments: [] as string[],
+      };
+      const env: NodeJS.ProcessEnv = {
+        STAGE_PR_NUMBER: "50",
+        STAGE_REVIEW_ID: "99",
+        STAGE_ARTIFACT_DIR: dir,
+        GITHUB_OUTPUT: outputFile,
+      };
+
+      const prepRes = await runWorkflowStage("revise-pr-prepare", {
+        env,
+        container: configurePrPhaseContainer("prepare", env, {}, logs),
+      });
+      assert.equal(prepRes.success, true);
+      assert.match(readFileSync(outputFile, "utf8"), /outcome=ready/);
+      assert.equal(
+        logs.claudeCalls.filter((c) => c.startsWith("prepare:")).length,
+        0,
+      );
+      assert.equal(
+        logs.untrustedGates.filter((c) => c.startsWith("prepare:")).length,
+        0,
+      );
+
+      logs.apiCalls.length = 0;
+      const thinkContainer = configurePrPhaseContainer("think", env, {}, logs);
+      assert.equal(thinkContainer.isBound(DI_TYPES.GitPublisher), false);
+      const thinkRes = await runWorkflowStage("revise-pr-think", {
+        env,
+        container: thinkContainer,
+      });
+      assert.equal(thinkRes.success, true);
+      assert.deepEqual(logs.apiCalls, []);
+      assert.deepEqual(logs.claudeCalls, [
+        "think:agent:pr-reviser.md",
+        "think:json:revision-summarizer.md",
+      ]);
+
+      const applyEnv: NodeJS.ProcessEnv = {
+        ...env,
+        STAGE_THINK_JOB_RESULT: "success",
+      };
+      const applyRes = await runWorkflowStage("revise-pr-apply", {
+        env: applyEnv,
+        container: configurePrPhaseContainer("apply", applyEnv, {}, logs),
+      });
+      assert.equal(applyRes.success, true);
+      assert.equal(
+        logs.claudeCalls.filter((c) => c.startsWith("apply:")).length,
+        0,
+      );
+      assert.equal(
+        logs.untrustedGates.filter((c) => c.startsWith("apply:")).length,
+        0,
+      );
+      assert.ok(logs.published.includes(`applyVerified:${BASE_SHA}`));
+      assert.ok(logs.published.includes(`push:feature/issue-476:${BASE_SHA}`));
+      assert.ok(
+        logs.prComments.some((c) => c.includes("Refined variable name")),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("promote-release (conflict): executes prepare -> think (resolves conflict & gates without GitPublisher) -> apply (zero Claude/quality-gates, merges PR)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wf-promote-3job-"));
+    try {
+      const outputFile = join(dir, "out.txt");
+      writeFileSync(outputFile, "", "utf8");
+      const logs = {
+        apiCalls: [] as string[],
+        claudeCalls: [] as string[],
+        untrustedGates: [] as string[],
+        published: [] as string[],
+        statuses: [] as KanbanStatus[],
+        prComments: [] as string[],
+      };
+      const env: NodeJS.ProcessEnv = {
+        STAGE_PR_NUMBER: "50",
+        STAGE_ARTIFACT_DIR: dir,
+        STAGE_CONFLICT_AI_ENABLED: "true",
+        GITHUB_OUTPUT: outputFile,
+      };
+
+      const prepContainer = configurePrPhaseContainer(
+        "prepare",
+        env,
+        { rebaseFails: true },
+        logs,
+      );
+      const prepRes = await runWorkflowStage("promote-release-prepare", {
+        env,
+        container: prepContainer,
+      });
+      assert.equal(prepRes.success, true);
+      assert.match(readFileSync(outputFile, "utf8"), /outcome=ready/);
+      assert.equal(
+        logs.claudeCalls.filter((c) => c.startsWith("prepare:")).length,
+        0,
+      );
+      assert.equal(
+        logs.untrustedGates.filter((c) => c.startsWith("prepare:")).length,
+        0,
+      );
+
+      // Write dummy workspace file without conflict markers for conflict-resolver check
+      const resolvedFile = join(dir, "resolved.ts");
+      writeFileSync(resolvedFile, "export const fixed = true;\n", "utf8");
+      const prevCwd = process.cwd();
+      mkdirSyncForTestFile(dir, "src/fix.ts", "export const fixed = true;\n");
+
+      logs.apiCalls.length = 0;
+      const thinkContainer = configurePrPhaseContainer(
+        "think",
+        env,
+        { rebaseFails: true },
+        logs,
+      );
+      assert.equal(thinkContainer.isBound(DI_TYPES.GitPublisher), false);
+      let thinkRes: Awaited<ReturnType<typeof runWorkflowStage>>;
+      try {
+        process.chdir(dir);
+        thinkRes = await runWorkflowStage("promote-release-think", {
+          env,
+          container: thinkContainer,
+        });
+      } finally {
+        process.chdir(prevCwd);
+      }
+      assert.equal(thinkRes.success, true);
+      assert.deepEqual(logs.apiCalls, []);
+      assert.deepEqual(logs.claudeCalls, ["think:agent:conflict-resolver.md"]);
+      assert.deepEqual(logs.untrustedGates, [
+        "think:setupPM",
+        "think:qualityGates",
+      ]);
+
+      const applyEnv: NodeJS.ProcessEnv = {
+        ...env,
+        STAGE_THINK_JOB_RESULT: "success",
+      };
+      const applyRes = await runWorkflowStage("promote-release-apply", {
+        env: applyEnv,
+        container: configurePrPhaseContainer("apply", applyEnv, {}, logs),
+      });
+      assert.equal(applyRes.success, true);
+      assert.equal(
+        logs.claudeCalls.filter((c) => c.startsWith("apply:")).length,
+        0,
+      );
+      assert.equal(
+        logs.untrustedGates.filter((c) => c.startsWith("apply:")).length,
+        0,
+      );
+      assert.ok(logs.published.includes(`applyVerified:${BASE_SHA}`));
+      assert.ok(logs.published.includes(`push:feature/issue-476:${BASE_SHA}`));
+      assert.ok(logs.published.includes("squashMerge"));
+      assert.ok(logs.statuses.includes(KanbanStatus.Release));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+function mkdirSyncForTestFile(baseDir: string, relPath: string, body: string) {
+  const full = join(baseDir, relPath);
+  const idx = full.lastIndexOf("/");
+  if (idx > 0) mkdirSync(full.slice(0, idx), { recursive: true });
+  writeFileSync(full, body, "utf8");
+}

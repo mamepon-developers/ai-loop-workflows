@@ -320,9 +320,9 @@ The main cases that transition to `Wait` (an Issue in `Backlog` is not moved to 
 
 ### Safety mechanisms (two-stage guardrails)
 
-To keep the AI from merging dangerous changes as is, inspection happens in two stages: **before implementation starts (Check 1)** and **after the PR is created (Check 2)**. Every check can be tuned or disabled through `guardrails` in `.github/toheros.config.json`.
+To keep the AI from merging dangerous changes as is, inspection happens in two stages: **before implementation starts (Check 1)** and **after the PR is created (Check 2)**. In addition, the opt-in **Check 3 (auto-merge)** lets only PRs that meet the conditions be merged without waiting for a human Approve (disabled by default). Every check can be tuned or disabled through `guardrails` in `.github/toheros.config.json`.
 
-The decision flow for Check 1 and Check 2 alone is as follows.
+The decision flow for Checks 1 to 3 is as follows.
 
 ```mermaid
 flowchart LR
@@ -331,7 +331,10 @@ flowchart LR
     G1 -->|"✅ OK"| IMPL["🤖 Implement → create PR<br/>(InReview)"]
     IMPL --> G2{"Check 2 Gate 2<br/>After PR creation"}
     G2 -->|"🛑 Violation<br/>(protectedGlobs / maxChangedFiles / maxChangedLines / forbidTestDeletion / AI audit: risk re-evaluation, spec alignment)"| BL["auto-release:blocked<br/>+ Wait"]
-    G2 -->|"✅ Pass"| EL["auto-release:eligible<br/>(then 👤 human review)"]
+    G2 -->|"✅ Pass"| EL["auto-release:eligible"]
+    EL --> G3{"Check 3 Gate 3<br/>(only when gate3.enabled: true)"}
+    G3 -->|"Disabled / conditions not met<br/>(risk table / limits / protected paths / CI / conflicts, etc.)"| HR["👤 Human review → merge on Approve"]
+    G3 -->|"✅ All conditions met"| AM["🤖 Auto Squash Merge"]
 ```
 
 #### Risk table (`Impact × Severity`)
@@ -400,23 +403,67 @@ An **opt-in** mechanism that automatically squash-merges a PR that passed Check 
 - **Waits for human Approve when not allowed**: If the conditions are not met, the PR is not merged and waits for a human Approve as before.
 - **Existing Approve path unchanged**: Merging by `approve-release.yml` when a human approves is unchanged.
 
-### Reliability, safety, and performance
+### Reliability
+
+Mechanisms that keep processing stable and converging on the same result even in the face of transient failures or unnecessary AI edits.
+
+| Item | Description |
+| :--- | :--- |
+| **Excluding unrelated diffs caused by formatters** | To prevent Biome / Prettier and the like from rewriting files the AI did not edit and tripping Check 2, `commands.lint` is run on the base branch before work to record the existing diff, and diffs in files the AI did not edit are reverted before committing. |
+| **Automatic retry on transient GitHub API errors** | Transient failures such as rate limits (`403` / `429`), server errors (`5xx`), and network disconnections are retried automatically with exponential backoff that gradually lengthens the wait. |
+
+### Safety
+
+Mechanisms that keep external input and secrets away from the AI, and narrow the blast radius and tampering paths of the code the AI runs. The "Category" column in the table indicates authentication / permissions, execution environment, or tamper prevention.
 
 | Category | Item | Description |
 | :--- | :--- | :--- |
-| Reliability | **Excluding unrelated diffs caused by formatters** | To prevent Biome / Prettier and the like from rewriting files the AI did not edit and tripping Check 2, `commands.lint` is run on the base branch before work to record the existing diff, and diffs in files the AI did not edit are reverted before committing. |
-| Reliability | **Automatic retry on transient GitHub API errors** | Transient failures such as rate limits (`403` / `429`), server errors (`5xx`), and network disconnections are retried automatically with exponential backoff that gradually lengthens the wait. |
-| Performance | **Caching of dependencies and the Claude Code CLI** | `src/stages/resolve-cache.ts` (`CacheLogic`) at the start of each Reusable Workflow checks for lockfiles (`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`) and saves / restores the package store with `actions/cache` (it is skipped without an error when there is no lockfile). It also caches the `AI_LOOP_CLAUDE_CLI_PREFIX` directory weekly, and on a hit skips reinstalling the Claude Code CLI. |
-| Safety (authentication / permissions) | **Authentication security with short-lived tokens and OIDC** | On the GitHub side, permissions are minimized with a per-job GitHub App token (valid for 1 hour, under the Bot's name); on the Anthropic side, Workload Identity Federation (OIDC) removes the need to store a long-lived API key. |
-| Safety (authentication / permissions) | **Blocking input from external users** | Of the comments and reviews on Issues / PRs, only those whose `author_association` is `OWNER` / `MEMBER` / `COLLABORATOR` (and Bots) are passed to the AI's prompts. `revise-pr` / `approve-release` also start only from reviews by these users (a double check: the workflow's `if:` plus the engine side). |
-| Safety (execution environment) | **Isolating secrets from the AI execution environment** | `GH_TOKEN` / `PROJECT_PAT` / the OIDC issuing token / deploy secrets and the like are not passed to Claude Code or the quality gates (commands that run code written by the AI). Checkout uses `persist-credentials: false`, and git authentication is resolved only at run time from the `GH_TOKEN` held by the engine itself. After execution, any tampering with Git config and hooks is reverted. |
-| Safety (authentication / permissions) | **Least-privilege tokens** | The GitHub App token is issued limited to the calling repository and only the necessary permissions (Contents / Issues / Pull requests, plus Organization Projects only when using the Kanban board). The App installation is also limited to the target repositories with `Only select repositories` ([Step 4](#step-4-prepare-the-github-app-bot)). Even when fetching the engine with a PAT, the PAT is not left in the URL or in `.git/config`. |
-| Safety (execution environment) | **Handling secrets during deployment** | The smoke test / build run in an environment with tokens and deploy keys removed. The SSH private key is placed in a temporary file only while ssh runs and deleted immediately afterwards. Setting `DEPLOY_SSH_KNOWN_HOSTS` makes the host key verified strictly. Setting `DEPLOY_ENVIRONMENT` lets you apply a GitHub Environment's approval rules to the deployment. |
-| Safety (tamper prevention) | **Pinning the engine reference** | The starter workflows call the engine pinned to a release tag (see Step 1). |
-| Safety (tamper prevention) | **Preventing tampering with protected areas and guardrail settings** | Changes to `protectedGlobs` (`.github/**` and the like) are rejected before the push. review-gate / revise-pr / approve-release read `toheros.config.json` from the **base branch** rather than the PR side (falling back to safe defaults if it cannot be fetched). |
+| Authentication / permissions | **Authentication security with short-lived tokens and OIDC** | On the GitHub side, permissions are minimized with a per-job GitHub App token (valid for 1 hour, under the Bot's name); on the Anthropic side, Workload Identity Federation (OIDC) removes the need to store a long-lived API key. |
+| Authentication / permissions | **Blocking input from external users** | Of the comments and reviews on Issues / PRs, only those whose `author_association` is `OWNER` / `MEMBER` / `COLLABORATOR` (and Bots) are passed to the AI's prompts. `revise-pr` / `approve-release` also start only from reviews by these users (a double check: the workflow's `if:` plus the engine side). |
+| Authentication / permissions | **Least-privilege tokens** | The GitHub App token is issued limited to the calling repository and only the necessary permissions (Contents / Issues / Pull requests, plus Organization Projects only when using the Kanban board). The App installation is also limited to the target repositories with `Only select repositories` ([Step 4](#step-4-prepare-the-github-app-bot)). Even when fetching the engine with a PAT, the PAT is not left in the URL or in `.git/config`. |
+| Execution environment | **Isolating secrets from the AI execution environment** | `GH_TOKEN` / `PROJECT_PAT` / the OIDC issuing token / deploy secrets and the like are not passed to Claude Code or the quality gates (commands that run code written by the AI). Checkout uses `persist-credentials: false`, and git authentication is resolved only at run time from the `GH_TOKEN` held by the engine itself. After execution, any tampering with Git config and hooks is reverted. |
+| Execution environment | **Handling secrets during deployment** | The smoke test / build run in an environment with tokens and deploy keys removed. The SSH private key is placed in a temporary file only while ssh runs and deleted immediately afterwards. Setting `DEPLOY_SSH_KNOWN_HOSTS` makes the host key verified strictly. Setting `DEPLOY_ENVIRONMENT` lets you apply a GitHub Environment's approval rules to the deployment. |
+| Tamper prevention | **Pinning the engine reference** | The starter workflows call the engine pinned to a release tag (see Step 1). |
+| Tamper prevention | **Preventing tampering with protected areas and guardrail settings** | Changes to `protectedGlobs` (`.github/**` and the like) are rejected before the push. review-gate / revise-pr / approve-release read `toheros.config.json` from the **base branch** rather than the PR side (falling back to safe defaults if it cannot be fetched). |
 
 > [!WARNING]
 > The AI agent runs on a GitHub-hosted runner as the same OS user as the engine itself. The measures above therefore cannot fully isolate secrets on their own (paths such as reading the parent process's `/proc/<pid>/environ` remain). For Public repositories, also set up branch protection on `develop` (require approval from someone with write access, and do not let the App bypass it) and do not grant the GitHub App the `workflows` permission.
+
+### Performance
+
+Mechanisms that shorten workflow wait times by not re-fetching the same dependencies or CLI every time.
+
+| Item | Description |
+| :--- | :--- |
+| **Caching of dependencies and the Claude Code CLI** | `src/stages/resolve-cache.ts` (`CacheLogic`) at the start of each Reusable Workflow checks for lockfiles (`pnpm-lock.yaml` / `yarn.lock` / `package-lock.json`) and saves / restores the package store with `actions/cache` (it is skipped without an error when there is no lockfile). It also caches the `AI_LOOP_CLAUDE_CLI_PREFIX` directory weekly, and on a hit skips reinstalling the Claude Code CLI. |
+
+### Cost
+
+Measures to keep Claude usage (model unit price, number of turns, input volume, number of launches) down while maintaining accuracy. All are enabled by default.
+
+| Item | Description |
+| :--- | :--- |
+| **Not starting Claude on paths settled by deterministic code** | Cases such as a Gate 1 failure, a hard violation, exceeding `maxReviewIterations`, or a protected-path conflict fall back to `Wait` without starting Claude. |
+| **Lazy start of the Claude CLI** | The Claude CLI is started only at the point it is needed. Claude's responsibilities are limited to 9 reasoning and editing tasks. |
+| **Per-role models and reasoning effort** | By default, `specWriter` / `projectDecomposer` / `implementer` / `prReviser` / `conflictResolver` / `reviewJudge` use `sonnet`, and the lightweight `acceptanceChecker` / `revisionSummarizer` / `issueDiscoverer` use `haiku`. You can change them per role with `models`, and specify the reasoning effort (`--effort`) per role with `efforts`. |
+| **Per-role `maxTurns` limits** | Reasoning turns are capped (50 for `implementer` / `prReviser`, 20 for `projectDecomposer`, 15 for `specWriter` / `conflictResolver`, 12 for `issueDiscoverer`, 8 for `reviewJudge`, and 6 for `acceptanceChecker` / `revisionSummarizer`). Processing that embeds the diff in the input and needs no tools takes 1 turn. |
+| **Truncating input diffs and logs** | The diff passed to Claude is limited to 35,000 characters. Quality-gate failure logs are truncated to the last 3,000 characters, and human comments to 4,000 characters each. |
+| **Limiting output with read-only tools + structured JSON** | Judgment and summarization roles are limited to read-only tools and structured JSON output, and the agents that edit the workspace are separated into the implementation, revision, and conflict-resolution roles. |
+| **Early stopping via Gate 1 / Gate 2 / revision-count limit** | Gate 1 at the spec stage, Gate 2 on the actual diff, and `maxReviewIterations` (default 3) stop wasteful runs early for oversized changes, risk violations, and revisions that do not converge. |
+| **Ensuring accuracy via acceptance-criteria checking and quality gates** | Using the spec, `CLAUDE.md`, and human comments as input, the acceptance-criteria check by `acceptance-checker` and a self-correction loop that uses the failure logs of the quality gates (lint / typecheck / test, etc.) reduce rework. Diffs in files the AI did not edit are also reverted. |
+| **Cap on autonomous Issue filing** | `loop.maxOpenAiBacklogIssues` (default 2) limits the number of unstarted AI-filed Issues, preventing usage from growing through a chain of filing and implementing. |
+
+### Security assumptions of the 3-job configuration (Think / Apply / Publish)
+
+In a configuration that splits AI execution into three jobs — "Think (inference only)", "Apply (verify and apply)", and "Publish (push)" — observe the following assumptions.
+
+- **OIDC propagation risk and countermeasures**: If you grant `id-token: write` to Think, code executed by the AI could obtain an OIDC token, which might spill over to other clouds (AWS / GCP / Azure, etc.) that trust the same Subject. Address this with (a) or (b) below.
+  - (a) **Exclude it in each cloud's trust policy (the approach adopted by the standard workflows)**: In each cloud's OIDC trust policy, use `job_workflow_ref` as a condition and exclude tokens issued from toheros's Reusable Workflows (`mamepon-developers/toheros/.github/workflows/*`) from the trusted set (or do not include them in the allowlist). The standard `reusable-implementer.yml`, `reusable-revise-pr.yml`, and `reusable-approve-release.yml` (and each starter caller workflow) are unified on this **(a) OIDC-only approach**: the Think job has only `permissions: { contents: read, id-token: write }` and receives no `secrets` at all, including `GH_APP_PRIVATE_KEY`, `PROJECT_PAT`, and `ANTHROPIC_API_KEY` (the `prepare` / `apply` jobs have only `permissions: { contents: read }` and are not granted `id-token`).
+  - (b) **Use the Anthropic API key approach for Think only**: If you do not use OIDC, for example in your own fork, use `ANTHROPIC_API_KEY` for Think and set a spending limit on the Anthropic Workspace to limit the damage in case of a leak. In this case Think does not need `id-token: write`.
+- **Cache**: Think only **restores** the cache and never saves it (so that the AI execution environment cannot poison the cache). Only trusted jobs perform the save.
+- **Artifact**: Apply **fetches Think's output by specifying the artifact name** and applies it only after verifying its contents (diff, protected areas, size limits, etc.). It does not do bulk downloads without a name or apply unverified content.
+- **Cost**: Because the work is split into three jobs, runners start three times, increasing run time (billed by the minute) and setup overhead.
+- **Runner assumption**: **GitHub-hosted ephemeral runners** are assumed. Because files, credentials, and caches can persist between jobs on self-hosted runners, if you use them, isolate each job on a disposable (ephemeral) runner and do not share runners between AI execution jobs and trusted jobs.
 
 ---
 
@@ -709,6 +756,29 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 > [!IMPORTANT]
 > The starter workflows call the engine **pinned to a release tag (for example `v1.0.0`)** (`uses: ...@v1.0.0` and `orchestrator-ref: "v1.0.0"`). If they referenced a mutable branch (`develop`), changes on the engine side would run immediately with the adopting repository's secrets. For stricter pinning, pin to a **commit SHA (40 characters)** instead of a tag. When updating, always set the `@ref` of `uses:` and `orchestrator-ref` to the same value. If `orchestrator-ref` is a mutable branch, a warning appears in the workflow log.
+
+### Private operation (passing orchestrator-repo and replacing `uses:`)
+
+Depending on the visibility of the adopting repository and the engine, there are three patterns.
+
+| Pattern | Setup | Required action |
+| :--- | :--- | :--- |
+| (a) Only the adopting repository is private | Use the public `mamepon-developers/toheros` engine as is | No extra action is needed (leave `uses:` / `orchestrator-repo` at their defaults). |
+| (b) Engine is a private fork | The adopting repository is public, and the engine is your organization's private fork | Replace `uses:` and `orchestrator-repo` with the fork, and set the Actions access permission on the fork side. |
+| (c) Both are private | Both the adopting repository and the engine are private | Do the same replacement and permission setup as (b). |
+
+**How to pass `orchestrator-repo`**: `orchestrator-repo` is a **value needed before checkout** to check out the engine, and the engine-side config loader cannot read it, so the caller resolves it first. Write the value in `orchestratorRepo` of the config file (default `mamepon-developers/toheros`). Each caller workflow reads this value from the default branch's config file in its leading `resolve-config` job and passes it to `with: orchestrator-repo:` (the PR branch's config is not referenced, so it cannot be rewritten from a PR).
+
+**Replacing `uses:`**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` cannot be parameterized with `${{ }}`. When using a private fork, replace `uses:` and `orchestrator-repo` in the following 8 files for each adopting repository (keep `@ref` and `orchestrator-ref` at the same value).
+
+- `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml` (all under `.github/workflows/`)
+
+```bash
+# Example: replace with <your-org>/toheros-private
+sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workflows/*.yml
+```
+
+**Actions access permission**: On the private engine fork, open **Settings → Actions → General → Access**, choose "Accessible from repositories in the organization (or user)", and allow reusable workflow calls from the adopting repository.
 
 ### Step 2. Product settings (3 files)
 
@@ -1244,6 +1314,10 @@ bash .github/scripts/setup-board.sh --check-workflows # Audit the Kanban built-i
 ```
 
 - **Parallel CI workflows**: On Push / Pull Request, the 3 workflows [`.github/workflows/lint.yml`](./.github/workflows/lint.yml), [`.github/workflows/typecheck.yml`](./.github/workflows/typecheck.yml), and [`.github/workflows/test.yml`](./.github/workflows/test.yml) run automatically in parallel.
+
+### Automatic README translation
+
+`README.en.md` is automatically translated and updated by [`.github/workflows/translate-readme.yml`](./.github/workflows/translate-readme.yml) (`TranslateReadmeHandler` / `prompts/translate-readme.md`) when `README.md` changes on a push to `develop`. **Do not edit `README.en.md` by hand; update only `README.md` (the Japanese version).**
 
 ---
 

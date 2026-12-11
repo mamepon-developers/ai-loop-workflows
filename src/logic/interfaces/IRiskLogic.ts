@@ -1,18 +1,60 @@
 import type {
   GuardrailEvaluationDto,
-  GuardrailsConfigDto,
   ReviewGateVerdictDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
+  FlagVo,
+  Gate1ConfigPlain,
+  Gate1ConfigVo,
+  Gate2ConfigPlain,
+  Gate2ConfigVo,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
+  PositiveIntVo,
   RiskImpact,
   RiskLevelValue,
+  RiskMatrixPlain,
   RiskSeverity,
 } from "../../../core/entities/vo/index.ts";
 import type { IssueEventInputDto } from "./IKanbanLogic.ts";
+export type RiskMatrixInput = RiskMatrixDto | RiskMatrixPlain;
+export type Gate1GuardrailInput =
+  | Gate1ConfigVo
+  | (Omit<
+      Partial<Gate1ConfigPlain>,
+      | "enabled"
+      | "requireRiskLabels"
+      | "riskMatrix"
+      | "maxChangedFiles"
+      | "maxChangedLines"
+    > & {
+      readonly enabled?: FlagVo | boolean;
+      readonly requireRiskLabels?: FlagVo | boolean;
+      readonly riskMatrix?: RiskMatrixInput;
+      readonly maxChangedFiles?: PositiveIntVo | number | null;
+      readonly maxChangedLines?: PositiveIntVo | number | null;
+    });
+export type Gate2GuardrailInput =
+  | Gate2ConfigVo
+  | (Omit<
+      Partial<Gate2ConfigPlain>,
+      | "enabled"
+      | "checkRiskMatrix"
+      | "checkSpecAlignment"
+      | "riskMatrix"
+      | "maxChangedFiles"
+      | "maxChangedLines"
+    > & {
+      readonly enabled?: FlagVo | boolean;
+      readonly checkRiskMatrix?: FlagVo | boolean;
+      readonly checkSpecAlignment?: FlagVo | boolean;
+      readonly riskMatrix?: RiskMatrixInput;
+      readonly maxChangedFiles?: PositiveIntVo | number | null;
+      readonly maxChangedLines?: PositiveIntVo | number | null;
+    });
 export type Gate1DecisionDto = {
   readonly eligible: boolean;
   readonly skipWithoutEscalation: boolean;
@@ -46,10 +88,10 @@ export interface IRiskLogic {
   isAllowedInMatrix(
     impact: RiskImpact | null,
     severity: RiskSeverity | null,
-    matrix?: RiskMatrixDto,
+    matrix?: RiskMatrixInput,
   ): boolean;
   formatAllowedRiskCells(
-    matrix?: RiskMatrixDto,
+    matrix?: RiskMatrixInput,
     locale?: SupportedLocale,
   ): string;
   extractRiskFromLabels(labels: readonly (LabelName | string)[]): {
@@ -66,7 +108,7 @@ export interface IRiskLogic {
     input: {
       readonly labels: readonly (LabelName | string)[];
       readonly aiLabel?: LabelName | string;
-      readonly guardrails?: Partial<Pick<GuardrailsConfigDto, "gate1">>;
+      readonly guardrails?: { readonly gate1?: Gate1GuardrailInput };
       readonly locale?: SupportedLocale;
     },
     locale?: SupportedLocale,
@@ -75,7 +117,7 @@ export interface IRiskLogic {
     input: {
       readonly guardrailResult: Pick<GuardrailEvaluationDto, "passed">;
       readonly aiJudgeResult: AiJudgeResultInputDto;
-      readonly guardrails?: Partial<Pick<GuardrailsConfigDto, "gate2">>;
+      readonly guardrails?: { readonly gate2?: Gate2GuardrailInput };
       readonly locale?: SupportedLocale;
     },
     locale?: SupportedLocale,
@@ -83,7 +125,7 @@ export interface IRiskLogic {
   evaluateSpecWriteEligibility(
     input: {
       readonly eventAction: string;
-      readonly issueState: string;
+      readonly issueState: ItemStateVo | string;
       readonly issueBody?: string | null;
       readonly currentLabels: readonly (LabelName | string)[];
       readonly issueEvents?: readonly IssueEventInputDto[];

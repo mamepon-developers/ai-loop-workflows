@@ -8,7 +8,6 @@ import {
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
-import { shellQuote } from "../../../core/entities/utility/index.ts";
 import { KanbanStatus } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
@@ -21,6 +20,7 @@ import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
+import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
 import type {
   EvaluateGateContextDto,
   EvaluateGateResultDto,
@@ -43,13 +43,14 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     @inject(DI_TYPES.KanbanPresenter)
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
+    @inject(DI_TYPES.GitWorkspace) private readonly git: IGitWorkspace,
   ) {}
 
   async handle(
     ctx: EvaluateGateContextDto,
   ): Promise<LogicResult<EvaluateGateResultDto>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
@@ -64,7 +65,10 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     }
     try {
       this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
+        {
+          packageManager: config.packageManager.getValue(),
+          commands: config.commands,
+        },
         { cwd: ctx.cwd },
       );
       this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
@@ -95,23 +99,15 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     let numstat = ctx.numstatOutput,
       rawDiff = ctx.rawDiffOutput;
     if (numstat === undefined || rawDiff === undefined) {
-      this.shell.run(`git fetch origin ${shellQuote(baseRef)}`, {
-        cwd: ctx.cwd,
-      });
-      numstat =
-        numstat ??
-        this.shell.capture(
-          `git diff --numstat ${shellQuote(`origin/${baseRef}...HEAD`)}`,
-          { cwd: ctx.cwd },
-        );
+      this.git.fetchBase(baseRef, { cwd: ctx.cwd });
+      numstat = numstat ?? this.git.numstatAgainst(baseRef, { cwd: ctx.cwd });
       rawDiff =
         rawDiff ??
-        this.shell.capture(
-          `git diff ${shellQuote(`origin/${baseRef}...HEAD`)}`,
-          { cwd: ctx.cwd },
-        );
+        this.git.diffAgainst(baseRef, Number.POSITIVE_INFINITY, {
+          cwd: ctx.cwd,
+        });
     }
-    if (config.guardrails.gate2.enabled === false) {
+    if (config.guardrails.gate2.enabled.getValue() === false) {
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, true);
       if (linkedIssue) {
         await this.kanbanPresenter.syncIssueLabels({
@@ -137,10 +133,10 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       guardrails: config.guardrails,
     });
     // 決定論的に判定が確定する場合（ハード違反で Wait 確定 / AI 判定項目がすべて無効）は Claude 呼び出しを省略する
-    const hardViolation = guardrailResult.passed === false,
+    const hardViolation = guardrailResult.passed.getValue() === false,
       aiChecksDisabled =
-        config.guardrails.gate2.checkRiskMatrix === false &&
-        config.guardrails.gate2.checkSpecAlignment === false,
+        config.guardrails.gate2.checkRiskMatrix.getValue() === false &&
+        config.guardrails.gate2.checkSpecAlignment.getValue() === false,
       skipAiJudge = hardViolation || aiChecksDisabled;
     const aiJudge = skipAiJudge
       ? null
@@ -151,23 +147,37 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
           model:
-            config.anthropic?.models?.reviewJudge ??
+            config.anthropic?.models?.reviewJudge?.getValue() ??
             CLAUDE_DEFAULT_MODELS.reviewJudge,
-          effort: config.anthropic?.efforts?.reviewJudge,
-          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.reviewJudge,
-          oidcConfig: config.anthropic.oidc,
+          effort: config.anthropic?.efforts?.reviewJudge?.getValue(),
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd
+            ? (config.anthropic.maxBudgetUsd.reviewJudge?.getValue() ?? null)
+            : undefined,
+          oidcConfig: config.anthropic?.oidc?.toPlain(),
           cwd: ctx.cwd,
           variables: {
-            ISSUE_TITLE: linkedIssue?.title || m.noLinkedIssue,
-            ISSUE_BODY: linkedIssue?.body || "",
+            ISSUE_TITLE: linkedIssue?.title.getValue() || m.noLinkedIssue,
+            ISSUE_BODY: linkedIssue?.body.getValue() || "",
             HUMAN_COMMENTS: this.kanbanLogic.formatHumanIssueComments(
               ctx.linkedIssueComments ?? [],
               undefined,
               locale,
             ),
-            GUARDRAIL_REPORT_JSON: JSON.stringify(guardrailResult, null, 2),
+            GUARDRAIL_REPORT_JSON: JSON.stringify(
+              {
+                passed: guardrailResult.passed.getValue(),
+                changedFilesCount: guardrailResult.changedFilesCount.getValue(),
+                totalLinesChanged: guardrailResult.totalLinesChanged.getValue(),
+                changedFiles: guardrailResult.changedFiles.map((f) =>
+                  f.getValue(),
+                ),
+                violations: guardrailResult.violations.map((v) => v.getValue()),
+              },
+              null,
+              2,
+            ),
             PR_DIFF: rawDiff.slice(0, 35_000),
-            OUTPUT_LANGUAGE: config.language,
+            OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
     const verdict = this.riskLogic.evaluateGate2({
@@ -187,7 +197,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     await this.prPresenter.setAutoReleaseGateLabel(
       repo,
       prNum,
-      verdict.eligible,
+      verdict.eligible.getValue(),
     );
     if (linkedIssue) {
       await this.kanbanPresenter.syncIssueLabels({
