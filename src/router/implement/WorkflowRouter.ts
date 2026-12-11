@@ -127,11 +127,84 @@ export class WorkflowRouter implements IWorkflowRouter {
         if (rejected) return this.skipUntrusted(stage, rejected);
         return this.revisePr.handle(await this.loader.loadRevisePrContext());
       }
+      case "revise-pr-prepare": {
+        const rejected = this.loader.rejectUntrustedReviewTrigger();
+        if (rejected) {
+          this.actionOutputs?.writeOutputs({ outcome: "skipped_untrusted" });
+          return this.skipUntrusted(stage, rejected);
+        }
+        const res = await this.revisePr.prepare(
+          await this.loader.loadRevisePrContext(),
+        );
+        if (res.success && res.data?.outcome) {
+          this.actionOutputs?.writeOutputs({ outcome: res.data.outcome });
+        }
+        return res;
+      }
+      case "revise-pr-think": {
+        const { context, prepared } =
+          await this.loader.loadRevisePrThinkInput();
+        if (prepared.expectedRemote?.isValid() && this.git?.checkoutCommit) {
+          this.git.checkoutCommit(
+            prepared.expectedRemote,
+            context.pullRequest.headBranch.getValue(),
+            { cwd: context.cwd },
+          );
+        }
+        return this.revisePr.think(context, prepared);
+      }
+      case "revise-pr-apply": {
+        const input = await this.loader.loadRevisePrApplyInput();
+        if (!input.patch) {
+          const reason = input.thinkFailedReason ?? "Think stage failed.";
+          if (this.revisePr.failThink)
+            return this.revisePr.failThink(input.context, reason);
+          return fail(ErrorCode.ExternalServiceError, reason);
+        }
+        return this.revisePr.apply(input.context, input.prepared, input.patch);
+      }
       case "promote-release": {
         const rejected = this.loader.rejectUntrustedReviewTrigger();
         if (rejected) return this.skipUntrusted(stage, rejected);
         return this.promoteRelease.handle(
           await this.loader.loadPromoteReleaseContext(),
+        );
+      }
+      case "promote-release-prepare": {
+        const rejected = this.loader.rejectUntrustedReviewTrigger();
+        if (rejected) {
+          this.actionOutputs?.writeOutputs({ outcome: "skipped_untrusted" });
+          return this.skipUntrusted(stage, rejected);
+        }
+        const res = await this.promoteRelease.prepare(
+          await this.loader.loadPromoteReleaseContext(),
+        );
+        if (res.success && res.data?.outcome) {
+          this.actionOutputs?.writeOutputs({ outcome: res.data.outcome });
+        }
+        return res;
+      }
+      case "promote-release-think": {
+        const { context, prepared } =
+          await this.loader.loadPromoteReleaseThinkInput();
+        return this.promoteRelease.think(context, prepared);
+      }
+      case "promote-release-apply": {
+        const input = await this.loader.loadPromoteReleaseApplyInput();
+        if (!input.patch) {
+          const reason = input.thinkFailedReason ?? "Think stage failed.";
+          if (this.promoteRelease.failThink)
+            return this.promoteRelease.failThink(
+              input.context,
+              input.prepared,
+              reason,
+            );
+          return fail(ErrorCode.ExternalServiceError, reason);
+        }
+        return this.promoteRelease.apply(
+          input.context,
+          input.prepared,
+          input.patch,
         );
       }
       case "deploy-and-discover":

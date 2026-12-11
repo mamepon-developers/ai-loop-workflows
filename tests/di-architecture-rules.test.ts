@@ -123,8 +123,33 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         loadEvaluateGateContext: async () =>
           ({ tag: "evaluate-gate" }) as never,
         loadRevisePrContext: async () => ({ tag: "revise-pr" }) as never,
+        loadRevisePrThinkInput: async () =>
+          ({
+            context: {
+              tag: "revise-pr-think",
+              pullRequest: { headBranch: { getValue: () => "feature/x" } },
+            },
+            prepared: { expectedRemote: null },
+          }) as never,
+        loadRevisePrApplyInput: async () =>
+          ({
+            context: { tag: "revise-pr-apply" },
+            prepared: {},
+            patch: {},
+          }) as never,
         loadPromoteReleaseContext: async () =>
           ({ tag: "promote-release" }) as never,
+        loadPromoteReleaseThinkInput: async () =>
+          ({
+            context: { tag: "promote-release-think" },
+            prepared: {},
+          }) as never,
+        loadPromoteReleaseApplyInput: async () =>
+          ({
+            context: { tag: "promote-release-apply" },
+            prepared: {},
+            patch: {},
+          }) as never,
         loadDeployAndDiscoverContext: async () =>
           ({ tag: "deploy-and-discover" }) as never,
       });
@@ -134,8 +159,6 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
       DI_TYPES.DecomposeProjectHandler,
       DI_TYPES.WriteSpecHandler,
       DI_TYPES.EvaluateGateHandler,
-      DI_TYPES.RevisePrHandler,
-      DI_TYPES.PromoteReleaseHandler,
       DI_TYPES.DeployAndDiscoverHandler,
     ] as const) {
       container.rebind(token).toConstantValue({
@@ -145,24 +168,33 @@ describe("Inversify DI Composition Root (di.config.ts) & 6-layer architecture co
         },
       });
     }
-    container.rebind(DI_TYPES.ImplementHandler).toConstantValue({
-      handle: async (ctx: { tag: string }) => {
-        dispatched.push(ctx.tag);
-        return ok(ErrorCode.Success, ctx.tag);
-      },
-      prepare: async () => {
-        dispatched.push("implement-prepare");
-        return ok(ErrorCode.Success, "implement-prepare");
-      },
-      think: async () => {
-        dispatched.push("implement-think");
-        return ok(ErrorCode.Success, "implement-think");
-      },
-      apply: async () => {
-        dispatched.push("implement-apply");
-        return ok(ErrorCode.Success, "implement-apply");
-      },
-    });
+    for (const [token, baseName] of [
+      [DI_TYPES.ImplementHandler, "implement"],
+      [DI_TYPES.RevisePrHandler, "revise-pr"],
+      [DI_TYPES.PromoteReleaseHandler, "promote-release"],
+    ] as const) {
+      container.rebind(token).toConstantValue({
+        handle: async (ctx: { tag: string }) => {
+          dispatched.push(ctx.tag);
+          return ok(ErrorCode.Success, ctx.tag);
+        },
+        prepare: async () => {
+          const tag = `${baseName}-prepare`;
+          dispatched.push(tag);
+          return ok(ErrorCode.Success, tag);
+        },
+        think: async () => {
+          const tag = `${baseName}-think`;
+          dispatched.push(tag);
+          return ok(ErrorCode.Success, tag);
+        },
+        apply: async () => {
+          const tag = `${baseName}-apply`;
+          dispatched.push(tag);
+          return ok(ErrorCode.Success, tag);
+        },
+      });
+    }
     const router = container.get<IWorkflowRouter>(DI_TYPES.WorkflowRouter);
     for (const stage of WORKFLOW_STAGES) {
       const res = await router.run(stage);
