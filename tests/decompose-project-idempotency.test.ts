@@ -1,0 +1,231 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { PROJECT_DECOMPOSED_MARKER } from "../core/entities/constants/index.ts";
+import type {
+  ClientEventPayloadDto,
+  ClientIssueDto,
+} from "../core/entities/dto/index.ts";
+import * as vo from "../core/entities/vo/index.ts";
+import type { IClientBoardApi } from "../src/client/interfaces/IClientBoardApi.ts";
+import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
+import type { IClientLabelApi } from "../src/client/interfaces/IClientLabelApi.ts";
+import type { IClientPullRequestApi } from "../src/client/interfaces/IClientPullRequestApi.ts";
+import type { IClientRunContext } from "../src/client/interfaces/IClientRunContext.ts";
+import { DI_TYPES } from "../src/DITypes.ts";
+import { createContainer } from "../src/di.config.ts";
+import type { IDecomposeProjectHandler } from "../src/handler/interfaces/IDecomposeProjectHandler.ts";
+import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
+import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
+
+const REPO = new vo.RepositorySlug("mamepon-developers/toheros");
+const DEV = new vo.BranchName("develop");
+const noop = async () => {};
+
+function buildHarness(opts?: {
+  initialBody?: string;
+  initialLabels?: string[];
+  triggerLabel?: string;
+  onBeforeClaude?: (state: { subIssues: ClientIssueDto[] }) => void;
+}) {
+  const triggerLabel = opts?.triggerLabel ?? "status:project",
+    initialBody = opts?.initialBody ?? "## Project spec",
+    initialLabels = opts?.initialLabels ?? ["AI", "status:project"],
+    actor = vo.ClientActorVo.fromPlain({ login: "mamepone" });
+  const stalePayload: ClientEventPayloadDto = {
+    action: new vo.TextVo("labeled"),
+    label: new vo.LabelName(triggerLabel),
+    sender: null,
+    issue: {
+      issueNumber: new vo.IssueNumber(567),
+      id: new vo.CountVo(567),
+      nodeId: new vo.TextVo("I_567"),
+      title: new vo.TextVo("project: parent"),
+      body: new vo.BodyVo(initialBody),
+      state: vo.ItemStateVo.Open,
+      isPullRequest: new vo.FlagVo(false),
+      hasParent: new vo.FlagVo(false),
+      subIssueCount: new vo.CountVo(0),
+      authorAssociation: new vo.TextVo("MEMBER"),
+      user: actor,
+      labels: initialLabels.map((l) => new vo.LabelName(l)),
+    },
+    pullRequest: null,
+    defaultBranch: DEV,
+    headCommitMessage: null,
+    review: null,
+  };
+  const live = {
+    body: initialBody,
+    labels: [...initialLabels],
+    subIssues: [] as ClientIssueDto[],
+    nextIssueNum: 600,
+    claudeCalls: 0,
+    branchCreates: 0,
+  };
+  const c = createContainer({
+    STAGE_ISSUE_NUMBER: "567",
+    STAGE_TRIGGER_LABEL: triggerLabel,
+  });
+  c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
+    repository: () => REPO,
+    runUrl: () => new vo.TextVo("https://e.test/runs/1"),
+    outputFilePath: () => null,
+    readEventPayload: () => stalePayload,
+    resolveDefaultBranch: async () => DEV,
+  });
+  c.rebind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
+    getIssue: async (_r, num) => ({
+      issueNumber: num,
+      nodeId: new vo.TextVo(`I_${num.getValue()}`),
+      state: vo.ItemStateVo.Open,
+      title: new vo.TextVo("project: parent"),
+      body: new vo.BodyVo(live.body),
+      labels: live.labels.map((l) => new vo.LabelName(l)),
+      isPullRequest: new vo.FlagVo(false),
+      hasParent: new vo.FlagVo(false),
+      subIssueCount: new vo.CountVo(live.subIssues.length),
+      authorAssociation: new vo.TextVo("MEMBER"),
+      user: actor,
+    }),
+    getHierarchy: async () => ({
+      parent: null,
+      subIssues: [...live.subIssues],
+      parentSubIssues: [],
+    }),
+    listEvents: async () => [],
+    listComments: async () => [],
+    listByLabels: async () => [],
+    createComment: noop,
+    updateBody: async (_r, num, b) => {
+      if (num.getValue() === 567) live.body = b;
+    },
+    close: noop,
+    create: async () => {
+      const n = ++live.nextIssueNum;
+      return {
+        id: new vo.CountVo(n),
+        nodeId: new vo.TextVo(`I_${n}`),
+        issueNumber: new vo.IssueNumber(n),
+        htmlUrl: new vo.TextVo(`https://e.test/issues/${n}`),
+      };
+    },
+    linkSubIssue: async (_r, inp) => {
+      live.subIssues.push({
+        issueNumber: inp.childIssueNumber,
+        nodeId: inp.childNodeId ?? new vo.TextVo(""),
+        state: vo.ItemStateVo.Open,
+        title: new vo.TextVo("child"),
+        body: new vo.BodyVo(""),
+        labels: [new vo.LabelName("status:backlog")],
+      });
+    },
+  });
+  c.rebind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
+    ensureLabel: noop,
+    addLabels: noop,
+    setLabels: noop,
+    removeLabel: noop,
+    listLabels: async () => live.labels.map((l) => new vo.LabelName(l)),
+  });
+  c.rebind<IClientBoardApi>(DI_TYPES.ClientBoardApi).toConstantValue({
+    resolveBoard: async () => null,
+    findItemId: async () => null,
+    addItem: async () => ({
+      added: new vo.FlagVo(true),
+      itemId: new vo.TextVo("PVTI_1"),
+      conflictReason: null,
+    }),
+    updateSingleSelectField: noop,
+  });
+  c.rebind<IClientPullRequestApi>(
+    DI_TYPES.ClientPullRequestApi,
+  ).toConstantValue({
+    branchExists: async () => false,
+    createBranchFromBase: async () => {
+      live.branchCreates++;
+      return vo.BranchCreateResultVo.Created;
+    },
+  } as unknown as IClientPullRequestApi);
+  c.rebind<IClaudeRepository>(DI_TYPES.ClaudeRepository).toConstantValue({
+    extractJson: <T>(s: string) => JSON.parse(s) as T,
+    runAgent: noop,
+    runJson: async <T>() => {
+      live.claudeCalls++;
+      opts?.onBeforeClaude?.(live);
+      return {
+        needs_human_decision: false,
+        decomposition_summary: "Split",
+        tasks: [{ title: "Task 1" }, { title: "Task 2" }],
+      } as T;
+    },
+  });
+  return {
+    live,
+    runOnce: async () =>
+      c
+        .get<IDecomposeProjectHandler>(DI_TYPES.DecomposeProjectHandler)
+        .handle(
+          await c
+            .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
+            .loadDecomposeProjectContext(),
+        ),
+  };
+}
+
+describe("DecomposeProject single-execution guarantees (#567)", () => {
+  it("skips 2nd run via API with stale event payload and when marker was deleted by human", async () => {
+    const h = buildHarness();
+    const r1 = await h.runOnce();
+    assert.ok(r1.success && r1.data?.outcome === "decomposed");
+    assert.equal(r1.data.createdChildNumbers.length, 2);
+
+    const r2 = await h.runOnce();
+    assert.ok(r2.success && r2.data?.outcome === "skipped");
+    assert.equal(r2.data.createdChildNumbers.length, 0);
+
+    h.live.body = "## Edited by human without marker";
+    const r3 = await h.runOnce();
+    assert.ok(r3.success && r3.data?.outcome === "skipped");
+    assert.equal(h.live.claudeCalls, 1);
+  });
+
+  it("aborts before child creation and logs reason when concurrent run creates sub-issues", async () => {
+    const logs: string[] = [],
+      orig = console.info;
+    console.info = (...a: unknown[]) => logs.push(a.join(" "));
+    try {
+      const h = buildHarness({
+        onBeforeClaude: (s) =>
+          s.subIssues.push({
+            issueNumber: new vo.IssueNumber(777),
+            nodeId: new vo.TextVo("I_777"),
+            state: vo.ItemStateVo.Open,
+            title: new vo.TextVo("c"),
+            body: new vo.BodyVo(""),
+            labels: [],
+          }),
+      });
+      const res = await h.runOnce();
+      assert.ok(res.success && res.data?.outcome === "skipped");
+      assert.equal(res.data.createdChildNumbers.length, 0);
+      assert.equal(h.live.branchCreates, 0);
+      assert.ok(logs.some((l) => /Aborting child creation.*#567/.test(l)));
+    } finally {
+      console.info = orig;
+    }
+  });
+
+  it("decomposes strictly once when body mentions PROJECT_DECOMPOSED_MARKER or transitions from status:wait", async () => {
+    const h = buildHarness({
+      initialBody: `Bug note: \`${PROJECT_DECOMPOSED_MARKER}\` appeared twice`,
+      initialLabels: ["AI", "status:project", "status:wait"],
+    });
+    const r1 = await h.runOnce(),
+      r2 = await h.runOnce();
+    assert.ok(r1.success && r1.data?.outcome === "decomposed");
+    assert.equal(r1.data.createdChildNumbers.length, 2);
+    assert.ok(r2.success && r2.data?.outcome === "skipped");
+    assert.equal(h.live.claudeCalls, 1);
+  });
+});

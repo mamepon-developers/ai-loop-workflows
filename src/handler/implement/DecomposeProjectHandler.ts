@@ -73,24 +73,31 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
   async handle(
     ctx: DecomposeProjectContextDto,
   ): Promise<LogicResult<DecomposeProjectResultDto>> {
-    const { issue, config } = ctx,
+    const { config } = ctx,
       locale = config.locale.getValue(),
       msg = getMessages(locale),
-      repo = issue.repository,
-      num = issue.issueNumber,
+      repo = ctx.issue.repository,
+      num = ctx.issue.issueNumber,
       aiLabel = config.aiLabel.getValue(),
       g = config.guardrails;
-    if (
-      !this.projectLogic.evaluateDecompositionEligibility({
+    const latest = ctx.reloadLatestState ? await ctx.reloadLatestState() : null,
+      issue = latest?.issue ?? ctx.issue,
+      initialNodeId = latest?.issueNodeId ?? ctx.issueNodeId,
+      eligibility = this.projectLogic.evaluateDecompositionEligibility({
         issueState: issue.state,
         issueBody: issue.body.getValue(),
         currentLabels: issue.labels,
-        issueEvents: ctx.issueEvents,
+        issueEvents: latest?.issueEvents ?? ctx.issueEvents,
+        triggerLabel: ctx.triggerLabel,
         aiLabel: config.aiLabel,
-        hasParent: ctx.hasParent,
-        existingSubIssueCount: ctx.existingSubIssueCount,
-      }).eligible
-    ) {
+        hasParent: latest?.hasParent ?? ctx.hasParent,
+        existingSubIssueCount:
+          latest?.existingSubIssueCount ?? ctx.existingSubIssueCount,
+      });
+    if (!eligibility.eligible) {
+      console.info(
+        `[decompose-project] Skipping #${num.getValue()}: ${eligibility.reason}`,
+      );
       return ok(ErrorCode.Success, {
         outcome: "skipped",
         createdChildNumbers: [],
@@ -170,6 +177,41 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           integrationBranch: null,
         });
       }
+      let parentNodeId = initialNodeId;
+      if (ctx.reloadLatestState) {
+        const preWrite = await ctx.reloadLatestState();
+        parentNodeId = preWrite.issueNodeId ?? parentNodeId;
+        if (preWrite.existingSubIssueCount > 0) {
+          console.info(
+            `[decompose-project] Aborting child creation for #${num.getValue()}: ${preWrite.existingSubIssueCount} sub-issue(s) already exist before write.`,
+          );
+          return ok(ErrorCode.Success, {
+            outcome: "skipped",
+            createdChildNumbers: [],
+            integrationBranch: null,
+          });
+        }
+        const recheck = this.projectLogic.evaluateDecompositionEligibility({
+          issueState: preWrite.issue.state,
+          issueBody: preWrite.issue.body.getValue(),
+          currentLabels: preWrite.issue.labels,
+          issueEvents: preWrite.issueEvents,
+          triggerLabel: ctx.triggerLabel,
+          aiLabel: config.aiLabel,
+          hasParent: preWrite.hasParent,
+          existingSubIssueCount: preWrite.existingSubIssueCount,
+        });
+        if (!recheck.eligible) {
+          console.info(
+            `[decompose-project] Aborting child creation for #${num.getValue()}: ${recheck.reason}`,
+          );
+          return ok(ErrorCode.Success, {
+            outcome: "skipped",
+            createdChildNumbers: [],
+            integrationBranch: null,
+          });
+        }
+      }
       const projectBranch = this.projectLogic.buildProjectBaseBranch(
         num,
         config.branches.projectBase,
@@ -236,7 +278,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         createdChildNumbers.push(child.issueNumber);
         await this.issuePresenter.linkSubIssue(repo, {
           parentIssueNumber: num,
-          parentNodeId: ctx.issueNodeId,
+          parentNodeId,
           childIssueNumber: child.issueNumber,
           childNodeId: child.nodeId,
           childDatabaseId: child.id,
