@@ -61,6 +61,26 @@ export {
   PullRequestNumber,
   RepositorySlug,
 } from "./GitHubTargetVo.ts";
+export type {
+  Gate1ConfigMembers,
+  Gate1ConfigPlain,
+  Gate2ConfigMembers,
+  Gate2ConfigPlain,
+  Gate3ConfigMembers,
+  Gate3ConfigPlain,
+  GuardrailsPlain,
+  RiskMatrixPlain,
+  RiskMatrixRowPlain,
+} from "./GuardrailsVo.ts";
+export {
+  Gate1ConfigVo,
+  Gate2ConfigVo,
+  Gate3ConfigVo,
+  guardrailsToPlain,
+  PositiveIntVo,
+  RiskMatrixRowVo,
+  RiskMatrixVo,
+} from "./GuardrailsVo.ts";
 export type { Nullable } from "./NullableVo.ts";
 export { CountVo } from "./NumericVo.ts";
 export type { StructMembers } from "./StructVo.ts";

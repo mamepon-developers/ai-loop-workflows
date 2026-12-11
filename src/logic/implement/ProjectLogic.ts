@@ -13,6 +13,7 @@ import type {
   BranchName,
   BranchPatternVo,
   IssueNumber,
+  RiskMatrixPlain,
 } from "../../../core/entities/vo/index.ts";
 import {
   BodyVo,
@@ -99,7 +100,7 @@ export class ProjectLogic implements IProjectLogic {
   }
   normalizeDecomposedChildTask(
     task: RawChildTaskInputDto,
-    riskMatrix: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+    riskMatrix: RiskMatrixDto | RiskMatrixPlain = DEFAULT_RISK_MATRIX_DTO,
   ): ProjectChildTaskDto & { readonly initialStatus: KanbanStatus } {
     const impact = this.riskLogic.normalizeImpact(task.impact, "Low"),
       severity = this.riskLogic.normalizeSeverity(task.severity, "Low");

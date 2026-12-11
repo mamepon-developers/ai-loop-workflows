@@ -1,4 +1,4 @@
-import { FlagVo } from "../core/entities/vo/index.ts";
+import { FlagVo, RiskMatrixVo } from "../core/entities/vo/index.ts";
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -9,11 +9,11 @@ import { createContainer } from "../src/di.config.ts";
 import type { IKanbanLogic } from "../src/logic/interfaces/IKanbanLogic.ts";
 import type { IRiskLogic } from "../src/logic/interfaces/IRiskLogic.ts";
 
-const EMPTY_MATRIX: RiskMatrixDto = {
+const EMPTY_MATRIX: RiskMatrixDto = RiskMatrixVo.fromPlain({
   Low: { Low: false, Medium: false, High: false },
   Medium: { Low: false, Medium: false, High: false },
   High: { Low: false, Medium: false, High: false },
-};
+});
 
 describe("RiskLogic and KanbanLogic i18n (ja / en)", () => {
   const c = createContainer({});

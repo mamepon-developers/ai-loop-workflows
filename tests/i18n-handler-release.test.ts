@@ -183,7 +183,10 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const enCfg = hDirectFail.cfg.normalizeConfig({ language: "English" });
     const noRebaseCfg = {
       ...enCfg,
-      guardrails: { ...enCfg.guardrails, autoRebaseOnConflict: false },
+      guardrails: {
+        ...enCfg.guardrails,
+        autoRebaseOnConflict: new vo.FlagVo(false),
+      },
     };
     await hDirectFail.promote.handle({
       pullRequest: pr,

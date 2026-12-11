@@ -11,6 +11,7 @@ import type {
   KanbanStatus,
   LabelName,
   PullRequestNumber,
+  RiskMatrixPlain,
 } from "../../../core/entities/vo/index.ts";
 import type { IssueEventInputDto } from "./IKanbanLogic.ts";
 export type RawChildTaskInputDto = {
@@ -75,7 +76,7 @@ export interface IProjectLogic {
   }): ProjectDecompositionEligibilityDto;
   normalizeDecomposedChildTask(
     task: RawChildTaskInputDto,
-    riskMatrix?: RiskMatrixDto,
+    riskMatrix?: RiskMatrixDto | RiskMatrixPlain,
   ): ProjectChildTaskDto & { readonly initialStatus: KanbanStatus };
   resolveChildTaskDependencyGraph(
     tasks: readonly RawChildTaskInputDto[],

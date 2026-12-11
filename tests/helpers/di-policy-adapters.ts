@@ -38,6 +38,8 @@ import {
   type BranchPatternsPlain,
   type DisplayLocaleValue,
   FlagVo,
+  type GuardrailsPlain,
+  guardrailsToPlain,
   IssueNumber,
   KanbanStatus,
   type KanbanStatusValue,
@@ -166,7 +168,7 @@ export interface PlainAiLoopConfig {
   readonly nodeVersion: string;
   readonly packageManager: string;
   readonly commands: RepoCommandsPlain;
-  readonly guardrails: GuardrailsConfigDto;
+  readonly guardrails: GuardrailsPlain;
   readonly reviewers: readonly string[];
   readonly loop: {
     readonly enabled: boolean;
@@ -196,7 +198,7 @@ const toPlainConfig = (dto: AiLoopConfigDto): PlainAiLoopConfig => ({
   nodeVersion: dto.nodeVersion.getValue(),
   packageManager: dto.packageManager.getValue(),
   commands: dto.commands.toPlain(),
-  guardrails: dto.guardrails,
+  guardrails: guardrailsToPlain(dto.guardrails),
   reviewers: dto.reviewers.map((r) => r.getValue()),
   loop: {
     enabled: dto.loop.enabled.getValue(),

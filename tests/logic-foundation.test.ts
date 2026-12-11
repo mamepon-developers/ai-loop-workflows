@@ -91,7 +91,7 @@ describe("Logic foundation layer (DI + isolation + boundary tests)", () => {
     const dto = cfg.normalizeConfig(raw);
     assert.equal(dto.aiLabel.getValue(), "BotAI");
     assert.equal(dto.language.getValue(), "Japanese");
-    assert.equal(dto.guardrails.maxReviewIterations, 5);
+    assert.equal(dto.guardrails.maxReviewIterations.getValue(), 5);
     assert.deepEqual(
       [dto.branches.issue.getValue(), dto.branches.childIssue.getValue()],
       ["feature/issue-{{ISSUE_NUMBER}}", "feature/issue-{{ISSUE_NUMBER}}"],

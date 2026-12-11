@@ -6,9 +6,13 @@ import type {
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchName,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   LabelName,
+  PositiveIntVo,
+  RiskMatrixPlain,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IssueCommentInputDto } from "./IKanbanLogic.ts";
 export type PullRequestReviewInputDto = {
@@ -75,12 +79,12 @@ export type Gate3ReasonCode =
   | "parent_project_pr";
 export type Gate3AutoMergeInputDto = {
   readonly gate3: {
-    readonly enabled?: boolean;
-    readonly riskMatrix?: RiskMatrixDto;
-    /** 0 は無制限 */
-    readonly maxChangedFiles?: number;
-    /** 0 は無制限 */
-    readonly maxChangedLines?: number;
+    readonly enabled?: FlagVo | boolean;
+    readonly riskMatrix?: RiskMatrixDto | RiskMatrixPlain;
+    /** 0 または null は無制限 */
+    readonly maxChangedFiles?: PositiveIntVo | number | null;
+    /** 0 または null は無制限 */
+    readonly maxChangedLines?: PositiveIntVo | number | null;
   };
   readonly prLabels: readonly (LabelName | string)[];
   readonly changedFiles: number;
@@ -148,7 +152,7 @@ export interface IPrMergeLogic {
       readonly reviews?: readonly PullRequestReviewInputDto[];
       readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
       readonly targetReviewId?: number | null;
-      readonly maxReviewIterations?: number;
+      readonly maxReviewIterations?: PositiveIntVo | number;
       readonly aiLabel?: LabelName | string;
       readonly locale?: SupportedLocale;
     },
@@ -166,7 +170,7 @@ export interface IPrMergeLogic {
     input: {
       readonly mergeable?: boolean | null;
       readonly mergeableState?: string | null;
-      readonly autoRebaseOnConflict?: boolean;
+      readonly autoRebaseOnConflict?: FlagVo | boolean;
       readonly locale?: SupportedLocale;
     },
     locale?: SupportedLocale,
@@ -174,7 +178,7 @@ export interface IPrMergeLogic {
   canAttemptAiConflictResolution(
     input: {
       readonly conflictedFiles: readonly string[];
-      readonly protectedGlobs?: readonly string[];
+      readonly protectedGlobs?: readonly (TextVo | string)[];
       readonly hasAnthropicAuth: boolean;
       readonly locale?: SupportedLocale;
     },
@@ -187,7 +191,7 @@ export interface IPrMergeLogic {
    */
   findProtectedPathChanges(
     nameOnlyDiffOutput: string,
-    protectedGlobs: readonly string[],
+    protectedGlobs: readonly (TextVo | string)[],
   ): readonly string[];
   shouldExplicitlyCloseLinkedIssueAfterMerge(input: {
     readonly baseBranch: BranchName | string;

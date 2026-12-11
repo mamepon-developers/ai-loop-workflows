@@ -338,7 +338,7 @@ export class ImplementHandler implements IImplementHandler {
             variables: {
               PR_NUMBER: prVal,
               ITERATION: resume.iteration,
-              MAX_ITERATIONS: config.guardrails.maxReviewIterations,
+              MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
                 resume.reviewFeedbackMarkdown || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
@@ -364,7 +364,7 @@ export class ImplementHandler implements IImplementHandler {
               reviewerLogin: resume.targetReview.user?.login,
               reviewUrl: resume.targetReview.html_url,
               iteration: resume.iteration,
-              maxIterations: config.guardrails.maxReviewIterations,
+              maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: sha,
               summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
               changedFiles,

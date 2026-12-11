@@ -10,11 +10,16 @@ import type {
   CountVo,
   DisplayLocale,
   FlagVo,
+  Gate1ConfigVo,
+  Gate2ConfigVo,
+  Gate3ConfigVo,
   LabelName,
+  Nullable,
+  PositiveIntVo,
   PullRequestTemplatesVo,
   PullRequestTemplateVo,
   RepoCommandsVo,
-  RiskLevelValue,
+  RiskMatrixVo,
   StatusOptionMapVo,
   TemplatePathVo,
   TextVo,
@@ -23,9 +28,7 @@ import type {
 
 export type { ClaudeRoleKey };
 
-export type RiskMatrixDto = Readonly<
-  Record<RiskLevelValue, Readonly<Record<RiskLevelValue, boolean>>>
->;
+export type RiskMatrixDto = RiskMatrixVo;
 
 /** Board 設定 DTO。`projectNumber` が `null` のときは自動検出。 */
 export interface BoardConfigDto {
@@ -46,33 +49,15 @@ export interface RepoCommandsDto {
 }
 
 export interface GuardrailsConfigDto {
-  readonly gate1: {
-    readonly enabled: boolean;
-    readonly riskMatrix: RiskMatrixDto;
-    readonly requireRiskLabels: boolean;
-    readonly maxChangedFiles: number | null;
-    readonly maxChangedLines: number | null;
-  };
-  readonly gate2: {
-    readonly enabled: boolean;
-    readonly riskMatrix: RiskMatrixDto;
-    readonly checkRiskMatrix: boolean;
-    readonly checkSpecAlignment: boolean;
-    readonly maxChangedFiles: number | null;
-    readonly maxChangedLines: number | null;
-  };
-  readonly gate3: {
-    readonly enabled: boolean;
-    readonly riskMatrix: RiskMatrixDto;
-    readonly maxChangedFiles: number | null;
-    readonly maxChangedLines: number | null;
-  };
-  readonly maxChangedFiles: number | null;
-  readonly maxChangedLines: number | null;
-  readonly maxReviewIterations: number;
-  readonly autoRebaseOnConflict: boolean;
-  readonly protectedGlobs: readonly string[];
-  readonly forbidTestDeletion: boolean;
+  readonly gate1: Gate1ConfigVo;
+  readonly gate2: Gate2ConfigVo;
+  readonly gate3: Gate3ConfigVo;
+  readonly maxChangedFiles: Nullable<PositiveIntVo>;
+  readonly maxChangedLines: Nullable<PositiveIntVo>;
+  readonly maxReviewIterations: PositiveIntVo;
+  readonly autoRebaseOnConflict: FlagVo;
+  readonly protectedGlobs: readonly TextVo[];
+  readonly forbidTestDeletion: FlagVo;
 }
 
 export type AnthropicModelsConfigDto = AnthropicModelsVo;

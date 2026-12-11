@@ -184,11 +184,11 @@ describe("Planning handlers i18n", () => {
       guardrails: {
         ...baseCfg.guardrails,
         maxChangedFiles: null,
-        gate1: {
-          ...baseCfg.guardrails.gate1,
+        gate1: vo.Gate1ConfigVo.fromPlain({
+          ...baseCfg.guardrails.gate1.toPlain(),
           maxChangedFiles: null,
           maxChangedLines: null,
-        },
+        }),
       },
       loop: { ...baseCfg.loop, enabled: new vo.FlagVo(true), focusAreas: [] },
     };
