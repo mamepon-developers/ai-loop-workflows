@@ -73,7 +73,7 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
     const { pullRequest: pr, config } = ctx,
       gate3 = config.guardrails.gate3,
       m = getMessages(config.locale);
-    if (gate3?.enabled !== true)
+    if (gate3?.enabled.getValue() !== true)
       return ok(ErrorCode.Success, {
         outcome: "skipped",
         reasonCode: "disabled",
@@ -82,8 +82,8 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
       gate3: {
         enabled: gate3.enabled,
         riskMatrix: gate3.riskMatrix,
-        maxChangedFiles: gate3.maxChangedFiles ?? 0,
-        maxChangedLines: gate3.maxChangedLines ?? 0,
+        maxChangedFiles: gate3.maxChangedFiles?.getValue() ?? 0,
+        maxChangedLines: gate3.maxChangedLines?.getValue() ?? 0,
       },
       prLabels: pr.labels,
       changedFiles: ctx.changedFiles,

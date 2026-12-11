@@ -24,20 +24,24 @@ const labeledEvent = (
   label: string,
   sender?: { login: string; type: string },
 ): ClientEventPayloadDto => ({
-  action: "labeled",
-  label: { name: label },
-  ...(sender ? { sender } : {}),
-  pull_request: {
-    number: 42,
-    state: "open",
-    title: "PR",
-    body: "",
-    mergeable: true,
-    mergeable_state: "clean",
-    head: { ref: "feature/issue-7" },
-    base: { ref: "develop" },
-    labels: [{ name: "AI" }, { name: "auto-release:eligible" }],
+  action: new vo.TextVo("labeled"),
+  label: new vo.LabelName(label),
+  sender: sender ? vo.ClientActorVo.fromPlain(sender) : null,
+  issue: null,
+  pullRequest: {
+    pullRequestNumber: new vo.PullRequestNumber(42),
+    state: vo.ItemStateVo.Open,
+    title: new vo.TextVo("PR"),
+    body: new vo.BodyVo(""),
+    mergeable: new vo.FlagVo(true),
+    mergeableState: new vo.TextVo("clean"),
+    headBranch: new vo.BranchName("feature/issue-7"),
+    baseBranch: DEV,
+    labels: [new vo.LabelName("AI"), new vo.LabelName("auto-release:eligible")],
   },
+  defaultBranch: null,
+  headCommitMessage: null,
+  review: null,
 });
 
 const build = (
@@ -48,8 +52,8 @@ const build = (
     permissionChecks: string[] = [];
   c.rebind<IClientRunContext>(DI_TYPES.ClientRunContext).toConstantValue({
     repository: () => REPO,
-    runUrl: () => "https://e.test/runs/1",
-    outputFilePath: () => undefined,
+    runUrl: () => new vo.TextVo("https://e.test/runs/1"),
+    outputFilePath: () => null,
     readEventPayload: () => ev,
     resolveDefaultBranch: async () => DEV,
   });
@@ -138,7 +142,7 @@ describe("auto-merge-gate3 trust boundary", () => {
     assert.ok(
       await reject({
         ...labeledEvent("auto-release:eligible"),
-        action: "opened",
+        action: new vo.TextVo("opened"),
       }),
     );
     assert.match(

@@ -15,11 +15,19 @@ import {
   type IGitHubHttpClient,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
+  BranchCreateResultVo,
   BranchName,
+  CountVo,
   IssueNumber,
+  IssueStateFilterVo,
+  ItemStateVo,
+  LabelColorVo,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
+  TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { GitHubActionsRunContext } from "../src/client/implement/GitHubActionsRunContext.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
@@ -62,12 +70,16 @@ describe("Client layer — GitHubLabelApi & interface purity", () => {
     const api = new GitHubLabelApi(http),
       repo = new RepositorySlug("org/repo");
 
-    await api.ensureLabel(repo, new LabelName("AI"), { color: "5319e7" });
-    await api.ensureLabel(repo, "status:ready", {
-      color: "0e8a16",
-      description: "Ready for implementation",
+    await api.ensureLabel(repo, new LabelName("AI"), {
+      color: new LabelColorVo("5319e7"),
     });
-    await api.ensureLabel(repo, "race", { color: "ededed" });
+    await api.ensureLabel(repo, "status:ready", {
+      color: new LabelColorVo("0e8a16"),
+      description: new TextVo("Ready for implementation"),
+    });
+    await api.ensureLabel(repo, "race", {
+      color: new LabelColorVo("ededed"),
+    });
 
     assert.deepEqual(calls, [
       { path: "/repos/org/repo/labels/AI", method: "GET", body: undefined },
@@ -127,7 +139,10 @@ describe("Client layer — GitHubLabelApi & interface purity", () => {
     await api.removeLabel(repo, new IssueNumber(15), "status:backlog");
     const listed = await api.listLabels(repo, new PullRequestNumber(42));
 
-    assert.deepEqual(listed, ["AI", "auto-release:eligible"]);
+    assert.deepEqual(
+      listed.map((l) => l.getValue()),
+      ["AI", "auto-release:eligible"],
+    );
     assert.deepEqual(calls, [
       {
         path: "/repos/org/repo/issues/15/labels",
@@ -182,15 +197,22 @@ describe("Client layer — GitHubIssueApi write operations", () => {
     await api.updateBody(repo, issueNum, "## Updated Spec");
     await api.close(repo, issueNum);
     const created = await api.create(repo, {
-      title: "feat: client issue api",
-      body: "spec body",
-      labels: [new LabelName("AI"), " status:backlog ", ""],
+      title: new TitleVo("feat: client issue api"),
+      body: new BodyVo("spec body"),
+      labels: [
+        new LabelName("AI"),
+        new LabelName(" status:backlog "),
+        new LabelName(""),
+      ],
     });
 
-    assert.equal(created.id, 9001);
-    assert.equal(created.nodeId, "I_kwDO_267");
+    assert.equal(created.id.getValue(), 9001);
+    assert.equal(created.nodeId.getValue(), "I_kwDO_267");
     assert.equal(created.issueNumber.getValue(), 267);
-    assert.equal(created.htmlUrl, "https://github.com/org/repo/issues/267");
+    assert.equal(
+      created.htmlUrl.getValue(),
+      "https://github.com/org/repo/issues/267",
+    );
     assert.deepEqual(calls, [
       {
         path: "/repos/org/repo/issues/25/comments",
@@ -253,10 +275,10 @@ describe("Client layer — GitHubIssueApi write operations", () => {
 
     await api.linkSubIssue(repo, {
       parentIssueNumber: new IssueNumber(100),
-      parentNodeId: "I_parent_100",
+      parentNodeId: new TextVo("I_parent_100"),
       childIssueNumber: new IssueNumber(102),
-      childNodeId: "I_child_102",
-      childDatabaseId: 5102,
+      childNodeId: new TextVo("I_child_102"),
+      childDatabaseId: new CountVo(5102),
     });
     assert.equal(restCalls.length, 0);
     assert.equal(gqlCalls.length, 1);
@@ -353,7 +375,12 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
       branch = new BranchName("feature/issue-269"),
       base = new BranchName("feature/base-issue-261");
 
-    assert.equal(await api.createBranchFromBase(repo, branch, base), "created");
+    assert.equal(
+      (await api.createBranchFromBase(repo, branch, base)).equals(
+        BranchCreateResultVo.Created,
+      ),
+      true,
+    );
     assert.deepEqual(calls.slice(0, 2), [
       {
         path: "/repos/org/repo/git/ref/heads/feature/base-issue-261",
@@ -368,7 +395,12 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
     ]);
 
     postMode = "exists";
-    assert.equal(await api.createBranchFromBase(repo, branch, base), "exists");
+    assert.equal(
+      (await api.createBranchFromBase(repo, branch, base)).equals(
+        BranchCreateResultVo.Exists,
+      ),
+      true,
+    );
 
     postMode = "other422";
     await assert.rejects(
@@ -414,8 +446,8 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
       input = {
         headBranch: head,
         baseBranch: base,
-        title: "feat: #270",
-        body: "Refs #270",
+        title: new TitleVo("feat: #270"),
+        body: new BodyVo("Refs #270"),
       };
 
     assert.equal(await api.findOpenByHead(repo, head, base), null);
@@ -426,20 +458,20 @@ describe("Client layer — GitHubPullRequestApi branch operations", () => {
     );
     const created = await api.create(repo, input);
     assert.equal(
-      created.kind === "created" &&
-        created.pullRequest.pullRequestNumber.getValue() === 270,
+      created.created.getValue() &&
+        created.pullRequest?.pullRequestNumber.getValue() === 270,
       true,
     );
     createMode = "conflict";
-    assert.equal((await api.create(repo, input)).kind, "conflict");
+    assert.equal((await api.create(repo, input)).created.getValue(), false);
     createMode = "other422";
     await assert.rejects(
       api.create(repo, input),
       (err: unknown) => err instanceof GitHubHttpError && err.status === 422,
     );
     const updated = await api.update(repo, new PullRequestNumber(270), {
-      title: "feat: updated",
-      body: "updated body",
+      title: new TitleVo("feat: updated"),
+      body: new BodyVo("updated body"),
     });
     assert.equal(updated.pullRequestNumber.getValue(), 270);
     assert.deepEqual(
@@ -609,11 +641,11 @@ describe("Client layer — GitHubProjectBoardApi board resolution & field update
 
     const orgBoard = await api.resolveBoard({
       repository,
-      owner: "acme-org",
-      projectNumber: 3,
+      owner: new TextVo("acme-org"),
+      projectNumber: new CountVo(3),
     });
-    assert.equal(orgBoard?.id, "PVT_org");
-    assert.equal(orgBoard?.fields[0]?.options[0]?.id, "O_RDY");
+    assert.equal(orgBoard?.id.getValue(), "PVT_org");
+    assert.equal(orgBoard?.fields[0]?.options[0]?.id.getValue(), "O_RDY");
     assert.equal(gql.length, 3);
     assert.match(gql[0].query, /repository\(/);
     assert.match(gql[1].query, /user\(/);
@@ -622,17 +654,25 @@ describe("Client layer — GitHubProjectBoardApi board resolution & field update
 
     hitAt = "user";
     assert.equal(
-      (await api.resolveBoard({ repository, projectNumber: 3 }))?.id,
+      (
+        await api.resolveBoard({
+          repository,
+          projectNumber: new CountVo(3),
+        })
+      )?.id.getValue(),
       "PVT_user",
     );
     hitAt = "repo";
-    assert.equal((await api.resolveBoard({ repository }))?.id, "PVT_repo");
+    assert.equal(
+      (await api.resolveBoard({ repository }))?.id.getValue(),
+      "PVT_repo",
+    );
 
     await api.updateSingleSelectField({
-      boardId: "PVT_org",
-      itemId: "PVTI_1",
-      fieldId: "F_ST",
-      optionId: "O_RDY",
+      boardId: new TextVo("PVT_org"),
+      itemId: new TextVo("PVTI_1"),
+      fieldId: new TextVo("F_ST"),
+      optionId: new TextVo("O_RDY"),
     });
     assert.match(gql.at(-1)?.query ?? "", /updateProjectV2ItemFieldValue/);
     assert.deepEqual(gql.at(-1)?.variables, {
@@ -707,11 +747,17 @@ describe("Client layer — GitHubProjectBoardApi board resolution & field update
       new RepositorySlug("acme/repo"),
       new IssueNumber(273),
     );
-    assert.equal(issue.nodeId, "I_273");
-    assert.deepEqual(issue.labels, ["AI", "status:ready"]);
+    assert.equal(issue.nodeId.getValue(), "I_273");
+    assert.deepEqual(
+      issue.labels.map((l) => l.getValue()),
+      ["AI", "status:ready"],
+    );
 
-    const itemId = await boardApi.findItemId("PVT_target", "I_273");
-    assert.equal(itemId, "PVTI_hit");
+    const itemId = await boardApi.findItemId(
+      new TextVo("PVT_target"),
+      new TextVo("I_273"),
+    );
+    assert.equal(itemId?.getValue(), "PVTI_hit");
     assert.deepEqual(
       gql.map((c) => c.variables),
       [
@@ -722,14 +768,18 @@ describe("Client layer — GitHubProjectBoardApi board resolution & field update
     );
     assert.match(gql[2].query, /unarchiveProjectV2Item/);
 
-    assert.deepEqual(await boardApi.addItem("PVT_target", "I_273"), {
-      kind: "added",
-      itemId: "PVTI_added",
-    });
+    const addedRes = await boardApi.addItem(
+      new TextVo("PVT_target"),
+      new TextVo("I_273"),
+    );
+    assert.equal(addedRes.added.getValue(), true);
+    assert.equal(addedRes.itemId?.getValue(), "PVTI_added");
     failAdd = true;
     assert.equal(
-      (await boardApi.addItem("PVT_target", "I_273")).kind,
-      "conflict",
+      (
+        await boardApi.addItem(new TextVo("PVT_target"), new TextVo("I_273"))
+      ).added.getValue(),
+      false,
     );
   });
 });
@@ -798,11 +848,11 @@ describe("Client layer — GitHubActionsRunContext", () => {
       const repo = ctx.repository();
       assert.equal(repo.getValue(), "acme/repo");
       assert.equal(
-        ctx.runUrl(repo),
+        ctx.runUrl(repo).getValue(),
         "https://ghe.example.com/acme/repo/actions/runs/98765",
       );
-      assert.equal(ctx.outputFilePath(), "/tmp/gh-out");
-      assert.equal(ctx.readEventPayload()?.action, "labeled");
+      assert.equal(ctx.outputFilePath()?.getValue(), "/tmp/gh-out");
+      assert.equal(ctx.readEventPayload()?.action?.getValue(), "labeled");
       assert.equal(
         (await ctx.resolveDefaultBranch(repo)).getValue(),
         "develop",
@@ -857,21 +907,30 @@ describe("Client layer — GitHubIssueApi read operations", () => {
       num = new IssueNumber(275);
 
     const got = await api.getIssue(repo, num);
-    assert.equal(got.state, "closed");
-    assert.equal(got.hasParent, true);
-    assert.equal(got.subIssueCount, 2);
-    assert.equal((await api.listEvents(repo, num))[0]?.event, "labeled");
-    assert.equal((await api.listComments(repo, num))[0]?.body, "note");
+    assert.equal(got.state?.equals(ItemStateVo.Closed), true);
+    assert.equal(got.hasParent?.getValue(), true);
+    assert.equal(got.subIssueCount?.getValue(), 2);
+    assert.equal(
+      (await api.listEvents(repo, num))[0]?.event.getValue(),
+      "labeled",
+    );
+    assert.equal(
+      (await api.listComments(repo, num))[0]?.body?.getValue(),
+      "note",
+    );
     const byLabels = await api.listByLabels(repo, {
-      state: "open",
-      labels: ["status:backlog", new LabelName("AI")],
-      limit: 100,
+      state: IssueStateFilterVo.Open,
+      labels: [new LabelName("status:backlog"), new LabelName("AI")],
+      limit: new CountVo(100),
     });
     assert.deepEqual(
       byLabels.map((i) => i.issueNumber.getValue()),
       [10],
     );
-    await api.listByLabels(repo, { state: "all", limit: 30 });
+    await api.listByLabels(repo, {
+      state: IssueStateFilterVo.All,
+      limit: new CountVo(30),
+    });
     assert.deepEqual(paths, [
       "/repos/org/repo/issues/275",
       "/repos/org/repo/issues/275/events?per_page=100",
@@ -943,9 +1002,15 @@ describe("Client layer — GitHubIssueApi read operations", () => {
     assert.deepEqual(gqlCalls[0].variables, { o: "acme", n: "repo", num: 276 });
     assert.deepEqual(gqlCalls[0].headers, { "GraphQL-Features": "sub_issues" });
     assert.equal(h.parent?.issueNumber.getValue(), 261);
-    assert.deepEqual(h.parent?.labels, ["status:project"]);
     assert.deepEqual(
-      h.parentSubIssues.map((s) => [s.issueNumber.getValue(), s.state]),
+      h.parent?.labels.map((l) => l.getValue()),
+      ["status:project"],
+    );
+    assert.deepEqual(
+      h.parentSubIssues.map((s) => [
+        s.issueNumber.getValue(),
+        s.state?.getValue(),
+      ]),
       [
         [275, "closed"],
         [276, "open"],
@@ -1014,12 +1079,18 @@ describe("Client layer — GitHubPullRequestApi read operations & loader purity"
       prNum = new PullRequestNumber(277);
 
     const pr = await api.get(repo, prNum);
-    assert.equal(pr.state, "open");
+    assert.equal(pr.state.equals(ItemStateVo.Open), true);
     assert.equal(pr.headBranch.getValue(), "feature/issue-277");
-    assert.equal(pr.mergeable, true);
-    assert.deepEqual(pr.labels, ["AI"]);
-    assert.equal((await api.listReviews(repo, prNum))[0]?.id, 11);
-    assert.equal((await api.listReviewComments(repo, prNum))[0]?.id, 22);
+    assert.equal(pr.mergeable?.getValue(), true);
+    assert.deepEqual(
+      pr.labels.map((l) => l.getValue()),
+      ["AI"],
+    );
+    assert.equal((await api.listReviews(repo, prNum))[0]?.id.getValue(), 11);
+    assert.equal(
+      (await api.listReviewComments(repo, prNum))[0]?.id.getValue(),
+      22,
+    );
     assert.deepEqual(paths, [
       "/repos/org/repo/pulls/277",
       "/repos/org/repo/pulls/277/reviews?per_page=100",

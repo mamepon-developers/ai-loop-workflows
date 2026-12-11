@@ -1,4 +1,5 @@
 import { inject, injectable } from "inversify";
+import type { ClientLabelDefinitionDto } from "../../../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../../../core/entities/utility/index.ts";
 import {
   type IssueNumber,
@@ -7,10 +8,7 @@ import {
   type RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
-import type {
-  ClientLabelDefinitionOptions,
-  IClientLabelApi,
-} from "../interfaces/IClientLabelApi.ts";
+import type { IClientLabelApi } from "../interfaces/IClientLabelApi.ts";
 
 const strOf = (l: LabelName | string): string =>
   l instanceof LabelName ? l.getValue() : String(l);
@@ -25,10 +23,12 @@ export class GitHubLabelApi implements IClientLabelApi {
   async ensureLabel(
     repository: RepositorySlug,
     label: LabelName | string,
-    options: ClientLabelDefinitionOptions,
+    options: ClientLabelDefinitionDto,
   ): Promise<void> {
     const repo = repository.getValue(),
-      name = strOf(label).trim();
+      name = strOf(label).trim(),
+      color = options.color.getValue(),
+      description = options.description?.getValue();
     try {
       await this.http.rest(`/repos/${repo}/labels/${encodeURIComponent(name)}`);
     } catch {
@@ -37,10 +37,8 @@ export class GitHubLabelApi implements IClientLabelApi {
           method: "POST",
           body: JSON.stringify({
             name,
-            color: options.color,
-            ...(options.description
-              ? { description: options.description }
-              : {}),
+            color,
+            ...(description ? { description } : {}),
           }),
         })
         .catch(() => {});
@@ -96,13 +94,14 @@ export class GitHubLabelApi implements IClientLabelApi {
   async listLabels(
     repository: RepositorySlug,
     itemNumber: IssueNumber | PullRequestNumber,
-  ): Promise<string[]> {
+  ): Promise<LabelName[]> {
     const res = await this.http.rest<{
       labels?: Array<{ name?: string } | string>;
     }>(`/repos/${repository.getValue()}/issues/${itemNumber.getValue()}`);
     return (res.labels ?? [])
       .map((l) => (typeof l === "string" ? l : (l.name ?? "")))
       .map((s) => s.trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((name) => new LabelName(name));
   }
 }

@@ -104,9 +104,9 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
   const issue: IssueContextDto = {
     repository: REPO,
     issueNumber: new vo.IssueNumber(313),
-    state: "open",
-    title: "Release i18n",
-    body: "",
+    state: vo.ItemStateVo.Open,
+    title: new vo.TextVo("Release i18n"),
+    body: new vo.BodyVo(""),
     labels: [lbl("AI"), lbl("status:inreview")],
     status: vo.KanbanStatus.InReview,
     impact: vo.RiskImpact.Low,
@@ -118,8 +118,8 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     linkedIssueNumber: issue.issueNumber,
     headBranch: new vo.BranchName("feature/issue-313"),
     baseBranch: dev,
-    title: "feat: release i18n",
-    body: "Refs #313",
+    title: new vo.TextVo("feat: release i18n"),
+    body: new vo.BodyVo("Refs #313"),
     labels: [lbl("AI"), lbl("auto-release:eligible")],
   };
 
@@ -136,7 +136,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     await h.revise.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev(1), rev(2), rev(3), rev(4)],
       inlineComments: [],
       config: enCfg,
@@ -151,7 +151,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const okRes = await hOk.revise.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev(1)],
       inlineComments: [],
       config: enCfg,
@@ -165,7 +165,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const errRes = await hErr.revise.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       reviews: [rev(1)],
       inlineComments: [],
       config: enCfg,
@@ -183,12 +183,15 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const enCfg = hDirectFail.cfg.normalizeConfig({ language: "English" });
     const noRebaseCfg = {
       ...enCfg,
-      guardrails: { ...enCfg.guardrails, autoRebaseOnConflict: false },
+      guardrails: {
+        ...enCfg.guardrails,
+        autoRebaseOnConflict: new vo.FlagVo(false),
+      },
     };
     await hDirectFail.promote.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: true,
       defaultBranch: dev,
       config: noRebaseCfg,
@@ -204,7 +207,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     await hProt.promote.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: false,
       defaultBranch: dev,
       hasAnthropicAuth: true,
@@ -216,7 +219,7 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const merged = await hRebased.promote.handle({
       pullRequest: pr,
       linkedIssue: issue,
-      prState: "open",
+      prState: vo.ItemStateVo.Open,
       mergeable: false,
       defaultBranch: dev,
       config: enCfg,

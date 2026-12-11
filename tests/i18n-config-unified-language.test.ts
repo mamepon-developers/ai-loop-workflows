@@ -26,28 +26,32 @@ describe("統合キー language の正規化", () => {
     ];
     for (const [input, locale, language] of cases) {
       const normalized = configLogic.normalizeConfig({ language: input });
-      assert.equal(normalized.locale, locale, `locale for ${input}`);
-      assert.equal(normalized.language, language, `language for ${input}`);
+      assert.equal(normalized.locale.getValue(), locale, `locale for ${input}`);
+      assert.equal(
+        normalized.language.getValue(),
+        language,
+        `language for ${input}`,
+      );
     }
   });
 
   it("別名（大文字小文字・地域付きコード・自然言語名）も正規ロケールへ解決する", () => {
     const zhHant = configLogic.normalizeConfig({ language: " zh_hant " });
-    assert.equal(zhHant.locale, "zh-TW");
-    assert.equal(zhHant.language, "Traditional Chinese");
+    assert.equal(zhHant.locale.getValue(), "zh-TW");
+    assert.equal(zhHant.language.getValue(), "Traditional Chinese");
     const ptBr = configLogic.normalizeConfig({ language: "pt-BR" });
-    assert.equal(ptBr.locale, "pt");
-    assert.equal(ptBr.language, "Portuguese");
+    assert.equal(ptBr.locale.getValue(), "pt");
+    assert.equal(ptBr.language.getValue(), "Portuguese");
     const nihongo = configLogic.normalizeConfig({ language: "日本語" });
-    assert.equal(nihongo.locale, "ja");
-    assert.equal(nihongo.language, "Japanese");
+    assert.equal(nihongo.locale.getValue(), "ja");
+    assert.equal(nihongo.language.getValue(), "Japanese");
   });
 
   it("language・locale を省略した場合は Japanese / ja を既定値とする", () => {
     for (const raw of [{}, { language: "" }, { language: "   " }]) {
       const normalized = configLogic.normalizeConfig(raw);
-      assert.equal(normalized.language, "Japanese");
-      assert.equal(normalized.locale, "ja");
+      assert.equal(normalized.language.getValue(), "Japanese");
+      assert.equal(normalized.locale.getValue(), "ja");
     }
   });
 
@@ -56,20 +60,20 @@ describe("統合キー language の正規化", () => {
       language: "Japanese",
       locale: "en",
     });
-    assert.equal(legacy.locale, "en");
-    assert.equal(legacy.language, "Japanese");
+    assert.equal(legacy.locale.getValue(), "en");
+    assert.equal(legacy.language.getValue(), "Japanese");
     const invalid = configLogic.normalizeConfig({
       language: "ko",
       locale: "xx-invalid",
     });
-    assert.equal(invalid.locale, "ko");
-    assert.equal(invalid.language, "Korean");
+    assert.equal(invalid.locale.getValue(), "ko");
+    assert.equal(invalid.language.getValue(), "Korean");
   });
 
   it("自由記述の言語名は原文のまま保持し、表示ロケールは en にする", () => {
     const italian = configLogic.normalizeConfig({ language: "  Italian  " });
-    assert.equal(italian.language, "Italian");
-    assert.equal(italian.locale, "en");
+    assert.equal(italian.language.getValue(), "Italian");
+    assert.equal(italian.locale.getValue(), "en");
     assert.equal(configLogic.normalizeOutputLanguage("Italian"), "Italian");
   });
 });

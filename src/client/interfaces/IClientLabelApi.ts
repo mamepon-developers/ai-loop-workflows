@@ -1,3 +1,4 @@
+import type { ClientLabelDefinitionDto } from "../../../core/entities/dto/index.ts";
 import type {
   IssueNumber,
   LabelName,
@@ -5,17 +6,13 @@ import type {
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
 
-export type ClientLabelDefinitionOptions = {
-  readonly color: string;
-  readonly description?: string;
-  readonly target?: "issue" | "pull_request";
-};
+export type ClientLabelDefinitionOptions = ClientLabelDefinitionDto;
 
 export interface IClientLabelApi {
   ensureLabel(
     repository: RepositorySlug,
     label: LabelName | string,
-    options: ClientLabelDefinitionOptions,
+    options: ClientLabelDefinitionDto,
   ): Promise<void>;
   addLabels(
     repository: RepositorySlug,
@@ -35,5 +32,5 @@ export interface IClientLabelApi {
   listLabels(
     repository: RepositorySlug,
     itemNumber: IssueNumber | PullRequestNumber,
-  ): Promise<string[]>;
+  ): Promise<LabelName[]>;
 }

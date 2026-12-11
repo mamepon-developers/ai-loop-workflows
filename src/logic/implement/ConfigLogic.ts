@@ -21,12 +21,7 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type {
   AiLoopConfigDto,
-  AnthropicEffortsConfigDto,
-  AnthropicMaxBudgetUsdConfigDto,
-  AnthropicModelsConfigDto,
-  BranchPatternsDto,
   GuardrailsConfigDto,
-  PullRequestTemplatesDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import {
@@ -36,7 +31,33 @@ import {
   resolveLocale,
   type SupportedLocale,
 } from "../../../core/entities/i18n/index.ts";
-import { DisplayLocale, LabelName } from "../../../core/entities/vo/index.ts";
+import {
+  AnthropicConfigVo,
+  AnthropicEffortsVo,
+  AnthropicMaxBudgetUsdVo,
+  AnthropicModelsVo,
+  AnthropicOidcVo,
+  BoardFieldsVo,
+  BranchPatternsVo,
+  CountVo,
+  DisplayLocale,
+  FlagVo,
+  Gate1ConfigVo,
+  Gate2ConfigVo,
+  Gate3ConfigVo,
+  type GuardrailsPlain,
+  guardrailsToPlain,
+  LabelName,
+  PositiveIntVo,
+  PullRequestTemplatesVo,
+  type RepoCommandsPlain,
+  RepoCommandsVo,
+  type RiskMatrixPlain,
+  RiskMatrixVo,
+  StatusOptionMapVo,
+  TextVo,
+  TitleVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type {
@@ -44,18 +65,19 @@ import type {
   PromptRepoConfigDto,
 } from "../interfaces/IConfigLogic.ts";
 
-export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = {
+export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = RiskMatrixVo.fromPlain({
   Low: { Low: true, Medium: true, High: false },
   Medium: { Low: true, Medium: false, High: false },
   High: { Low: false, Medium: false, High: false },
-};
+});
 
 /** Gate 3 専用の既定リスクマトリクス（Low×Low のみ許可）。 */
-export const DEFAULT_GATE3_RISK_MATRIX_DTO: RiskMatrixDto = {
-  Low: { Low: true, Medium: false, High: false },
-  Medium: { Low: false, Medium: false, High: false },
-  High: { Low: false, Medium: false, High: false },
-};
+export const DEFAULT_GATE3_RISK_MATRIX_DTO: RiskMatrixDto =
+  RiskMatrixVo.fromPlain({
+    Low: { Low: true, Medium: false, High: false },
+    Medium: { Low: false, Medium: false, High: false },
+    High: { Low: false, Medium: false, High: false },
+  });
 
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -149,15 +171,21 @@ export class ConfigLogic implements IConfigLogic {
 
   normalizeRiskMatrix(
     raw?: Readonly<Record<string, unknown>>,
-    defaults: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+    defaults: RiskMatrixDto | RiskMatrixPlain = DEFAULT_RISK_MATRIX_DTO,
   ): RiskMatrixDto {
     const s = rec(raw),
+      base: RiskMatrixPlain =
+        defaults instanceof RiskMatrixVo ? defaults.toPlain() : defaults,
       row = (k: "Low" | "Medium" | "High") => ({
-        Low: bool(rec(s[k]).Low, defaults[k].Low),
-        Medium: bool(rec(s[k]).Medium, defaults[k].Medium),
-        High: bool(rec(s[k]).High, defaults[k].High),
+        Low: bool(rec(s[k]).Low, base[k].Low),
+        Medium: bool(rec(s[k]).Medium, base[k].Medium),
+        High: bool(rec(s[k]).High, base[k].High),
       });
-    return { Low: row("Low"), Medium: row("Medium"), High: row("High") };
+    return RiskMatrixVo.fromPlain({
+      Low: row("Low"),
+      Medium: row("Medium"),
+      High: row("High"),
+    });
   }
 
   normalizeMaxReviewIterations(raw: unknown): number {
@@ -189,48 +217,47 @@ export class ConfigLogic implements IConfigLogic {
         s.maxChangedLines,
         DEFAULT_MAX_CHANGED_LINES,
       );
+    const toLimitVo = (n: number | null): PositiveIntVo | null =>
+        n === null ? null : new PositiveIntVo(n),
+      g3Files = gate3Limit(g3.maxChangedFiles, DEFAULT_MAX_CHANGED_FILES),
+      g3Lines = gate3Limit(g3.maxChangedLines, DEFAULT_MAX_CHANGED_LINES);
     return {
-      gate1: {
-        enabled: bool(g1.enabled, true),
+      gate1: new Gate1ConfigVo({
+        enabled: new FlagVo(bool(g1.enabled, true)),
         riskMatrix: this.normalizeRiskMatrix(rec(g1.riskMatrix)),
-        requireRiskLabels: bool(g1.requireRiskLabels, true),
-        maxChangedFiles: files.gate1,
-        maxChangedLines: lines.gate1,
-      },
-      gate2: {
-        enabled: bool(g2.enabled, true),
+        requireRiskLabels: new FlagVo(bool(g1.requireRiskLabels, true)),
+        maxChangedFiles: toLimitVo(files.gate1),
+        maxChangedLines: toLimitVo(lines.gate1),
+      }),
+      gate2: new Gate2ConfigVo({
+        enabled: new FlagVo(bool(g2.enabled, true)),
         riskMatrix: this.normalizeRiskMatrix(rec(g2.riskMatrix)),
-        checkRiskMatrix: bool(g2.checkRiskMatrix, true),
-        checkSpecAlignment: bool(g2.checkSpecAlignment, true),
-        maxChangedFiles: files.gate2,
-        maxChangedLines: lines.gate2,
-      },
-      gate3: {
-        enabled: bool(g3.enabled, false),
+        checkRiskMatrix: new FlagVo(bool(g2.checkRiskMatrix, true)),
+        checkSpecAlignment: new FlagVo(bool(g2.checkSpecAlignment, true)),
+        maxChangedFiles: toLimitVo(files.gate2),
+        maxChangedLines: toLimitVo(lines.gate2),
+      }),
+      gate3: new Gate3ConfigVo({
+        enabled: new FlagVo(bool(g3.enabled, false)),
         riskMatrix: this.normalizeRiskMatrix(
           rec(g3.riskMatrix),
           DEFAULT_GATE3_RISK_MATRIX_DTO,
         ),
-        maxChangedFiles: gate3Limit(
-          g3.maxChangedFiles,
-          DEFAULT_MAX_CHANGED_FILES,
-        ),
-        maxChangedLines: gate3Limit(
-          g3.maxChangedLines,
-          DEFAULT_MAX_CHANGED_LINES,
-        ),
-      },
-      maxChangedFiles: files.gate2,
-      maxChangedLines: lines.gate2,
-      maxReviewIterations: this.normalizeMaxReviewIterations(
-        s.maxReviewIterations,
+        maxChangedFiles: toLimitVo(g3Files),
+        maxChangedLines: toLimitVo(g3Lines),
+      }),
+      maxChangedFiles: toLimitVo(files.gate2),
+      maxChangedLines: toLimitVo(lines.gate2),
+      maxReviewIterations: new PositiveIntVo(
+        this.normalizeMaxReviewIterations(s.maxReviewIterations),
       ),
-      autoRebaseOnConflict: bool(
-        s.autoRebaseOnConflict,
-        DEFAULT_AUTO_REBASE_ON_CONFLICT,
+      autoRebaseOnConflict: new FlagVo(
+        bool(s.autoRebaseOnConflict, DEFAULT_AUTO_REBASE_ON_CONFLICT),
       ),
-      protectedGlobs: strArr(s.protectedGlobs, [...DEFAULT_PROTECTED_GLOBS]),
-      forbidTestDeletion: bool(s.forbidTestDeletion, true),
+      protectedGlobs: strArr(s.protectedGlobs, [
+        ...DEFAULT_PROTECTED_GLOBS,
+      ]).map((g) => new TextVo(g)),
+      forbidTestDeletion: new FlagVo(bool(s.forbidTestDeletion, true)),
     };
   }
 
@@ -250,9 +277,7 @@ export class ConfigLogic implements IConfigLogic {
     return DisplayLocale.from(resolveLocale(undefined, normalizedLanguage));
   }
 
-  normalizeBranches(
-    raw?: Readonly<Record<string, unknown>>,
-  ): BranchPatternsDto {
+  normalizeBranches(raw?: Readonly<Record<string, unknown>>): BranchPatternsVo {
     const s = rec(raw),
       projectBase = this.branchLogic.normalizePattern(
         s.projectBase,
@@ -262,11 +287,11 @@ export class ConfigLogic implements IConfigLogic {
         s.issue,
         DEFAULT_ISSUE_BRANCH_PATTERN,
       );
-    return {
+    return BranchPatternsVo.fromPlain({
       projectBase,
       issue,
       childIssue: this.branchLogic.normalizePattern(s.childIssue, issue),
-    };
+    });
   }
 
   normalizeTemplatePath(raw: unknown): string {
@@ -282,7 +307,7 @@ export class ConfigLogic implements IConfigLogic {
   normalizePullRequest(
     raw?: Readonly<Record<string, unknown>>,
     locale: SupportedLocale = DEFAULT_LOCALE,
-  ): PullRequestTemplatesDto {
+  ): PullRequestTemplatesVo {
     const s = rec(raw),
       tpl = (v: unknown, def: string) => ({
         titleTemplate: trimmed(rec(v).titleTemplate, def),
@@ -292,44 +317,44 @@ export class ConfigLogic implements IConfigLogic {
         locale !== "ja"
           ? DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE_EN
           : DEFAULT_PROJECT_INTEGRATION_PR_TITLE_TEMPLATE;
-    return {
+    return PullRequestTemplatesVo.fromPlain({
       issue: tpl(s.issue, DEFAULT_ISSUE_PR_TITLE_TEMPLATE),
       projectIntegration: tpl(s.projectIntegration, defaultProjectTitle),
-    };
+    });
   }
 
   private normalizeAnthropicModels(
     raw?: Readonly<Record<string, unknown>>,
-  ): AnthropicModelsConfigDto {
+  ): AnthropicModelsVo {
     const s = rec(raw);
     const out = {} as Record<ClaudeRoleKey, string>;
     for (const role of CLAUDE_ROLE_KEYS) {
       out[role] = trimmed(s[role], CLAUDE_DEFAULT_MODELS[role]);
     }
-    return out;
+    return AnthropicModelsVo.fromPlain(out);
   }
 
   private normalizeAnthropicEfforts(
     raw?: Readonly<Record<string, unknown>>,
-  ): AnthropicEffortsConfigDto {
+  ): AnthropicEffortsVo {
     const s = rec(raw);
     const out = {} as Record<ClaudeRoleKey, string>;
     for (const role of CLAUDE_ROLE_KEYS) {
       out[role] = typeof s[role] === "string" ? s[role].trim() : "";
     }
-    return out;
+    return AnthropicEffortsVo.fromPlain(out);
   }
 
   /** 数値（全ロール共通）またはロール別オブジェクトを正規化する。不正値・0以下は null。 */
   private normalizeAnthropicMaxBudgetUsd(
     raw: unknown,
-  ): AnthropicMaxBudgetUsdConfigDto {
+  ): AnthropicMaxBudgetUsdVo {
     const out = {} as Record<ClaudeRoleKey, number | null>;
     const perRole = typeof raw === "object" && raw !== null ? rec(raw) : null;
     for (const role of CLAUDE_ROLE_KEYS) {
       out[role] = positiveNumberOrNull(perRole ? perRole[role] : raw);
     }
-    return out;
+    return AnthropicMaxBudgetUsdVo.fromPlain(out);
   }
 
   normalizeIssueKeyPrefix(raw: unknown): string {
@@ -352,33 +377,37 @@ export class ConfigLogic implements IConfigLogic {
       st = rec(b.statuses),
       c = rec(s.commands),
       l = rec(s.loop),
-      mb = l.maxOpenAiBacklogIssues;
+      mb = l.maxOpenAiBacklogIssues,
+      projectNumber = positiveIntOrNull(b.projectNumber);
     return {
       aiLabel: new LabelName(trimmed(s.aiLabel, DEFAULT_AI_LABEL)),
-      language,
-      issueKeyPrefix: this.normalizeIssueKeyPrefix(s.issueKeyPrefix),
-      locale,
-      anthropic: {
-        oidc: {
+      language: new TitleVo(language),
+      issueKeyPrefix: new TextVo(
+        this.normalizeIssueKeyPrefix(s.issueKeyPrefix),
+      ),
+      locale: DisplayLocale.from(locale),
+      anthropic: new AnthropicConfigVo({
+        oidc: AnthropicOidcVo.fromPlain({
           federationRuleId: str(oidc.federationRuleId, ""),
           organizationId: str(oidc.organizationId, ""),
           serviceAccountId: str(oidc.serviceAccountId, ""),
           workspaceId: str(oidc.workspaceId, ""),
           audience: trimmed(oidc.audience, "https://api.anthropic.com"),
-        },
+        }),
         models: this.normalizeAnthropicModels(rec(anth.models)),
         efforts: this.normalizeAnthropicEfforts(rec(anth.efforts)),
         maxBudgetUsd: this.normalizeAnthropicMaxBudgetUsd(anth.maxBudgetUsd),
-      },
+      }),
       board: {
-        owner: str(b.owner, ""),
-        projectNumber: positiveIntOrNull(b.projectNumber),
-        fields: {
+        owner: new TextVo(str(b.owner, "")),
+        projectNumber:
+          projectNumber !== null ? new CountVo(projectNumber) : null,
+        fields: BoardFieldsVo.fromPlain({
           status: trimmed(f.status, "Status"),
           impact: trimmed(f.impact, "Impact"),
           severity: trimmed(f.severity, "Severity"),
-        },
-        statuses: {
+        }),
+        statuses: StatusOptionMapVo.fromPlain({
           project: trimmed(st.project, "Project"),
           backlog: trimmed(st.backlog, "Backlog"),
           ready: trimmed(st.ready, "Ready"),
@@ -387,32 +416,48 @@ export class ConfigLogic implements IConfigLogic {
           release: trimmed(st.release, "Release"),
           done: trimmed(st.done, "Done"),
           wait: trimmed(st.wait, "Wait"),
-        },
+        }),
       },
-      nodeVersion: trimmed(s.nodeVersion, DEFAULT_NODE_VERSION),
-      packageManager: trimmed(s.packageManager, DEFAULT_PACKAGE_MANAGER),
-      commands: {
+      nodeVersion: new TitleVo(trimmed(s.nodeVersion, DEFAULT_NODE_VERSION)),
+      packageManager: new TextVo(
+        trimmed(s.packageManager, DEFAULT_PACKAGE_MANAGER),
+      ),
+      commands: RepoCommandsVo.fromPlain({
         install: str(c.install, "pnpm install --frozen-lockfile"),
         lint: str(c.lint, "pnpm lint"),
         typecheck: str(c.typecheck, "pnpm typecheck"),
         build: str(c.build, "pnpm build"),
         test: str(c.test, "pnpm test"),
         smokeTest: str(c.smokeTest, ""),
-      },
+      }),
       guardrails: this.normalizeGuardrails(rec(s.guardrails)),
-      reviewers: strArr(s.reviewers, []),
+      reviewers: strArr(s.reviewers, []).map((r) => new TextVo(r)),
       loop: {
-        enabled: bool(l.enabled, true),
-        maxOpenAiBacklogIssues:
+        enabled: new FlagVo(bool(l.enabled, true)),
+        maxOpenAiBacklogIssues: new CountVo(
           typeof mb === "number" && Number.isInteger(mb) && mb >= 0
             ? mb
             : DEFAULT_MAX_OPEN_AI_BACKLOG_ISSUES,
-        discoverOnPush: bool(l.discoverOnPush, true),
-        focusAreas: strArr(l.focusAreas, []),
+        ),
+        discoverOnPush: new FlagVo(bool(l.discoverOnPush, true)),
+        focusAreas: strArr(l.focusAreas, []).map((area) => new TextVo(area)),
       },
       branches: this.normalizeBranches(rec(s.branches)),
       pullRequest: this.normalizePullRequest(rec(s.pullRequest), locale),
     };
+  }
+
+  private resolvePlainCommands(config: AiLoopConfigDto): RepoCommandsPlain {
+    return config.commands instanceof RepoCommandsVo
+      ? config.commands.toPlain()
+      : (config.commands as unknown as RepoCommandsPlain);
+  }
+
+  private resolvePlainGuardrails(config: AiLoopConfigDto): GuardrailsPlain {
+    const g = config.guardrails;
+    return g?.gate1 instanceof Gate1ConfigVo
+      ? guardrailsToPlain(g)
+      : (g as unknown as GuardrailsPlain);
   }
 
   buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigDto {
@@ -420,13 +465,19 @@ export class ConfigLogic implements IConfigLogic {
       typeof config.aiLabel === "string"
         ? config.aiLabel
         : config.aiLabel.getValue();
+    const language =
+      typeof config.language === "string"
+        ? config.language
+        : config.language.getValue();
     return {
       aiLabel,
-      language: config.language,
-      commands: config.commands,
-      guardrails: config.guardrails,
+      language,
+      commands: this.resolvePlainCommands(config),
+      guardrails: this.resolvePlainGuardrails(config),
       loop: {
-        focusAreas: config.loop?.focusAreas ?? [],
+        focusAreas: (config.loop?.focusAreas ?? []).map((area) =>
+          typeof area === "string" ? area : area.getValue(),
+        ),
       },
     };
   }
@@ -436,11 +487,15 @@ export class ConfigLogic implements IConfigLogic {
       typeof config.aiLabel === "string"
         ? config.aiLabel
         : config.aiLabel.getValue();
+    const language =
+      typeof config.language === "string"
+        ? config.language
+        : config.language.getValue();
     return JSON.stringify({
       aiLabel,
-      language: config.language,
-      commands: config.commands,
-      guardrails: config.guardrails,
+      language,
+      commands: this.resolvePlainCommands(config),
+      guardrails: this.resolvePlainGuardrails(config),
     });
   }
 }

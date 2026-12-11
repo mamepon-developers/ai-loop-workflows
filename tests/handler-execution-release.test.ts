@@ -13,14 +13,17 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -213,9 +216,9 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
     const parent: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(152),
-      state: "open",
-      title: "Project",
-      body: "Overview",
+      state: ItemStateVo.Open,
+      title: new TextVo("Project"),
+      body: new BodyVo("Overview"),
       labels: [new LabelName("status:project")],
       status: KanbanStatus.Project,
       impact: null,
@@ -224,9 +227,9 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
     const child: IssueContextDto = {
       repository: repo,
       issueNumber: new IssueNumber(163),
-      state: "open",
-      title: "Part 3",
-      body: "- [ ] tests pass",
+      state: ItemStateVo.Open,
+      title: new TextVo("Part 3"),
+      body: new BodyVo("- [ ] tests pass"),
       labels: [
         new LabelName("AI"),
         new LabelName("impact:medium"),
@@ -271,8 +274,8 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       linkedIssueNumber: new IssueNumber(163),
       headBranch: new BranchName("feature/issue-163"),
       baseBranch: new BranchName("feature/base-issue-152"),
-      title: "feat",
-      body: "Closes #163",
+      title: new TextVo("feat"),
+      body: new BodyVo("Closes #163"),
       labels: [new LabelName("AI"), new LabelName("auto-release:eligible")],
     };
     nextJson = {
@@ -284,7 +287,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       .get<IRevisePrHandler>(DI_TYPES.RevisePrHandler)
       .handle({
         pullRequest: prCtx,
-        prState: "open",
+        prState: ItemStateVo.Open,
         linkedIssue: child,
         config,
         reviews: [
@@ -311,7 +314,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       .get<IPromoteReleaseHandler>(DI_TYPES.PromoteReleaseHandler)
       .handle({
         pullRequest: prCtx,
-        prState: "open",
+        prState: ItemStateVo.Open,
         linkedIssue: child,
         config,
         defaultBranch: new BranchName("develop"),
