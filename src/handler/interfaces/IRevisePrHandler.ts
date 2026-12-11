@@ -37,6 +37,7 @@ export type RevisePrContextDto = {
   readonly artifactDir?: string;
   readonly revisionSummary?: RevisePrRevisionSummaryDto | null;
   readonly thinkResult?: ThinkResultDto | null;
+  readonly qualityGateErrorMessage?: string | null;
 };
 export type RevisePrResultDto = {
   readonly outcome: "skipped" | "escalated_wait" | "revised";

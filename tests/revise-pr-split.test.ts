@@ -1,7 +1,14 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
+import {
+  type PatchArtifactDto,
+  parseThinkResult,
+} from "../core/entities/dto/index.ts";
+import { resolveRevisePrArtifactPaths } from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
@@ -9,6 +16,7 @@ import {
   DisplayLocale,
   IssueNumber,
   ItemStateVo,
+  KanbanStatus,
   PositiveIntVo,
   PullRequestNumber,
   RepositorySlug,
@@ -33,8 +41,17 @@ const prepared: RevisePrPrepareDto = {
   contextJson: "{}",
 };
 
-function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
+function build(
+  opts: {
+    pushFails?: boolean;
+    protectedHit?: boolean | string;
+    gateError?: Error;
+    hasChanges?: boolean;
+  } = {},
+) {
   const calls: string[] = [];
+  const prComments: string[] = [];
+  const statuses: string[] = [];
   const pub = {
     applyVerified: () => {
       calls.push("applyVerified");
@@ -48,7 +65,14 @@ function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
   const git = {
     checkoutBranch: () => calls.push("checkout"),
     headSha: () => CommitSha.of(A),
-    hasUncommittedChanges: () => true,
+    hasUncommittedChanges: () => opts.hasChanges ?? true,
+    changedFiles: () => [
+      typeof opts.protectedHit === "string"
+        ? opts.protectedHit
+        : opts.protectedHit
+          ? ".github/x"
+          : "src/a.ts",
+    ],
     exportPatch: () => {
       calls.push("exportPatch");
       return patch;
@@ -56,10 +80,23 @@ function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
   };
   const shell = {
     setupPackageManager: () => {},
-    runQualityGates: () => calls.push("gates"),
+    run: (cmd: string) => {
+      if (cmd.includes("git commit")) calls.push("commit");
+    },
+    runQualityGates: () => {
+      calls.push("gates");
+      if (opts.gateError) throw opts.gateError;
+    },
   };
   const prMerge = {
-    findProtectedPathChanges: () => (opts.protectedHit ? [".github/x"] : []),
+    findProtectedPathChanges: () =>
+      opts.protectedHit
+        ? [
+            typeof opts.protectedHit === "string"
+              ? opts.protectedHit
+              : ".github/x",
+          ]
+        : [],
     selectRevisionReplyTargetComments: () => [],
     buildRevisionSummaryComment: () => "s",
     sanitizeRevisionReplies: () => [],
@@ -72,7 +109,9 @@ function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
   };
   const waits: string[] = [];
   const kanban = {
-    syncIssueLabels: async () => {},
+    syncIssueLabels: async (req: { status?: KanbanStatus }) => {
+      statuses.push(req.status?.getValue() ?? "-");
+    },
   };
   const issue = {
     postWaitComment: async (_r: unknown, _n: unknown, reason: string) => {
@@ -83,7 +122,12 @@ function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
   const prPresenter = {
     setAutoReleaseGateLabel: async () => {},
     clearAutoReleaseGateLabels: async () => {},
-    postComment: async () => {},
+    postComment: async (_r: unknown, _p: unknown, body: string) => {
+      prComments.push(body);
+    },
+    pushBranch: () => {
+      calls.push("pushBranch");
+    },
     replyToReviewComment: async () => {},
     requestReviewers: async () => {},
   };
@@ -91,7 +135,10 @@ function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
     runAgent: async () => {
       calls.push("runAgent");
     },
-    runJson: async () => ({}),
+    runJson: async () => {
+      calls.push("runJson");
+      return {};
+    },
   };
   const h = new RevisePrHandler(
     { buildPromptRepoConfigJson: () => "{}" } as never,
@@ -113,10 +160,10 @@ function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {
     } as never,
     pub as never,
   );
-  return { h, calls, waits };
+  return { h, calls, waits, prComments, statuses };
 }
 
-const ctx = (linked: boolean) =>
+const ctx = (linked: boolean, extra: Record<string, unknown> = {}) =>
   ({
     pullRequest: {
       repository: new RepositorySlug("o/r"),
@@ -141,7 +188,10 @@ const ctx = (linked: boolean) =>
       locale: DisplayLocale.Ja,
       packageManager: new TextVo("pnpm"),
       guardrails: {
-        protectedGlobs: [new TextVo(".github/**")],
+        protectedGlobs: [
+          new TextVo(".github/**"),
+          new TextVo("core/entities/utility/ShellExecutor.ts"),
+        ],
         maxReviewIterations: new PositiveIntVo(3),
       },
       commands: {
@@ -156,6 +206,7 @@ const ctx = (linked: boolean) =>
     },
     reviews: [],
     inlineComments: [],
+    ...extra,
   }) as never;
 
 describe("RevisePrHandler prepare / think / apply", () => {
@@ -181,9 +232,84 @@ describe("RevisePrHandler prepare / think / apply", () => {
     assert.equal(waits.length, 1);
   });
   it("apply は保護パス変更を commit 前に拒否する", async () => {
-    const { h, calls } = build({ protectedHit: true });
-    const res = await h.apply(ctx(false), prepared, patch);
+    const { h, calls, waits, prComments } = build({
+      protectedHit: "core/entities/utility/ShellExecutor.ts",
+    });
+    const res = await h.apply(ctx(true), prepared, patch);
     assert.equal(res.success, false);
     assert.ok(!calls.includes("applyVerified"));
+    assert.match(
+      res.message ?? "",
+      /Refusing to push changes to protected paths: core\/entities\/utility\/ShellExecutor\.ts/,
+    );
+    assert.match(
+      waits[0] ?? "",
+      /Refusing to push changes to protected paths: core\/entities\/utility\/ShellExecutor\.ts/,
+    );
+    assert.match(
+      prComments[0] ?? "",
+      /Refusing to push changes to protected paths: core\/entities\/utility\/ShellExecutor\.ts/,
+    );
+  });
+
+  it("handle は品質ゲート失敗時も非保護変更を push し、PR コメントと Wait コメントに失敗末尾を残す", async () => {
+    const gateError = new Error(
+      `Command failed (exit 1): pnpm test\n--- output (tail) ---\nHEAD_${"x".repeat(3200)}_AssertionError: boom`,
+    );
+    const { h, calls, waits, prComments, statuses } = build({ gateError });
+    const res = await h.handle(ctx(true));
+    assert.equal(res.success, false);
+    assert.ok(calls.includes("commit"));
+    assert.ok(calls.includes("pushBranch"));
+    assert.equal(statuses.includes(KanbanStatus.InReview.getValue()), false);
+    assert.equal(statuses.at(-1), KanbanStatus.Wait.getValue());
+    assert.equal(prComments.length, 1);
+    assert.ok(prComments[0]?.includes("AssertionError: boom"));
+    assert.equal(prComments[0]?.includes("HEAD_"), false);
+    assert.ok(waits[0]?.includes("AssertionError: boom"));
+    assert.equal(waits[0]?.includes("HEAD_"), false);
+  });
+
+  it("3-job think -> apply でも品質ゲート失敗出力を引き継ぎ、push して PR コメントと Wait コメントに残す", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "revise-gate-fail-"));
+    try {
+      const gateError = new Error(
+        "Command failed (exit 1): pnpm lint:check\n--- output (tail) ---\nbiome error: unexpected var",
+      );
+      const { h, calls, waits, prComments, statuses } = build({ gateError });
+      const thinkRes = await h.think(ctx(true, { artifactDir: dir }), prepared);
+      assert.equal(thinkRes.success, true);
+      assert.equal(calls.includes("runJson"), false);
+
+      const paths = resolveRevisePrArtifactPaths(dir);
+      const rawPatch = JSON.parse(readFileSync(paths.patchPath, "utf8")) as {
+        qualityGateErrorMessage?: string | null;
+      };
+      const parsedThink = parseThinkResult(
+        JSON.parse(readFileSync(paths.thinkResultPath, "utf8")),
+      );
+      assert.ok(parsedThink.success && parsedThink.data);
+      assert.match(
+        rawPatch.qualityGateErrorMessage ?? "",
+        /biome error: unexpected var/,
+      );
+
+      const applyRes = await h.apply(
+        ctx(true, {
+          artifactDir: dir,
+          thinkResult: parsedThink.data,
+          qualityGateErrorMessage: rawPatch.qualityGateErrorMessage ?? null,
+        }),
+        prepared,
+        patch,
+      );
+      assert.equal(applyRes.success, false);
+      assert.ok(calls.includes(`push:${A}`));
+      assert.equal(statuses.at(-1), KanbanStatus.Wait.getValue());
+      assert.ok(prComments[0]?.includes("biome error: unexpected var"));
+      assert.ok(waits[0]?.includes("biome error: unexpected var"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
