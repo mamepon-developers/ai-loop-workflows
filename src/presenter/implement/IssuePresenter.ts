@@ -21,7 +21,13 @@ import type {
   IssueNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
-import { LabelName } from "../../../core/entities/vo/index.ts";
+import {
+  BodyVo,
+  CountVo,
+  LabelName,
+  TextVo,
+  TitleVo,
+} from "../../../core/entities/vo/index.ts";
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -73,23 +79,23 @@ export class IssuePresenter implements IIssuePresenter {
       msg = getMessages(resolvedLocale),
       violations =
         guardrail.violations.length > 0
-          ? `\n${msg.detectedHardViolationsHeader}\n${guardrail.violations.map((v) => `- ${v}`).join("\n")}\n`
+          ? `\n${msg.detectedHardViolationsHeader}\n${guardrail.violations.map((v) => `- ${v.getValue()}`).join("\n")}\n`
           : "";
     return this.tpl.renderLocalizedMarkdownTemplate(
       "github/issue/review-gate-comment.md",
       resolvedLocale,
       {
-        VERDICT_HEADER: verdict.verdictHeader,
+        VERDICT_HEADER: verdict.verdictHeader.getValue(),
         PR_NUMBER: pullRequestNumber.getValue(),
-        CHANGED_FILES_COUNT: guardrail.changedFilesCount,
-        TOTAL_LINES_CHANGED: guardrail.totalLinesChanged,
-        HARD_GUARDRAIL_PASSED: String(verdict.hardPassed),
+        CHANGED_FILES_COUNT: guardrail.changedFilesCount.getValue(),
+        TOTAL_LINES_CHANGED: guardrail.totalLinesChanged.getValue(),
+        HARD_GUARDRAIL_PASSED: String(verdict.hardPassed.getValue()),
         AI_IMPACT: verdict.impact.getValue(),
         AI_SEVERITY: verdict.severity.getValue(),
-        SPEC_ALIGNED: String(verdict.specAligned),
+        SPEC_ALIGNED: String(verdict.specAligned.getValue()),
         AI_REASON: aiReason,
         VIOLATIONS_SECTION: violations,
-        NEXT_STEP_GUIDE: verdict.nextStepGuide,
+        NEXT_STEP_GUIDE: verdict.nextStepGuide.getValue(),
       },
     );
   }
@@ -141,7 +147,7 @@ export class IssuePresenter implements IIssuePresenter {
     prUrl: string,
   ): Promise<void> {
     const parent = await this.issueApi.getIssue(repository, parentIssueNumber),
-      current = String(parent.body ?? ""),
+      current = parent.body?.getValue() ?? "",
       next = this.upsertChildPullRequestLink(
         current,
         childIssueNumber.getValue(),
@@ -315,7 +321,17 @@ export class IssuePresenter implements IIssuePresenter {
     const names = labels.map((l) => strOf(l).trim()).filter(Boolean);
     for (const l of names)
       await this.kanbanPresenter.ensureLabel(repository, l);
-    return this.issueApi.create(repository, { title, body, labels: names });
+    const created = await this.issueApi.create(repository, {
+      title: new TitleVo(title),
+      body: new BodyVo(body),
+      labels: names.map((n) => new LabelName(n)),
+    });
+    return {
+      id: created.id.getValue(),
+      nodeId: created.nodeId.getValue(),
+      issueNumber: created.issueNumber,
+      htmlUrl: created.htmlUrl.getValue(),
+    };
   }
   async addLabels(
     repository: RepositorySlug,
@@ -332,6 +348,18 @@ export class IssuePresenter implements IIssuePresenter {
     repository: RepositorySlug,
     input: Parameters<IIssuePresenter["linkSubIssue"]>[1],
   ): Promise<void> {
-    await this.issueApi.linkSubIssue(repository, input);
+    await this.issueApi.linkSubIssue(repository, {
+      parentIssueNumber: input.parentIssueNumber,
+      ...(input.parentNodeId !== undefined
+        ? { parentNodeId: new TextVo(input.parentNodeId) }
+        : {}),
+      childIssueNumber: input.childIssueNumber,
+      ...(input.childNodeId !== undefined
+        ? { childNodeId: new TextVo(input.childNodeId) }
+        : {}),
+      ...(input.childDatabaseId !== undefined
+        ? { childDatabaseId: new CountVo(input.childDatabaseId) }
+        : {}),
+    });
   }
 }

@@ -11,9 +11,16 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type {
   BranchName,
+  BranchPatternVo,
   IssueNumber,
+  RiskMatrixPlain,
 } from "../../../core/entities/vo/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  BodyVo,
+  FlagVo,
+  KanbanStatus,
+  TitleVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
@@ -93,18 +100,19 @@ export class ProjectLogic implements IProjectLogic {
   }
   normalizeDecomposedChildTask(
     task: RawChildTaskInputDto,
-    riskMatrix: RiskMatrixDto = DEFAULT_RISK_MATRIX_DTO,
+    riskMatrix: RiskMatrixDto | RiskMatrixPlain = DEFAULT_RISK_MATRIX_DTO,
   ): ProjectChildTaskDto & { readonly initialStatus: KanbanStatus } {
     const impact = this.riskLogic.normalizeImpact(task.impact, "Low"),
       severity = this.riskLogic.normalizeSeverity(task.severity, "Low");
     return {
-      title: String(task.title ?? "").trim(),
-      aiEligible:
+      title: new TitleVo(String(task.title ?? "").trim()),
+      aiEligible: new FlagVo(
         task.ai_eligible !== false &&
-        this.riskLogic.isAllowedInMatrix(impact, severity, riskMatrix),
+          this.riskLogic.isAllowedInMatrix(impact, severity, riskMatrix),
+      ),
       impact,
       severity,
-      specMarkdown: String(task.spec_markdown ?? ""),
+      specMarkdown: new BodyVo(String(task.spec_markdown ?? "")),
       initialStatus: KanbanStatus.Backlog,
     };
   }
@@ -144,11 +152,13 @@ export class ProjectLogic implements IProjectLogic {
   }
   buildProjectBaseBranch(
     parentIssueNumber: IssueNumber,
-    pattern = DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
+    pattern: BranchPatternVo | string = DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
   ): BranchName {
+    const raw =
+      typeof pattern === "string" ? pattern : (pattern?.getValue() ?? "");
     return this.branchLogic.expandPattern(
       this.branchLogic.normalizePattern(
-        pattern,
+        raw,
         DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
       ),
       parentIssueNumber,
@@ -159,13 +169,21 @@ export class ProjectLogic implements IProjectLogic {
     hasParentProject,
     branches,
   }: Parameters<IProjectLogic["buildIssueWorkingBranch"]>[0]): BranchName {
-    const issuePat = this.branchLogic.normalizePattern(
-      branches?.issue,
-      DEFAULT_ISSUE_BRANCH_PATTERN,
-    );
+    const rawIssue =
+        typeof branches?.issue === "string"
+          ? branches.issue
+          : branches?.issue?.getValue(),
+      rawChild =
+        typeof branches?.childIssue === "string"
+          ? branches.childIssue
+          : branches?.childIssue?.getValue(),
+      issuePat = this.branchLogic.normalizePattern(
+        rawIssue,
+        DEFAULT_ISSUE_BRANCH_PATTERN,
+      );
     return this.branchLogic.expandPattern(
       hasParentProject
-        ? this.branchLogic.normalizePattern(branches?.childIssue, issuePat)
+        ? this.branchLogic.normalizePattern(rawChild, issuePat)
         : issuePat,
       issueNumber,
     );

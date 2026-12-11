@@ -19,7 +19,8 @@ import {
 import type {
   AiLoopConfigDto,
   BoardConfigDto,
-  GuardrailEvaluationDto,
+  GuardrailsConfigDto,
+  RepoCommandsDto,
 } from "../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../core/entities/i18n/index.ts";
 import {
@@ -31,12 +32,23 @@ import {
   usesCorepack,
 } from "../../core/entities/utility/index.ts";
 import {
+  type AnthropicConfigPlain,
+  type BoardFieldsPlain,
   BranchName,
+  type BranchPatternsPlain,
+  type DisplayLocaleValue,
+  FlagVo,
+  type GuardrailsPlain,
+  guardrailsToPlain,
   IssueNumber,
   KanbanStatus,
   type KanbanStatusValue,
   PullRequestNumber,
+  type PullRequestTemplatesPlain,
+  type RepoCommandsPlain,
   type RiskLevelValue,
+  type StatusOptionMapPlain,
+  TextVo,
 } from "../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../src/DITypes.ts";
 import { createContainer } from "../../src/di.config.ts";
@@ -77,9 +89,24 @@ import type { OidcConfigDto } from "../../src/repository/dto/InternalClaudeInvoc
 import type { IClaudeRepository } from "../../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../../src/repository/interfaces/IOidcAuthProvider.ts";
 
+/** テスト用: GuardrailEvaluationDto のプリミティブ表示。 */
+export interface GuardrailEvaluationView {
+  readonly passed: boolean;
+  readonly changedFilesCount: number;
+  readonly totalLinesChanged: number;
+  readonly changedFiles: readonly string[];
+  readonly violations: readonly string[];
+}
+
 export type RiskLevel = RiskLevelValue;
 export type KanbanStatusKey = KanbanStatusValue;
-export type BoardConfig = BoardConfigDto;
+export interface PlainBoardConfig {
+  readonly owner: string;
+  readonly projectNumber: number | null;
+  readonly fields: BoardFieldsPlain;
+  readonly statuses: StatusOptionMapPlain;
+}
+export type BoardConfig = BoardConfigDto | PlainBoardConfig;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PartialAiLoopConfig = Record<string, any>;
 export type GitHubComment = IssueCommentInputDto & {
@@ -131,12 +158,58 @@ const templateRenderer = container.get<ITemplateRenderer>(
   DI_TYPES.TemplateRenderer,
 );
 
-export type PlainAiLoopConfig = Omit<AiLoopConfigDto, "aiLabel"> & {
+export interface PlainAiLoopConfig {
   readonly aiLabel: string;
-};
+  readonly language: string;
+  readonly issueKeyPrefix: string;
+  readonly locale: DisplayLocaleValue;
+  readonly anthropic: AnthropicConfigPlain;
+  readonly board: PlainBoardConfig;
+  readonly nodeVersion: string;
+  readonly packageManager: string;
+  readonly commands: RepoCommandsPlain;
+  readonly guardrails: GuardrailsPlain;
+  readonly reviewers: readonly string[];
+  readonly loop: {
+    readonly enabled: boolean;
+    readonly maxOpenAiBacklogIssues: number;
+    readonly discoverOnPush?: boolean;
+    readonly focusAreas: readonly string[];
+  };
+  readonly branches: BranchPatternsPlain;
+  readonly pullRequest: PullRequestTemplatesPlain;
+}
+export const buildBoardConfig = (
+  raw?: Record<string, unknown>,
+): BoardConfigDto => configLogic.normalizeConfig({ board: raw }).board;
+
 const toPlainConfig = (dto: AiLoopConfigDto): PlainAiLoopConfig => ({
-  ...dto,
   aiLabel: dto.aiLabel.getValue(),
+  language: dto.language.getValue(),
+  issueKeyPrefix: dto.issueKeyPrefix.getValue(),
+  locale: dto.locale.getValue(),
+  anthropic: dto.anthropic.toPlain(),
+  board: {
+    owner: dto.board.owner.getValue(),
+    projectNumber: dto.board.projectNumber?.getValue() ?? null,
+    fields: dto.board.fields.toPlain(),
+    statuses: dto.board.statuses.toPlain(),
+  },
+  nodeVersion: dto.nodeVersion.getValue(),
+  packageManager: dto.packageManager.getValue(),
+  commands: dto.commands.toPlain(),
+  guardrails: guardrailsToPlain(dto.guardrails),
+  reviewers: dto.reviewers.map((r) => r.getValue()),
+  loop: {
+    enabled: dto.loop.enabled.getValue(),
+    maxOpenAiBacklogIssues: dto.loop.maxOpenAiBacklogIssues.getValue(),
+    ...(dto.loop.discoverOnPush !== undefined
+      ? { discoverOnPush: dto.loop.discoverOnPush.getValue() }
+      : {}),
+    focusAreas: dto.loop.focusAreas.map((a) => a.getValue()),
+  },
+  branches: dto.branches.toPlain(),
+  pullRequest: dto.pullRequest.toPlain(),
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -254,17 +327,29 @@ export function buildPackageManagerSetupCommands(config: {
     cmds.push(config.commands.install.trim());
   return cmds;
 }
+const toVoCommands = (
+  commands: Record<string, string | TextVo | undefined>,
+): Partial<RepoCommandsDto> => {
+  const out: Record<string, TextVo> = {};
+  for (const [k, v] of Object.entries(commands))
+    if (v !== undefined) out[k] = v instanceof TextVo ? v : new TextVo(v);
+  return out as Partial<RepoCommandsDto>;
+};
+
 export function setupPackageManagerAndDeps(
   config: { packageManager?: string; commands: Record<string, string> },
   runFn?: (cmd: string, opts?: ShellOptions) => void,
 ): void {
-  new ShellExecutor({ runFn }).setupPackageManager(config);
+  new ShellExecutor({ runFn }).setupPackageManager({
+    packageManager: config.packageManager,
+    commands: toVoCommands(config.commands),
+  });
 }
 export function runQualityGates(
   config: { commands: Record<string, string> },
   runFn?: (cmd: string, opts?: ShellOptions) => void,
 ): void {
-  new ShellExecutor({ runFn }).runQualityGates(config.commands);
+  new ShellExecutor({ runFn }).runQualityGates(toVoCommands(config.commands));
 }
 
 export const parseNumstat = (numstatOutput: string): DiffFileStatDto[] => [
@@ -287,7 +372,7 @@ export function evaluateDiffGuardrails({
   numstatOutput: string;
   rawDiffOutput?: string;
   config?: Record<string, unknown>;
-}): GuardrailEvaluationDto {
+}): GuardrailEvaluationView {
   const rawG = (config.guardrails ?? {}) as Record<string, unknown>,
     normG = configLogic.normalizeGuardrails(rawG);
   const res = diffGuardrailLogic.evaluate({
@@ -301,9 +386,11 @@ export function evaluateDiffGuardrails({
     },
   });
   return {
-    ...res,
-    changedFiles: [...res.changedFiles],
-    violations: [...res.violations],
+    passed: res.passed.getValue(),
+    changedFilesCount: res.changedFilesCount.getValue(),
+    totalLinesChanged: res.totalLinesChanged.getValue(),
+    changedFiles: res.changedFiles.map((f) => f.getValue()),
+    violations: res.violations.map((v) => v.getValue()),
   };
 }
 
@@ -590,21 +677,21 @@ export function evaluateReviewGateVerdict({
   gate2?: Record<string, unknown>;
 }) {
   const v = riskLogic.evaluateGate2({
-    guardrailResult,
+    guardrailResult: { passed: new FlagVo(guardrailResult.passed) },
     aiJudgeResult,
     guardrails: configLogic.normalizeGuardrails({
       gate2: { ...(riskMatrix ? { riskMatrix } : {}), ...gate2 },
     }),
   });
   return {
-    eligible: v.eligible,
+    eligible: v.eligible.getValue(),
     nextIssueStatusKey: v.nextStatus.getValue() as "inreview" | "wait",
     impact: v.impact.getValue(),
     severity: v.severity.getValue(),
-    specAligned: v.specAligned,
-    hardPassed: v.hardPassed,
-    verdictHeader: v.verdictHeader,
-    nextStepGuide: v.nextStepGuide,
+    specAligned: v.specAligned.getValue(),
+    hardPassed: v.hardPassed.getValue(),
+    verdictHeader: v.verdictHeader.getValue(),
+    nextStepGuide: v.nextStepGuide.getValue(),
   };
 }
 export const evaluateReleasePromotion = ({
@@ -626,9 +713,9 @@ export const evaluateReleasePromotion = ({
     aiLabel,
   });
   return {
-    shouldPromote: r.shouldPromote,
-    escalateToWait: r.escalateToWait,
-    reason: r.reason,
+    shouldPromote: r.shouldPromote.getValue(),
+    escalateToWait: r.escalateToWait.getValue(),
+    reason: r.reason.getValue(),
   };
 };
 export const evaluateReviewRevisionEligibility = ({
@@ -910,10 +997,10 @@ export function normalizeDecomposedChildTask(
     riskMatrix ? configLogic.normalizeRiskMatrix(riskMatrix) : undefined,
   );
   return {
-    title: r.title,
+    title: r.title.getValue(),
     impact: r.impact.getValue(),
     severity: r.severity.getValue(),
-    aiEligible: r.aiEligible,
+    aiEligible: r.aiEligible.getValue(),
     initialStatusKey: r.initialStatus.getValue() as "backlog" | "wait",
   };
 }

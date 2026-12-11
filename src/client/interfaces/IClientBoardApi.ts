@@ -4,15 +4,16 @@ import type {
   ClientResolveBoardInputDto,
   ClientUpdateSingleSelectFieldInputDto,
 } from "../../../core/entities/dto/index.ts";
+import type { TextVo } from "../../../core/entities/vo/index.ts";
 
 export interface IClientBoardApi {
   resolveBoard(
     input: ClientResolveBoardInputDto,
   ): Promise<ClientBoardDto | null>;
-  findItemId(boardId: string, contentId: string): Promise<string | null>;
+  findItemId(boardId: TextVo, contentId: TextVo): Promise<TextVo | null>;
   addItem(
-    boardId: string,
-    contentId: string,
+    boardId: TextVo,
+    contentId: TextVo,
   ): Promise<ClientAddBoardItemResultDto>;
   updateSingleSelectField(
     input: ClientUpdateSingleSelectFieldInputDto,

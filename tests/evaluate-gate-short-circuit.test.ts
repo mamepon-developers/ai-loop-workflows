@@ -8,14 +8,17 @@ import { getMessages } from "../core/entities/i18n/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
 import { ShellExecutor } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { EvaluateGateHandler } from "../src/handler/implement/EvaluateGateHandler.ts";
@@ -65,7 +68,7 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
   const mockIssue = {
     renderReviewGateComment: (input: ReviewGateCommentInput) => {
       rendered.push(input);
-      return `${input.verdict.verdictHeader}\n${input.guardrail.violations.join("\n")}\n${input.aiReason}`;
+      return `${input.verdict.verdictHeader.getValue()}\n${input.guardrail.violations.map((v) => v.getValue()).join("\n")}\n${input.aiReason}`;
     },
     postComment: async (_r: RepositorySlug, _n: IssueNumber, body: string) => {
       comments.push(body);
@@ -115,9 +118,9 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
   const linkedIssue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(162),
-    state: "open",
-    title: "Task",
-    body: "Spec",
+    state: ItemStateVo.Open,
+    title: new TextVo("Task"),
+    body: new BodyVo("Spec"),
     labels: [new LabelName("AI")],
     status: KanbanStatus.InReview,
     impact: RiskImpact.Low,
@@ -129,8 +132,8 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
     linkedIssueNumber: new IssueNumber(162),
     headBranch: new BranchName("feature/issue-162"),
     baseBranch: new BranchName("develop"),
-    title: "feat",
-    body: "Closes #162",
+    title: new TextVo("feat"),
+    body: new BodyVo("Closes #162"),
     labels: [new LabelName("AI")],
   };
   return {
@@ -168,8 +171,8 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     assert.equal(res.data?.outcome, "evaluated");
     assert.equal(h.runJsonCalls.length, 0);
     assert.deepEqual(h.gateLabels, [false]);
-    assert.equal(res.data?.verdict?.eligible, false);
-    assert.equal(res.data?.verdict?.hardPassed, false);
+    assert.equal(res.data?.verdict?.eligible.getValue(), false);
+    assert.equal(res.data?.verdict?.hardPassed.getValue(), false);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.Wait), true);
     assert.equal(sync?.impact?.equals(RiskImpact.Medium), true);
@@ -200,7 +203,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     });
     assert.equal(res.success, true);
     assert.equal(h.runJsonCalls.length, 0);
-    assert.equal(res.data?.verdict?.eligible, true);
+    assert.equal(res.data?.verdict?.eligible.getValue(), true);
     assert.deepEqual(h.gateLabels, [true]);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);
@@ -225,7 +228,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     });
     assert.equal(res.success, true);
     assert.deepEqual(h.runJsonCalls, ["review-judge.md"]);
-    assert.equal(res.data?.verdict?.eligible, true);
+    assert.equal(res.data?.verdict?.eligible.getValue(), true);
     assert.deepEqual(h.gateLabels, [true]);
     const sync = h.synced.at(-1);
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);

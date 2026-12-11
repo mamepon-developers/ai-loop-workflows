@@ -79,7 +79,7 @@ export class ImplementHandler implements IImplementHandler {
     ctx: ImplementContextDto,
   ): Promise<LogicResult<ImplementResultDto>> {
     const { issue, config } = ctx,
-      locale = config.locale,
+      locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber;
@@ -139,7 +139,10 @@ export class ImplementHandler implements IImplementHandler {
     let qualityGateDetail: { block: string; truncated: boolean } | null = null;
     try {
       this.shell.setupPackageManager(
-        { packageManager: config.packageManager, commands: config.commands },
+        {
+          packageManager: config.packageManager.getValue(),
+          commands: config.commands,
+        },
         { cwd: ctx.cwd },
       );
       const baseVal = baseBranch.getValue(),
@@ -183,24 +186,26 @@ export class ImplementHandler implements IImplementHandler {
         allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
         maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
         model:
-          config.anthropic?.models?.implementer ??
+          config.anthropic?.models?.implementer?.getValue() ??
           CLAUDE_DEFAULT_MODELS.implementer,
-        effort: config.anthropic?.efforts?.implementer,
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd?.implementer,
-        oidcConfig: config.anthropic.oidc,
+        effort: config.anthropic?.efforts?.implementer?.getValue(),
+        maxBudgetUsd: config.anthropic?.maxBudgetUsd
+          ? (config.anthropic.maxBudgetUsd.implementer?.getValue() ?? null)
+          : undefined,
+        oidcConfig: config.anthropic?.oidc?.toPlain(),
         cwd: ctx.cwd,
         variables: {
           ISSUE_NUMBER: num.getValue(),
-          ISSUE_TITLE: issue.title,
-          ISSUE_BODY: issue.body,
+          ISSUE_TITLE: issue.title.getValue(),
+          ISSUE_BODY: issue.body.getValue(),
           HUMAN_COMMENTS: humanComments,
           REVIEW_FEEDBACK_SECTION: reviewSection,
           REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          CMD_LINT: config.commands.lint,
-          CMD_TYPECHECK: config.commands.typecheck,
-          CMD_BUILD: config.commands.build,
-          CMD_TEST: config.commands.test,
-          OUTPUT_LANGUAGE: config.language,
+          CMD_LINT: config.commands.lint.getValue(),
+          CMD_TYPECHECK: config.commands.typecheck.getValue(),
+          CMD_BUILD: config.commands.build.getValue(),
+          CMD_TEST: config.commands.test.getValue(),
+          OUTPUT_LANGUAGE: config.language.getValue(),
         },
       });
       // 品質ゲート失敗でも、変更があれば PR を作成・更新したうえで Wait にする。
@@ -223,7 +228,7 @@ export class ImplementHandler implements IImplementHandler {
         },
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
-          : `feat: implement #${num.getValue()} (${issue.title})`;
+          : `feat: implement #${num.getValue()} (${issue.title.getValue()})`;
       this.shell.run(
         `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(msg)}`,
         { cwd: ctx.cwd },
@@ -232,7 +237,7 @@ export class ImplementHandler implements IImplementHandler {
       // 未達のまま Push / PR 作成すると並列起動する review-gate が InReview で上書きし得るため。
       const currentBody = ctx.reloadIssueBody
         ? await ctx.reloadIssueBody()
-        : issue.body;
+        : issue.body.getValue();
       let workingBody = currentBody;
       const unchecked =
         this.issuePresenter.extractUncheckedChecklist(workingBody);
@@ -242,15 +247,18 @@ export class ImplementHandler implements IImplementHandler {
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
           model:
-            config.anthropic?.models?.acceptanceChecker ??
+            config.anthropic?.models?.acceptanceChecker?.getValue() ??
             CLAUDE_DEFAULT_MODELS.acceptanceChecker,
-          effort: config.anthropic?.efforts?.acceptanceChecker,
-          maxBudgetUsd: config.anthropic?.maxBudgetUsd?.acceptanceChecker,
-          oidcConfig: config.anthropic.oidc,
+          effort: config.anthropic?.efforts?.acceptanceChecker?.getValue(),
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd
+            ? (config.anthropic.maxBudgetUsd.acceptanceChecker?.getValue() ??
+              null)
+            : undefined,
+          oidcConfig: config.anthropic?.oidc?.toPlain(),
           cwd: ctx.cwd,
           variables: {
             ISSUE_NUMBER: num.getValue(),
-            ISSUE_TITLE: issue.title,
+            ISSUE_TITLE: issue.title.getValue(),
             ISSUE_BODY: workingBody,
             HUMAN_COMMENTS: humanComments,
             CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
@@ -260,7 +268,7 @@ export class ImplementHandler implements IImplementHandler {
                 cwd: ctx.cwd,
               })
               .slice(0, 35_000),
-            OUTPUT_LANGUAGE: config.language,
+            OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
         workingBody = this.issuePresenter.applyVerifiedChecklist(
@@ -318,16 +326,19 @@ export class ImplementHandler implements IImplementHandler {
             tools: CLAUDE_TOOLS_NONE,
             maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
             model:
-              config.anthropic?.models?.revisionSummarizer ??
+              config.anthropic?.models?.revisionSummarizer?.getValue() ??
               CLAUDE_DEFAULT_MODELS.revisionSummarizer,
-            effort: config.anthropic?.efforts?.revisionSummarizer,
-            maxBudgetUsd: config.anthropic?.maxBudgetUsd?.revisionSummarizer,
-            oidcConfig: config.anthropic.oidc,
+            effort: config.anthropic?.efforts?.revisionSummarizer?.getValue(),
+            maxBudgetUsd: config.anthropic?.maxBudgetUsd
+              ? (config.anthropic.maxBudgetUsd.revisionSummarizer?.getValue() ??
+                null)
+              : undefined,
+            oidcConfig: config.anthropic?.oidc?.toPlain(),
             cwd: ctx.cwd,
             variables: {
               PR_NUMBER: prVal,
               ITERATION: resume.iteration,
-              MAX_ITERATIONS: config.guardrails.maxReviewIterations,
+              MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
                 resume.reviewFeedbackMarkdown || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
@@ -341,7 +352,7 @@ export class ImplementHandler implements IImplementHandler {
               REVISION_DIFF: this.shell
                 .capture("git diff HEAD~1 HEAD", { cwd: ctx.cwd })
                 .slice(0, 35_000),
-              OUTPUT_LANGUAGE: config.language,
+              OUTPUT_LANGUAGE: config.language.getValue(),
             },
           })
           .catch((): SummaryJson => ({}));
@@ -353,7 +364,7 @@ export class ImplementHandler implements IImplementHandler {
               reviewerLogin: resume.targetReview.user?.login,
               reviewUrl: resume.targetReview.html_url,
               iteration: resume.iteration,
-              maxIterations: config.guardrails.maxReviewIterations,
+              maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: sha,
               summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
               changedFiles,
@@ -380,7 +391,7 @@ export class ImplementHandler implements IImplementHandler {
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
-        issueTitle: issue.title,
+        issueTitle: issue.title.getValue(),
         headBranch: workingBranch,
         baseBranch,
         parentProjectIssueNumber: baseDec.isProjectBranch
@@ -389,7 +400,7 @@ export class ImplementHandler implements IImplementHandler {
         template: config.pullRequest.issue,
         repoRoot: ctx.repoRoot,
         locale,
-        issueKeyPrefix: config.issueKeyPrefix,
+        issueKeyPrefix: config.issueKeyPrefix.getValue(),
       });
       const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
         headBranch: workingBranch,
@@ -420,7 +431,7 @@ export class ImplementHandler implements IImplementHandler {
         ...(resume?.targetReview.user?.login
           ? [resume.targetReview.user.login]
           : []),
-        ...config.reviewers,
+        ...config.reviewers.map((r) => r.getValue()),
       ].filter(Boolean);
       if (reviewers.length > 0)
         await this.prPresenter.requestReviewers(

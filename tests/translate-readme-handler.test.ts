@@ -6,11 +6,15 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import type { AiLoopConfigDto } from "../core/entities/dto/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
+import { TitleVo } from "../core/entities/vo/index.ts";
 import { TranslateReadmeHandler } from "../src/handler/implement/TranslateReadmeHandler.ts";
 import { ReadmeTranslationLogic } from "../src/logic/implement/ReadmeTranslationLogic.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 
-const config = { anthropic: {}, language: "Japanese" } as AiLoopConfigDto;
+const config = {
+  anthropic: {},
+  language: new TitleVo("Japanese"),
+} as unknown as AiLoopConfigDto;
 const LINK = "[English](README.en.md)";
 const TRANSLATED_LINK = "[日本語](README.md)";
 const SRC = `${LINK}\n\n# 見出し\n\n本文\n`;

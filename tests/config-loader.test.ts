@@ -9,6 +9,7 @@ import {
   DEFAULT_MAX_REVIEW_ITERATIONS,
   DEFAULT_OUTPUT_LANGUAGE,
 } from "../core/entities/constants/index.ts";
+import { guardrailsToPlain } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
 import { DEFAULT_RISK_MATRIX_DTO } from "../src/logic/implement/ConfigLogic.ts";
@@ -1002,8 +1003,11 @@ describe("ConfigLogic.buildPromptConfig (#382)", () => {
     ]);
     assert.equal(promptCfg.aiLabel, "MyAI");
     assert.equal(promptCfg.language, "English");
-    assert.deepEqual(promptCfg.commands, config.commands);
-    assert.deepEqual(promptCfg.guardrails, config.guardrails);
+    assert.deepEqual(promptCfg.commands, config.commands.toPlain());
+    assert.deepEqual(
+      promptCfg.guardrails,
+      guardrailsToPlain(config.guardrails),
+    );
     assert.deepEqual(promptCfg.loop, { focusAreas: ["core", "src"] });
 
     const serialized = JSON.stringify(promptCfg);
@@ -1204,32 +1208,32 @@ describe("guardrails gate1/gate2 riskMatrix (#549)", () => {
       },
     });
     assert.equal("riskMatrix" in g, false);
-    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
-    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
   });
 
   it("{} では gate1 / gate2 がトップレベル既定と等しく、gate3 は Low×Low のみ", () => {
     const g = cfg({});
-    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
-    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
     assert.deepEqual(g.gate3.riskMatrix, Y);
   });
 
   it("トップレベルのみ指定なら gate1 / gate2 に継承されず既定値になる", () => {
     const g = cfg({ riskMatrix: X });
-    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
-    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
   });
 
   it("gate1.riskMatrix の個別指定は gate1 のみに効く", () => {
     const g = cfg({ riskMatrix: X, gate1: { riskMatrix: Y } });
     assert.deepEqual(g.gate1.riskMatrix, Y);
-    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate2.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
   });
 
   it("gate2.riskMatrix の個別指定は gate2 のみに効く", () => {
     const g = cfg({ riskMatrix: X, gate2: { riskMatrix: Y } });
-    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO);
+    assert.deepEqual(g.gate1.riskMatrix, DEFAULT_RISK_MATRIX_DTO.toPlain());
     assert.deepEqual(g.gate2.riskMatrix, Y);
   });
 

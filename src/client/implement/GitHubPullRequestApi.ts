@@ -17,15 +17,40 @@ import {
   type IGitHubHttpClient,
 } from "../../../core/entities/utility/index.ts";
 import {
+  BodyVo,
+  BranchCreateResultVo,
   BranchName,
+  ClientActorVo,
+  CountVo,
+  FlagVo,
+  ItemStateVo,
+  LabelName,
+  type Nullable,
   PullRequestNumber,
   type RepositorySlug,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IClientPullRequestApi } from "../interfaces/IClientPullRequestApi.ts";
 
 const encodeRef = (branch: BranchName): string =>
   branch.getValue().split("/").map(encodeURIComponent).join("/");
+
+const toNonNegCount = (v: unknown): CountVo => {
+  const n = Number(v ?? 0);
+  return new CountVo(Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
+};
+
+const toNullableCount = (v: unknown): Nullable<CountVo> =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= 0
+    ? new CountVo(v)
+    : null;
+
+const toNullableText = (v: unknown): Nullable<TextVo> =>
+  v === null || v === undefined ? null : new TextVo(String(v));
+
+const toNullableBody = (v: unknown): Nullable<BodyVo> =>
+  v === null || v === undefined ? null : new BodyVo(String(v));
 
 @injectable()
 export class GitHubPullRequestApi implements IClientPullRequestApi {
@@ -70,14 +95,14 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
           sha: baseRef.object.sha,
         }),
       });
-      return "created";
+      return BranchCreateResultVo.Created;
     } catch (err) {
       if (
         err instanceof GitHubHttpError &&
         err.status === 422 &&
         /already exists/i.test(err.message)
       )
-        return "exists";
+        return BranchCreateResultVo.Exists;
       throw err;
     }
   }
@@ -99,7 +124,7 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
     if (!Array.isArray(prs) || !prs[0]?.number) return null;
     return {
       pullRequestNumber: new PullRequestNumber(prs[0].number),
-      htmlUrl: prs[0].html_url ?? "",
+      htmlUrl: new TextVo(prs[0].html_url ?? ""),
     };
   }
 
@@ -122,20 +147,24 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
       pullRequestNumber: new PullRequestNumber(
         raw.number ?? pullRequestNumber.getValue(),
       ),
-      state:
-        String(raw.state ?? "open").toLowerCase() === "closed"
-          ? "closed"
-          : "open",
-      title: raw.title ?? "",
-      body: raw.body ?? "",
+      state: ItemStateVo.from(raw.state),
+      title: new TextVo(raw.title ?? ""),
+      body: new BodyVo(raw.body ?? ""),
       headBranch: new BranchName(raw.head.ref),
       baseBranch: new BranchName(raw.base.ref),
       labels: (raw.labels ?? [])
         .map((l) => (typeof l === "string" ? l : (l?.name ?? "")))
         .map((s) => s.trim())
-        .filter(Boolean),
-      mergeable: raw.mergeable ?? null,
-      mergeableState: raw.mergeable_state ?? null,
+        .filter(Boolean)
+        .map((name) => new LabelName(name)),
+      mergeable:
+        raw.mergeable === null || raw.mergeable === undefined
+          ? null
+          : new FlagVo(Boolean(raw.mergeable)),
+      mergeableState:
+        raw.mergeable_state === null || raw.mergeable_state === undefined
+          ? null
+          : new TextVo(String(raw.mergeable_state)),
     };
   }
 
@@ -143,27 +172,97 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<ClientPullRequestReviewDto[]> {
-    return this.http.rest<ClientPullRequestReviewDto[]>(
+    const rows = await this.http.rest<
+      Array<{
+        id?: number;
+        state?: string | null;
+        body?: string | null;
+        submitted_at?: string | null;
+        html_url?: string | null;
+        author_association?: string | null;
+        user?: { login?: string | null; type?: string | null } | null;
+      }>
+    >(
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/reviews?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
+    return (Array.isArray(rows) ? rows : []).map((raw) => ({
+      id: toNonNegCount(raw.id),
+      state: toNullableText(raw.state),
+      body: toNullableBody(raw.body),
+      submittedAt: toNullableText(raw.submitted_at),
+      htmlUrl: toNullableText(raw.html_url),
+      authorAssociation: toNullableText(raw.author_association),
+      user: ClientActorVo.fromPlain(raw.user),
+    }));
   }
 
   async listReviewComments(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<ClientReviewCommentDto[]> {
-    return this.http.rest<ClientReviewCommentDto[]>(
+    const rows = await this.http.rest<
+      Array<{
+        id?: number;
+        pull_request_review_id?: number | null;
+        in_reply_to_id?: number | null;
+        path?: string;
+        line?: number | null;
+        original_line?: number | null;
+        diff_hunk?: string | null;
+        body?: string | null;
+        author_association?: string | null;
+        user?: { login?: string | null; type?: string | null } | null;
+      }>
+    >(
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
+    return (Array.isArray(rows) ? rows : []).map((raw) => ({
+      id: toNonNegCount(raw.id),
+      pullRequestReviewId: toNullableCount(raw.pull_request_review_id),
+      inReplyToId: toNullableCount(raw.in_reply_to_id),
+      path: new TextVo(String(raw.path ?? "")),
+      line: toNullableCount(raw.line),
+      originalLine: toNullableCount(raw.original_line),
+      diffHunk: toNullableText(raw.diff_hunk),
+      body: new BodyVo(String(raw.body ?? "")),
+      authorAssociation: toNullableText(raw.author_association),
+      user: ClientActorVo.fromPlain(raw.user),
+    }));
   }
 
   async listComments(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
   ): Promise<ClientIssueCommentDto[]> {
-    return this.http.rest<ClientIssueCommentDto[]>(
+    const rows = await this.http.rest<
+      Array<{
+        body?: string | null;
+        created_at?: string;
+        author_association?: string | null;
+        user?: { login?: string | null; type?: string | null } | null;
+      }>
+    >(
       `/repos/${repository.getValue()}/issues/${pullRequestNumber.getValue()}/comments?per_page=${GITHUB_MAX_PER_PAGE}`,
     );
+    return (Array.isArray(rows) ? rows : []).map((raw) => ({
+      ...(raw.body !== undefined
+        ? { body: raw.body === null ? null : new BodyVo(String(raw.body)) }
+        : {}),
+      ...(raw.created_at !== undefined
+        ? { createdAt: new TextVo(String(raw.created_at)) }
+        : {}),
+      ...(raw.author_association !== undefined
+        ? {
+            authorAssociation:
+              raw.author_association === null
+                ? null
+                : new TextVo(String(raw.author_association)),
+          }
+        : {}),
+      ...(raw.user !== undefined
+        ? { user: ClientActorVo.fromPlain(raw.user) }
+        : {}),
+    }));
   }
 
   async createComment(
@@ -190,17 +289,18 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
           body: JSON.stringify({
             head: headBranch.getValue(),
             base: baseBranch.getValue(),
-            title,
-            body,
+            title: title.getValue(),
+            body: body.getValue(),
           }),
         },
       );
       return {
-        kind: "created",
+        created: new FlagVo(true),
         pullRequest: {
           pullRequestNumber: new PullRequestNumber(pr.number),
-          htmlUrl: pr.html_url,
+          htmlUrl: new TextVo(pr.html_url),
         },
+        conflictReason: null,
       };
     } catch (err) {
       if (
@@ -208,7 +308,11 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
         err.status === 422 &&
         /already exists/i.test(err.message)
       ) {
-        return { kind: "conflict", error: err };
+        return {
+          created: new FlagVo(false),
+          pullRequest: null,
+          conflictReason: new TextVo(err.message),
+        };
       }
       throw err;
     }
@@ -221,11 +325,17 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
   ): Promise<ClientPullRequestRefDto> {
     const pr = await this.http.rest<{ number: number; html_url: string }>(
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}`,
-      { method: "PATCH", body: JSON.stringify({ title, body }) },
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: title.getValue(),
+          body: body.getValue(),
+        }),
+      },
     );
     return {
       pullRequestNumber: new PullRequestNumber(pr.number),
-      htmlUrl: pr.html_url,
+      htmlUrl: new TextVo(pr.html_url),
     };
   }
 
@@ -276,9 +386,9 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
       );
       for (const r of rows ?? [])
         out.push({
-          filename: String(r.filename ?? ""),
-          additions: Number(r.additions ?? 0),
-          deletions: Number(r.deletions ?? 0),
+          filename: new TextVo(String(r.filename ?? "")),
+          additions: toNonNegCount(r.additions),
+          deletions: toNonNegCount(r.deletions),
         });
       if (!rows || rows.length < GITHUB_MAX_PER_PAGE) break;
     }

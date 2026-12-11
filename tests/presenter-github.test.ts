@@ -16,13 +16,18 @@ import {
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
 import {
+  BranchCreateResultVo,
   BranchName,
+  CountVo,
+  FlagVo,
   IssueNumber,
   KanbanStatus,
+  LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { GitHubIssueApi } from "../src/client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "../src/client/implement/GitHubLabelApi.ts";
@@ -40,22 +45,12 @@ import type { IActionOutputPresenter } from "../src/presenter/interfaces/IAction
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
+import { buildBoardConfig } from "./helpers/di-policy-adapters.ts";
 
-const BOARD: BoardConfigDto = {
+const BOARD: BoardConfigDto = buildBoardConfig({
   owner: "mamepon-developers",
   projectNumber: 1,
-  fields: { status: "Status", impact: "Impact", severity: "Severity" },
-  statuses: {
-    project: "Project",
-    backlog: "Backlog",
-    ready: "Ready",
-    inprogress: "InProgress",
-    inreview: "InReview",
-    release: "Release",
-    done: "Done",
-    wait: "Wait",
-  },
-};
+});
 
 describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => {
   it("keeps src/presenter/ free of router / handler / repository / logic / legacy dependencies and cross-implement imports", () => {
@@ -298,7 +293,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     c.bind<IClientIssueApi>(DI_TYPES.ClientIssueApi).toConstantValue({
       getIssue: async (_repo, num) => ({
         issueNumber: num,
-        nodeId: "I_0",
+        nodeId: new TextVo("I_0"),
         labels: [],
       }),
       getHierarchy: async () => ({
@@ -319,12 +314,12 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         log.push(`close:${num.getValue()}`);
       },
       create: async (_repo, input) => {
-        log.push(`create:${input.title}`);
+        log.push(`create:${input.title.getValue()}`);
         return {
-          id: 1,
-          nodeId: "I_1",
+          id: new CountVo(1),
+          nodeId: new TextVo("I_1"),
           issueNumber: new IssueNumber(201),
-          htmlUrl: "https://example.test/issues/201",
+          htmlUrl: new TextVo("https://example.test/issues/201"),
         };
       },
       linkSubIssue: async (_repo, input) => {
@@ -377,17 +372,18 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
 
     const ref = (n: number) => ({
       pullRequestNumber: new PullRequestNumber(n),
-      htmlUrl: `https://example.test/pull/${n}`,
+      htmlUrl: new TextVo(`https://example.test/pull/${n}`),
     });
     const log: string[] = [];
     let lookupQueue: Array<ReturnType<typeof ref> | null> = [],
       createResult: Awaited<ReturnType<IClientPullRequestApi["create"]>> = {
-        kind: "created",
+        created: new FlagVo(true),
         pullRequest: ref(301),
+        conflictReason: null,
       };
     const fakePrApi: IClientPullRequestApi = {
       branchExists: async () => false,
-      createBranchFromBase: async () => "created",
+      createBranchFromBase: async () => BranchCreateResultVo.Created,
       findOpenByHead: async (_repo, head, base) => {
         log.push(`find:${head.getValue()}->${base?.getValue() ?? ""}`);
         return lookupQueue.shift() ?? null;
@@ -400,11 +396,11 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       listComments: async () => [],
       createComment: async () => {},
       create: async (_repo, input) => {
-        log.push(`create:${input.title}`);
+        log.push(`create:${input.title.getValue()}`);
         return createResult;
       },
       update: async (_repo, num, input) => {
-        log.push(`update:${num.getValue()}:${input.title}`);
+        log.push(`update:${num.getValue()}:${input.title.getValue()}`);
         return ref(num.getValue());
       },
       requestReviewers: async () => {},
@@ -446,7 +442,11 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       true,
     );
     lookupQueue = [null, ref(302)];
-    createResult = { kind: "conflict" };
+    createResult = {
+      created: new FlagVo(false),
+      pullRequest: null,
+      conflictReason: new TextVo("already exists"),
+    };
     const raced = await call("raced");
     assert.equal(
       raced.created === false && raced.pullRequestNumber.getValue() === 302,
@@ -508,26 +508,30 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
       ensureLabel: async () => {},
       addLabels: async (_repo, num, labels) => {
         log.push(
-          `addLabels:${num instanceof PullRequestNumber}:${num.getValue()}:${labels.map(String).join(",")}`,
+          `addLabels:${num instanceof PullRequestNumber}:${num.getValue()}:${labels.map((l) => (l instanceof LabelName ? l.getValue() : String(l))).join(",")}`,
         );
       },
       setLabels: async (_repo, num, labels) => {
-        currentLabels = [...labels].map(String);
+        currentLabels = [...labels].map((l) =>
+          l instanceof LabelName ? l.getValue() : String(l),
+        );
         log.push(`setLabels:${num.getValue()}:${currentLabels.join(",")}`);
       },
       removeLabel: async (_repo, num, label) => {
-        log.push(`removeLabel:${num.getValue()}:${String(label)}`);
+        log.push(
+          `removeLabel:${num.getValue()}:${label instanceof LabelName ? label.getValue() : String(label)}`,
+        );
       },
       listLabels: async (_repo, num) => {
         log.push(`listLabels:${num.getValue()}`);
-        return currentLabels;
+        return currentLabels.map((l) => new LabelName(l));
       },
     });
     c.bind<IClientPullRequestApi>(
       DI_TYPES.ClientPullRequestApi,
     ).toConstantValue({
       branchExists: async () => false,
-      createBranchFromBase: async () => "exists",
+      createBranchFromBase: async () => BranchCreateResultVo.Exists,
       findOpenByHead: async () => null,
       get: async () => {
         throw new Error("unexpected get");
@@ -539,15 +543,16 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         log.push(`comment:${num.getValue()}:${body}`);
       },
       create: async () => ({
-        kind: "created",
+        created: new FlagVo(true),
         pullRequest: {
           pullRequestNumber: new PullRequestNumber(271),
-          htmlUrl: "https://example.test/pull/271",
+          htmlUrl: new TextVo("https://example.test/pull/271"),
         },
+        conflictReason: null,
       }),
       update: async (_r, num) => ({
         pullRequestNumber: num,
-        htmlUrl: "https://example.test/pull/271",
+        htmlUrl: new TextVo("https://example.test/pull/271"),
       }),
       requestReviewers: async (_r, num, reviewers) => {
         log.push(`reviewers:${num.getValue()}:${reviewers.join(",")}`);

@@ -8,14 +8,17 @@ import {
   ShellExecutor,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchName,
   IssueNumber,
+  ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ImplementHandler } from "../src/handler/implement/ImplementHandler.ts";
@@ -198,9 +201,9 @@ const runImplement = async (scenario: Scenario) => {
   const issue: IssueContextDto = {
     repository: repo,
     issueNumber: new IssueNumber(243),
-    state: "open",
-    title: "Acceptance order",
-    body: "- [ ] A\n- [ ] B",
+    state: ItemStateVo.Open,
+    title: new TextVo("Acceptance order"),
+    body: new BodyVo("- [ ] A\n- [ ] B"),
     labels: [
       new LabelName("AI"),
       new LabelName("impact:low"),
