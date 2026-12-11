@@ -893,6 +893,14 @@ bash .github/scripts/setup-board.sh --check-workflows <product-org>/<product-rep
 | `severity:medium` | `#f9c513` | 🤖👤 | 同上 | 機能・ビジネス上の深刻度：中 |
 | `severity:high` | `#d93f0b` | 🤖👤 | 同上 | 機能・ビジネス上の深刻度：高 |
 
+##### バージョン影響度 / SemVer（1つだけ）
+
+| ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
+| :--- | :---: | :---: | :--- | :--- |
+| `version:major` | `#b60205` | 🤖👤 | 仕様確認時に付与（人が見直して変更可） | SemVer メジャー：破壊的変更 |
+| `version:minor` | `#1d76db` | 🤖👤 | 同上 | SemVer マイナー：後方互換のある機能追加 |
+| `version:patch` | `#5319e7` | 🤖👤 | 同上 | SemVer パッチ：後方互換のある修正 |
+
 ##### PR ゲート・自律ループ制御
 
 | ラベル | 色 | 付与者 | 主な付与タイミング・ワークフロー | 用途 |
@@ -1231,6 +1239,14 @@ gh secret list   --repo "$TARGET_REPO"
 ```
 
 ### ブランチ命名と PR テンプレート
+
+#### バージョン管理とリリース手順（SemVer・4 階層ブランチ）
+
+- **SemVer 3 区分**: `version:major`（破壊的変更）/ `version:minor`（後方互換のある機能追加）/ `version:patch`（後方互換のある修正）の各ラベルで Issue のバージョン影響度を表します（`setup-labels.sh` で作成されます）。
+- **4 階層ブランチ**: `develop` ← `feature/tag-<x.y.z>`（`branches.tag`、`{{VERSION}}` を含むパターン） ← `feature/base-issue-<親>`（`branches.projectBase`） ← `feature/issue-<子>`（`branches.childIssue`）。
+- **tag ブランチの算出・再利用・繰り上げ**: 最新リリースタグに、対象 Issue の最大区分を適用して次バージョンを算出します。同一バージョンの tag ブランチがあれば再利用し、より大きな区分の Issue が加わったら新バージョンへ繰り上げます。
+- **`develop` への直接マージ禁止**: 統合ブランチは tag ブランチ経由でのみ `develop` に取り込みます。
+- **リリース PR は人間が判断**: tag ブランチ → `develop` のリリース PR は人間がレビューしてマージします。
 
 #### 使えるプレースホルダー
 
