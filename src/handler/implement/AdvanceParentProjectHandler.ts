@@ -5,6 +5,7 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, ok } from "../../../core/entities/errors/index.ts";
+import { ProjectIntegrationActionVo } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -72,13 +73,15 @@ export class AdvanceParentProjectHandler
       existingIntegrationPrNumber: ctx.existingIntegrationPrNumber,
     });
 
-    if (decision.action === "skip_no_integration_branch") {
+    if (
+      decision.action.equals(ProjectIntegrationActionVo.SkipNoIntegrationBranch)
+    ) {
       return ok(ErrorCode.Success, {
         action: "skip_no_integration_branch",
         integrationPrNumber: null,
       });
     }
-    if (decision.action === "already_open") {
+    if (decision.action.equals(ProjectIntegrationActionVo.AlreadyOpen)) {
       const prNum = ctx.existingIntegrationPrNumber ?? null;
       if (prNum && isPendingBody(parent.body.getValue())) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(

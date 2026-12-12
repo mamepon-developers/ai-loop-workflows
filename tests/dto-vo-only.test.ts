@@ -204,6 +204,8 @@ describe("DTO VO-only 静的検査 (#596)", () => {
       "AiLoopConfigDto.ts",
       "ClientDto.ts",
       "PatchArtifactDto.ts",
+      "PrMergeDto.ts",
+      "ProjectDto.ts",
       "RebaseResultDto.ts",
       "ThinkResultDto.ts",
       "WorkflowContextDto.ts",

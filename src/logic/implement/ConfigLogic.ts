@@ -40,6 +40,8 @@ import {
   BoardFieldsVo,
   BranchPatternsVo,
   CountVo,
+  DEFAULT_GATE3_RISK_MATRIX_DTO,
+  DEFAULT_RISK_MATRIX_DTO,
   DisplayLocale,
   FlagVo,
   Gate1ConfigVo,
@@ -64,20 +66,6 @@ import type {
   IConfigLogic,
   PromptRepoConfigDto,
 } from "../interfaces/IConfigLogic.ts";
-
-export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = RiskMatrixVo.fromPlain({
-  Low: { Low: true, Medium: true, High: false },
-  Medium: { Low: true, Medium: false, High: false },
-  High: { Low: false, Medium: false, High: false },
-});
-
-/** Gate 3 専用の既定リスクマトリクス（Low×Low のみ許可）。 */
-export const DEFAULT_GATE3_RISK_MATRIX_DTO: RiskMatrixDto =
-  RiskMatrixVo.fromPlain({
-    Low: { Low: true, Medium: false, High: false },
-    Medium: { Low: false, Medium: false, High: false },
-    High: { Low: false, Medium: false, High: false },
-  });
 
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   v !== null && typeof v === "object" && !Array.isArray(v);

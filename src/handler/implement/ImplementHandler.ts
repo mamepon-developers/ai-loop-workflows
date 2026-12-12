@@ -627,12 +627,13 @@ export class ImplementHandler implements IImplementHandler {
           )
           .catch(() => {});
         for (const {
-          comment_id: id,
+          commentId,
           reply,
         } of this.prMergeLogic.sanitizeRevisionReplies(
           sumOut.replies,
           replyTargets.map((c) => c.id.getValue()),
-        ))
+        )) {
+          const id = commentId.getValue();
           await this.prPresenter
             .replyToReviewComment(
               repo,
@@ -640,9 +641,10 @@ export class ImplementHandler implements IImplementHandler {
               replyTargets
                 .find((c) => c.id.getValue() === id)
                 ?.inReplyToId?.getValue() ?? id,
-              reply,
+              reply.getValue(),
             )
             .catch(() => {});
+        }
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,

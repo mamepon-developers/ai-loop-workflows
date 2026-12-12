@@ -1,5 +1,5 @@
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { Gate3ReasonCode } from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { Gate3ReasonCodeValue } from "../../../core/entities/vo/index.ts";
 import type {
   PromoteReleaseContextDto,
   PromoteReleaseResultDto,
@@ -19,7 +19,7 @@ export type AutoMergeGate3ResultDto = {
    * merged: 自動マージ完了 / escalated_wait: 許可後のマージ処理で Wait へ退避
    */
   readonly outcome: "skipped" | "held" | "merged" | "escalated_wait";
-  readonly reasonCode: Gate3ReasonCode;
+  readonly reasonCode: Gate3ReasonCodeValue;
   readonly release?: PromoteReleaseResultDto;
 };
 export interface IAutoMergeGate3Handler {

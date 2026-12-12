@@ -4,6 +4,8 @@ export type * from "./AiLoopConfigDto.ts";
 export type * from "./ClientDto.ts";
 export type * from "./PatchArtifactDto.ts";
 export { serializePatchArtifact } from "./PatchArtifactDto.ts";
+export type * from "./PrMergeDto.ts";
+export type * from "./ProjectDto.ts";
 export type * from "./RebaseResultDto.ts";
 export type * from "./ThinkResultDto.ts";
 export {

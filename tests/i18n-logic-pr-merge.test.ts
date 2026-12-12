@@ -137,8 +137,8 @@ describe("PrMergeLogic i18n (ja / en)", () => {
       autoRebaseOnConflict: false,
       locale: "en",
     });
-    assert.equal(rebJa.action, rebEn.action);
-    assert.match(rebEn.reason, /automatic rebase is disabled/);
+    assert.equal(rebJa.action.getValue(), rebEn.action.getValue());
+    assert.match(rebEn.reason.getValue(), /automatic rebase is disabled/);
 
     const prot = {
       conflictedFiles: [".github/workflows/ci.yml"],
