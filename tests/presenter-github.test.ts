@@ -279,6 +279,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         log.push(`ensure:${String(label)}`);
       },
       syncIssueLabels: async () => {},
+      syncVersionLabel: async () => {},
       syncIssueKanban: async () => ({ projectItemId: null }),
     });
     c.bind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
@@ -384,6 +385,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     const fakePrApi: IClientPullRequestApi = {
       branchExists: async () => false,
       createBranchFromBase: async () => BranchCreateResultVo.Created,
+      listTags: async () => [],
       findOpenByHead: async (_repo, head, base) => {
         log.push(`find:${head.getValue()}->${base?.getValue() ?? ""}`);
         return lookupQueue.shift() ?? null;
@@ -502,6 +504,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
         );
       },
       syncIssueLabels: async () => {},
+      syncVersionLabel: async () => {},
       syncIssueKanban: async () => ({ projectItemId: null }),
     });
     c.bind<IClientLabelApi>(DI_TYPES.ClientLabelApi).toConstantValue({
@@ -532,6 +535,7 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     ).toConstantValue({
       branchExists: async () => false,
       createBranchFromBase: async () => BranchCreateResultVo.Exists,
+      listTags: async () => [],
       findOpenByHead: async () => null,
       get: async () => {
         throw new Error("unexpected get");

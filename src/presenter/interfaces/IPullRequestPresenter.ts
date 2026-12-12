@@ -8,6 +8,7 @@ import type {
   RepositorySlug,
   TemplatePathVo,
   TitleVo,
+  VersionBumpVo,
 } from "../../../core/entities/vo/index.ts";
 export type PullRequestTemplateInputDto =
   | Partial<PullRequestTemplateDto>
@@ -35,7 +36,40 @@ export type ProjectIntegrationPrRenderInputDto = {
   readonly locale?: SupportedLocale;
   readonly issueKeyPrefix?: string;
 };
+export type ReleaseCandidatePrRenderInputDto = {
+  /** 次バージョン（x.y.z、先頭 v なし）。 */
+  readonly version: string;
+  readonly bump: VersionBumpVo;
+  /** feature/tag-<x.y.z>。 */
+  readonly headBranch: BranchName;
+  /** デフォルトブランチ。 */
+  readonly baseBranch: BranchName;
+  readonly includedPullRequests: ReadonlyArray<{
+    readonly number: number;
+    readonly title?: string | null;
+  }>;
+  readonly template?: PullRequestTemplateInputDto;
+  readonly repoRoot?: string;
+  readonly locale?: SupportedLocale;
+};
 export interface IPullRequestPresenter {
+  renderReleaseCandidatePr(
+    input: ReleaseCandidatePrRenderInputDto,
+    locale?: SupportedLocale,
+  ): { readonly title: string; readonly body: string };
+  /** リリース候補 PR を未作成なら作成・既存なら本文（収録一覧）と base を更新し、レビュアー指定と version ラベル付与を行う。 */
+  createOrUpdateReleaseCandidatePr(
+    repository: RepositorySlug,
+    input: ReleaseCandidatePrRenderInputDto & {
+      readonly reviewers?: readonly string[];
+    },
+  ): Promise<CreatedPullRequestDto>;
+  /** PR の version:* ラベルを排他的に付与・更新する。 */
+  syncVersionLabel(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    bump: VersionBumpVo,
+  ): Promise<void>;
   renderTitle(
     template: TitleVo | string | null | undefined,
     variables: {
