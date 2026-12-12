@@ -2,6 +2,18 @@ export type { AnthropicRepositoryConfigPlain as AnthropicConfigDto } from "../vo
 export type { ThinkResultStatus } from "../vo/ThinkResultVo.ts";
 export type * from "./AiLoopConfigDto.ts";
 export type * from "./CacheDto.ts";
+export type * from "./ClaudeResponseDto.ts";
+export {
+  emptyRevisionSummary,
+  filterRevisionReplies,
+  parseAcceptanceCheckOutput,
+  parseProjectDecomposerOutput,
+  parseReviewJudgeOutput,
+  parseRevisionSummary,
+  parseSpecWriterOutput,
+  serializeRevisionSummary,
+  unwrapParsed,
+} from "./ClaudeResponseDto.ts";
 export type * from "./ClientDto.ts";
 export type * from "./DiffGuardrailDto.ts";
 export type * from "./PatchArtifactDto.ts";

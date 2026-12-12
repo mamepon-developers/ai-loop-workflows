@@ -27,11 +27,14 @@ import {
   type ClientPullRequestDto,
   type ClientPullRequestReviewDto,
   type ClientReviewCommentDto,
+  filterRevisionReplies,
   type IssueContextDto,
   type PatchArtifactDto,
   type PatchModeChangeDto,
   type PullRequestContextDto,
+  parseRevisionSummary,
   parseThinkResult,
+  type RevisionSummaryDto,
   type ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import {
@@ -86,7 +89,6 @@ import type { ResolveCacheContextDto } from "../../handler/interfaces/IResolveCa
 import type {
   RevisePrContextDto,
   RevisePrPrepareDto,
-  RevisePrRevisionSummaryDto,
 } from "../../handler/interfaces/IRevisePrHandler.ts";
 import type { SyncKanbanContextDto } from "../../handler/interfaces/ISyncKanbanHandler.ts";
 import type { WriteSpecContextDto } from "../../handler/interfaces/IWriteSpecHandler.ts";
@@ -1076,12 +1078,6 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         newMode: new TextVo(mc.newMode),
       });
     }
-    const rawRev =
-      typeof p.revisionSummary === "object" &&
-      p.revisionSummary !== null &&
-      !Array.isArray(p.revisionSummary)
-        ? (p.revisionSummary as { summary?: unknown; replies?: unknown })
-        : null;
     const allowedReplyIds = prepared.resume
       ? this.prMergeLogic
           .selectRevisionReplyTargetComments(
@@ -1117,15 +1113,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           p.qualityGateErrorMessage
             ? p.qualityGateErrorMessage
             : null,
-        revisionSummary: rawRev
-          ? {
-              summary: typeof rawRev.summary === "string" ? rawRev.summary : "",
-              replies: this.prMergeLogic.sanitizeRevisionReplies(
-                rawRev.replies,
-                allowedReplyIds,
-              ),
-            }
-          : null,
+        revisionSummary: this.parseRevisionSummaryOrNull(
+          p.revisionSummary,
+          allowedReplyIds,
+        ),
       },
     };
   }
@@ -1471,12 +1462,6 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       };
     }
     const p = parsed.rawPatchRecord,
-      rawRev =
-        typeof p.revisionSummary === "object" &&
-        p.revisionSummary !== null &&
-        !Array.isArray(p.revisionSummary)
-          ? (p.revisionSummary as { summary?: unknown; replies?: unknown })
-          : null,
       targetRev =
         (context.targetReviewId
           ? context.reviews.find(
@@ -1496,15 +1481,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           targetRev?.id ?? context.targetReviewId,
         )
         .map((c) => c.id.getValue()),
-      revisionSummary: RevisePrRevisionSummaryDto | null = rawRev
-        ? {
-            summary: typeof rawRev.summary === "string" ? rawRev.summary : "",
-            replies: this.prMergeLogic.sanitizeRevisionReplies(
-              rawRev.replies,
-              allowedReplyIds,
-            ),
-          }
-        : null;
+      revisionSummary = this.parseRevisionSummaryOrNull(
+        p.revisionSummary,
+        allowedReplyIds,
+      );
     return {
       context: {
         ...context,
@@ -1514,6 +1494,15 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       prepared,
       patch: parsed.artifact,
     };
+  }
+  private parseRevisionSummaryOrNull(
+    raw: unknown,
+    allowedReplyIds: Iterable<number>,
+  ): RevisionSummaryDto | null {
+    const parsed = parseRevisionSummary(raw);
+    return parsed.success && parsed.data
+      ? filterRevisionReplies(parsed.data, allowedReplyIds)
+      : null;
   }
   async loadPromoteReleaseContext(): Promise<PromoteReleaseContextDto> {
     const repo = this.repo(),

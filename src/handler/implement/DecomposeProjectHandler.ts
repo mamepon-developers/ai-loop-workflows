@@ -7,6 +7,10 @@ import {
   PROJECT_DECOMPOSED_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
+import {
+  parseProjectDecomposerOutput,
+  unwrapParsed,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
@@ -17,7 +21,6 @@ import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type {
   ChildTaskDependencyGraphDto,
   IProjectLogic,
-  RawChildTaskInputDto,
 } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
 import type {
@@ -33,21 +36,7 @@ import type {
   IDecomposeProjectHandler,
 } from "../interfaces/IDecomposeProjectHandler.ts";
 
-type DecomposerJson = {
-  needs_human_decision?: boolean;
-  decision_reason?: string;
-  decomposition_summary?: string;
-  tasks?: Array<
-    RawChildTaskInputDto & {
-      overview?: string;
-      investigation?: string;
-      acceptance_criteria?: string;
-      test_plan?: string;
-      risk_rationale?: string;
-    }
-  >;
-};
-const stripHeading = (t?: string): string =>
+const stripHeading = (t?: string | null): string =>
   String(t ?? "")
     .trim()
     .replace(/^##\s*\d+\..*\r?\n+/, "")
@@ -111,7 +100,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     });
     const createdChildNumbers: IssueNumber[] = [];
     try {
-      const out = await this.claudeRepo.runJson<DecomposerJson>({
+      const outRaw = await this.claudeRepo.runJson<unknown>({
         promptFileName: "project-decomposer.md",
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
@@ -150,9 +139,29 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
               : msg.none,
         },
       });
-      const rawTasks = Array.isArray(out.tasks)
-        ? out.tasks.filter((t) => Boolean(String(t?.title ?? "").trim()))
-        : [];
+      const parsedOut = unwrapParsed(parseProjectDecomposerOutput(outRaw)),
+        out = {
+          needs_human_decision: parsedOut.needsHumanDecision.getValue(),
+          decision_reason: parsedOut.decisionReason?.getValue(),
+          decomposition_summary: parsedOut.decompositionSummary?.getValue(),
+        };
+      const rawTasks = parsedOut.tasks
+        .filter((t) => Boolean(t.title.getValue().trim()))
+        .map((t) => ({
+          title: t.title.getValue(),
+          impact: t.impact?.getValue(),
+          severity: t.severity?.getValue(),
+          ai_eligible: t.aiEligible?.getValue(),
+          spec_markdown: t.specMarkdown?.getValue(),
+          depends_on: t.hasDependsOn.getValue()
+            ? t.dependsOn.map((d) => d.getValue())
+            : undefined,
+          overview: t.overview?.getValue(),
+          investigation: t.investigation?.getValue(),
+          acceptance_criteria: t.acceptanceCriteria?.getValue(),
+          test_plan: t.testPlan?.getValue(),
+          risk_rationale: t.riskRationale?.getValue(),
+        }));
       // depends_on の番号はフィルタ後の rawTasks の順序（1 始まり）を基準に解釈する
       const graph = this.projectLogic.resolveChildTaskDependencyGraph(rawTasks);
       if (out.needs_human_decision === true || rawTasks.length === 0) {

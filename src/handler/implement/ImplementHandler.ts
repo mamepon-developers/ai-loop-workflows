@@ -12,6 +12,14 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
+  emptyRevisionSummary,
+  filterRevisionReplies,
+  parseAcceptanceCheckOutput,
+  parseRevisionSummary,
+  type RevisionSummaryDto,
+  unwrapParsed,
+} from "../../../core/entities/dto/index.ts";
+import {
   ErrorCode,
   fail,
   type LogicResult,
@@ -47,13 +55,6 @@ import type {
   ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
 import { ImplementThinkHandler } from "./ImplementThinkHandler.ts";
-
-type AcceptanceJson = {
-  verified_indices?: number[];
-  unmet_required_indices?: number[];
-  summary?: string;
-};
-type SummaryJson = { summary?: string; replies?: unknown };
 
 /** 品質ゲート失敗の内容を末尾優先で切り詰め、コードフェンスを壊さないブロックに整形する。 */
 const formatQualityGateFailure = (
@@ -507,7 +508,7 @@ export class ImplementHandler implements IImplementHandler {
       const unchecked =
         this.issuePresenter.extractUncheckedChecklist(workingBody);
       if (unchecked.length > 0 && qualityGateError === null) {
-        const check = await this.claudeRepo.runJson<AcceptanceJson>({
+        const checkRaw = await this.claudeRepo.runJson<unknown>({
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
@@ -534,15 +535,12 @@ export class ImplementHandler implements IImplementHandler {
             OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
+        const check = unwrapParsed(parseAcceptanceCheckOutput(checkRaw));
         workingBody = this.issuePresenter.applyVerifiedChecklist(
           workingBody,
-          Array.isArray(check.verified_indices)
-            ? check.verified_indices.filter(Number.isInteger)
-            : [],
+          check.verifiedIndices.map((n) => n.getValue()),
         );
-        const unmet = Array.isArray(check.unmet_required_indices)
-          ? check.unmet_required_indices.filter(Number.isInteger)
-          : [];
+        const unmet = check.unmetRequiredIndices.map((n) => n.getValue());
         if (unmet.length > 0) {
           if (workingBody !== currentBody)
             await this.issuePresenter.updateIssueBody(repo, num, workingBody);
@@ -575,7 +573,7 @@ export class ImplementHandler implements IImplementHandler {
             resume.targetReview.id,
           );
         const sumOut = await this.claudeRepo
-          .runJson<SummaryJson>({
+          .runJson<unknown>({
             promptFileName: "revision-summarizer.md",
             tools: CLAUDE_TOOLS_NONE,
             maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
@@ -608,7 +606,13 @@ export class ImplementHandler implements IImplementHandler {
               OUTPUT_LANGUAGE: config.language.getValue(),
             },
           })
-          .catch((): SummaryJson => ({}));
+          .then((raw) =>
+            filterRevisionReplies(
+              unwrapParsed(parseRevisionSummary(raw)),
+              replyTargets.map((c) => c.id.getValue()),
+            ),
+          )
+          .catch((): RevisionSummaryDto => emptyRevisionSummary());
         await this.prPresenter
           .postComment(
             repo,
@@ -619,20 +623,14 @@ export class ImplementHandler implements IImplementHandler {
               iteration: resume.iteration,
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: sha,
-              summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
+              summary: sumOut.summary.getValue(),
               changedFiles,
               resumedFromWait: true,
               locale,
             }),
           )
           .catch(() => {});
-        for (const {
-          commentId,
-          reply,
-        } of this.prMergeLogic.sanitizeRevisionReplies(
-          sumOut.replies,
-          replyTargets.map((c) => c.id.getValue()),
-        )) {
+        for (const { commentId, reply } of sumOut.replies) {
           const id = commentId.getValue();
           await this.prPresenter
             .replyToReviewComment(
