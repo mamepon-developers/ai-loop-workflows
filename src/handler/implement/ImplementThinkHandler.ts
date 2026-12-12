@@ -10,10 +10,20 @@ import {
   getMessages,
 } from "../../../core/entities/constants/index.ts";
 import {
+  emptyRevisionSummary,
+  filterRevisionReplies,
+  type ImplementPrepareDto,
+  type ImplementStageContextDto,
+  type ImplementThinkOutputDto,
+  parseAcceptanceCheckOutput,
+  parseRevisionSummary,
+  type RevisionSummaryDto,
   serializePatchArtifact,
+  serializeRevisionSummary,
   serializeThinkResult,
   THINK_RESULT_SCHEMA_VERSION,
   type ThinkResultDto,
+  unwrapParsed,
 } from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
@@ -26,8 +36,10 @@ import {
   resolveImplementArtifactPaths,
 } from "../../../core/entities/utility/index.ts";
 import {
+  CountVo,
   FlagVo,
   PositiveIntVo,
+  stringifyWithVo,
   TextVo,
   ThinkResultStatusVo,
 } from "../../../core/entities/vo/index.ts";
@@ -41,16 +53,10 @@ import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts"
 import type {
   IImplementThinkHandler,
   ImplementContextDto,
-  ImplementPrepareDto,
-  ImplementRevisionSummaryDto,
-  ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
 
-type AcceptanceJson = {
-  verified_indices?: number[];
-  unmet_required_indices?: number[];
-};
-type SummaryJson = { summary?: string; replies?: unknown };
+const optStr = (v?: TextVo | string): string | undefined =>
+  v instanceof TextVo ? v.getValue() : v;
 
 @injectable()
 export class ImplementThinkHandler implements IImplementThinkHandler {
@@ -67,14 +73,16 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
   ) {}
 
   async think(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
   ): Promise<LogicResult<ImplementThinkOutputDto>> {
     const { issue, config } = ctx,
       locale = config.locale.getValue(),
       m = getMessages(locale),
       num = issue.issueNumber,
-      anth = config.anthropic;
+      anth = config.anthropic,
+      cwd = optStr(ctx.cwd),
+      artifactDir = optStr(ctx.artifactDir);
     try {
       if (!prepared.baseSha) throw new Error("Missing baseSha from prepare.");
       this.shell.setupPackageManager(
@@ -82,7 +90,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           packageManager: config.packageManager.getValue(),
           commands: config.commands,
         },
-        { cwd: ctx.cwd },
+        { cwd },
       );
       const humanComments = this.kanbanLogic.formatHumanIssueComments(
           ctx.issueComments ?? [],
@@ -93,8 +101,8 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
         reviewSection = resume
           ? m.implementResumeReviewSection(
               resume.pullRequestNumber.getValue(),
-              resume.reviewFeedbackMarkdown || m.noFeedbackBody,
-              prepared.resumeDiff || m.noDiff,
+              resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
+              prepared.resumeDiff.getValue() || m.noDiff,
             )
           : "";
       let agentErr: unknown = null;
@@ -111,7 +119,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             ? (anth.maxBudgetUsd.implementer?.getValue() ?? null)
             : undefined,
           oidcConfig: anth?.oidc?.toPlain(),
-          cwd: ctx.cwd,
+          cwd,
           variables: {
             ISSUE_NUMBER: num.getValue(),
             ISSUE_TITLE: issue.title.getValue(),
@@ -134,24 +142,24 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       try {
         this.shell.runQualityGates(config.commands, {
           restoreFormatterChanges: true,
-          cwd: ctx.cwd,
+          cwd,
         });
       } catch (e) {
         gateErr = e;
       }
-      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd })) {
+      if (!this.git.hasUncommittedChanges({ cwd })) {
         if (agentErr !== null) throw agentErr;
         throw new Error("No code changes were produced by Claude Code.");
       }
-      const artifact = this.git.exportPatch(prepared.baseSha, { cwd: ctx.cwd }),
+      const artifact = this.git.exportPatch(prepared.baseSha, { cwd }),
         patchSlice = artifact.patch.getValue().slice(0, 35_000),
-        unchecked = this.issuePresenter.extractUncheckedChecklist(
-          prepared.currentIssueBody,
-        );
+        currentIssueBodyStr = prepared.currentIssueBody.getValue(),
+        unchecked =
+          this.issuePresenter.extractUncheckedChecklist(currentIssueBodyStr);
       let verifiedIndices: number[] = [],
         unmetIndices: number[] = [];
       if (unchecked.length > 0 && gateErr === null && agentErr === null) {
-        const check = await this.claudeRepo.runJson<AcceptanceJson>({
+        const checkRaw = await this.claudeRepo.runJson<unknown>({
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
@@ -163,26 +171,23 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             ? (anth.maxBudgetUsd.acceptanceChecker?.getValue() ?? null)
             : undefined,
           oidcConfig: anth?.oidc?.toPlain(),
-          cwd: ctx.cwd,
+          cwd,
           variables: {
             ISSUE_NUMBER: num.getValue(),
             ISSUE_TITLE: issue.title.getValue(),
-            ISSUE_BODY: prepared.currentIssueBody,
+            ISSUE_BODY: currentIssueBodyStr,
             HUMAN_COMMENTS: humanComments,
-            CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
+            CHECKLIST_ITEMS_JSON: stringifyWithVo(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
             IMPLEMENTED_DIFF: patchSlice,
             OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
-        verifiedIndices = (check.verified_indices ?? []).filter(
-          Number.isInteger,
-        );
-        unmetIndices = (check.unmet_required_indices ?? []).filter(
-          Number.isInteger,
-        );
+        const check = unwrapParsed(parseAcceptanceCheckOutput(checkRaw));
+        verifiedIndices = check.verifiedIndices.map((n) => n.getValue());
+        unmetIndices = check.unmetRequiredIndices.map((n) => n.getValue());
       }
-      let revisionSummary: ImplementRevisionSummaryDto | null = null;
+      let revisionSummary: RevisionSummaryDto | null = null;
       if (
         resume &&
         unmetIndices.length === 0 &&
@@ -194,7 +199,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           resume.targetReview.id,
         );
         const sumOut = await this.claudeRepo
-          .runJson<SummaryJson>({
+          .runJson<unknown>({
             promptFileName: "revision-summarizer.md",
             tools: CLAUDE_TOOLS_NONE,
             maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
@@ -206,33 +211,34 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
               ? (anth.maxBudgetUsd.revisionSummarizer?.getValue() ?? null)
               : undefined,
             oidcConfig: anth?.oidc?.toPlain(),
-            cwd: ctx.cwd,
+            cwd,
             variables: {
               PR_NUMBER: resume.pullRequestNumber.getValue(),
-              ITERATION: resume.iteration,
+              ITERATION: resume.iteration.getValue(),
               MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
-                resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+                resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
                 targets.map((c) => ({
-                  id: c.id,
-                  path: c.path,
-                  line: c.line ?? c.original_line,
-                  body: c.body,
+                  id: c.id.getValue(),
+                  path: c.path.getValue(),
+                  line:
+                    c.line?.getValue() ?? c.originalLine?.getValue() ?? null,
+                  body: c.body.getValue(),
                 })),
               ),
               REVISION_DIFF: patchSlice,
               OUTPUT_LANGUAGE: config.language.getValue(),
             },
           })
-          .catch((): SummaryJson => ({}));
-        revisionSummary = {
-          summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
-          replies: this.prMergeLogic.sanitizeRevisionReplies(
-            sumOut.replies,
-            targets.map((c) => c.id),
-          ),
-        };
+          .then((raw) =>
+            filterRevisionReplies(
+              unwrapParsed(parseRevisionSummary(raw)),
+              targets.map((c) => c.id.getValue()),
+            ),
+          )
+          .catch((): RevisionSummaryDto => emptyRevisionSummary());
+        revisionSummary = sumOut;
       }
       const vSet = new Set(verifiedIndices),
         uSet = new Set(unmetIndices),
@@ -251,10 +257,13 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
               passed: new FlagVo(gateErr === null),
             },
           ],
-          acceptanceCriteria: unchecked.map((i) => ({
-            criterion: new TextVo(i.text),
-            satisfied: new FlagVo(vSet.has(i.index) && !uSet.has(i.index)),
-          })),
+          acceptanceCriteria: unchecked.map((i) => {
+            const idx = i.index.getValue();
+            return {
+              criterion: i.text,
+              satisfied: new FlagVo(vSet.has(idx) && !uSet.has(idx)),
+            };
+          }),
         },
         resultJson = serializeThinkResult(thinkResult),
         qualityGateErrorMessage =
@@ -269,9 +278,9 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             : agentErr instanceof Error
               ? agentErr.message
               : String(agentErr);
-      if (ctx.artifactDir) {
-        mkdirSync(ctx.artifactDir, { recursive: true });
-        const paths = resolveImplementArtifactPaths(ctx.artifactDir);
+      if (artifactDir) {
+        mkdirSync(artifactDir, { recursive: true });
+        const paths = resolveImplementArtifactPaths(artifactDir);
         writeFileSync(
           paths.patchPath,
           serializePatchArtifact(artifact, {
@@ -279,7 +288,9 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             unmetRequiredIndices: unmetIndices,
             qualityGateErrorMessage,
             agentErrorMessage,
-            revisionSummary,
+            revisionSummary: revisionSummary
+              ? serializeRevisionSummary(revisionSummary)
+              : null,
           }),
           "utf8",
         );
@@ -288,11 +299,15 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       return ok(ErrorCode.Success, {
         artifact,
         thinkResult,
-        resultJson,
-        verifiedChecklistIndices: verifiedIndices,
-        unmetRequiredIndices: unmetIndices,
-        qualityGateErrorMessage,
-        agentErrorMessage,
+        resultJson: new TextVo(resultJson),
+        verifiedChecklistIndices: verifiedIndices.map((n) => new CountVo(n)),
+        unmetRequiredIndices: unmetIndices.map((n) => new CountVo(n)),
+        qualityGateErrorMessage:
+          qualityGateErrorMessage !== null
+            ? new TextVo(qualityGateErrorMessage)
+            : null,
+        agentErrorMessage:
+          agentErrorMessage !== null ? new TextVo(agentErrorMessage) : null,
         revisionSummary,
       });
     } catch (err) {

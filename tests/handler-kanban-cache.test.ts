@@ -4,10 +4,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
-import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import type {
+  IssueContextDto,
+  KanbanSyncRequestDto,
+} from "../core/entities/dto/index.ts";
 import {
   BodyVo,
   BranchName,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -17,6 +21,8 @@ import {
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
+  type ValueObject,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -33,10 +39,7 @@ import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IActionOutputPresenter } from "../src/presenter/interfaces/IActionOutputPresenter.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 
 describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache)", () => {
@@ -60,7 +63,9 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const requestedReviewers: string[][] = [],
       updatedBodies: string[] = [],
       comments: string[] = [];
-    const writtenOutputs: Array<Readonly<Record<string, string>>> = [];
+    const writtenOutputs: Array<
+      Readonly<Record<string, ValueObject<string> | string>>
+    > = [];
 
     const mockKanbanPres = {
       async ensureLabel() {},
@@ -72,25 +77,36 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const mockPrPres = {
       renderProjectIntegrationPr: (inp: {
         parentIssueNumber: IssueNumber;
-        parentTitle: string;
+        parentTitle: TextVo;
         headBranch: BranchName;
         baseBranch: BranchName;
       }) => ({
-        title: `Integrate #${inp.parentIssueNumber.getValue()} ${inp.headBranch.getValue()}->${inp.baseBranch.getValue()}`,
-        body: `Closes #${inp.parentIssueNumber.getValue()}`,
+        title: new TitleVo(
+          `Integrate #${inp.parentIssueNumber.getValue()} ${inp.headBranch.getValue()}->${inp.baseBranch.getValue()}`,
+        ),
+        body: new BodyVo(`Closes #${inp.parentIssueNumber.getValue()}`),
       }),
       createOrUpdatePullRequest: async (
         _r: RepositorySlug,
-        inp: { headBranch: BranchName; baseBranch: BranchName; title: string },
+        inp: {
+          headBranch: BranchName;
+          baseBranch: BranchName;
+          title: TitleVo | string;
+        },
       ) => {
         createdPrs.push({
           head: inp.headBranch.getValue(),
           base: inp.baseBranch.getValue(),
-          title: inp.title,
+          title:
+            inp.title instanceof TitleVo ? inp.title.getValue() : inp.title,
         });
         return {
-          pullRequestNumber: new PullRequestNumber(199),
-          htmlUrl: "https://github.com/o/r/pull/199",
+          created: new FlagVo(true),
+          pullRequest: {
+            pullRequestNumber: new PullRequestNumber(199),
+            htmlUrl: new TextVo("https://github.com/o/r/pull/199"),
+          },
+          conflictReason: null,
         };
       },
       requestReviewers: async (
@@ -206,7 +222,9 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
         },
       });
     assert.equal(
-      syncRes.success && syncRes.data?.synced && syncRes.data.advancedParent,
+      syncRes.success &&
+        syncRes.data?.synced.getValue() &&
+        syncRes.data.advancedParent.getValue(),
       true,
     );
     assert.equal(syncCalls.length, 1);
@@ -226,14 +244,16 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const cacheRes = await c
       .get<IResolveCacheHandler>(DI_TYPES.ResolveCacheHandler)
       .handle({
-        existingLockfiles: ["package-lock.json"],
-        packageManager: "npm@10",
-        lockfileHash: "deadbeef",
-        homeDir: "/home/r",
-        platform: "linux",
-        arch: "x64",
-        nodeMajor: "24",
-        date: new Date("2026-12-07T00:00:00Z"),
+        existingLockfiles: [new TextVo("package-lock.json")],
+        packageManager: new TextVo("npm@10"),
+        lockfileHash: new TextVo("deadbeef"),
+        homeDir: new TextVo("/home/r"),
+        platform: new TextVo("linux"),
+        arch: new TextVo("x64"),
+        nodeMajor: new TextVo("24"),
+        npmCacheDir: null,
+        pnpmHome: null,
+        date: new TextVo("2026-12-07T00:00:00Z"),
       });
     assert.equal(
       cacheRes.success && cacheRes.data?.["pm-key"],

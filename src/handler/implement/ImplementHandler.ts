@@ -13,6 +13,18 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
+  emptyRevisionSummary,
+  filterRevisionReplies,
+  type ImplementPrepareDto,
+  type ImplementResultDto,
+  type ImplementStageContextDto,
+  type ImplementThinkOutputDto,
+  parseAcceptanceCheckOutput,
+  parseRevisionSummary,
+  type RevisionSummaryDto,
+  unwrapParsed,
+} from "../../../core/entities/dto/index.ts";
+import {
   ErrorCode,
   fail,
   type LogicResult,
@@ -26,9 +38,15 @@ import {
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
+  BodyVo,
+  FlagVo,
+  GitAuthorVo,
+  ImplementOutcomeVo,
+  ImplementPrepareOutcomeVo,
   KanbanStatus,
   type PullRequestNumber,
   stringifyWithVo,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
@@ -46,18 +64,8 @@ import type {
   IImplementHandler,
   IImplementThinkHandler,
   ImplementContextDto,
-  ImplementPrepareDto,
-  ImplementResultDto,
-  ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
 import { ImplementThinkHandler } from "./ImplementThinkHandler.ts";
-
-type AcceptanceJson = {
-  verified_indices?: number[];
-  unmet_required_indices?: number[];
-  summary?: string;
-};
-type SummaryJson = { summary?: string; replies?: unknown };
 
 @injectable()
 export class ImplementHandler implements IImplementHandler {
@@ -95,21 +103,21 @@ export class ImplementHandler implements IImplementHandler {
       num = issue.issueNumber,
       lockKey = `implement:${repo.getValue()}#${num.getValue()}`;
     const emptyPrep = (
-      outcome: "skipped" | "escalated_wait",
+      outcome: ImplementPrepareOutcomeVo,
     ): LogicResult<ImplementPrepareDto> =>
       ok(ErrorCode.Success, {
         outcome,
         workingBranch: null,
         baseBranch: null,
-        isProjectBranch: false,
-        lockKey,
+        isProjectBranch: new FlagVo(false),
+        lockKey: new TextVo(lockKey),
         baseSha: null,
         expectedRemote: null,
         resume: null,
-        resumeDiff: "",
-        currentIssueBody: issue.body.getValue(),
+        resumeDiff: new TextVo(""),
+        currentIssueBody: issue.body,
         pullRequestNumber: null,
-        contextJson: "{}",
+        contextJson: new TextVo("{}"),
       });
     const gate1 = this.riskLogic.evaluateGate1({
       labels: issue.labels,
@@ -118,7 +126,7 @@ export class ImplementHandler implements IImplementHandler {
       locale,
     });
     if (!gate1.eligible && gate1.skipWithoutEscalation)
-      return emptyPrep("skipped");
+      return emptyPrep(ImplementPrepareOutcomeVo.Skipped);
     if (!gate1.eligible) {
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
@@ -133,7 +141,7 @@ export class ImplementHandler implements IImplementHandler {
         WaitReasonCategory.GateRejected,
         config.aiLabel,
       );
-      return emptyPrep("escalated_wait");
+      return emptyPrep(ImplementPrepareOutcomeVo.EscalatedWait);
     }
     const baseDec = this.projectLogic.resolveImplementationBaseBranch({
         defaultBranch: ctx.defaultBranch,
@@ -165,15 +173,20 @@ export class ImplementHandler implements IImplementHandler {
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
           .catch(() => {});
-        this.git.checkoutBranch(baseVal, workVal, "work", { cwd: ctx.cwd });
-        resumeDiff = this.git.diffAgainst(baseVal, 35_000, { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "work", {
+          cwd: ctx.cwd,
+        });
+        resumeDiff = this.git.diffAgainst(baseBranch, 35_000, { cwd: ctx.cwd });
       } else {
-        this.git.checkoutBranch(baseVal, workVal, "base", { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "base", {
+          cwd: ctx.cwd,
+        });
       }
       const baseSha = this.git.headSha({ cwd: ctx.cwd }),
         expectedRemote = resume
           ? baseSha
-          : (this.git.remoteBranchSha?.(workVal, { cwd: ctx.cwd }) ?? null),
+          : (this.git.remoteBranchSha?.(workingBranch, { cwd: ctx.cwd }) ??
+            null),
         currentIssueBody = ctx.reloadIssueBody
           ? await ctx.reloadIssueBody()
           : issue.body.getValue(),
@@ -194,8 +207,9 @@ export class ImplementHandler implements IImplementHandler {
                 pullRequestNumber: resume.pullRequestNumber.getValue(),
                 targetReview: resume.targetReview,
                 inlineComments: resume.inlineComments,
-                reviewFeedbackMarkdown: resume.reviewFeedbackMarkdown,
-                iteration: resume.iteration,
+                reviewFeedbackMarkdown:
+                  resume.reviewFeedbackMarkdown.getValue(),
+                iteration: resume.iteration.getValue(),
               }
             : null,
           issue: {
@@ -220,18 +234,18 @@ export class ImplementHandler implements IImplementHandler {
         );
       }
       return ok(ErrorCode.Success, {
-        outcome: "ready",
+        outcome: ImplementPrepareOutcomeVo.Ready,
         workingBranch,
         baseBranch,
-        isProjectBranch: baseDec.isProjectBranch,
-        lockKey,
+        isProjectBranch: new FlagVo(baseDec.isProjectBranch),
+        lockKey: new TextVo(lockKey),
         baseSha,
         expectedRemote,
         resume,
-        resumeDiff,
-        currentIssueBody,
+        resumeDiff: new TextVo(resumeDiff),
+        currentIssueBody: new BodyVo(currentIssueBody),
         pullRequestNumber: resume?.pullRequestNumber ?? null,
-        contextJson,
+        contextJson: new TextVo(contextJson),
       });
     } catch (err) {
       await this.kanbanPresenter
@@ -259,7 +273,7 @@ export class ImplementHandler implements IImplementHandler {
   }
 
   async think(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
   ): Promise<LogicResult<ImplementThinkOutputDto>> {
     const delegate =
@@ -277,7 +291,7 @@ export class ImplementHandler implements IImplementHandler {
   }
 
   async apply(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
     thought: ImplementThinkOutputDto,
   ): Promise<LogicResult<ImplementResultDto>> {
@@ -290,9 +304,9 @@ export class ImplementHandler implements IImplementHandler {
   }
 
   async failThink(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
-    reason: string,
+    reason: TextVo | string,
   ): Promise<LogicResult<ImplementResultDto>> {
     if (!this.applyDelegate?.failThink)
       return fail(
@@ -312,9 +326,13 @@ export class ImplementHandler implements IImplementHandler {
         if (!prep.success) return prep;
         if (!prep.data)
           return fail(ErrorCode.InternalError, "Prepare stage returned empty.");
-        if (prep.data.outcome !== "ready")
+        if (!prep.data.outcome.equals(ImplementPrepareOutcomeVo.Ready))
           return ok(ErrorCode.Success, {
-            outcome: prep.data.outcome,
+            outcome: prep.data.outcome.equals(
+              ImplementPrepareOutcomeVo.EscalatedWait,
+            )
+              ? ImplementOutcomeVo.EscalatedWait
+              : ImplementOutcomeVo.Skipped,
             pullRequestNumber: null,
             workingBranch: null,
             baseBranch: null,
@@ -363,7 +381,7 @@ export class ImplementHandler implements IImplementHandler {
     });
     if (!gate1.eligible && gate1.skipWithoutEscalation)
       return ok(ErrorCode.Success, {
-        outcome: "skipped",
+        outcome: ImplementOutcomeVo.Skipped,
         pullRequestNumber: null,
         workingBranch: null,
         baseBranch: null,
@@ -383,7 +401,7 @@ export class ImplementHandler implements IImplementHandler {
         config.aiLabel,
       );
       return ok(ErrorCode.Success, {
-        outcome: "escalated_wait",
+        outcome: ImplementOutcomeVo.EscalatedWait,
         pullRequestNumber: null,
         workingBranch: null,
         baseBranch: null,
@@ -419,8 +437,6 @@ export class ImplementHandler implements IImplementHandler {
         },
         { cwd: ctx.cwd },
       );
-      const baseVal = baseBranch.getValue(),
-        workVal = workingBranch.getValue();
       const resume = ctx.detectReviewResume
         ? await ctx.detectReviewResume(workingBranch).catch(() => null)
         : null;
@@ -430,10 +446,14 @@ export class ImplementHandler implements IImplementHandler {
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
           .catch(() => {});
-        this.git.checkoutBranch(baseVal, workVal, "work", { cwd: ctx.cwd });
-        resumeDiff = this.git.diffAgainst(baseVal, 35_000, { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "work", {
+          cwd: ctx.cwd,
+        });
+        resumeDiff = this.git.diffAgainst(baseBranch, 35_000, { cwd: ctx.cwd });
       } else
-        this.git.checkoutBranch(baseVal, workVal, "base", { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "base", {
+          cwd: ctx.cwd,
+        });
       const humanComments = this.kanbanLogic.formatHumanIssueComments(
         ctx.issueComments ?? [],
         undefined,
@@ -442,7 +462,7 @@ export class ImplementHandler implements IImplementHandler {
       const reviewSection = resume
         ? m.implementResumeReviewSection(
             resume.pullRequestNumber.getValue(),
-            resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+            resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
             resumeDiff || m.noDiff,
           )
         : "";
@@ -503,15 +523,12 @@ export class ImplementHandler implements IImplementHandler {
         }
         throw new Error("No code changes were produced by Claude Code.");
       }
-      const author = ctx.commitAuthor ?? {
-          name: "toheros-bot",
-          email: "toheros-bot@users.noreply.github.com",
-        },
+      const author = ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT,
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
           : `feat: implement #${num.getValue()} (${issue.title.getValue()})`;
       this.shell.run(
-        `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(msg)}`,
+        `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())} && git add -A && git commit -m ${shellQuote(msg)}`,
         { cwd: ctx.cwd },
       );
       const currentBody = ctx.reloadIssueBody
@@ -526,7 +543,7 @@ export class ImplementHandler implements IImplementHandler {
         qualityGateError === null &&
         agentError === null
       ) {
-        const check = await this.claudeRepo.runJson<AcceptanceJson>({
+        const checkRaw = await this.claudeRepo.runJson<unknown>({
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
@@ -545,28 +562,25 @@ export class ImplementHandler implements IImplementHandler {
             ISSUE_TITLE: issue.title.getValue(),
             ISSUE_BODY: workingBody,
             HUMAN_COMMENTS: humanComments,
-            CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
+            CHECKLIST_ITEMS_JSON: stringifyWithVo(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
-            IMPLEMENTED_DIFF: this.git.diffAgainst(baseVal, 35_000, {
+            IMPLEMENTED_DIFF: this.git.diffAgainst(baseBranch, 35_000, {
               cwd: ctx.cwd,
             }),
             OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
+        const check = unwrapParsed(parseAcceptanceCheckOutput(checkRaw));
         workingBody = this.issuePresenter.applyVerifiedChecklist(
           workingBody,
-          Array.isArray(check.verified_indices)
-            ? check.verified_indices.filter(Number.isInteger)
-            : [],
+          check.verifiedIndices.map((n) => n.getValue()),
         );
-        unmetIndices = Array.isArray(check.unmet_required_indices)
-          ? check.unmet_required_indices.filter(Number.isInteger)
-          : [];
+        unmetIndices = check.unmetRequiredIndices.map((n) => n.getValue());
       }
       // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
       // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.git.changedFiles(baseVal, { cwd: ctx.cwd }).join("\n"),
+        this.git.changedFiles(baseBranch, { cwd: ctx.cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -583,7 +597,7 @@ export class ImplementHandler implements IImplementHandler {
         unmetIndices.length > 0;
       if (resume && !hasFailure) {
         const prVal = resume.pullRequestNumber.getValue(),
-          sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
+          headCommitSha = this.git.headSha({ cwd: ctx.cwd }),
           changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd });
         const replyTargets =
           this.prMergeLogic.selectRevisionReplyTargetComments(
@@ -591,7 +605,7 @@ export class ImplementHandler implements IImplementHandler {
             resume.targetReview.id,
           );
         const sumOut = await this.claudeRepo
-          .runJson<SummaryJson>({
+          .runJson<unknown>({
             promptFileName: "revision-summarizer.md",
             tools: CLAUDE_TOOLS_NONE,
             maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
@@ -607,75 +621,83 @@ export class ImplementHandler implements IImplementHandler {
             cwd: ctx.cwd,
             variables: {
               PR_NUMBER: prVal,
-              ITERATION: resume.iteration,
+              ITERATION: resume.iteration.getValue(),
               MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
-                resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+                resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
                 replyTargets.map((c) => ({
-                  id: c.id,
-                  path: c.path,
-                  line: c.line ?? c.original_line,
-                  body: c.body,
+                  id: c.id.getValue(),
+                  path: c.path.getValue(),
+                  line:
+                    c.line?.getValue() ?? c.originalLine?.getValue() ?? null,
+                  body: c.body.getValue(),
                 })),
               ),
               REVISION_DIFF: this.git.diffLastCommit(35_000, { cwd: ctx.cwd }),
               OUTPUT_LANGUAGE: config.language.getValue(),
             },
           })
-          .catch((): SummaryJson => ({}));
+          .then((raw) =>
+            filterRevisionReplies(
+              unwrapParsed(parseRevisionSummary(raw)),
+              replyTargets.map((c) => c.id.getValue()),
+            ),
+          )
+          .catch((): RevisionSummaryDto => emptyRevisionSummary());
         await this.prPresenter
           .postComment(
             repo,
             resume.pullRequestNumber,
             this.prMergeLogic.buildRevisionSummaryComment({
-              reviewerLogin: resume.targetReview.user?.login,
-              reviewUrl: resume.targetReview.html_url,
-              iteration: resume.iteration,
+              reviewerLogin: resume.targetReview.user?.login?.getValue(),
+              reviewUrl: resume.targetReview.htmlUrl?.getValue(),
+              iteration: resume.iteration.getValue(),
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
-              commitSha: sha,
-              summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
+              commitSha: headCommitSha,
+              summary: sumOut.summary.getValue(),
               changedFiles,
               resumedFromWait: true,
               locale,
             }),
           )
           .catch(() => {});
-        for (const {
-          comment_id: id,
-          reply,
-        } of this.prMergeLogic.sanitizeRevisionReplies(
-          sumOut.replies,
-          replyTargets.map((c) => c.id),
-        ))
+        for (const { commentId, reply } of sumOut.replies) {
+          const id = commentId.getValue();
           await this.prPresenter
             .replyToReviewComment(
               repo,
               resume.pullRequestNumber,
-              replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id,
-              reply,
+              replyTargets
+                .find((c) => c.id.getValue() === id)
+                ?.inReplyToId?.getValue() ?? id,
+              reply.getValue(),
             )
             .catch(() => {});
+        }
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
-        issueTitle: issue.title.getValue(),
+        issueTitle: issue.title,
         headBranch: workingBranch,
         baseBranch,
         parentProjectIssueNumber: baseDec.isProjectBranch
           ? ctx.parentIssueNumber
           : null,
         template: config.pullRequest.issue,
-        repoRoot: ctx.repoRoot,
-        locale,
-        issueKeyPrefix: config.issueKeyPrefix.getValue(),
+        ...(ctx.repoRoot ? { repoRoot: new TextVo(ctx.repoRoot) } : {}),
+        locale: config.locale,
+        issueKeyPrefix: config.issueKeyPrefix,
       });
-      const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
-        headBranch: workingBranch,
-        baseBranch,
-        title: rendered.title,
-        body: rendered.body,
-      });
+      const prRes = await this.prPresenter.createOrUpdatePullRequest(repo, {
+          headBranch: workingBranch,
+          baseBranch,
+          title: rendered.title,
+          body: rendered.body,
+        }),
+        pr = prRes.pullRequest;
+      if (!pr) throw new Error("Pull request was not returned.");
+      const prUrl = pr.htmlUrl.getValue();
       createdPrNumber = pr.pullRequestNumber.getValue();
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
@@ -707,8 +729,8 @@ export class ImplementHandler implements IImplementHandler {
         if (unmetIndices.length > 0) {
           const uSet = new Set(unmetIndices);
           const unmetItems = unchecked
-            .filter((i) => uSet.has(i.index))
-            .map((i) => i.text);
+            .filter((i) => uSet.has(i.index.getValue()))
+            .map((i) => i.text.getValue());
           notices.push(
             formatUnmetAcceptanceComment(unmetIndices, unmetItems, locale),
           );
@@ -723,10 +745,9 @@ export class ImplementHandler implements IImplementHandler {
           `Unmet required acceptance criteria indices: [${unmetIndices.join(", ")}]`,
         );
       }
+      const resumeLogin = resume?.targetReview.user?.login?.getValue();
       const reviewers = [
-        ...(resume?.targetReview.user?.login
-          ? [resume.targetReview.user.login]
-          : []),
+        ...(resumeLogin ? [resumeLogin] : []),
         ...config.reviewers.map((r) => r.getValue()),
       ].filter(Boolean);
       if (reviewers.length > 0)
@@ -737,18 +758,13 @@ export class ImplementHandler implements IImplementHandler {
         );
       const nextBody = this.issuePresenter.upsertPullRequestSection(
         workingBody,
-        pr.htmlUrl,
+        prUrl,
       );
       if (nextBody !== currentBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
       if (baseDec.isProjectBranch && ctx.parentIssueNumber)
         await this.issuePresenter
-          .linkChildPullRequestToParent(
-            repo,
-            ctx.parentIssueNumber,
-            num,
-            pr.htmlUrl,
-          )
+          .linkChildPullRequestToParent(repo, ctx.parentIssueNumber, num, prUrl)
           .catch(() => {});
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
@@ -756,11 +772,11 @@ export class ImplementHandler implements IImplementHandler {
         status: KanbanStatus.InReview,
       });
       return ok(ErrorCode.Success, {
-        outcome: "implemented",
+        outcome: ImplementOutcomeVo.Implemented,
         pullRequestNumber: pr.pullRequestNumber,
         workingBranch,
         baseBranch,
-        resumedFromWait: Boolean(resume),
+        resumedFromWait: new FlagVo(Boolean(resume)),
       });
     } catch (err) {
       const protectedReason = extractProtectedPathFailureReason(err);

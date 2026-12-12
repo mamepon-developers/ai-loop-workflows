@@ -11,6 +11,7 @@ import {
   DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
   LABEL_HUMAN_DECISION_REQUIRED,
   LABEL_PREFIX_STATUS,
+  LOCKFILES,
   PR_SECTION_END_MARKER,
   PR_SECTION_START_MARKER,
   PROJECT_DECOMPOSED_MARKER,
@@ -19,6 +20,10 @@ import {
 import type {
   AiLoopConfigDto,
   BoardConfigDto,
+  ClientIssueCommentDto,
+  ClientIssueEventDto,
+  ClientPullRequestReviewDto,
+  ClientReviewCommentDto,
   GuardrailsConfigDto,
   RepoCommandsDto,
 } from "../../core/entities/dto/index.ts";
@@ -33,17 +38,26 @@ import {
 } from "../../core/entities/utility/index.ts";
 import {
   type AnthropicConfigPlain,
+  AuthorAssociationVo,
   type BoardFieldsPlain,
+  BodyVo,
   BranchName,
   type BranchPatternsPlain,
+  ClientActorVo,
+  CommitSha,
+  CountVo,
   type DisplayLocaleValue,
   FlagVo,
   type GuardrailsPlain,
   guardrailsToPlain,
+  IssueEventTypeVo,
   IssueNumber,
   KanbanStatus,
   type KanbanStatusValue,
+  LabelName,
+  PackageManagerNameVo,
   PullRequestNumber,
+  PullRequestReviewStateVo,
   type PullRequestTemplatesPlain,
   type RepoCommandsPlain,
   type RiskLevelValue,
@@ -53,27 +67,11 @@ import {
 import { DI_TYPES } from "../../src/DITypes.ts";
 import { createContainer } from "../../src/di.config.ts";
 import type { IBranchLogic } from "../../src/logic/interfaces/IBranchLogic.ts";
-import type {
-  ICacheLogic,
-  PackageManagerCacheName,
-  StorePathsOptionsDto,
-} from "../../src/logic/interfaces/ICacheLogic.ts";
+import type { ICacheLogic } from "../../src/logic/interfaces/ICacheLogic.ts";
 import type { IConfigLogic } from "../../src/logic/interfaces/IConfigLogic.ts";
-import type {
-  DiffFileStatDto,
-  IDiffGuardrailLogic,
-} from "../../src/logic/interfaces/IDiffGuardrailLogic.ts";
-import type {
-  IKanbanLogic,
-  IssueCommentInputDto,
-  IssueEventInputDto,
-} from "../../src/logic/interfaces/IKanbanLogic.ts";
-import type {
-  IPrMergeLogic,
-  PullRequestInlineCommentInputDto,
-  PullRequestReviewInputDto,
-  RevisionReplyDto,
-} from "../../src/logic/interfaces/IPrMergeLogic.ts";
+import type { IDiffGuardrailLogic } from "../../src/logic/interfaces/IDiffGuardrailLogic.ts";
+import type { IKanbanLogic } from "../../src/logic/interfaces/IKanbanLogic.ts";
+import type { IPrMergeLogic } from "../../src/logic/interfaces/IPrMergeLogic.ts";
 import type {
   IProjectLogic,
   RawChildTaskInputDto,
@@ -109,18 +107,115 @@ export interface PlainBoardConfig {
 export type BoardConfig = BoardConfigDto | PlainBoardConfig;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PartialAiLoopConfig = Record<string, any>;
-export type GitHubComment = IssueCommentInputDto & {
-  id?: number;
-  html_url?: string;
+export type GitHubIssueEvent = {
+  readonly id: number;
+  readonly event: string;
+  readonly created_at?: string;
+  readonly label?: { readonly name: string };
 };
-export type GitHubPullRequestReview = PullRequestReviewInputDto & {
-  state: string;
-  body: string | null;
+export type GitHubComment = {
+  readonly id?: number;
+  readonly html_url?: string;
+  readonly body?: string | null;
+  readonly created_at?: string;
+  readonly author_association?: string | null;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
 };
-export type GitHubPullRequestReviewComment = PullRequestInlineCommentInputDto;
+export type GitHubPullRequestReview = {
+  readonly id: number;
+  readonly state: string;
+  readonly body: string | null;
+  readonly submitted_at?: string | null;
+  readonly html_url?: string | null;
+  readonly author_association?: string | null;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
+};
+export type GitHubPullRequestReviewComment = {
+  readonly id: number;
+  readonly pull_request_review_id?: number | null;
+  readonly in_reply_to_id?: number | null;
+  readonly path: string;
+  readonly line?: number | null;
+  readonly original_line?: number | null;
+  readonly diff_hunk?: string | null;
+  readonly body: string;
+  readonly author_association?: string | null;
+  readonly user?: {
+    readonly login?: string | null;
+    readonly type?: string | null;
+  };
+};
+
+const toVoEvent = (e: GitHubIssueEvent): ClientIssueEventDto => ({
+  id: new CountVo(Math.max(0, Math.trunc(e.id))),
+  event: IssueEventTypeVo.from(e.event),
+  ...(e.created_at !== undefined
+    ? { createdAt: new TextVo(e.created_at) }
+    : {}),
+  ...(e.label?.name?.trim()
+    ? { label: new LabelName(e.label.name.trim()) }
+    : {}),
+});
+const toVoComment = (c: GitHubComment): ClientIssueCommentDto => ({
+  ...(c.body !== undefined
+    ? { body: c.body === null ? null : new BodyVo(c.body) }
+    : {}),
+  ...(c.created_at !== undefined
+    ? { createdAt: new TextVo(c.created_at) }
+    : {}),
+  ...(c.author_association !== undefined
+    ? {
+        authorAssociation: AuthorAssociationVo.fromNullable(
+          c.author_association,
+        ),
+      }
+    : {}),
+  ...(c.user !== undefined ? { user: ClientActorVo.fromPlain(c.user) } : {}),
+});
+const toVoReview = (
+  r: GitHubPullRequestReview,
+): ClientPullRequestReviewDto => ({
+  id: new CountVo(Math.max(0, Math.trunc(r.id))),
+  state: PullRequestReviewStateVo.fromNullable(r.state),
+  body: r.body === null || r.body === undefined ? null : new BodyVo(r.body),
+  submittedAt: r.submitted_at ? new TextVo(r.submitted_at) : null,
+  htmlUrl: r.html_url ? new TextVo(r.html_url) : null,
+  authorAssociation: AuthorAssociationVo.fromNullable(r.author_association),
+  user: ClientActorVo.fromPlain(r.user),
+});
+const toVoReviewComment = (
+  c: GitHubPullRequestReviewComment,
+): ClientReviewCommentDto => ({
+  id: new CountVo(Math.max(0, Math.trunc(c.id))),
+  pullRequestReviewId:
+    typeof c.pull_request_review_id === "number" &&
+    c.pull_request_review_id >= 0
+      ? new CountVo(c.pull_request_review_id)
+      : null,
+  inReplyToId:
+    typeof c.in_reply_to_id === "number" && c.in_reply_to_id >= 0
+      ? new CountVo(c.in_reply_to_id)
+      : null,
+  path: new TextVo(c.path),
+  line: typeof c.line === "number" && c.line >= 0 ? new CountVo(c.line) : null,
+  originalLine:
+    typeof c.original_line === "number" && c.original_line >= 0
+      ? new CountVo(c.original_line)
+      : null,
+  diffHunk: c.diff_hunk ? new TextVo(c.diff_hunk) : null,
+  body: new BodyVo(c.body),
+  authorAssociation: AuthorAssociationVo.fromNullable(c.author_association),
+  user: ClientActorVo.fromPlain(c.user),
+});
 export type RevisionSummaryOutput = {
   summary?: string;
-  replies?: RevisionReplyDto[];
+  replies?: { comment_id: number; reply: string }[];
 };
 
 export const CLAUDE_CLI_NPM_PACKAGE = "@anthropic-ai/claude-code";
@@ -251,29 +346,57 @@ export const normalizeBranchNamePattern = (raw: unknown, fb: string): string =>
 export const expandBranchNamePattern = (pattern: string, num: number): string =>
   branchLogic.expandPattern(pattern, num).getValue();
 
-const LOCKFILES = [
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "package-lock.json",
-  "npm-shrinkwrap.json",
-] as const;
+const optText = (v: string | undefined): TextVo | null =>
+  v === undefined ? null : new TextVo(v);
+const plainCacheDecision = (d: {
+  cache: { getValue(): string };
+  cacheDependencyPath: { getValue(): string };
+}) => ({
+  cache: d.cache.getValue(),
+  cacheDependencyPath: d.cacheDependencyPath.getValue(),
+});
+/** 計画 DTO を平文化する（該当しない command / binDir は省略）。 */
+const plainInstallPlan = (p: {
+  action: { getValue(): string };
+  command: { getValue(): string };
+  binDir: { getValue(): string };
+}) => ({
+  action: p.action.getValue(),
+  ...(p.command.getValue() ? { command: p.command.getValue() } : {}),
+  ...(p.binDir.getValue() ? { binDir: p.binDir.getValue() } : {}),
+});
 export const resolvePackageManagerCache = (
   existsFn: (path: string) => boolean,
   packageManager?: string,
 ) =>
-  cacheLogic.resolvePackageManagerCache(
-    LOCKFILES.filter((f) => existsFn(f)),
-    packageManager,
+  plainCacheDecision(
+    cacheLogic.resolvePackageManagerCache(
+      LOCKFILES.filter((f) => existsFn(f)).map((f) => new TextVo(f)),
+      packageManager === undefined ? null : new TextVo(packageManager),
+    ),
   );
 export const planClaudeCliInstall = (
   input: Parameters<ICacheLogic["planClaudeCliInstall"]>[0],
-) => cacheLogic.planClaudeCliInstall(input);
+) => plainInstallPlan(cacheLogic.planClaudeCliInstall(input));
 export const formatIsoWeekBucket = (date?: Date): string =>
   cacheLogic.formatIsoWeekBucket(date);
 export const resolvePackageManagerStorePaths = (
-  manager: PackageManagerCacheName,
-  options: StorePathsOptionsDto,
-) => [...cacheLogic.resolvePackageManagerStorePaths(manager, options)];
+  manager: "pnpm" | "yarn" | "npm",
+  options: {
+    homeDir: string;
+    platform?: string;
+    npmCacheDir?: string;
+    pnpmHome?: string;
+  },
+) =>
+  cacheLogic
+    .resolvePackageManagerStorePaths(new PackageManagerNameVo(manager), {
+      homeDir: new TextVo(options.homeDir),
+      platform: optText(options.platform),
+      npmCacheDir: optText(options.npmCacheDir),
+      pnpmHome: optText(options.pnpmHome),
+    })
+    .map((p) => p.getValue());
 export const formatGitHubActionsOutputs = (
   outputs: Record<string, string>,
 ): string => outputPresenter.formatOutputs(outputs);
@@ -287,20 +410,22 @@ export function ensureClaudeCliInstalled(
 ): void {
   const env = deps.env ?? process.env,
     prefix = (env[CLAUDE_CLI_PREFIX_ENV] ?? "").trim();
-  const plan = cacheLogic.planClaudeCliInstall({
-    claudeOnPath: deps.isOnPath ? deps.isOnPath() : false,
-    prefix,
-    cachedBinaryExists: Boolean(
-      prefix &&
-        (deps.fileExists
-          ? deps.fileExists(`${prefix}/bin/claude`)
-          : existsSync(`${prefix}/bin/claude`)),
-    ),
-    packageName: CLAUDE_CLI_NPM_PACKAGE,
-  });
+  const plan = plainInstallPlan(
+    cacheLogic.planClaudeCliInstall({
+      claudeOnPath: deps.isOnPath ? deps.isOnPath() : false,
+      prefix,
+      cachedBinaryExists: Boolean(
+        prefix &&
+          (deps.fileExists
+            ? deps.fileExists(`${prefix}/bin/claude`)
+            : existsSync(`${prefix}/bin/claude`)),
+      ),
+      packageName: CLAUDE_CLI_NPM_PACKAGE,
+    }),
+  );
   if (plan.action === "install")
     (deps.runCommand ?? ((c: string) => new ShellExecutor().run(c)))(
-      plan.command,
+      plan.command ?? "",
     );
   if (
     "binDir" in plan &&
@@ -352,9 +477,12 @@ export function runQualityGates(
   new ShellExecutor({ runFn }).runQualityGates(toVoCommands(config.commands));
 }
 
-export const parseNumstat = (numstatOutput: string): DiffFileStatDto[] => [
-  ...diffGuardrailLogic.parseNumstat(numstatOutput),
-];
+export const parseNumstat = (numstatOutput: string) =>
+  diffGuardrailLogic.parseNumstat(numstatOutput).map((s) => ({
+    filePath: s.filePath.getValue(),
+    added: s.added.getValue(),
+    deleted: s.deleted.getValue(),
+  }));
 export const globToRegExp = (glob: string): RegExp =>
   diffGuardrailLogic.globToRegExp(glob);
 export const matchesAnyGlob = (
@@ -445,9 +573,12 @@ export const upsertChildPullRequestLink = (
   url: string,
 ): string =>
   issuePresenter.upsertChildPullRequestLink(body, childIssueNumber, url);
-export const extractUncheckedChecklistItems = (md: string) => [
-  ...issuePresenter.extractUncheckedChecklist(md),
-];
+export const extractUncheckedChecklistItems = (md: string) =>
+  issuePresenter.extractUncheckedChecklist(md).map((item) => ({
+    index: item.index.getValue(),
+    text: item.text.getValue(),
+    details: item.details.getValue(),
+  }));
 export const applyVerifiedChecklistIndices = (
   md: string,
   indices: number[],
@@ -741,8 +872,8 @@ export const evaluateReviewRevisionEligibility = ({
     prState,
     prLabels,
     linkedIssueLabels,
-    reviews,
-    inlineComments,
+    reviews: reviews.map(toVoReview),
+    inlineComments: inlineComments.map(toVoReviewComment),
     targetReviewId,
     maxReviewIterations,
     aiLabel,
@@ -774,11 +905,13 @@ export const evaluateMergeConflictAction = (inp: {
   mergeable?: boolean | null;
   mergeableState?: string | null;
   autoRebaseOnConflict?: boolean;
-}) =>
-  prMergeLogic.evaluateMergeConflictAction({
+}) => {
+  const d = prMergeLogic.evaluateMergeConflictAction({
     autoRebaseOnConflict: DEFAULT_AUTO_REBASE_ON_CONFLICT,
     ...inp,
   });
+  return { action: d.action.getValue(), reason: d.reason.getValue() };
+};
 export const canAttemptAiConflictResolution = (inp: {
   conflictedFiles: string[];
   protectedGlobs?: string[];
@@ -822,32 +955,38 @@ export const buildBlankIssueWaitComment = ({
 
 export const isProjectIssue = (inp: {
   currentLabels?: string[];
-  issueEvents?: IssueEventInputDto[];
+  issueEvents?: GitHubIssueEvent[];
   hasParent?: boolean;
   subIssueCount?: number;
 }): boolean =>
   projectLogic.isProjectIssue({
     ...inp,
     currentLabels: inp.currentLabels ?? [],
+    issueEvents: inp.issueEvents?.map(toVoEvent),
   });
 export const resolveTerminalStatusKey = (inp: {
   currentLabels?: string[];
-  issueEvents?: IssueEventInputDto[];
+  issueEvents?: GitHubIssueEvent[];
   hasParent?: boolean;
   subIssueCount?: number;
 }): "release" | "done" =>
   projectLogic
-    .resolveTerminalStatus({ ...inp, currentLabels: inp.currentLabels ?? [] })
+    .resolveTerminalStatus({
+      ...inp,
+      currentLabels: inp.currentLabels ?? [],
+      issueEvents: inp.issueEvents?.map(toVoEvent),
+    })
     .getValue() as "release" | "done";
 export const evaluateParentProjectCompletion = (inp: {
   parentState: string;
   parentLabels?: string[];
-  parentEvents?: IssueEventInputDto[];
+  parentEvents?: GitHubIssueEvent[];
   subIssues?: Array<{ number: number; state?: string; labels: string[] }>;
 }) =>
   projectLogic.evaluateParentProjectCompletion({
     ...inp,
     parentLabels: inp.parentLabels ?? [],
+    parentEvents: inp.parentEvents?.map(toVoEvent),
     subIssues: (inp.subIssues ?? []).map((s) => ({
       issueNumber: new IssueNumber(s.number),
       labels: s.labels,
@@ -875,7 +1014,7 @@ export function resolveImplementationBaseBranch(inp: {
   defaultBranch: string;
   parentIssueNumber?: number | null;
   parentLabels?: string[];
-  parentEvents?: IssueEventInputDto[];
+  parentEvents?: GitHubIssueEvent[];
   projectBranchExists?: boolean;
   projectBranchPattern?: string;
 }) {
@@ -887,6 +1026,7 @@ export function resolveImplementationBaseBranch(inp: {
     ...inp,
     defaultBranch: new BranchName(inp.defaultBranch),
     parentIssueNumber: pNum,
+    parentEvents: inp.parentEvents?.map(toVoEvent),
   });
   return {
     baseBranch: r.baseBranch.getValue(),
@@ -901,14 +1041,16 @@ export const shouldExplicitlyCloseLinkedIssueAfterMerge = (inp: {
 export const evaluateProjectIntegrationAction = (inp: {
   projectBranchExists: boolean;
   existingIntegrationPrNumber?: number | null;
-}) =>
-  projectLogic.evaluateProjectIntegrationAction({
+}) => {
+  const d = projectLogic.evaluateProjectIntegrationAction({
     projectBranchExists: inp.projectBranchExists,
     existingIntegrationPrNumber:
       typeof inp.existingIntegrationPrNumber === "number"
         ? new PullRequestNumber(inp.existingIntegrationPrNumber)
         : null,
   });
+  return { action: d.action.getValue(), reason: d.reason.getValue() };
+};
 export const formatProjectBranchNote = ({
   projectBranch,
   baseBranch,
@@ -935,17 +1077,18 @@ export function formatPullRequestBaseBranchNote({
 export const evaluateProjectDecompositionEligibility = (
   inp: Omit<
     Parameters<IProjectLogic["evaluateDecompositionEligibility"]>[0],
-    "currentLabels"
-  > & { currentLabels?: string[] },
+    "currentLabels" | "issueEvents"
+  > & { currentLabels?: string[]; issueEvents?: GitHubIssueEvent[] },
 ) =>
   projectLogic.evaluateDecompositionEligibility({
     ...inp,
     currentLabels: inp.currentLabels ?? [],
+    issueEvents: inp.issueEvents?.map(toVoEvent),
   });
 export function evaluateSpecWriterEligibility(inp: {
   issueBody?: string | null;
   currentLabels?: string[];
-  issueEvents?: IssueEventInputDto[];
+  issueEvents?: GitHubIssueEvent[];
   hasParent?: boolean;
   subIssueCount?: number;
 }) {
@@ -955,7 +1098,7 @@ export function evaluateSpecWriterEligibility(inp: {
       issueState: "open",
       issueBody: inp.issueBody,
       currentLabels: labels,
-      issueEvents: inp.issueEvents,
+      issueEvents: inp.issueEvents?.map(toVoEvent),
       hasParent: inp.hasParent,
       subIssueCount: inp.subIssueCount,
     });
@@ -973,12 +1116,13 @@ export function evaluateSpecWriterEligibility(inp: {
 export function evaluateSpecWriteEligibility(
   inp: Omit<
     Parameters<IRiskLogic["evaluateSpecWriteEligibility"]>[0],
-    "currentLabels"
-  > & { currentLabels?: string[] },
+    "currentLabels" | "issueEvents"
+  > & { currentLabels?: string[]; issueEvents?: GitHubIssueEvent[] },
 ) {
   const r = riskLogic.evaluateSpecWriteEligibility({
     ...inp,
     currentLabels: inp.currentLabels ?? [],
+    issueEvents: inp.issueEvents?.map(toVoEvent),
   });
   return {
     eligible: r.eligible,
@@ -1005,11 +1149,18 @@ export function normalizeDecomposedChildTask(
   };
 }
 export function resolveKanbanSyncIntent(
-  inp: Parameters<IKanbanLogic["resolveKanbanSyncIntent"]>[0] & {
+  inp: Omit<
+    Parameters<IKanbanLogic["resolveKanbanSyncIntent"]>[0],
+    "issueEvents"
+  > & {
+    issueEvents?: GitHubIssueEvent[];
     aiLabel?: string;
   },
 ) {
-  const r = kanbanLogic.resolveKanbanSyncIntent(inp);
+  const r = kanbanLogic.resolveKanbanSyncIntent({
+    ...inp,
+    issueEvents: inp.issueEvents?.map(toVoEvent),
+  });
   return {
     shouldSync: r.shouldSync,
     statusKey: (r.status?.getValue() ?? "") as KanbanStatusKey | "",
@@ -1028,35 +1179,72 @@ export const isAutomatedSystemComment = (body?: string | null): boolean =>
 export const formatHumanIssueComments = (
   comments: GitHubComment[] = [],
   maxTotalChars?: number,
-): string => kanbanLogic.formatHumanIssueComments(comments, maxTotalChars);
-export const formatPullRequestReviewFeedback = (
-  inp: Parameters<IPrMergeLogic["formatReviewFeedback"]>[0],
-): string => prMergeLogic.formatReviewFeedback(inp);
+): string =>
+  kanbanLogic.formatHumanIssueComments(
+    comments.map(toVoComment),
+    maxTotalChars,
+  );
+export const formatPullRequestReviewFeedback = (inp: {
+  readonly reviews?: readonly GitHubPullRequestReview[];
+  readonly inlineComments?: readonly GitHubPullRequestReviewComment[];
+  readonly targetReviewId?: number | null;
+  readonly locale?: SupportedLocale;
+}): string =>
+  prMergeLogic.formatReviewFeedback({
+    reviews: inp.reviews?.map(toVoReview),
+    inlineComments: inp.inlineComments?.map(toVoReviewComment),
+    targetReviewId: inp.targetReviewId,
+    locale: inp.locale,
+  });
 export const selectRevisionReplyTargetComments = (
   inlineComments: GitHubPullRequestReviewComment[] = [],
   targetReviewId?: number | null,
-): GitHubPullRequestReviewComment[] => [
-  ...prMergeLogic.selectRevisionReplyTargetComments(
-    inlineComments,
-    targetReviewId,
-  ),
-];
+): GitHubPullRequestReviewComment[] => {
+  const selectedIds = new Set(
+    prMergeLogic
+      .selectRevisionReplyTargetComments(
+        inlineComments.map(toVoReviewComment),
+        targetReviewId,
+      )
+      .map((c) => c.id.getValue()),
+  );
+  return inlineComments.filter((c) => selectedIds.has(c.id));
+};
 export const sanitizeRevisionReplies = (
   replies: unknown,
   allowedIds: Iterable<number>,
-): RevisionReplyDto[] => [
-  ...prMergeLogic.sanitizeRevisionReplies(replies, allowedIds),
-];
+): { comment_id: number; reply: string }[] =>
+  prMergeLogic.sanitizeRevisionReplies(replies, allowedIds).map((r) => ({
+    comment_id: r.commentId.getValue(),
+    reply: r.reply.getValue(),
+  }));
 export const selectPendingRevisionReview = (inp: {
   reviews?: GitHubPullRequestReview[];
   prComments?: GitHubComment[];
-}): GitHubPullRequestReview | null =>
-  prMergeLogic.selectPendingRevisionReview(
-    inp,
-  ) as GitHubPullRequestReview | null;
+}): GitHubPullRequestReview | null => {
+  const hit = prMergeLogic.selectPendingRevisionReview({
+    reviews: (inp.reviews ?? []).map(toVoReview),
+    prComments: (inp.prComments ?? []).map(toVoComment),
+  });
+  return hit
+    ? ((inp.reviews ?? []).find((r) => r.id === hit.id.getValue()) ?? null)
+    : null;
+};
 export const buildRevisionSummaryComment = (
-  inp: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0],
-): string => prMergeLogic.buildRevisionSummaryComment(inp);
+  inp: Omit<
+    Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0],
+    "commitSha"
+  > & {
+    readonly commitSha: CommitSha | string;
+  },
+): string =>
+  prMergeLogic.buildRevisionSummaryComment({
+    ...inp,
+    commitSha:
+      inp.commitSha instanceof CommitSha
+        ? inp.commitSha
+        : CommitSha.of(inp.commitSha),
+  });
 
 export async function postRevisionSummary(p: {
   gh: {

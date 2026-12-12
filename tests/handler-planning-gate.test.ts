@@ -7,6 +7,8 @@ import { Container } from "inversify";
 import { LABEL_HUMAN_DECISION_REQUIRED } from "../core/entities/constants/index.ts";
 import type {
   IssueContextDto,
+  KanbanLabelSyncRequestDto,
+  KanbanSyncRequestDto,
   PullRequestContextDto,
 } from "../core/entities/dto/index.ts";
 import { ErrorCode } from "../core/entities/errors/index.ts";
@@ -15,6 +17,9 @@ import { ShellExecutor } from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
+  ClientActorVo,
+  CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -40,11 +45,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-  KanbanSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
@@ -101,8 +102,8 @@ const createHarness = (startIssueNum: number) => {
     renderReviewGateComment: ({
       verdict,
     }: {
-      verdict: { verdictHeader: string };
-    }) => verdict.verdictHeader,
+      verdict: { verdictHeader: TextVo };
+    }) => verdict.verdictHeader.getValue(),
     formatProjectIntegrationPrLine: () => "統合 PR: 未作成",
     postComment: async (_r: RepositorySlug, n: IssueNumber, body: string) => {
       postedComments.push({ issueNumber: n.getValue(), body });
@@ -117,10 +118,10 @@ const createHarness = (startIssueNum: number) => {
     createIssue: async (_r: RepositorySlug, inp: { title: string }) => {
       const n = ++nextIssueNum;
       return {
-        id: n,
-        nodeId: `N_${n}`,
+        id: new CountVo(n),
+        nodeId: new TextVo(`N_${n}`),
         issueNumber: new IssueNumber(n),
-        htmlUrl: `https://github.com/o/r/issues/${n}`,
+        htmlUrl: new TextVo(`https://github.com/o/r/issues/${n}`),
         title: inp.title,
       };
     },
@@ -383,7 +384,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       decWait.success &&
-        decWait.data?.outcome === "escalated_wait" &&
+        decWait.data?.outcome.getValue() === "escalated_wait" &&
         synced.at(-1)?.status?.equals(KanbanStatus.Wait) &&
         /Ambiguous scope/.test(waitComments[0]),
       true,
@@ -409,7 +410,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       decOk.success &&
-        decOk.data?.outcome === "decomposed" &&
+        decOk.data?.outcome.getValue() === "decomposed" &&
         decOk.data.createdChildNumbers.length === 2,
       true,
     );
@@ -435,7 +436,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       openedSkipped.success &&
-        openedSkipped.data?.outcome === "skipped" &&
+        openedSkipped.data?.outcome.getValue() === "skipped" &&
         synced.length === syncedBeforeSpec,
       true,
     );
@@ -446,7 +447,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       projectOpenedSkipped.success &&
-        projectOpenedSkipped.data?.outcome === "skipped" &&
+        projectOpenedSkipped.data?.outcome.getValue() === "skipped" &&
         synced.length === syncedBeforeSpec,
       true,
     );
@@ -465,7 +466,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     });
     assert.equal(
       specNeedsDecisionWritten.success &&
-        specNeedsDecisionWritten.data?.outcome === "written" &&
+        specNeedsDecisionWritten.data?.outcome.getValue() === "written" &&
         specNeedsDecisionWritten.data.status?.equals(KanbanStatus.Backlog),
       true,
     );
@@ -484,12 +485,15 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       eventAction: "labeled",
       issueComments: [
         {
-          body: "Initial memo via comment",
-          user: { login: "alice", type: "User" },
+          body: new BodyVo("Initial memo via comment"),
+          user: ClientActorVo.fromPlain({ login: "alice", type: "User" }),
         },
       ],
     });
-    assert.equal(specWritten.success && specWritten.data?.outcome, "written");
+    assert.equal(
+      specWritten.success && specWritten.data?.outcome.getValue(),
+      "written",
+    );
 
     const gate = c.get<IEvaluateGateHandler>(DI_TYPES.EvaluateGateHandler);
     const prCtx: PullRequestContextDto = {
@@ -515,8 +519,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
           pullRequest: prCtx,
           linkedIssue: linked,
           config,
-          numstatOutput: "5\t1\tsrc/a.ts",
-          rawDiffOutput: "",
+          numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+          rawDiffOutput: new TextVo(""),
         })
       ).success &&
         gateLabels.at(-1) === false &&
@@ -534,8 +538,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       pullRequest: prCtx,
       linkedIssue: linked,
       config,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(
       gatePass.success &&
@@ -554,8 +558,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       pullRequest: prCtx,
       linkedIssue: linked,
       config,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(
       gateBlock.success &&
@@ -616,7 +620,10 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       config,
       eventAction: "labeled",
     });
-    assert.equal(written.success && written.data?.outcome, "written");
+    assert.equal(
+      written.success && written.data?.outcome.getValue(),
+      "written",
+    );
     // status ラベルは Claude 完了後の 1 回のみ付与される（事前の Backlog 付与なし）
     assert.equal(labelSyncs.length, syncsBeforeSpec + 1);
     const specSync = labelSyncs.at(-1);
@@ -643,8 +650,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
         severity: RiskSeverity.Low,
       },
       config,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     };
     state.failQualityGate = true;
     await gate.handle(gateCtx);
@@ -729,11 +736,11 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       },
       linkedIssue: { ...issue, status: KanbanStatus.InReview },
       config: gate2Off,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(
-      res.success && res.data?.outcome === "gate2_disabled_eligible",
+      res.success && res.data?.outcome.getValue() === "gate2_disabled_eligible",
       true,
     );
     assert.equal(gateLabels.at(-1), true);
@@ -800,8 +807,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       },
       linkedIssue: { ...blankIssue, status: KanbanStatus.InReview },
       config: defaultConfig,
-      numstatOutput: "2\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("2\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
 
     assert.equal(h.claudeRequests.length, 3);
@@ -881,12 +888,12 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       eventAction: "labeled",
       reloadLatestState: async () => ({
         issue: blankIssue,
-        hasParent: false,
-        subIssueCount: 0,
+        hasParent: new FlagVo(false),
+        subIssueCount: new CountVo(0),
       }),
     });
     assert.equal(resDecision.success, true);
-    assert.equal(resDecision.data?.outcome, "written");
+    assert.equal(resDecision.data?.outcome.getValue(), "written");
     assert.equal(resDecision.data?.status?.equals(KanbanStatus.Backlog), true);
     assert.equal(h.addedLabels.length, 0);
     assert.equal(h.postedComments.length, 0);
@@ -916,7 +923,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       eventAction: "labeled",
     });
     assert.equal(resNoDecision.success, true);
-    assert.equal(resNoDecision.data?.outcome, "written");
+    assert.equal(resNoDecision.data?.outcome.getValue(), "written");
     assert.equal(h.specVarsCalls[1]?.HUMAN_DECISION_BANNER, "");
     assert.equal(h.addedLabels.length, 0);
 

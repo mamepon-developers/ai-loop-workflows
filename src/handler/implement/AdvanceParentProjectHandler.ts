@@ -3,17 +3,21 @@ import {
   getMessages,
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
+import type {
+  AdvanceParentProjectContextDto,
+  AdvanceParentProjectResultDto,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, ok } from "../../../core/entities/errors/index.ts";
+import {
+  AdvanceParentProjectActionVo,
+  ProjectIntegrationActionVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
-import type {
-  AdvanceParentProjectContextDto,
-  AdvanceParentProjectResultDto,
-  IAdvanceParentProjectHandler,
-} from "../interfaces/IAdvanceParentProjectHandler.ts";
+import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
 
 @injectable()
 export class AdvanceParentProjectHandler
@@ -32,7 +36,7 @@ export class AdvanceParentProjectHandler
   ): Promise<LogicResult<AdvanceParentProjectResultDto>> {
     if (!ctx.hierarchy)
       return ok(ErrorCode.Success, {
-        action: "no_parent",
+        action: AdvanceParentProjectActionVo.NoParent,
         integrationPrNumber: null,
       });
     const { parent, subIssues, integrationBranch } = ctx.hierarchy,
@@ -57,7 +61,7 @@ export class AdvanceParentProjectHandler
     });
     if (!completion.shouldComplete)
       return ok(ErrorCode.Success, {
-        action: "not_ready",
+        action: AdvanceParentProjectActionVo.NotReady,
         integrationPrNumber: null,
       });
 
@@ -72,13 +76,15 @@ export class AdvanceParentProjectHandler
       existingIntegrationPrNumber: ctx.existingIntegrationPrNumber,
     });
 
-    if (decision.action === "skip_no_integration_branch") {
+    if (
+      decision.action.equals(ProjectIntegrationActionVo.SkipNoIntegrationBranch)
+    ) {
       return ok(ErrorCode.Success, {
-        action: "skip_no_integration_branch",
+        action: AdvanceParentProjectActionVo.SkipNoIntegrationBranch,
         integrationPrNumber: null,
       });
     }
-    if (decision.action === "already_open") {
+    if (decision.action.equals(ProjectIntegrationActionVo.AlreadyOpen)) {
       const prNum = ctx.existingIntegrationPrNumber ?? null;
       if (prNum && isPendingBody(parent.body.getValue())) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
@@ -94,43 +100,46 @@ export class AdvanceParentProjectHandler
           );
       }
       return ok(ErrorCode.Success, {
-        action: "already_open",
+        action: AdvanceParentProjectActionVo.AlreadyOpen,
         integrationPrNumber: prNum,
       });
     }
 
     const rendered = this.prPresenter.renderProjectIntegrationPr({
       parentIssueNumber: parent.issueNumber,
-      parentTitle: parent.title.getValue(),
-      parentBody: parent.body.getValue(),
+      parentTitle: parent.title,
+      parentBody: parent.body,
       subIssues: subIssues.map((s) => ({
-        number: s.issueNumber.getValue(),
-        title: s.title.getValue(),
+        issueNumber: s.issueNumber,
+        title: s.title,
       })),
       headBranch: expectedBranch,
       baseBranch: ctx.defaultBranch,
       template: ctx.config.pullRequest.projectIntegration,
-      repoRoot: ctx.repoRoot,
-      locale,
-      issueKeyPrefix: ctx.config.issueKeyPrefix.getValue(),
+      ...(ctx.repoRoot ? { repoRoot: ctx.repoRoot } : {}),
+      locale: ctx.config.locale,
+      issueKeyPrefix: ctx.config.issueKeyPrefix,
     });
-    const pr = await this.prPresenter.createOrUpdatePullRequest(
-      ctx.repository,
-      {
-        headBranch: expectedBranch,
-        baseBranch: ctx.defaultBranch,
-        title: rendered.title,
-        body: rendered.body,
-        skipExistingLookup: true,
-      },
-    );
-    if (pr.created === false) {
+    const prRes = await this.prPresenter.createOrUpdatePullRequest(
+        ctx.repository,
+        {
+          headBranch: expectedBranch,
+          baseBranch: ctx.defaultBranch,
+          title: rendered.title,
+          body: rendered.body,
+          skipExistingLookup: true,
+        },
+      ),
+      pr = prRes.pullRequest;
+    if (!pr) throw new Error("Integration pull request was not returned.");
+    const prUrl = pr.htmlUrl.getValue();
+    if (!prRes.created.getValue()) {
       if (isPendingBody(parent.body.getValue())) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
           parent.body.getValue(),
           {
             number: pr.pullRequestNumber.getValue(),
-            htmlUrl: pr.htmlUrl || null,
+            htmlUrl: prUrl || null,
           },
           locale,
         );
@@ -142,7 +151,7 @@ export class AdvanceParentProjectHandler
           );
       }
       return ok(ErrorCode.Success, {
-        action: "already_open",
+        action: AdvanceParentProjectActionVo.AlreadyOpen,
         integrationPrNumber: pr.pullRequestNumber,
       });
     }
@@ -154,7 +163,7 @@ export class AdvanceParentProjectHandler
       );
     const createdPr = {
         number: pr.pullRequestNumber.getValue(),
-        htmlUrl: pr.htmlUrl,
+        htmlUrl: prUrl,
       },
       // 同じ PR 行が既に記録済みなら、本文を書き換えない（不要な PATCH を避ける）。
       alreadyRecorded =
@@ -184,13 +193,13 @@ export class AdvanceParentProjectHandler
       ctx.repository,
       parent.issueNumber,
       m.advanceIntegrationPrOpenedComment(
-        pr.htmlUrl || `#${pr.pullRequestNumber.getValue()}`,
+        prUrl || `#${pr.pullRequestNumber.getValue()}`,
         expectedBranch.getValue(),
         ctx.defaultBranch.getValue(),
       ),
     );
     return ok(ErrorCode.Success, {
-      action: "opened_integration_pr",
+      action: AdvanceParentProjectActionVo.OpenedIntegrationPr,
       integrationPrNumber: pr.pullRequestNumber,
     });
   }

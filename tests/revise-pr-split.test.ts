@@ -7,12 +7,14 @@ import { describe, it } from "node:test";
 import {
   type PatchArtifactDto,
   parseThinkResult,
+  type RevisePrPrepareDto,
 } from "../core/entities/dto/index.ts";
 import { resolveRevisePrArtifactPaths } from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
   CommitSha,
+  CountVo,
   DisplayLocale,
   IssueNumber,
   ItemStateVo,
@@ -20,10 +22,10 @@ import {
   PositiveIntVo,
   PullRequestNumber,
   RepositorySlug,
+  RevisePrPrepareOutcomeVo,
   TextVo,
 } from "../core/entities/vo/index.ts";
 import { RevisePrHandler } from "../src/handler/implement/RevisePrHandler.ts";
-import type { RevisePrPrepareDto } from "../src/handler/interfaces/IRevisePrHandler.ts";
 
 const A = "a".repeat(40);
 const patch: PatchArtifactDto = {
@@ -33,12 +35,12 @@ const patch: PatchArtifactDto = {
   modeChanges: [],
 };
 const prepared: RevisePrPrepareDto = {
-  outcome: "ready",
-  iteration: 1,
-  maxIterations: 3,
-  feedbackMarkdown: "fb",
+  outcome: RevisePrPrepareOutcomeVo.Ready,
+  iteration: new CountVo(1),
+  maxIterations: new CountVo(3),
+  feedbackMarkdown: new TextVo("fb"),
   expectedRemote: CommitSha.of(A),
-  contextJson: "{}",
+  contextJson: new TextVo("{}"),
 };
 
 function build(
@@ -277,7 +279,10 @@ describe("RevisePrHandler prepare / think / apply", () => {
         "Command failed (exit 1): pnpm lint:check\n--- output (tail) ---\nbiome error: unexpected var",
       );
       const { h, calls, waits, prComments, statuses } = build({ gateError });
-      const thinkRes = await h.think(ctx(true, { artifactDir: dir }), prepared);
+      const thinkRes = await h.think(
+        ctx(true, { artifactDir: new TextVo(dir) }),
+        prepared,
+      );
       assert.equal(thinkRes.success, true);
       assert.equal(calls.includes("runJson"), false);
 
@@ -296,9 +301,11 @@ describe("RevisePrHandler prepare / think / apply", () => {
 
       const applyRes = await h.apply(
         ctx(true, {
-          artifactDir: dir,
+          artifactDir: new TextVo(dir),
           thinkResult: parsedThink.data,
-          qualityGateErrorMessage: rawPatch.qualityGateErrorMessage ?? null,
+          qualityGateErrorMessage: rawPatch.qualityGateErrorMessage
+            ? new TextVo(rawPatch.qualityGateErrorMessage)
+            : null,
         }),
         prepared,
         patch,

@@ -2,7 +2,10 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
-import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import type {
+  IssueContextDto,
+  KanbanLabelSyncRequestDto,
+} from "../core/entities/dto/index.ts";
 import {
   type IShellExecutor,
   ShellExecutor,
@@ -10,15 +13,20 @@ import {
 import {
   BodyVo,
   BranchName,
+  ClientActorVo,
+  CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
+  PullRequestReviewStateVo,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ImplementHandler } from "../src/handler/implement/ImplementHandler.ts";
@@ -35,10 +43,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
@@ -87,8 +92,16 @@ const runImplement = async (scenario: Scenario) => {
     extractUncheckedChecklist: () =>
       scenario.checklist
         ? [
-            { index: 0, text: "A", details: "" },
-            { index: 1, text: "B", details: "" },
+            {
+              index: new CountVo(0),
+              text: new TextVo("A"),
+              details: new TextVo(""),
+            },
+            {
+              index: new CountVo(1),
+              text: new TextVo("B"),
+              details: new TextVo(""),
+            },
           ]
         : [],
     applyVerifiedChecklist: (md: string, idx: number[]) =>
@@ -147,12 +160,19 @@ const runImplement = async (scenario: Scenario) => {
     addLabels: async () => {
       calls.push("addLabels");
     },
-    renderIssuePr: () => ({ title: "feat: #243", body: "Refs #243" }),
+    renderIssuePr: () => ({
+      title: new TitleVo("feat: #243"),
+      body: new BodyVo("Refs #243"),
+    }),
     createOrUpdatePullRequest: async () => {
       calls.push("createOrUpdatePullRequest");
       return {
-        pullRequestNumber: new PullRequestNumber(500),
-        htmlUrl: "https://github.com/o/r/pull/500",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(500),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/500"),
+        },
+        conflictReason: null,
       };
     },
     replyToReviewComment: async () => {},
@@ -258,14 +278,17 @@ const runImplement = async (scenario: Scenario) => {
           detectReviewResume: async () => ({
             pullRequestNumber: new PullRequestNumber(500),
             targetReview: {
-              id: 7,
-              state: "CHANGES_REQUESTED",
-              body: "fix",
-              user: { login: "bob" },
+              id: new CountVo(7),
+              state: PullRequestReviewStateVo.ChangesRequested,
+              body: new BodyVo("fix"),
+              submittedAt: null,
+              htmlUrl: null,
+              authorAssociation: null,
+              user: ClientActorVo.fromPlain({ login: "bob" }),
             },
             inlineComments: [],
-            reviewFeedbackMarkdown: "fix",
-            iteration: 1,
+            reviewFeedbackMarkdown: new TextVo("fix"),
+            iteration: new CountVo(1),
           }),
         }
       : {}),
@@ -285,7 +308,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       checklist: true,
       acceptance: { verified_indices: [0, 1], unmet_required_indices: [] },
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     const idx = (n: string) => calls.indexOf(n);
     const check = idx("runJson:acceptance-checker.md");
     assert.ok(idx("commit") >= 0 && idx("commit") < check);
@@ -336,7 +359,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       checklist: false,
       acceptance: { verified_indices: [], unmet_required_indices: [] },
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(count(calls, "runJson:acceptance-checker.md"), 0);
     assert.equal(count(calls, "pushBranch"), 1);
     assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
@@ -485,7 +508,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       acceptance: { verified_indices: [], unmet_required_indices: [] },
       parent: 200,
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(
       count(calls, "linkParent:200:https://github.com/o/r/pull/500"),
       1,
@@ -497,7 +520,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       checklist: false,
       acceptance: { verified_indices: [], unmet_required_indices: [] },
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(calls.filter((c) => c.startsWith("linkParent")).length, 0);
   });
 
@@ -508,7 +531,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       parent: 200,
       noProjectBranch: true,
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(calls.filter((c) => c.startsWith("linkParent")).length, 0);
   });
 
@@ -519,7 +542,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       parent: 200,
       linkFail: true,
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.ok(calls.includes(`sync:${KanbanStatus.InReview.getValue()}`));
   });
 

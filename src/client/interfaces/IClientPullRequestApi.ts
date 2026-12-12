@@ -12,6 +12,7 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type {
   BranchName,
+  CollaboratorPermissionVo,
   PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
@@ -91,7 +92,7 @@ export interface IClientPullRequestApi {
   getCollaboratorPermission(
     repository: RepositorySlug,
     login: string,
-  ): Promise<string>;
+  ): Promise<CollaboratorPermissionVo>;
   squashMerge(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,

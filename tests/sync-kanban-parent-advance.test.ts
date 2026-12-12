@@ -5,11 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
-import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import type {
+  AdvanceParentProjectContextDto,
+  IssueContextDto,
+  KanbanSyncRequestDto,
+} from "../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -19,12 +24,12 @@ import {
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
 import { SyncKanbanHandler } from "../src/handler/implement/SyncKanbanHandler.ts";
-import type { AdvanceParentProjectContextDto } from "../src/handler/interfaces/IAdvanceParentProjectHandler.ts";
 import type {
   ISyncKanbanHandler,
   SyncKanbanContextDto,
@@ -36,10 +41,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 
@@ -88,15 +90,22 @@ function setup() {
     },
   } as unknown as IKanbanPresenter);
   c.bind<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter).toConstantValue({
-    renderProjectIntegrationPr: () => ({ title: "Integrate", body: "" }),
+    renderProjectIntegrationPr: () => ({
+      title: new TitleVo("Integrate"),
+      body: new BodyVo(""),
+    }),
     createOrUpdatePullRequest: async (
       _r: RepositorySlug,
       inp: { headBranch: BranchName },
     ) => {
       createdPrs.push(inp.headBranch.getValue());
       return {
-        pullRequestNumber: new PullRequestNumber(300),
-        htmlUrl: "https://github.com/o/r/pull/300",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(300),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/300"),
+        },
+        conflictReason: null,
       };
     },
     requestReviewers: async () => {},
@@ -164,7 +173,7 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
       res.success && res.data?.status?.equals(KanbanStatus.Release),
       true,
     );
-    assert.equal(res.success && res.data?.advancedParent, true);
+    assert.equal(res.success && res.data?.advancedParent.getValue(), true);
     assert.deepEqual(s.events, ["sync:release", "load"]);
     assert.deepEqual(s.createdPrs, ["feature/base-issue-237"]);
   });
@@ -181,7 +190,7 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
         KanbanStatus.Release,
       ),
     });
-    assert.equal(res.success && res.data?.advancedParent, true);
+    assert.equal(res.success && res.data?.advancedParent.getValue(), true);
     assert.equal(s.loadCalls(), 1);
     assert.deepEqual(s.createdPrs, ["feature/base-issue-237"]);
   });
@@ -202,7 +211,11 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
         triggerLabel: label,
         issue: issue(246, "open", [label], KanbanStatus.Backlog),
       });
-      assert.equal(res.success && res.data?.advancedParent, false, label);
+      assert.equal(
+        res.success && res.data?.advancedParent.getValue(),
+        false,
+        label,
+      );
       assert.equal(s.loadCalls(), 0, label);
       assert.deepEqual(s.createdPrs, [], label);
     }

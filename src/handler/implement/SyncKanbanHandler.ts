@@ -3,21 +3,26 @@ import {
   LABEL_PREFIX_STATUS,
   LABEL_STATUS_RELEASE,
 } from "../../../core/entities/constants/index.ts";
+import type {
+  AdvanceParentProjectContextDto,
+  SyncKanbanResultDto,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
-import { KanbanStatus, LabelName } from "../../../core/entities/vo/index.ts";
+import {
+  AdvanceParentProjectActionVo,
+  FlagVo,
+  KanbanStatus,
+  LabelName,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
-import type {
-  AdvanceParentProjectContextDto,
-  IAdvanceParentProjectHandler,
-} from "../interfaces/IAdvanceParentProjectHandler.ts";
+import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
 import type {
   ISyncKanbanHandler,
   SyncKanbanContextDto,
-  SyncKanbanResultDto,
 } from "../interfaces/ISyncKanbanHandler.ts";
 
 @injectable()
@@ -43,9 +48,9 @@ export class SyncKanbanHandler implements ISyncKanbanHandler {
     });
     if (!intent.shouldSync)
       return ok(ErrorCode.Success, {
-        synced: false,
+        synced: new FlagVo(false),
         status: null,
-        advancedParent: false,
+        advancedParent: new FlagVo(false),
       });
 
     await this.kanbanPresenter.syncIssueKanban({
@@ -69,14 +74,17 @@ export class SyncKanbanHandler implements ISyncKanbanHandler {
           this.overlayReleasedChild(parentCtx, ctx.issue.issueNumber),
         );
         advancedParent = Boolean(
-          adv.success && adv.data?.action === "opened_integration_pr",
+          adv.success &&
+            adv.data?.action.equals(
+              AdvanceParentProjectActionVo.OpenedIntegrationPr,
+            ),
         );
       }
     }
     return ok(ErrorCode.Success, {
-      synced: true,
+      synced: new FlagVo(true),
       status: intent.status,
-      advancedParent,
+      advancedParent: new FlagVo(advancedParent),
     });
   }
 

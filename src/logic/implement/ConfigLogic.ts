@@ -40,6 +40,8 @@ import {
   BoardFieldsVo,
   BranchPatternsVo,
   CountVo,
+  DEFAULT_GATE3_RISK_MATRIX_DTO,
+  DEFAULT_RISK_MATRIX_DTO,
   DisplayLocale,
   FlagVo,
   Gate1ConfigVo,
@@ -49,6 +51,7 @@ import {
   guardrailsToPlain,
   LabelName,
   PositiveIntVo,
+  type PromptRepoConfigPlain,
   PullRequestTemplatesVo,
   type RepoCommandsPlain,
   RepoCommandsVo,
@@ -60,24 +63,7 @@ import {
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
-import type {
-  IConfigLogic,
-  PromptRepoConfigDto,
-} from "../interfaces/IConfigLogic.ts";
-
-export const DEFAULT_RISK_MATRIX_DTO: RiskMatrixDto = RiskMatrixVo.fromPlain({
-  Low: { Low: true, Medium: true, High: false },
-  Medium: { Low: true, Medium: false, High: false },
-  High: { Low: false, Medium: false, High: false },
-});
-
-/** Gate 3 専用の既定リスクマトリクス（Low×Low のみ許可）。 */
-export const DEFAULT_GATE3_RISK_MATRIX_DTO: RiskMatrixDto =
-  RiskMatrixVo.fromPlain({
-    Low: { Low: true, Medium: false, High: false },
-    Medium: { Low: false, Medium: false, High: false },
-    High: { Low: false, Medium: false, High: false },
-  });
+import type { IConfigLogic } from "../interfaces/IConfigLogic.ts";
 
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -460,7 +446,7 @@ export class ConfigLogic implements IConfigLogic {
       : (g as unknown as GuardrailsPlain);
   }
 
-  buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigDto {
+  buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigPlain {
     const aiLabel =
       typeof config.aiLabel === "string"
         ? config.aiLabel

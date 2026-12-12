@@ -5,13 +5,23 @@ import {
   CLAUDE_TOOLS_JUDGE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import {
+  type EvaluateGateContextDto,
+  type EvaluateGateResultDto,
+  parseReviewJudgeOutput,
+  unwrapParsed,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import {
   formatQualityGateFailure,
   type IShellExecutor,
 } from "../../../core/entities/utility/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  EvaluateGateOutcomeVo,
+  KanbanStatus,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -24,11 +34,7 @@ import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresent
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
-import type {
-  EvaluateGateContextDto,
-  EvaluateGateResultDto,
-  IEvaluateGateHandler,
-} from "../interfaces/IEvaluateGateHandler.ts";
+import type { IEvaluateGateHandler } from "../interfaces/IEvaluateGateHandler.ts";
 
 @injectable()
 export class EvaluateGateHandler implements IEvaluateGateHandler {
@@ -57,6 +63,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber;
+    const cwd = ctx.cwd?.getValue();
     if (
       !this.riskLogic.hasLabel(pr.labels, config.aiLabel) &&
       !(
@@ -64,7 +71,10 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         this.riskLogic.hasLabel(linkedIssue.labels, config.aiLabel)
       )
     ) {
-      return ok(ErrorCode.Success, { outcome: "skipped", verdict: null });
+      return ok(ErrorCode.Success, {
+        outcome: EvaluateGateOutcomeVo.Skipped,
+        verdict: null,
+      });
     }
     try {
       this.shell.setupPackageManager(
@@ -72,9 +82,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           packageManager: config.packageManager.getValue(),
           commands: config.commands,
         },
-        { cwd: ctx.cwd },
+        { cwd },
       );
-      this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
+      this.shell.runQualityGates(config.commands, { cwd });
     } catch (ciErr) {
       const detail = formatQualityGateFailure(ciErr);
       await this.prPresenter.setAutoReleaseGateLabel(repo, prNum, false);
@@ -106,16 +116,15 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       );
     }
 
-    const baseRef = pr.baseBranch.getValue();
-    let numstat = ctx.numstatOutput,
-      rawDiff = ctx.rawDiffOutput;
+    let numstat = ctx.numstatOutput?.getValue(),
+      rawDiff = ctx.rawDiffOutput?.getValue();
     if (numstat === undefined || rawDiff === undefined) {
-      this.git.fetchBase(baseRef, { cwd: ctx.cwd });
-      numstat = numstat ?? this.git.numstatAgainst(baseRef, { cwd: ctx.cwd });
+      this.git.fetchBase(pr.baseBranch, { cwd });
+      numstat = numstat ?? this.git.numstatAgainst(pr.baseBranch, { cwd });
       rawDiff =
         rawDiff ??
-        this.git.diffAgainst(baseRef, Number.POSITIVE_INFINITY, {
-          cwd: ctx.cwd,
+        this.git.diffAgainst(pr.baseBranch, Number.POSITIVE_INFINITY, {
+          cwd,
         });
     }
     if (config.guardrails.gate2.enabled.getValue() === false) {
@@ -133,7 +142,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         );
       }
       return ok(ErrorCode.Success, {
-        outcome: "gate2_disabled_eligible",
+        outcome: EvaluateGateOutcomeVo.Gate2DisabledEligible,
         verdict: null,
       });
     }
@@ -149,11 +158,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         config.guardrails.gate2.checkRiskMatrix.getValue() === false &&
         config.guardrails.gate2.checkSpecAlignment.getValue() === false,
       skipAiJudge = hardViolation || aiChecksDisabled;
-    const aiJudge = skipAiJudge
+    const aiJudgeRaw = skipAiJudge
       ? null
-      : await this.claudeRepo.runJson<
-          AiJudgeResultInputDto & { reason?: string }
-        >({
+      : await this.claudeRepo.runJson<unknown>({
           promptFileName: "review-judge.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
@@ -165,7 +172,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
             ? (config.anthropic.maxBudgetUsd.reviewJudge?.getValue() ?? null)
             : undefined,
           oidcConfig: config.anthropic?.oidc?.toPlain(),
-          cwd: ctx.cwd,
+          cwd,
           variables: {
             ISSUE_TITLE: linkedIssue?.title.getValue() || m.noLinkedIssue,
             ISSUE_BODY: linkedIssue?.body.getValue() || "",
@@ -191,10 +198,21 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
             OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
+    const aiJudge =
+        aiJudgeRaw === null
+          ? null
+          : unwrapParsed(parseReviewJudgeOutput(aiJudgeRaw)),
+      aiJudgeResult: AiJudgeResultInputDto = aiJudge
+        ? {
+            impact: aiJudge.impact?.getValue(),
+            severity: aiJudge.severity?.getValue(),
+            spec_aligned: aiJudge.specAligned?.getValue(),
+          }
+        : {};
     const verdict = this.riskLogic.evaluateGate2({
       guardrailResult,
       // 省略時は空の判定結果を渡し、Impact / Severity を Medium へフォールバックさせる
-      aiJudgeResult: aiJudge ?? {},
+      aiJudgeResult,
       guardrails: config.guardrails,
       locale,
     });
@@ -204,7 +222,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       ? hardViolation
         ? m.gate2SkipAiHardViolationReason
         : m.gate2SkipAiChecksDisabledReason
-      : (aiJudge?.reason ?? "");
+      : (aiJudge?.reason?.getValue() ?? "");
     await this.prPresenter.setAutoReleaseGateLabel(
       repo,
       prNum,
@@ -233,11 +251,14 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           pullRequestNumber: prNum,
           guardrail: guardrailResult,
           verdict,
-          aiReason,
-          locale,
+          aiReason: new TextVo(aiReason),
+          locale: config.locale,
         }),
       );
     }
-    return ok(ErrorCode.Success, { outcome: "evaluated", verdict });
+    return ok(ErrorCode.Success, {
+      outcome: EvaluateGateOutcomeVo.Evaluated,
+      verdict,
+    });
   }
 }

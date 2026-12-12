@@ -5,6 +5,12 @@ import {
   getMessages,
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
+import type {
+  ImplementPrepareDto,
+  ImplementResultDto,
+  ImplementStageContextDto,
+  ImplementThinkOutputDto,
+} from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
   fail,
@@ -16,7 +22,11 @@ import {
   formatQualityGateFailure,
 } from "../../../core/entities/utility/index.ts";
 import {
+  FlagVo,
+  GitAuthorVo,
+  ImplementOutcomeVo,
   KanbanStatus,
+  TextVo,
   ThinkResultStatusVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -30,10 +40,10 @@ import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts"
 import type {
   IImplementApplyHandler,
   ImplementContextDto,
-  ImplementPrepareDto,
-  ImplementResultDto,
-  ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
+
+const optStr = (v?: TextVo | string): string | undefined =>
+  v instanceof TextVo ? v.getValue() : v;
 
 @injectable()
 export class ImplementApplyHandler implements IImplementApplyHandler {
@@ -52,7 +62,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
   ) {}
 
   async apply(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
     thought: ImplementThinkOutputDto,
   ): Promise<LogicResult<ImplementResultDto>> {
@@ -60,7 +70,10 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = issue.repository,
-      num = issue.issueNumber;
+      num = issue.issueNumber,
+      cwd = optStr(ctx.cwd),
+      runUrl = optStr(ctx.runUrl),
+      repoRoot = optStr(ctx.repoRoot);
     let createdPrNumber: number | null = null,
       prFailureNotice: string | null = null;
     const retreatWait = async (extra = "") => {
@@ -75,7 +88,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         .postWaitComment(
           repo,
           num,
-          `${m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl))}${extra}`,
+          `${m.implementErrorWaitReason(m.runLogSuffix(runUrl))}${extra}`,
           locale,
           WaitReasonCategory.ExecutionError,
           config.aiLabel,
@@ -108,11 +121,12 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         await retreatWait(`\n\n${reason}`);
         return fail(verified.code, reason);
       }
-      const workingBody = this.issuePresenter.applyVerifiedChecklist(
-          prepared.currentIssueBody,
-          [...(thought.verifiedChecklistIndices ?? [])],
+      const currentIssueBodyStr = prepared.currentIssueBody.getValue(),
+        workingBody = this.issuePresenter.applyVerifiedChecklist(
+          currentIssueBodyStr,
+          (thought.verifiedChecklistIndices ?? []).map((n) => n.getValue()),
         ),
-        unmet = thought.unmetRequiredIndices ?? [],
+        unmet = (thought.unmetRequiredIndices ?? []).map((n) => n.getValue()),
         acceptanceUnmet =
           unmet.length > 0 ||
           Boolean(
@@ -120,37 +134,34 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           );
       const workingBranch = prepared.workingBranch,
         baseBranch = prepared.baseBranch,
-        baseVal = baseBranch.getValue(),
+        isProjectBranch = prepared.isProjectBranch.getValue(),
         resume = prepared.resume;
       if (!resume && this.git.checkoutCommit) {
-        this.git.fetchBase(baseVal, { cwd: ctx.cwd });
-        this.git.checkoutCommit(prepared.baseSha, workingBranch.getValue(), {
-          cwd: ctx.cwd,
+        this.git.fetchBase(baseBranch, { cwd });
+        this.git.checkoutCommit(prepared.baseSha, workingBranch, {
+          cwd,
         });
       } else {
         this.git.checkoutBranch(
-          baseVal,
-          workingBranch.getValue(),
+          baseBranch,
+          workingBranch,
           resume ? "work" : "base",
-          { cwd: ctx.cwd },
+          { cwd },
         );
       }
       const commitSha = this.publisher.applyVerified(
         thought.artifact,
         thought.artifact.baseSha,
         {
-          cwd: ctx.cwd,
-          author: ctx.commitAuthor ?? {
-            name: "toheros-bot",
-            email: "toheros-bot@users.noreply.github.com",
-          },
+          cwd,
+          author: ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT,
           message: resume
             ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
             : `feat: implement #${num.getValue()} (${issue.title.getValue()})`,
         },
       );
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.git.changedFiles(baseVal, { cwd: ctx.cwd }).join("\n"),
+        this.git.changedFiles(baseBranch, { cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -158,11 +169,13 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           `Refusing to push changes to protected paths: ${protectedChanges.join(", ")}`,
         );
       this.publisher.push(workingBranch, prepared.expectedRemote, {
-        cwd: ctx.cwd,
+        cwd,
       });
-      const agentFailed = Boolean(thought.agentErrorMessage),
+      const agentFailedMsg = thought.agentErrorMessage?.getValue() || null,
+        gateFailedMsg = thought.qualityGateErrorMessage?.getValue() || null,
+        agentFailed = Boolean(agentFailedMsg),
         gateFailed =
-          Boolean(thought.qualityGateErrorMessage) ||
+          Boolean(gateFailedMsg) ||
           (!agentFailed &&
             Boolean(
               verified.data?.thinkResult.status.equals(
@@ -180,62 +193,70 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
             repo,
             resume.pullRequestNumber,
             this.prMergeLogic.buildRevisionSummaryComment({
-              reviewerLogin: resume.targetReview.user?.login,
-              reviewUrl: resume.targetReview.html_url,
-              iteration: resume.iteration,
+              reviewerLogin: resume.targetReview.user?.login?.getValue(),
+              reviewUrl: resume.targetReview.htmlUrl?.getValue(),
+              iteration: resume.iteration.getValue(),
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
-              commitSha: commitSha.getValue() || "HEAD",
-              summary: thought.revisionSummary?.summary ?? "",
-              changedFiles: verified.data?.changedFiles ?? [],
+              commitSha,
+              summary: thought.revisionSummary?.summary.getValue() ?? "",
+              changedFiles:
+                verified.data?.changedFiles.map((f) => f.getValue()) ?? [],
               resumedFromWait: true,
               locale,
             }),
           )
           .catch(() => {});
-        for (const { comment_id: id, reply } of thought.revisionSummary
-          ?.replies ?? [])
+        for (const { commentId, reply } of thought.revisionSummary?.replies ??
+          []) {
+          const id = commentId.getValue();
           await this.prPresenter
             .replyToReviewComment(
               repo,
               resume.pullRequestNumber,
-              targets.find((c) => c.id === id)?.in_reply_to_id ?? id,
-              reply,
+              targets
+                .find((c) => c.id.getValue() === id)
+                ?.inReplyToId?.getValue() ?? id,
+              reply.getValue(),
             )
             .catch(() => {});
+        }
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
-        issueTitle: issue.title.getValue(),
+        issueTitle: issue.title,
         headBranch: workingBranch,
         baseBranch,
-        parentProjectIssueNumber: prepared.isProjectBranch
+        parentProjectIssueNumber: isProjectBranch
           ? ctx.parentIssueNumber
           : null,
         template: config.pullRequest.issue,
-        repoRoot: ctx.repoRoot,
-        locale,
-        issueKeyPrefix: config.issueKeyPrefix.getValue(),
+        ...(repoRoot ? { repoRoot: new TextVo(repoRoot) } : {}),
+        locale: config.locale,
+        issueKeyPrefix: config.issueKeyPrefix,
       });
-      const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
-        headBranch: workingBranch,
-        baseBranch,
-        title: rendered.title,
-        body: rendered.body,
-      });
+      const prRes = await this.prPresenter.createOrUpdatePullRequest(repo, {
+          headBranch: workingBranch,
+          baseBranch,
+          title: rendered.title,
+          body: rendered.body,
+        }),
+        pr = prRes.pullRequest;
+      if (!pr) throw new Error("Pull request was not returned.");
+      const prUrl = pr.htmlUrl.getValue();
       createdPrNumber = pr.pullRequestNumber.getValue();
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
       if (hasFailure) {
-        if (workingBody !== prepared.currentIssueBody) {
+        if (workingBody !== currentIssueBodyStr) {
           await this.issuePresenter
             .updateIssueBody(repo, num, workingBody)
             .catch(() => {});
         }
         const notices: string[] = [];
         let thrownMessage = "";
-        if (agentFailed && thought.agentErrorMessage) {
-          const detail = formatQualityGateFailure(thought.agentErrorMessage);
+        if (agentFailed && agentFailedMsg) {
+          const detail = formatQualityGateFailure(agentFailedMsg);
           notices.push(
             formatAgentExecutionFailureComment(
               detail.block,
@@ -243,12 +264,11 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
               locale,
             ),
           );
-          thrownMessage = thought.agentErrorMessage;
+          thrownMessage = agentFailedMsg;
         }
         if (gateFailed) {
           const errText =
-            thought.qualityGateErrorMessage ??
-            "Quality gates failed in Think stage.";
+            gateFailedMsg ?? "Quality gates failed in Think stage.";
           const detail = formatQualityGateFailure(errText);
           notices.push(
             m.qualityGateFailureDetail(detail.block, detail.truncated),
@@ -258,12 +278,14 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         if (acceptanceUnmet) {
           const unchecked =
             this.issuePresenter.extractUncheckedChecklist?.(
-              prepared.currentIssueBody,
+              currentIssueBodyStr,
             ) ?? [];
           const uSet = new Set(unmet);
           const unmetItems =
             unchecked.length > 0 && uSet.size > 0
-              ? unchecked.filter((i) => uSet.has(i.index)).map((i) => i.text)
+              ? unchecked
+                  .filter((i) => uSet.has(i.index.getValue()))
+                  .map((i) => i.text.getValue())
               : thought.thinkResult.acceptanceCriteria
                   .filter((c) => !c.satisfied.getValue())
                   .map((c) => c.criterion.getValue());
@@ -278,10 +300,9 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           .catch(() => {});
         throw new Error(thrownMessage);
       }
+      const resumeLogin = resume?.targetReview.user?.login?.getValue();
       const reviewers = [
-        ...(resume?.targetReview.user?.login
-          ? [resume.targetReview.user.login]
-          : []),
+        ...(resumeLogin ? [resumeLogin] : []),
         ...config.reviewers.map((r) => r.getValue()),
       ].filter(Boolean);
       if (reviewers.length > 0)
@@ -292,18 +313,13 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         );
       const nextBody = this.issuePresenter.upsertPullRequestSection(
         workingBody,
-        pr.htmlUrl,
+        prUrl,
       );
-      if (nextBody !== prepared.currentIssueBody)
+      if (nextBody !== currentIssueBodyStr)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
-      if (prepared.isProjectBranch && ctx.parentIssueNumber)
+      if (isProjectBranch && ctx.parentIssueNumber)
         await this.issuePresenter
-          .linkChildPullRequestToParent(
-            repo,
-            ctx.parentIssueNumber,
-            num,
-            pr.htmlUrl,
-          )
+          .linkChildPullRequestToParent(repo, ctx.parentIssueNumber, num, prUrl)
           .catch(() => {});
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
@@ -311,11 +327,11 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         status: KanbanStatus.InReview,
       });
       return ok(ErrorCode.Success, {
-        outcome: "implemented",
+        outcome: ImplementOutcomeVo.Implemented,
         pullRequestNumber: pr.pullRequestNumber,
         workingBranch,
         baseBranch,
-        resumedFromWait: Boolean(resume),
+        resumedFromWait: new FlagVo(Boolean(resume)),
         commitSha,
       });
     } catch (err) {
@@ -349,15 +365,16 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
   }
 
   async failThink(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
-    reason: string,
+    reason: TextVo | string,
   ): Promise<LogicResult<ImplementResultDto>> {
     const { issue, config } = ctx,
       locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = issue.repository,
       num = issue.issueNumber,
+      runUrl = optStr(ctx.runUrl),
       prNum =
         prepared.pullRequestNumber ??
         prepared.resume?.pullRequestNumber ??
@@ -378,7 +395,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       .postWaitComment(
         repo,
         num,
-        m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
+        m.implementErrorWaitReason(m.runLogSuffix(runUrl)),
         locale,
         WaitReasonCategory.ExecutionError,
         config.aiLabel,

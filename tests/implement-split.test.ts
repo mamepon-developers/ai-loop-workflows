@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   type IssueContextDto,
+  type KanbanLabelSyncRequestDto,
   type PatchArtifactDto,
   parseThinkResult,
   THINK_RESULT_SCHEMA_VERSION,
@@ -18,6 +19,8 @@ import {
   BodyVo,
   BranchName,
   CommitSha,
+  CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -29,6 +32,7 @@ import {
   RiskSeverity,
   TextVo,
   ThinkResultStatusVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { buildApplyContainer, buildThinkContainer } from "../src/di.config.ts";
@@ -40,10 +44,7 @@ import type {
 } from "../src/handler/interfaces/IImplementHandler.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
@@ -111,7 +112,7 @@ function buildHarness(opts?: {
   });
   c.rebind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue({
     checkoutBranch: (_b, w, from) => {
-      log.git.push(`checkout:${w}:${from}`);
+      log.git.push(`checkout:${w.getValue()}:${from}`);
     },
     diffAgainst: () => VALID_PATCH,
     changedFiles: () => artifact.changedFiles.map((f) => f.getValue()),
@@ -151,7 +152,12 @@ function buildHarness(opts?: {
     { index: 0, text: "AC1", details: "" },
   ];
   c.rebind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
-    extractUncheckedChecklist: () => checklistItems,
+    extractUncheckedChecklist: () =>
+      checklistItems.map((c) => ({
+        index: new CountVo(c.index),
+        text: new TextVo(c.text),
+        details: new TextVo(c.details),
+      })),
     applyVerifiedChecklist: (md: string, indices: number[]) =>
       indices.reduce((acc, idx) => {
         const item = checklistItems.find((c) => c.index === idx);
@@ -198,12 +204,19 @@ function buildHarness(opts?: {
       log.githubWrites.push("pr:comment");
       log.prComments.push(body);
     },
-    renderIssuePr: () => ({ title: "feat: #471", body: "Refs #471" }),
+    renderIssuePr: () => ({
+      title: new TitleVo("feat: #471"),
+      body: new BodyVo("Refs #471"),
+    }),
     createOrUpdatePullRequest: async () => {
       log.githubWrites.push("pr:upsert");
       return {
-        pullRequestNumber: new PullRequestNumber(700),
-        htmlUrl: "https://github.com/o/r/pull/700",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(700),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/700"),
+        },
+        conflictReason: null,
       };
     },
     addLabels: async () => {
@@ -263,7 +276,7 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
       const ctx = h.makeCtx(dir);
       const prep = await h.handler.prepare(ctx);
       assert.ok(prep.success && prep.data);
-      assert.equal(prep.data.outcome, "ready");
+      assert.equal(prep.data.outcome.getValue(), "ready");
 
       h.log.githubWrites.length = 0;
       h.log.git.length = 0;
@@ -274,7 +287,8 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
       assert.deepEqual(h.log.git, ["exportPatch"]);
       assert.equal(thought.data.artifact.baseSha.getValue(), BASE_SHA);
       assert.equal(
-        parseThinkResult(JSON.parse(thought.data.resultJson)).success,
+        parseThinkResult(JSON.parse(thought.data.resultJson.getValue()))
+          .success,
         true,
       );
 
@@ -305,7 +319,10 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
     h.log.claude.length = 0;
     h.log.git.length = 0;
     const applied = await h.applyOnly.apply(ctx, prep.data, thought.data);
-    assert.equal(applied.success && applied.data?.outcome, "implemented");
+    assert.equal(
+      applied.success && applied.data?.outcome.getValue(),
+      "implemented",
+    );
     assert.deepEqual(h.log.shell, []);
     assert.deepEqual(h.log.claude, []);
     assert.ok(h.log.git.includes("applyVerified"));
@@ -332,7 +349,7 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
           qualityGates: [],
           acceptanceCriteria: [],
         },
-        resultJson: "{}",
+        resultJson: new TextVo("{}"),
       },
     );
     assert.equal(res.success, false);
@@ -385,7 +402,7 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
       assert.ok(thought.success && thought.data);
       assert.deepEqual(h.log.claude, ["agent:implementer.md"]);
       assert.match(
-        thought.data.agentErrorMessage ?? "",
+        thought.data.agentErrorMessage?.getValue() ?? "",
         /Reached max turns \(50\)/,
       );
       assert.equal(
@@ -399,7 +416,7 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
         .loadImplementApplyInput();
       assert.ok(loaded.thought);
       assert.match(
-        loaded.thought.agentErrorMessage ?? "",
+        loaded.thought.agentErrorMessage?.getValue() ?? "",
         /Reached max turns \(50\)/,
       );
 
@@ -518,7 +535,7 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
       acceptance: { verified_indices: [0], unmet_required_indices: [] },
     });
     const res = await h.handler.handle(h.makeCtx());
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.ok(h.log.githubWrites.includes("pr:upsert"));
     assert.ok(h.log.githubWrites.includes("pr:addLabels"));
     assert.ok(h.log.githubWrites.includes("pr:reviewers"));

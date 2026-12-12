@@ -1,40 +1,19 @@
-import type { PullRequestTemplateDto } from "../../../core/entities/dto/index.ts";
+import type {
+  ClientCreatePullRequestResultDto,
+  IssuePrRenderInputDto,
+  ProjectIntegrationPrRenderInputDto,
+  RenderedPullRequestDto,
+} from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
+  BodyVo,
   BranchName,
   IssueNumber,
   LabelName,
   PullRequestNumber,
   RepositorySlug,
-  TemplatePathVo,
   TitleVo,
 } from "../../../core/entities/vo/index.ts";
-export type PullRequestTemplateInputDto =
-  | Partial<PullRequestTemplateDto>
-  | {
-      readonly titleTemplate?: TitleVo | string;
-      readonly bodyTemplatePath?: TemplatePathVo | string;
-    };
-export type CreatedPullRequestDto = {
-  readonly pullRequestNumber: PullRequestNumber;
-  readonly htmlUrl: string;
-  readonly created?: boolean;
-};
-export type ProjectIntegrationPrRenderInputDto = {
-  readonly parentIssueNumber: IssueNumber;
-  readonly parentTitle: string;
-  readonly parentBody?: string | null;
-  readonly subIssues: ReadonlyArray<{
-    readonly number: number;
-    readonly title?: string | null;
-  }>;
-  readonly headBranch: BranchName;
-  readonly baseBranch: BranchName;
-  readonly template?: PullRequestTemplateInputDto;
-  readonly repoRoot?: string;
-  readonly locale?: SupportedLocale;
-  readonly issueKeyPrefix?: string;
-};
 export interface IPullRequestPresenter {
   renderTitle(
     template: TitleVo | string | null | undefined,
@@ -53,26 +32,13 @@ export interface IPullRequestPresenter {
     issueKeyPrefix?: string,
   ): string;
   renderIssuePr(
-    input: {
-      readonly issueNumber: IssueNumber;
-      readonly issueTitle: string;
-      readonly headBranch: BranchName;
-      readonly baseBranch: BranchName;
-      readonly parentProjectIssueNumber?: IssueNumber | null;
-      readonly template?: PullRequestTemplateInputDto;
-      readonly repoRoot?: string;
-      readonly locale?: SupportedLocale;
-      readonly issueKeyPrefix?: string;
-    },
+    input: IssuePrRenderInputDto,
     locale?: SupportedLocale,
-  ): { readonly title: string; readonly body: string };
+  ): RenderedPullRequestDto;
   renderProjectIntegrationPr(
     input: ProjectIntegrationPrRenderInputDto,
     locale?: SupportedLocale,
-  ): {
-    readonly title: string;
-    readonly body: string;
-  };
+  ): RenderedPullRequestDto;
   createRemoteBranchFromBase(
     repository: RepositorySlug,
     branch: BranchName,
@@ -87,11 +53,11 @@ export interface IPullRequestPresenter {
     input: {
       readonly headBranch: BranchName;
       readonly baseBranch: BranchName;
-      readonly title: string;
-      readonly body: string;
+      readonly title: TitleVo | string;
+      readonly body: BodyVo | string;
       readonly skipExistingLookup?: boolean;
     },
-  ): Promise<CreatedPullRequestDto>;
+  ): Promise<ClientCreatePullRequestResultDto>;
   requestReviewers(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
