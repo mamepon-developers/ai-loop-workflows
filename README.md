@@ -1156,8 +1156,8 @@ gh secret list   --repo "$TARGET_REPO"
         "High": { "Low": false, "Medium": false, "High": false }
       },
       "requireRiskLabels": true,  // boolean (default: true) — Impact / Severity ラベル未付与の Issue を Wait に移すか
-      "maxChangedFiles": 12,      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もりファイル数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
-      "maxChangedLines": 400      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
+      "maxChangedFiles": 25,      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もりファイル数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
+      "maxChangedLines": 500      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
     },
     // チェック②（PR 作成後の実差分チェック）
     "gate2": {
@@ -1169,8 +1169,8 @@ gh secret list   --repo "$TARGET_REPO"
       },
       "checkRiskMatrix": true,    // boolean (default: true) — 差分から AI が再評価した Impact × Severity でもリスク表を判定するか
       "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
-      "maxChangedFiles": 15,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
-      "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
+      "maxChangedFiles": 40,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
+      "maxChangedLines": 800      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
     },
     // チェック③（自動マージ。デフォルト無効）
     "gate3": {
@@ -1180,7 +1180,7 @@ gh secret list   --repo "$TARGET_REPO"
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 12,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
+      "maxChangedFiles": 20,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
       "maxChangedLines": 400      // number | null (default: 400) — 自動マージ対象の変更行数上限（null / 0 で無制限）
     },
     // number | null (default: 12) — 互換用の旧キー（gate2 / gate1 の maxChangedFiles 未指定時のフォールバック。不正値は未指定扱い）
