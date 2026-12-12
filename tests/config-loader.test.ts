@@ -261,6 +261,34 @@ describe("normalizeConfig branches", () => {
     });
     assert.equal(config.branches.childIssue, "feature/issue-{{ISSUE_NUMBER}}");
   });
+
+  it("fills default branches.tag when omitted and rejects values without {{VERSION}}", () => {
+    assert.equal(normalizeConfig({}).branches.tag, "feature/tag-{{VERSION}}");
+    const repoCfg = loadRepoConfig(
+      join(import.meta.dirname, "..", ".github", "toheros.config.json"),
+    );
+    assert.equal(repoCfg.branches.tag, "feature/tag-{{VERSION}}");
+    assert.equal(
+      normalizeConfig({ branches: { tag: "  release/tag-{{VERSION}}  " } })
+        .branches.tag,
+      "release/tag-{{VERSION}}",
+    );
+    for (const tag of [
+      "",
+      "feature/tag",
+      "feature/tag-1.0.0",
+      "feature/tag-{{ISSUE_NUMBER}}",
+      "feature/tag-{{VERSION}}-{{VERSION}}",
+      "feature/bad..{{VERSION}}",
+      123,
+      null,
+    ]) {
+      assert.throws(
+        () => normalizeConfig({ branches: { tag } } as PartialAiLoopConfig),
+        /branches\.tag/,
+      );
+    }
+  });
 });
 
 describe("normalizeConfig pullRequest", () => {
