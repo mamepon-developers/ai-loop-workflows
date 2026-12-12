@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 export type YamlValue =
   | string
   | number
@@ -267,12 +270,106 @@ function stringifyJobNode(value: unknown): string {
   return JSON.stringify(value ?? {});
 }
 
+const LOCAL_ACTION_PREFIX = "./.toheros/.github/actions/";
+
+function substituteInputs(
+  value: YamlValue,
+  inputs: Record<string, YamlValue>,
+): YamlValue {
+  if (typeof value === "string") {
+    const whole = value.match(/^\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}$/);
+    if (whole?.[1] !== undefined && whole[1] in inputs) {
+      return inputs[whole[1]] ?? null;
+    }
+    return value.replace(
+      /\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}/g,
+      (m, name: string) => (name in inputs ? String(inputs[name]) : m),
+    );
+  }
+  if (Array.isArray(value))
+    return value.map((v) => substituteInputs(v, inputs));
+  if (value && typeof value === "object") {
+    const out: YamlObject = {};
+    for (const [k, v] of Object.entries(value))
+      out[k] = substituteInputs(v, inputs);
+    return out;
+  }
+  return value;
+}
+
+/**
+ * `uses: ./.toheros/.github/actions/<name>` のステップを `.github/actions/<name>/action.yml` の
+ * `runs.steps` に展開する（`with:` は `${{ inputs.* }}` に反映、呼び出し側 env は内部ステップへ継承）。
+ * 存在しない composite action は Error を投げる。該当 `uses` が無いジョブは何も変更しない。
+ */
+export function expandLocalCompositeSteps(
+  job: WorkflowJobSpec,
+  repoRoot: string,
+  depth = 0,
+): WorkflowJobSpec {
+  if (!job.steps) return job;
+  if (depth > 5) throw new Error("composite action の展開が深すぎます。");
+  const steps: WorkflowStepSpec[] = [];
+  for (const step of job.steps) {
+    const uses = step.uses ?? "";
+    if (!uses.startsWith(LOCAL_ACTION_PREFIX)) {
+      steps.push(step);
+      continue;
+    }
+    const name = uses.slice(LOCAL_ACTION_PREFIX.length).replace(/\/+$/, "");
+    const file = path.join(repoRoot, ".github", "actions", name, "action.yml");
+    if (!existsSync(file)) {
+      throw new Error(`composite action が見つかりません: ${uses} (${file})`);
+    }
+    const action = parseWorkflowYaml(readFileSync(file, "utf8")) as YamlObject;
+    const inner = (action.runs as YamlObject | undefined)?.steps;
+    if (!Array.isArray(inner)) {
+      throw new Error(`composite action に runs.steps がありません: ${uses}`);
+    }
+    const inputs: Record<string, YamlValue> = {};
+    const declared = (action.inputs ?? {}) as YamlObject;
+    for (const [k, v] of Object.entries(declared)) {
+      const def = (v as YamlObject | null)?.default;
+      if (def !== undefined && def !== null) inputs[k] = def;
+    }
+    for (const [k, v] of Object.entries(step.with ?? {})) inputs[k] = v;
+    const expandedJob = expandLocalCompositeSteps(
+      {
+        steps: inner.map(
+          (s) => substituteInputs(s, inputs) as unknown as WorkflowStepSpec,
+        ),
+      },
+      repoRoot,
+      depth + 1,
+    );
+    for (const s of expandedJob.steps ?? []) {
+      steps.push(
+        step.env ? { ...s, env: { ...step.env, ...(s.env ?? {}) } } : s,
+      );
+    }
+  }
+  return { ...job, steps };
+}
+
 export type ThreeJobIsolationOptions = {
+  /** 指定時、`uses: ./.toheros/.github/actions/*` を展開してから検査する。 */
+  readonly repoRoot?: string;
+  /** Prepare の `id-token: write` を専用 audience `toheros-engine-ref` のみで許容する。 */
+  readonly allowPrepareEngineOidc?: boolean;
   readonly prepareJobId?: string;
   readonly thinkJobId?: string;
   readonly applyJobId?: string;
   readonly allowOidcInThink?: boolean;
 };
+
+const ENGINE_AUDIENCE = "toheros-engine-ref";
+
+function onlyEngineAudience(serialized: string): boolean {
+  const found = [
+    ...serialized.matchAll(/audience[=:\\"'\s]*([A-Za-z0-9_.:/-]+)/gi),
+  ];
+  return found.length > 0 && found.every((m) => m[1] === ENGINE_AUDIENCE);
+}
 
 /**
  * Validates the Prepare / Think / Apply 3-job security invariants on a parsed reusable workflow:
@@ -291,7 +388,12 @@ export function validateThreeJobWorkflowIsolation(
   const thinkId = options.thinkJobId ?? "think";
   const applyId = options.applyJobId ?? "apply";
   const allowOidc = options.allowOidcInThink ?? true;
-  const jobs = doc.jobs ?? {};
+  const jobs: Record<string, WorkflowJobSpec> = {};
+  for (const [id, job] of Object.entries(doc.jobs ?? {})) {
+    jobs[id] = options.repoRoot
+      ? expandLocalCompositeSteps(job, options.repoRoot)
+      : job;
+  }
 
   for (const requiredId of [prepareId, thinkId, applyId]) {
     if (!jobs[requiredId]) violations.push(`Missing job "${requiredId}".`);
@@ -377,6 +479,20 @@ export function validateThreeJobWorkflowIsolation(
     }
   }
 
+  // 1b. Prepare の専用 audience OIDC 許容時は Anthropic 関連 env を常に禁止する
+  const prepare = jobs[prepareId];
+  if (
+    options.allowPrepareEngineOidc &&
+    prepare &&
+    typeof prepare.permissions === "object" &&
+    prepare.permissions["id-token"] &&
+    /\bANTHROPIC_|AI_LOOP_CLAUDE_CLI_PREFIX/.test(stringifyJobNode(prepare))
+  ) {
+    violations.push(
+      `Job "${prepareId}" must not receive Anthropic/Claude environment variables.`,
+    );
+  }
+
   // 2. Jobs with write tokens / secrets must never run Claude or quality gates
   for (const [jobId, job] of Object.entries(jobs)) {
     const raw = stringifyJobNode(job);
@@ -392,9 +508,16 @@ export function validateThreeJobWorkflowIsolation(
     if (!hasWriteCredentials) continue;
 
     if (typeof job.permissions === "object" && job.permissions["id-token"]) {
-      violations.push(
-        `Write-credentialed job "${jobId}" must not request id-token permissions.`,
-      );
+      const engineOidc =
+        options.allowPrepareEngineOidc === true &&
+        jobId === prepareId &&
+        job.permissions["id-token"] === "write" &&
+        onlyEngineAudience(raw);
+      if (!engineOidc) {
+        violations.push(
+          `Write-credentialed job "${jobId}" must not request id-token permissions.`,
+        );
+      }
     }
     if (/\bANTHROPIC_|AI_LOOP_CLAUDE_CLI_PREFIX/.test(raw)) {
       violations.push(
