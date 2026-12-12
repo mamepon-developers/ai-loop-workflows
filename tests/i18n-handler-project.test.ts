@@ -23,6 +23,7 @@ function buildProjectHarness(claudeOut: unknown, failLinkAfter = -1) {
     linked = 0;
   c.rebind(DI_TYPES.KanbanPresenter).toConstantValue({
     ensureLabel: async () => {},
+    syncVersionLabel: async () => {},
     syncIssueLabels: async () => {},
     syncIssueKanban: async () => ({ projectItemId: "P1" }),
   });

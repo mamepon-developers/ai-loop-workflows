@@ -65,6 +65,7 @@ describe("Handler Claude model and effort routing (#381)", () => {
     c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
       ensureLabel: async () => {},
       syncIssueLabels: async () => {},
+      syncVersionLabel: async () => {},
       syncIssueKanban: async () => ({ projectItemId: "P_1" }),
     } as unknown as IKanbanPresenter);
     c.rebind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
