@@ -167,11 +167,11 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       pullRequest: h.pullRequest,
       linkedIssue: h.linkedIssue,
       config,
-      numstatOutput: "1\t1\tpackage.json\n5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("1\t1\tpackage.json\n5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(res.success, true);
-    assert.equal(res.data?.outcome, "evaluated");
+    assert.equal(res.data?.outcome.getValue(), "evaluated");
     assert.equal(h.runJsonCalls.length, 0);
     assert.deepEqual(h.gateLabels, [false]);
     assert.equal(res.data?.verdict?.eligible.getValue(), false);
@@ -201,8 +201,8 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       pullRequest: h.pullRequest,
       linkedIssue: h.linkedIssue,
       config,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(res.success, true);
     assert.equal(h.runJsonCalls.length, 0);
@@ -226,8 +226,8 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       pullRequest: h.pullRequest,
       linkedIssue: h.linkedIssue,
       config,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(res.success, true);
     assert.deepEqual(h.runJsonCalls, ["review-judge.md"]);

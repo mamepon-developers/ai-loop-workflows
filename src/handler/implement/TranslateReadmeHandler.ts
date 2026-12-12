@@ -13,18 +13,22 @@ import {
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_AGENT_WRITE,
 } from "../../../core/entities/constants/index.ts";
+import type {
+  TranslateReadmeContextDto,
+  TranslateReadmeResultDto,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
-import { CommitSha } from "../../../core/entities/vo/index.ts";
+import {
+  CommitSha,
+  FlagVo,
+  TranslateReadmeOutcomeVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IReadmeTranslationLogic } from "../../logic/interfaces/IReadmeTranslationLogic.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
-import type {
-  ITranslateReadmeHandler,
-  TranslateReadmeContextDto,
-  TranslateReadmeResultDto,
-} from "../interfaces/ITranslateReadmeHandler.ts";
+import type { ITranslateReadmeHandler } from "../interfaces/ITranslateReadmeHandler.ts";
 
 const MAX_RANGE_TEXT_LENGTH = 2000;
 
@@ -41,7 +45,9 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
   async handle(
     ctx: TranslateReadmeContextDto,
   ): Promise<LogicResult<TranslateReadmeResultDto>> {
-    const { config, readmePath, englishReadmePath } = ctx;
+    const { config } = ctx,
+      readmePath = ctx.readmePath.getValue(),
+      englishReadmePath = ctx.englishReadmePath.getValue();
     const enExists = existsSync(englishReadmePath);
     let diff = "";
     if (enExists) {
@@ -87,8 +93,8 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
       changed.deletedAt.length === 0
     )
       return ok(ErrorCode.Success, {
-        outcome: "unchanged",
-        fullTranslation: false,
+        outcome: TranslateReadmeOutcomeVo.Unchanged,
+        fullTranslation: new FlagVo(false),
       });
 
     const source = readFileSync(readmePath, "utf8");
@@ -148,8 +154,8 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
         );
       writeFileSync(englishReadmePath, translated, "utf8");
       return ok(ErrorCode.Success, {
-        outcome: "translated",
-        fullTranslation: changed.fullTranslation.getValue(),
+        outcome: TranslateReadmeOutcomeVo.Translated,
+        fullTranslation: changed.fullTranslation,
       });
     } finally {
       rmSync(workDir, { recursive: true, force: true });

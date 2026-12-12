@@ -1,21 +1,25 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
+import type {
+  PatchArtifactDto,
+  RevisePrPrepareDto,
+} from "../core/entities/dto/index.ts";
 import {
   BodyVo,
   BranchName,
   CommitSha,
+  CountVo,
   DisplayLocale,
   IssueNumber,
   ItemStateVo,
   PositiveIntVo,
   PullRequestNumber,
   RepositorySlug,
+  RevisePrPrepareOutcomeVo,
   TextVo,
 } from "../core/entities/vo/index.ts";
 import { RevisePrHandler } from "../src/handler/implement/RevisePrHandler.ts";
-import type { RevisePrPrepareDto } from "../src/handler/interfaces/IRevisePrHandler.ts";
 
 const A = "a".repeat(40);
 const patch: PatchArtifactDto = {
@@ -25,12 +29,12 @@ const patch: PatchArtifactDto = {
   modeChanges: [],
 };
 const prepared: RevisePrPrepareDto = {
-  outcome: "ready",
-  iteration: 1,
-  maxIterations: 3,
-  feedbackMarkdown: "fb",
+  outcome: RevisePrPrepareOutcomeVo.Ready,
+  iteration: new CountVo(1),
+  maxIterations: new CountVo(3),
+  feedbackMarkdown: new TextVo("fb"),
   expectedRemote: CommitSha.of(A),
-  contextJson: "{}",
+  contextJson: new TextVo("{}"),
 };
 
 function build(opts: { pushFails?: boolean; protectedHit?: boolean } = {}) {

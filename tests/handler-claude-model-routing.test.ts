@@ -233,8 +233,8 @@ describe("Handler Claude model and effort routing (#381)", () => {
           user: null,
         },
         inlineComments: [],
-        reviewFeedbackMarkdown: "Fix",
-        iteration: 1,
+        reviewFeedbackMarkdown: new TextVo("Fix"),
+        iteration: new CountVo(1),
       }),
     });
 
@@ -243,8 +243,8 @@ describe("Handler Claude model and effort routing (#381)", () => {
       pullRequest: prCtx,
       linkedIssue: ready,
       config,
-      numstatOutput: "2\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("2\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
 
     h.setJson({ summary: "Revised" });

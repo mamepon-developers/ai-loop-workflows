@@ -2,29 +2,21 @@ import type {
   AiLoopConfigDto,
   ClientIssueCommentDto,
   ClientIssueEventDto,
-  ClientPullRequestReviewDto,
-  ClientReviewCommentDto,
+  ImplementPrepareDto,
+  ImplementResultDto,
+  ImplementReviewResumeDto,
+  ImplementStageContextDto,
+  ImplementThinkOutputDto,
   IssueContextDto,
-  PatchArtifactDto,
-  RevisionSummaryDto,
-  ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type {
   BranchName,
-  CommitSha,
   GitAuthorVo,
   IssueNumber,
   LabelName,
-  PullRequestNumber,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
-export type ImplementReviewResumeDto = {
-  readonly pullRequestNumber: PullRequestNumber;
-  readonly targetReview: ClientPullRequestReviewDto;
-  readonly inlineComments: readonly ClientReviewCommentDto[];
-  readonly reviewFeedbackMarkdown: string;
-  readonly iteration: number;
-};
 export type ImplementContextDto = {
   readonly issue: IssueContextDto;
   readonly config: AiLoopConfigDto;
@@ -44,53 +36,22 @@ export type ImplementContextDto = {
     workingBranch: BranchName,
   ) => Promise<ImplementReviewResumeDto | null>;
 };
-export type ImplementPrepareDto = {
-  readonly outcome: "skipped" | "escalated_wait" | "ready";
-  readonly workingBranch: BranchName | null;
-  readonly baseBranch: BranchName | null;
-  readonly isProjectBranch: boolean;
-  readonly lockKey: string;
-  readonly baseSha: CommitSha | null;
-  readonly expectedRemote: CommitSha | null;
-  readonly resume: ImplementReviewResumeDto | null;
-  readonly resumeDiff: string;
-  readonly currentIssueBody: string;
-  readonly pullRequestNumber?: PullRequestNumber | null;
-  readonly contextJson: string;
-};
-export type ImplementThinkOutputDto = {
-  readonly artifact: PatchArtifactDto;
-  readonly thinkResult: ThinkResultDto;
-  readonly resultJson: string;
-  readonly verifiedChecklistIndices?: readonly number[];
-  readonly unmetRequiredIndices?: readonly number[];
-  readonly qualityGateErrorMessage?: string | null;
-  readonly revisionSummary?: RevisionSummaryDto | null;
-};
-export type ImplementResultDto = {
-  readonly outcome: "skipped" | "escalated_wait" | "implemented";
-  readonly pullRequestNumber: PullRequestNumber | null;
-  readonly workingBranch: BranchName | null;
-  readonly baseBranch: BranchName | null;
-  readonly resumedFromWait?: boolean;
-  readonly commitSha?: CommitSha;
-};
 export interface IImplementThinkHandler {
   think(
-    context: ImplementContextDto,
+    context: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
   ): Promise<LogicResult<ImplementThinkOutputDto>>;
 }
 export interface IImplementApplyHandler {
   apply(
-    context: ImplementContextDto,
+    context: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
     thought: ImplementThinkOutputDto,
   ): Promise<LogicResult<ImplementResultDto>>;
   failThink?(
-    context: ImplementContextDto,
+    context: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
-    reason: string,
+    reason: TextVo | string,
   ): Promise<LogicResult<ImplementResultDto>>;
 }
 export interface IImplementHandler

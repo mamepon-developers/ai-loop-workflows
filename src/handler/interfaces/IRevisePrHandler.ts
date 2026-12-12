@@ -1,55 +1,12 @@
 import type {
-  AiLoopConfigDto,
-  ClientIssueCommentDto,
-  ClientItemStateDto,
-  ClientPullRequestReviewDto,
-  ClientReviewCommentDto,
-  IssueContextDto,
   PatchArtifactDto,
-  PullRequestContextDto,
-  RevisionSummaryDto,
-  ThinkResultDto,
+  RevisePrApplyResultDto,
+  RevisePrContextDto,
+  RevisePrPrepareDto,
+  RevisePrResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type {
-  CommitSha,
-  GitAuthorVo,
-} from "../../../core/entities/vo/index.ts";
-export type RevisePrContextDto = {
-  readonly pullRequest: PullRequestContextDto;
-  readonly prState: ClientItemStateDto;
-  readonly linkedIssue: IssueContextDto | null;
-  readonly linkedIssueComments?: readonly ClientIssueCommentDto[];
-  readonly config: AiLoopConfigDto;
-  readonly reviews: readonly ClientPullRequestReviewDto[];
-  readonly inlineComments: readonly ClientReviewCommentDto[];
-  readonly targetReviewId?: number | null;
-  readonly commitAuthor?: GitAuthorVo;
-  readonly runUrl?: string;
-  readonly cwd?: string;
-  readonly artifactDir?: string;
-  readonly revisionSummary?: RevisionSummaryDto | null;
-  readonly thinkResult?: ThinkResultDto | null;
-};
-export type RevisePrResultDto = {
-  readonly outcome: "skipped" | "escalated_wait" | "revised";
-  readonly iteration: number;
-};
-/** prepare の結果。`contextJson` は think 入力用のレビュー指摘・PR 状態（シリアライズ可能）。 */
-export type RevisePrPrepareDto = {
-  readonly outcome: "skipped" | "escalated_wait" | "ready";
-  readonly iteration: number;
-  readonly maxIterations: number;
-  readonly feedbackMarkdown: string;
-  /** prepare 時点の PR ヘッド SHA（push の expectedRemote / パッチの基準）。 */
-  readonly expectedRemote: CommitSha | null;
-  readonly contextJson: string;
-};
-export type RevisePrApplyResultDto = {
-  readonly outcome: "revised";
-  readonly iteration: number;
-  readonly commitSha: CommitSha;
-};
+import type { TextVo } from "../../../core/entities/vo/index.ts";
 export interface IRevisePrHandler {
   /** 判定・ラベル更新・PR ブランチ checkout・ヘッド SHA 記録。Claude 呼び出しや push はしない。 */
   prepare(
@@ -68,7 +25,7 @@ export interface IRevisePrHandler {
   ): Promise<LogicResult<RevisePrApplyResultDto>>;
   failThink?(
     context: RevisePrContextDto,
-    reason: string,
+    reason: TextVo | string,
   ): Promise<LogicResult<RevisePrResultDto>>;
   handle(context: RevisePrContextDto): Promise<LogicResult<RevisePrResultDto>>;
 }

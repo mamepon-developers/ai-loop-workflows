@@ -251,7 +251,7 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
       config: hNorm.config,
       defaultBranch: DEV,
     });
-    assert.equal(norm.success && norm.data?.outcome, "implemented");
+    assert.equal(norm.success && norm.data?.outcome.getValue(), "implemented");
     assert.deepEqual(hNorm.labelLog.prAdds, [{ n: 901, labels: ["AI"] }]);
     assert.equal(
       hNorm.labelLog.issueAdds.some((e) => e.n === 901),
@@ -267,7 +267,7 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
     const res = await hRes.implement.handle(
       await hRes.loader.loadImplementContext(),
     );
-    assert.equal(res.success && res.data?.resumedFromWait, true);
+    assert.equal(res.success && res.data?.resumedFromWait?.getValue(), true);
     assert.deepEqual(hRes.prLog.listComments, [{ n: 900, isPr: true }]);
     assert.deepEqual(hRes.issueLog.listComments, [419]);
     assert.equal(hRes.prLog.createComment.length, 1);
@@ -311,7 +311,7 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
       ],
       inlineComments: [],
     });
-    assert.equal(res.success && res.data?.outcome, "revised");
+    assert.equal(res.success && res.data?.outcome.getValue(), "revised");
     assert.equal(h.prLog.createComment.length, 1);
     assert.equal(h.prLog.createComment[0]?.n, 902);
     assert.equal(h.prLog.createComment[0]?.isPr, true);

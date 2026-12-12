@@ -127,7 +127,7 @@ describe("Project handlers i18n (#311)", () => {
       defaultBranch: new vo.BranchName("develop"),
       config: enCfg,
     });
-    assert.equal(res.success && res.data?.outcome, "decomposed");
+    assert.equal(res.success && res.data?.outcome.getValue(), "decomposed");
     assert.equal(h.vars[0]?.ISSUE_BODY, "(no body)");
     assert.match(h.bodies[0].body, /\*\*Parent Project\*\*: #264/);
     assert.match(h.bodies[1].body, /Human-handled task/);
@@ -201,7 +201,7 @@ describe("Project handlers i18n (#311)", () => {
       },
     });
     assert.equal(
-      advRes.success && advRes.data?.action,
+      advRes.success && advRes.data?.action.getValue(),
       "opened_integration_pr",
     );
     assert.match(h.prs[0].title, /Merge integration branch/);

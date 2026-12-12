@@ -292,7 +292,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       });
     assert.equal(
       implRes.success &&
-        implRes.data?.outcome === "implemented" &&
+        implRes.data?.outcome.getValue() === "implemented" &&
         implRes.data.baseBranch?.getValue() === "feature/base-issue-152",
       true,
     );
@@ -346,7 +346,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       });
     assert.equal(
       revRes.success &&
-        revRes.data?.outcome === "revised" &&
+        revRes.data?.outcome.getValue() === "revised" &&
         replies[0] === "Done",
       true,
     );
@@ -367,10 +367,10 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       });
     assert.equal(
       promoRes.success &&
-        promoRes.data?.outcome === "merged" &&
-        promoRes.data.rebased &&
-        promoRes.data.explicitlyClosedIssue &&
-        promoRes.data.advancedParent &&
+        promoRes.data?.outcome.getValue() === "merged" &&
+        promoRes.data.rebased.getValue() &&
+        promoRes.data.explicitlyClosedIssue.getValue() &&
+        promoRes.data.advancedParent.getValue() &&
         agentPrompts.includes("conflict-resolver.md") &&
         closedIssues.includes(163),
       true,
@@ -390,7 +390,7 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       });
     assert.equal(
       depRes.success &&
-        depRes.data?.advancedParentCount === 1 &&
+        depRes.data?.advancedParentCount.getValue() === 1 &&
         depRes.data.discoveredIssueNumber?.getValue() === 301,
       true,
     );
@@ -501,8 +501,8 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
           user: ClientActorVo.fromPlain({ login: "alice" }),
         },
         inlineComments: [],
-        reviewFeedbackMarkdown: "Fix edge case",
-        iteration: 1,
+        reviewFeedbackMarkdown: new TextVo("Fix edge case"),
+        iteration: new CountVo(1),
       }),
     });
     assert.deepEqual(

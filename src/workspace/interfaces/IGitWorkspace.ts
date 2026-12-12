@@ -1,7 +1,11 @@
 import type { PatchArtifactDto } from "../../../core/entities/dto/index.ts";
-import type { BranchName, CommitSha } from "../../../core/entities/vo/index.ts";
+import type {
+  BranchName,
+  CommitSha,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 
-export type GitWorkspaceOptions = { readonly cwd?: string };
+export type GitWorkspaceOptions = { readonly cwd?: TextVo | string };
 
 /**
  * Prepare / Think 用の Git 読み取り・作業ツリー操作。

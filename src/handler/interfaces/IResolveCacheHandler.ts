@@ -1,9 +1,5 @@
-import type { CachePlanInputDto } from "../../../core/entities/dto/index.ts";
+import type { ResolveCacheContextDto } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-
-export interface ResolveCacheContextDto extends CachePlanInputDto {
-  readonly outputFilePath?: string;
-}
 
 export interface IResolveCacheHandler {
   handle(

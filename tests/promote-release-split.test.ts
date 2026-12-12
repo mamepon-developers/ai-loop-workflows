@@ -1,8 +1,12 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
+import type {
+  PatchArtifactDto,
+  PromoteReleasePrepareDto,
+} from "../core/entities/dto/index.ts";
 import {
+  AdvanceParentProjectActionVo,
   BodyVo,
   BranchName,
   CommitSha,
@@ -12,12 +16,12 @@ import {
   ItemStateVo,
   LabelName,
   MergeConflictActionVo,
+  PromoteReleasePrepareOutcomeVo,
   PullRequestNumber,
   RepositorySlug,
   TextVo,
 } from "../core/entities/vo/index.ts";
 import { PromoteReleaseHandler } from "../src/handler/implement/PromoteReleaseHandler.ts";
-import type { PromoteReleasePrepareDto } from "../src/handler/interfaces/IPromoteReleaseHandler.ts";
 
 const dataOf = <T>(r: { success: boolean; data?: T }) => r.data;
 const A = "a".repeat(40);
@@ -28,18 +32,19 @@ const patch: PatchArtifactDto = {
   changedFiles: [new TextVo("src/a.ts")],
   modeChanges: [],
 };
-const prepared = (over: Partial<PromoteReleasePrepareDto> = {}) =>
-  ({
-    outcome: "ready",
-    directMergeError: "",
-    rebaseClean: false,
-    conflictedFiles: ["src/a.ts"],
-    baseSha: CommitSha.of(B),
-    expectedRemote: CommitSha.of(A),
-    result: null,
-    contextJson: "{}",
-    ...over,
-  }) as PromoteReleasePrepareDto;
+const prepared = (
+  over: Partial<PromoteReleasePrepareDto> = {},
+): PromoteReleasePrepareDto => ({
+  outcome: PromoteReleasePrepareOutcomeVo.Ready,
+  directMergeError: new TextVo(""),
+  rebaseClean: new FlagVo(false),
+  conflictedFiles: [new TextVo("src/a.ts")],
+  baseSha: CommitSha.of(B),
+  expectedRemote: CommitSha.of(A),
+  result: null,
+  contextJson: new TextVo("{}"),
+  ...over,
+});
 
 function build(
   opts: {
@@ -130,7 +135,13 @@ function build(
     } as never,
     { syncIssueLabels: async () => {} } as never,
     {
-      handle: async () => ({ success: true, data: { action: "none" } }),
+      handle: async () => ({
+        success: true,
+        data: {
+          action: AdvanceParentProjectActionVo.NoParent,
+          integrationPrNumber: null,
+        },
+      }),
     } as never,
     shell as never,
     workspace as never,
@@ -178,9 +189,12 @@ describe("PromoteReleaseHandler prepare / think / apply", () => {
   it("prepare は競合を検出し ready で返す（push / merge はしない）", async () => {
     const { h, calls } = build({ rebaseFails: true });
     const res = await h.prepare(ctx);
-    assert.equal(dataOf(res)?.outcome, "ready");
-    assert.equal(dataOf(res)?.rebaseClean, false);
-    assert.deepEqual(dataOf(res)?.conflictedFiles, ["src/a.ts"]);
+    assert.equal(dataOf(res)?.outcome.getValue(), "ready");
+    assert.equal(dataOf(res)?.rebaseClean.getValue(), false);
+    assert.deepEqual(
+      dataOf(res)?.conflictedFiles.map((f) => f.getValue()),
+      ["src/a.ts"],
+    );
     assert.ok(!calls.some((c) => c.startsWith("push") || c === "squashMerge"));
   });
   it("think は push / rebase 完了 / merge を行わずパッチを返す", async () => {
@@ -201,7 +215,7 @@ describe("PromoteReleaseHandler prepare / think / apply", () => {
   });
   it("think は競合なしなら Claude を呼ばず null を返す", async () => {
     const { h, calls } = build();
-    const res = await h.think(ctx, prepared({ rebaseClean: true }));
+    const res = await h.think(ctx, prepared({ rebaseClean: new FlagVo(true) }));
     assert.equal(dataOf(res), null);
     assert.ok(!calls.includes("runAgent"));
   });
@@ -215,8 +229,8 @@ describe("PromoteReleaseHandler prepare / think / apply", () => {
   it("apply は expectedRemote 付きで push して merge する", async () => {
     const { h, calls } = build();
     const res = await h.apply(ctx, prepared(), patch);
-    assert.equal(dataOf(res)?.outcome, "merged");
-    assert.equal(dataOf(res)?.rebased, true);
+    assert.equal(dataOf(res)?.outcome.getValue(), "merged");
+    assert.equal(dataOf(res)?.rebased.getValue(), true);
     assert.ok(calls.includes(`push:${A}`));
     assert.ok(calls.includes("squashMerge"));
   });
@@ -236,12 +250,12 @@ describe("PromoteReleaseHandler prepare / think / apply", () => {
   it("handle（互換パス）は競合解消後に merged を返す", async () => {
     const { h } = build({ rebaseFails: true });
     const res = await h.handle(ctx);
-    assert.equal(dataOf(res)?.outcome, "merged");
-    assert.equal(dataOf(res)?.rebased, true);
+    assert.equal(dataOf(res)?.outcome.getValue(), "merged");
+    assert.equal(dataOf(res)?.rebased.getValue(), true);
   });
   it("handle（互換パス）は AI 解消不可なら escalated_wait を返す", async () => {
     const { h } = build({ rebaseFails: true, allow: false });
     const res = await h.handle(ctx);
-    assert.equal(dataOf(res)?.outcome, "escalated_wait");
+    assert.equal(dataOf(res)?.outcome.getValue(), "escalated_wait");
   });
 });

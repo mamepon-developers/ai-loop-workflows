@@ -264,8 +264,8 @@ const runImplement = async (scenario: Scenario) => {
               user: ClientActorVo.fromPlain({ login: "bob" }),
             },
             inlineComments: [],
-            reviewFeedbackMarkdown: "fix",
-            iteration: 1,
+            reviewFeedbackMarkdown: new TextVo("fix"),
+            iteration: new CountVo(1),
           }),
         }
       : {}),
@@ -285,7 +285,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       checklist: true,
       acceptance: { verified_indices: [0, 1], unmet_required_indices: [] },
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     const idx = (n: string) => calls.indexOf(n);
     const check = idx("runJson:acceptance-checker.md");
     assert.ok(idx("commit") >= 0 && idx("commit") < check);
@@ -326,7 +326,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       checklist: false,
       acceptance: { verified_indices: [], unmet_required_indices: [] },
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(count(calls, "runJson:acceptance-checker.md"), 0);
     assert.equal(count(calls, "pushBranch"), 1);
     assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
@@ -471,7 +471,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       acceptance: { verified_indices: [], unmet_required_indices: [] },
       parent: 200,
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(
       count(calls, "linkParent:200:https://github.com/o/r/pull/500"),
       1,
@@ -483,7 +483,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       checklist: false,
       acceptance: { verified_indices: [], unmet_required_indices: [] },
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(calls.filter((c) => c.startsWith("linkParent")).length, 0);
   });
 
@@ -494,7 +494,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       parent: 200,
       noProjectBranch: true,
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.equal(calls.filter((c) => c.startsWith("linkParent")).length, 0);
   });
 
@@ -505,7 +505,7 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
       parent: 200,
       linkFail: true,
     });
-    assert.equal(res.success && res.data?.outcome, "implemented");
+    assert.equal(res.success && res.data?.outcome.getValue(), "implemented");
     assert.ok(calls.includes(`sync:${KanbanStatus.InReview.getValue()}`));
   });
 });

@@ -19,6 +19,8 @@ import type {
 } from "../interfaces/IGitWorkspace.ts";
 
 const SPECIAL_MODES = new Set(["120000", "160000"]);
+const cwdOf = (options?: GitWorkspaceOptions): string | undefined =>
+  options?.cwd instanceof TextVo ? options.cwd.getValue() : options?.cwd;
 
 /** shell ベースの IGitWorkspace 実装。 */
 @injectable()
@@ -42,7 +44,7 @@ export class GitWorkspace implements IGitWorkspace {
     const source = from === "work" ? workVal : baseVal;
     this.shell.run(
       `git fetch origin ${fetchRefs} && git checkout -B ${shellQuote(workVal)} ${shellQuote(`origin/${source}`)}`,
-      { cwd: options?.cwd },
+      { cwd: cwdOf(options) },
     );
   }
 
@@ -53,7 +55,7 @@ export class GitWorkspace implements IGitWorkspace {
   ): string {
     return this.shell
       .capture(`git diff ${shellQuote(`origin/${base.getValue()}...HEAD`)}`, {
-        cwd: options?.cwd,
+        cwd: cwdOf(options),
       })
       .slice(0, maxBytes);
   }
@@ -62,7 +64,7 @@ export class GitWorkspace implements IGitWorkspace {
     return this.shell
       .capture(
         `git diff --name-only --no-renames ${shellQuote(`origin/${base.getValue()}...HEAD`)}`,
-        { cwd: options?.cwd },
+        { cwd: cwdOf(options) },
       )
       .split("\n")
       .map((l) => l.trim())
@@ -71,19 +73,19 @@ export class GitWorkspace implements IGitWorkspace {
 
   fetchBase(base: BranchName, options?: GitWorkspaceOptions): void {
     this.shell.run(`git fetch origin ${shellQuote(base.getValue())}`, {
-      cwd: options?.cwd,
+      cwd: cwdOf(options),
     });
   }
 
   diffLastCommit(maxBytes: number, options?: GitWorkspaceOptions): string {
     return this.shell
-      .capture("git diff HEAD~1 HEAD", { cwd: options?.cwd })
+      .capture("git diff HEAD~1 HEAD", { cwd: cwdOf(options) })
       .slice(0, maxBytes);
   }
 
   changedFilesInLastCommit(options?: GitWorkspaceOptions): string[] {
     return this.shell
-      .capture("git diff --name-only HEAD~1 HEAD", { cwd: options?.cwd })
+      .capture("git diff --name-only HEAD~1 HEAD", { cwd: cwdOf(options) })
       .split("\n")
       .map((f) => f.trim())
       .filter(Boolean);
@@ -91,7 +93,7 @@ export class GitWorkspace implements IGitWorkspace {
 
   conflictedFiles(options?: GitWorkspaceOptions): string[] {
     return this.shell
-      .capture("git diff --name-only --diff-filter=U", { cwd: options?.cwd })
+      .capture("git diff --name-only --diff-filter=U", { cwd: cwdOf(options) })
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
@@ -100,21 +102,21 @@ export class GitWorkspace implements IGitWorkspace {
   numstatAgainst(base: BranchName, options?: GitWorkspaceOptions): string {
     return this.shell.capture(
       `git diff --numstat ${shellQuote(`origin/${base.getValue()}...HEAD`)}`,
-      { cwd: options?.cwd },
+      { cwd: cwdOf(options) },
     );
   }
 
   hasUncommittedChanges(options?: GitWorkspaceOptions): boolean {
     return (
       this.shell
-        .capture("git status --porcelain", { cwd: options?.cwd })
+        .capture("git status --porcelain", { cwd: cwdOf(options) })
         .trim() !== ""
     );
   }
 
   headSha(options?: GitWorkspaceOptions): CommitSha {
     return CommitSha.of(
-      this.shell.capture("git rev-parse HEAD", { cwd: options?.cwd }).trim(),
+      this.shell.capture("git rev-parse HEAD", { cwd: cwdOf(options) }).trim(),
     );
   }
 
@@ -129,7 +131,7 @@ export class GitWorkspace implements IGitWorkspace {
     const cmd = branchVal
       ? `git checkout -B ${shellQuote(branchVal)} ${shellQuote(sha)}`
       : `git checkout --detach ${shellQuote(sha)}`;
-    this.shell.run(cmd, { cwd: options?.cwd });
+    this.shell.run(cmd, { cwd: cwdOf(options) });
   }
 
   remoteBranchSha(
@@ -140,7 +142,7 @@ export class GitWorkspace implements IGitWorkspace {
       const raw = this.shell
         .capture(
           `git rev-parse --verify --quiet ${shellQuote(`refs/remotes/origin/${branch.getValue()}`)}`,
-          { cwd: options?.cwd },
+          { cwd: cwdOf(options) },
         )
         .trim();
       const sha = CommitSha.of(raw);
@@ -156,7 +158,7 @@ export class GitWorkspace implements IGitWorkspace {
   ): PatchArtifactDto {
     const baseSha = base.getValue();
     if (!base.isValid()) throw new Error(`Invalid base commit SHA: ${baseSha}`);
-    const cwd = options?.cwd;
+    const cwd = cwdOf(options);
     const q = shellQuote(baseSha);
     // 新規（未追跡）ファイルも差分に含めるため intent-to-add を行う。
     this.shell.run("git add -N .", { cwd });

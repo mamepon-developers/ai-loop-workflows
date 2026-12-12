@@ -246,7 +246,7 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
       const ctx = h.makeCtx(dir);
       const prep = await h.handler.prepare(ctx);
       assert.ok(prep.success && prep.data);
-      assert.equal(prep.data.outcome, "ready");
+      assert.equal(prep.data.outcome.getValue(), "ready");
 
       h.log.githubWrites.length = 0;
       h.log.git.length = 0;
@@ -257,7 +257,8 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
       assert.deepEqual(h.log.git, ["exportPatch"]);
       assert.equal(thought.data.artifact.baseSha.getValue(), BASE_SHA);
       assert.equal(
-        parseThinkResult(JSON.parse(thought.data.resultJson)).success,
+        parseThinkResult(JSON.parse(thought.data.resultJson.getValue()))
+          .success,
         true,
       );
 
@@ -288,7 +289,10 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
     h.log.claude.length = 0;
     h.log.git.length = 0;
     const applied = await h.applyOnly.apply(ctx, prep.data, thought.data);
-    assert.equal(applied.success && applied.data?.outcome, "implemented");
+    assert.equal(
+      applied.success && applied.data?.outcome.getValue(),
+      "implemented",
+    );
     assert.deepEqual(h.log.shell, []);
     assert.deepEqual(h.log.claude, []);
     assert.ok(h.log.git.includes("applyVerified"));
@@ -315,7 +319,7 @@ describe("ImplementHandler prepare / think / apply split (#471)", () => {
           qualityGates: [],
           acceptanceCriteria: [],
         },
-        resultJson: "{}",
+        resultJson: new TextVo("{}"),
       },
     );
     assert.equal(res.success, false);

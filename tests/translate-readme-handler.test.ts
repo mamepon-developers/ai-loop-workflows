@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import type { AiLoopConfigDto } from "../core/entities/dto/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
-import { CommitSha, TitleVo } from "../core/entities/vo/index.ts";
+import { CommitSha, TextVo, TitleVo } from "../core/entities/vo/index.ts";
 import { TranslateReadmeHandler } from "../src/handler/implement/TranslateReadmeHandler.ts";
 import { ReadmeTranslationLogic } from "../src/logic/implement/ReadmeTranslationLogic.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
@@ -48,8 +48,8 @@ const setup = (opts: { en?: string; diff?: string; output?: string }) => {
     config,
     beforeSha: BEFORE_SHA,
     headSha: HEAD_SHA,
-    readmePath: ja,
-    englishReadmePath: en,
+    readmePath: new TextVo(ja),
+    englishReadmePath: new TextVo(en),
   };
   return { handler, ctx, en, calls: () => agentCalls };
 };
@@ -80,7 +80,7 @@ describe("TranslateReadmeHandler (#414)", () => {
     const s = setup({ output: out });
     const r = await s.handler.handle(s.ctx);
     assert.ok(r.success);
-    assert.equal(r.success && r.data?.fullTranslation, true);
+    assert.equal(r.success && r.data?.fullTranslation.getValue(), true);
     assert.equal(readFileSync(s.en, "utf8"), out);
   });
 
@@ -117,8 +117,8 @@ describe("TranslateReadmeHandler (#414)", () => {
       config,
       beforeSha: BEFORE_SHA,
       headSha: HEAD_SHA,
-      readmePath: ja,
-      englishReadmePath: en,
+      readmePath: new TextVo(ja),
+      englishReadmePath: new TextVo(en),
     });
     for (const v of Object.values(vars)) assert.ok(v.length < 4096);
     assert.ok(!("README_JA" in vars) && !("README_EN" in vars));
@@ -146,7 +146,7 @@ describe("TranslateReadmeHandler (#414)", () => {
       beforeSha: BEFORE_SHA,
       headSha: HEAD_SHA,
       readmePath: s.ctx.readmePath,
-      englishReadmePath: s.en,
+      englishReadmePath: new TextVo(s.en),
     });
     assert.ok(
       cmds.some((c) =>
@@ -178,8 +178,8 @@ describe("TranslateReadmeHandler (#414)", () => {
       config,
       beforeSha: BEFORE_SHA,
       headSha: HEAD_SHA,
-      readmePath: ja,
-      englishReadmePath: join(dir, "README.en.md"),
+      readmePath: new TextVo(ja),
+      englishReadmePath: new TextVo(join(dir, "README.en.md")),
     });
     assert.equal(enContent, "");
     assert.equal(vars.FULL_TRANSLATION, "true");
@@ -216,7 +216,7 @@ describe("TranslateReadmeHandler (#414)", () => {
       beforeSha: CommitSha.ZERO,
       headSha: HEAD_SHA,
       readmePath: s.ctx.readmePath,
-      englishReadmePath: s.en,
+      englishReadmePath: new TextVo(s.en),
     });
     assert.equal(zeroBefore.success, true);
     assert.ok(
@@ -232,7 +232,7 @@ describe("TranslateReadmeHandler (#414)", () => {
       beforeSha: CommitSha.of("not-a-sha"),
       headSha: HEAD_SHA,
       readmePath: s.ctx.readmePath,
-      englishReadmePath: s.en,
+      englishReadmePath: new TextVo(s.en),
     });
     assert.equal(badBefore.success, false);
 
@@ -241,7 +241,7 @@ describe("TranslateReadmeHandler (#414)", () => {
       beforeSha: BEFORE_SHA,
       headSha: CommitSha.ZERO,
       readmePath: s.ctx.readmePath,
-      englishReadmePath: s.en,
+      englishReadmePath: new TextVo(s.en),
     });
     assert.equal(zeroHead.success, false);
   });

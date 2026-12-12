@@ -22,6 +22,7 @@ import {
   RiskSeverity,
   TextVo,
   TitleVo,
+  type ValueObject,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -62,7 +63,9 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const requestedReviewers: string[][] = [],
       updatedBodies: string[] = [],
       comments: string[] = [];
-    const writtenOutputs: Array<Readonly<Record<string, string>>> = [];
+    const writtenOutputs: Array<
+      Readonly<Record<string, ValueObject<string> | string>>
+    > = [];
 
     const mockKanbanPres = {
       async ensureLabel() {},
@@ -219,7 +222,9 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
         },
       });
     assert.equal(
-      syncRes.success && syncRes.data?.synced && syncRes.data.advancedParent,
+      syncRes.success &&
+        syncRes.data?.synced.getValue() &&
+        syncRes.data.advancedParent.getValue(),
       true,
     );
     assert.equal(syncCalls.length, 1);

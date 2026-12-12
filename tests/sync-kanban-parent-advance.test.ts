@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
 import type {
+  AdvanceParentProjectContextDto,
   IssueContextDto,
   KanbanSyncRequestDto,
 } from "../core/entities/dto/index.ts";
@@ -29,7 +30,6 @@ import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
 import { SyncKanbanHandler } from "../src/handler/implement/SyncKanbanHandler.ts";
-import type { AdvanceParentProjectContextDto } from "../src/handler/interfaces/IAdvanceParentProjectHandler.ts";
 import type {
   ISyncKanbanHandler,
   SyncKanbanContextDto,
@@ -173,7 +173,7 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
       res.success && res.data?.status?.equals(KanbanStatus.Release),
       true,
     );
-    assert.equal(res.success && res.data?.advancedParent, true);
+    assert.equal(res.success && res.data?.advancedParent.getValue(), true);
     assert.deepEqual(s.events, ["sync:release", "load"]);
     assert.deepEqual(s.createdPrs, ["feature/base-issue-237"]);
   });
@@ -190,7 +190,7 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
         KanbanStatus.Release,
       ),
     });
-    assert.equal(res.success && res.data?.advancedParent, true);
+    assert.equal(res.success && res.data?.advancedParent.getValue(), true);
     assert.equal(s.loadCalls(), 1);
     assert.deepEqual(s.createdPrs, ["feature/base-issue-237"]);
   });
@@ -211,7 +211,11 @@ describe("SyncKanbanHandler lazy parent Project advance (#257)", () => {
         triggerLabel: label,
         issue: issue(246, "open", [label], KanbanStatus.Backlog),
       });
-      assert.equal(res.success && res.data?.advancedParent, false, label);
+      assert.equal(
+        res.success && res.data?.advancedParent.getValue(),
+        false,
+        label,
+      );
       assert.equal(s.loadCalls(), 0, label);
       assert.deepEqual(s.createdPrs, [], label);
     }
