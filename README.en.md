@@ -1144,8 +1144,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
         "High": { "Low": false, "Medium": false, "High": false }
       },
       "requireRiskLabels": true,  // boolean (default: true) — whether to move Issues without Impact / Severity labels to Wait
-      "maxChangedFiles": 12,      // number | null (default: the gate2 value) — the estimated file count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
-      "maxChangedLines": 400      // number | null (default: the gate2 value) — the estimated line count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
+      "maxChangedFiles": 25,      // number | null (default: the gate2 value) — the estimated file count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
+      "maxChangedLines": 500      // number | null (default: the gate2 value) — the estimated line count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
     },
     // Check 2 (the actual-diff check after the PR is created)
     "gate2": {
@@ -1157,8 +1157,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
       },
       "checkRiskMatrix": true,    // boolean (default: true) — whether to also judge the risk table with the Impact × Severity the AI re-evaluated from the diff
       "checkSpecAlignment": true, // boolean (default: true) — whether to check for deviation from the Issue's spec
-      "maxChangedFiles": 15,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
-      "maxChangedLines": 500      // number | null (default: 400) — the limit on changed lines (added + deleted) in the actual diff (null / 0 means unlimited; when unspecified, falls back to the legacy key guardrails.maxChangedLines)
+      "maxChangedFiles": 40,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
+      "maxChangedLines": 800      // number | null (default: 400) — the limit on changed lines (added + deleted) in the actual diff (null / 0 means unlimited; when unspecified, falls back to the legacy key guardrails.maxChangedLines)
     },
     // Check 3 (auto-merge; disabled by default)
     "gate3": {
@@ -1168,8 +1168,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 12,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
-      "maxChangedLines": 400      // number | null (default: 400) — changed line count limit for auto-merge (null / 0 means unlimited)
+      "maxChangedFiles": 25,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
+      "maxChangedLines": 500      // number | null (default: 400) — changed line count limit for auto-merge (null / 0 means unlimited)
     },
     // number | null (default: 12) — legacy key for compatibility (the fallback when maxChangedFiles is unspecified in gate2 / gate1; an invalid value is treated as unspecified)
     // "maxChangedFiles": 12,
