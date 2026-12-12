@@ -25,6 +25,7 @@ function buildHarness(
   let n = 400;
   c.rebind(DI_TYPES.KanbanPresenter).toConstantValue({
     ensureLabel: async () => {},
+    syncVersionLabel: async () => {},
     syncIssueLabels: async () => {},
     syncIssueKanban: async () => ({ projectItemId: "P1" }),
   });

@@ -52,6 +52,7 @@ const createHarness = (nextJson: unknown) => {
     runAgent: async () => {},
   });
   c.bind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
+    async syncVersionLabel() {},
     async syncIssueLabels() {},
   } as unknown as IKanbanPresenter);
   c.bind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({

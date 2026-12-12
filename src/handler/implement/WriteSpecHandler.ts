@@ -8,7 +8,10 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  KanbanStatus,
+  VersionBumpVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -25,6 +28,7 @@ import type {
 type SpecWriterJson = {
   impact?: string;
   severity?: string;
+  version_bump?: string;
   needs_human_decision?: boolean;
   decision_reason?: string;
   spec_markdown?: string;
@@ -125,6 +129,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
       });
       const impact = this.riskLogic.normalizeImpact(spec.impact, "Medium"),
         severity = this.riskLogic.normalizeSeverity(spec.severity, "Medium"),
+        versionBump = VersionBumpVo.fromValue(spec.version_bump),
         targetStatus = this.riskLogic.evaluateSpecInitialStatus(),
         needsDecision = spec.needs_human_decision === true;
       if (ctx.reloadLatestState) {
@@ -160,6 +165,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         AI_LABEL: aiLabel,
         IMPACT: impact.getValue(),
         SEVERITY: severity.getValue(),
+        VERSION_BUMP: versionBump.toLabel(),
         OVERVIEW_SECTION:
           stripHeading(spec.overview) || stripHeading(spec.spec_markdown),
         INVESTIGATION_SECTION:
@@ -186,6 +192,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         impact,
         severity,
       });
+      await this.kanbanPresenter.syncVersionLabel(repo, num, versionBump);
       return ok(ErrorCode.Success, {
         outcome: "written",
         status: targetStatus,

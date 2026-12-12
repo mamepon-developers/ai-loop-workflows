@@ -10,7 +10,10 @@ import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonC
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  KanbanStatus,
+  VersionBumpVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -37,6 +40,7 @@ type DecomposerJson = {
   needs_human_decision?: boolean;
   decision_reason?: string;
   decomposition_summary?: string;
+  version_bump?: string;
   tasks?: Array<
     RawChildTaskInputDto & {
       overview?: string;
@@ -44,6 +48,7 @@ type DecomposerJson = {
       acceptance_criteria?: string;
       test_plan?: string;
       risk_rationale?: string;
+      version_bump?: string;
     }
   >;
 };
@@ -189,6 +194,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           raw,
           g.gate1.riskMatrix,
         );
+        const versionBump = VersionBumpVo.fromValue(raw.version_bump);
         const banner = !norm.aiEligible.getValue()
           ? msg.decomposeHumanTaskBanner(aiLabel)
           : "";
@@ -202,6 +208,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           AI_LABEL: aiLabel,
           IMPACT: norm.impact.getValue(),
           SEVERITY: norm.severity.getValue(),
+          VERSION_BUMP: versionBump.toLabel(),
           OVERVIEW_SECTION: stripHeading(raw.overview) || norm.title.getValue(),
           INVESTIGATION_SECTION:
             stripHeading(raw.investigation) || msg.noInvestigation,
@@ -221,6 +228,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         return {
           idx,
           norm,
+          versionBump,
           body: this.issuePresenter.renderSpecBody(specVars, locale),
         };
       });
@@ -248,7 +256,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
       const lines: string[] = [];
       for (const {
         child,
-        item: { idx, norm, body },
+        item: { idx, norm, versionBump, body },
       } of created) {
         await this.issuePresenter.updateIssueBody(
           repo,
@@ -266,6 +274,11 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           impact: norm.impact,
           severity: norm.severity,
         });
+        await this.kanbanPresenter.syncVersionLabel(
+          repo,
+          child.issueNumber,
+          versionBump,
+        );
         const deps = graph.dependencies[idx] ?? [];
         lines.push(
           `${idx + 1}. #${child.issueNumber.getValue()} ${norm.title.getValue()} — ${norm.aiEligible.getValue() ? `🤖 \`${aiLabel}\`` : msg.humanHandledBadge} (\`${norm.impact.getValue()} × ${norm.severity.getValue()}\`, Status: \`Backlog\`)${deps.length > 0 ? msg.decomposeDependsOnNote(deps.map(refOf).join(", ")) : ""}`,
@@ -277,10 +290,13 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
             : issue.body.getValue()
         ).trim(),
         summary = out.decomposition_summary?.trim() ?? "";
+      const parentBump = VersionBumpVo.fromValue(out.version_bump);
+      await this.kanbanPresenter.syncVersionLabel(repo, num, parentBump);
       const section = [
         PROJECT_DECOMPOSED_MARKER,
         msg.decomposedSubIssuesHeading,
         `${branchNote}\n`,
+        `**Version impact (SemVer)**: \`${parentBump.toLabel()}\`\n`,
         summary ? `${summary}\n` : "",
         ...lines,
         ...this.renderCriticalPath(graph, refOf, msg),
