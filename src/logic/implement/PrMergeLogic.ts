@@ -186,7 +186,7 @@ export class PrMergeLogic implements IPrMergeLogic {
       msg.revisionSummaryIntro(mention, revRef, iteration, maxIterations),
       ...(resumedFromWait ? [msg.revisionResumedFromWaitNote] : []),
       "",
-      msg.revisionCommitLabel(commitSha),
+      msg.revisionCommitLabel(commitSha.getValue() || "HEAD"),
       "",
       msg.revisionSummaryHeading,
       String(summary ?? "").trim() || msg.revisionSummaryFailed,

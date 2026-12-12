@@ -31,8 +31,10 @@ import {
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
+  GitAuthorVo,
   KanbanStatus,
   stringifyWithVo,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
@@ -173,15 +175,20 @@ export class ImplementHandler implements IImplementHandler {
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
           .catch(() => {});
-        this.git.checkoutBranch(baseVal, workVal, "work", { cwd: ctx.cwd });
-        resumeDiff = this.git.diffAgainst(baseVal, 35_000, { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "work", {
+          cwd: ctx.cwd,
+        });
+        resumeDiff = this.git.diffAgainst(baseBranch, 35_000, { cwd: ctx.cwd });
       } else {
-        this.git.checkoutBranch(baseVal, workVal, "base", { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "base", {
+          cwd: ctx.cwd,
+        });
       }
       const baseSha = this.git.headSha({ cwd: ctx.cwd }),
         expectedRemote = resume
           ? baseSha
-          : (this.git.remoteBranchSha?.(workVal, { cwd: ctx.cwd }) ?? null),
+          : (this.git.remoteBranchSha?.(workingBranch, { cwd: ctx.cwd }) ??
+            null),
         currentIssueBody = ctx.reloadIssueBody
           ? await ctx.reloadIssueBody()
           : issue.body.getValue(),
@@ -423,8 +430,6 @@ export class ImplementHandler implements IImplementHandler {
         },
         { cwd: ctx.cwd },
       );
-      const baseVal = baseBranch.getValue(),
-        workVal = workingBranch.getValue();
       const resume = ctx.detectReviewResume
         ? await ctx.detectReviewResume(workingBranch).catch(() => null)
         : null;
@@ -433,10 +438,14 @@ export class ImplementHandler implements IImplementHandler {
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
           .catch(() => {});
-        this.git.checkoutBranch(baseVal, workVal, "work", { cwd: ctx.cwd });
-        resumeDiff = this.git.diffAgainst(baseVal, 35_000, { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "work", {
+          cwd: ctx.cwd,
+        });
+        resumeDiff = this.git.diffAgainst(baseBranch, 35_000, { cwd: ctx.cwd });
       } else
-        this.git.checkoutBranch(baseVal, workVal, "base", { cwd: ctx.cwd });
+        this.git.checkoutBranch(baseBranch, workingBranch, "base", {
+          cwd: ctx.cwd,
+        });
       const humanComments = this.kanbanLogic.formatHumanIssueComments(
         ctx.issueComments ?? [],
         undefined,
@@ -488,15 +497,12 @@ export class ImplementHandler implements IImplementHandler {
       }
       if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
         throw new Error("No code changes were produced by Claude Code.");
-      const author = ctx.commitAuthor ?? {
-          name: "toheros-bot",
-          email: "toheros-bot@users.noreply.github.com",
-        },
+      const author = ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT,
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
           : `feat: implement #${num.getValue()} (${issue.title.getValue()})`;
       this.shell.run(
-        `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(msg)}`,
+        `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())} && git add -A && git commit -m ${shellQuote(msg)}`,
         { cwd: ctx.cwd },
       );
       // 受け入れ条件の検証は Push・PR 作成・AI ラベル付与より前に行う。
@@ -527,9 +533,9 @@ export class ImplementHandler implements IImplementHandler {
             ISSUE_TITLE: issue.title.getValue(),
             ISSUE_BODY: workingBody,
             HUMAN_COMMENTS: humanComments,
-            CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
+            CHECKLIST_ITEMS_JSON: stringifyWithVo(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
-            IMPLEMENTED_DIFF: this.git.diffAgainst(baseVal, 35_000, {
+            IMPLEMENTED_DIFF: this.git.diffAgainst(baseBranch, 35_000, {
               cwd: ctx.cwd,
             }),
             OUTPUT_LANGUAGE: config.language.getValue(),
@@ -552,7 +558,7 @@ export class ImplementHandler implements IImplementHandler {
       // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
       // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.git.changedFiles(baseVal, { cwd: ctx.cwd }).join("\n"),
+        this.git.changedFiles(baseBranch, { cwd: ctx.cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -565,7 +571,7 @@ export class ImplementHandler implements IImplementHandler {
       });
       if (resume) {
         const prVal = resume.pullRequestNumber.getValue(),
-          sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
+          headCommitSha = this.git.headSha({ cwd: ctx.cwd }),
           changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd });
         const replyTargets =
           this.prMergeLogic.selectRevisionReplyTargetComments(
@@ -622,7 +628,7 @@ export class ImplementHandler implements IImplementHandler {
               reviewUrl: resume.targetReview.htmlUrl?.getValue(),
               iteration: resume.iteration,
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
-              commitSha: sha,
+              commitSha: headCommitSha,
               summary: sumOut.summary.getValue(),
               changedFiles,
               resumedFromWait: true,
@@ -646,23 +652,26 @@ export class ImplementHandler implements IImplementHandler {
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
-        issueTitle: issue.title.getValue(),
+        issueTitle: issue.title,
         headBranch: workingBranch,
         baseBranch,
         parentProjectIssueNumber: baseDec.isProjectBranch
           ? ctx.parentIssueNumber
           : null,
         template: config.pullRequest.issue,
-        repoRoot: ctx.repoRoot,
-        locale,
-        issueKeyPrefix: config.issueKeyPrefix.getValue(),
+        ...(ctx.repoRoot ? { repoRoot: new TextVo(ctx.repoRoot) } : {}),
+        locale: config.locale,
+        issueKeyPrefix: config.issueKeyPrefix,
       });
-      const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
-        headBranch: workingBranch,
-        baseBranch,
-        title: rendered.title,
-        body: rendered.body,
-      });
+      const prRes = await this.prPresenter.createOrUpdatePullRequest(repo, {
+          headBranch: workingBranch,
+          baseBranch,
+          title: rendered.title,
+          body: rendered.body,
+        }),
+        pr = prRes.pullRequest;
+      if (!pr) throw new Error("Pull request was not returned.");
+      const prUrl = pr.htmlUrl.getValue();
       createdPrNumber = pr.pullRequestNumber.getValue();
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
@@ -695,18 +704,13 @@ export class ImplementHandler implements IImplementHandler {
         );
       const nextBody = this.issuePresenter.upsertPullRequestSection(
         workingBody,
-        pr.htmlUrl,
+        prUrl,
       );
       if (nextBody !== currentBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
       if (baseDec.isProjectBranch && ctx.parentIssueNumber)
         await this.issuePresenter
-          .linkChildPullRequestToParent(
-            repo,
-            ctx.parentIssueNumber,
-            num,
-            pr.htmlUrl,
-          )
+          .linkChildPullRequestToParent(repo, ctx.parentIssueNumber, num, prUrl)
           .catch(() => {});
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,

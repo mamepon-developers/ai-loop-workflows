@@ -135,6 +135,11 @@ export class LabelPrefixVo extends WorkflowEnumVo<LabelPrefixValue> {
   }
 }
 
+export interface GitAuthorPlain {
+  readonly name: string;
+  readonly email: string;
+}
+
 export interface GitAuthorMembers {
   readonly name: TextVo;
   readonly email: TextVo;
@@ -143,11 +148,25 @@ export interface GitAuthorMembers {
 
 /** Git コミット作成者 VO（名前とメールアドレスがともに非空のときのみ有効）。 */
 export class GitAuthorVo extends StructVo<GitAuthorMembers> {
+  static readonly DEFAULT_BOT = GitAuthorVo.of(
+    "toheros-bot",
+    "toheros-bot@users.noreply.github.com",
+  );
+
   static of(name: string, email: string): GitAuthorVo {
     return new GitAuthorVo({
       name: new TextVo(name),
       email: new TextVo(email),
     });
+  }
+
+  static fromPlain(
+    raw?: { readonly name?: unknown; readonly email?: unknown } | null,
+  ): GitAuthorVo | null {
+    if (!raw || typeof raw.name !== "string" || typeof raw.email !== "string")
+      return null;
+    const author = GitAuthorVo.of(raw.name, raw.email);
+    return author.isValid() ? author : null;
   }
 
   protected override validator(members: GitAuthorMembers): boolean {
@@ -164,6 +183,13 @@ export class GitAuthorVo extends StructVo<GitAuthorMembers> {
 
   get email(): TextVo {
     return this.value.email;
+  }
+
+  toPlain(): GitAuthorPlain {
+    return {
+      name: this.name.getValue(),
+      email: this.email.getValue(),
+    };
   }
 }
 

@@ -16,6 +16,7 @@ import {
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
+import { CommitSha } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IReadmeTranslationLogic } from "../../logic/interfaces/IReadmeTranslationLogic.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
@@ -25,7 +26,6 @@ import type {
   TranslateReadmeResultDto,
 } from "../interfaces/ITranslateReadmeHandler.ts";
 
-const SHA_PATTERN = /^[0-9a-fA-F]{7,64}$/;
 const MAX_RANGE_TEXT_LENGTH = 2000;
 
 @injectable()
@@ -45,25 +45,33 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
     const enExists = existsSync(englishReadmePath);
     let diff = "";
     if (enExists) {
-      if (!SHA_PATTERN.test(ctx.beforeSha) || !SHA_PATTERN.test(ctx.headSha))
+      if (
+        !ctx.beforeSha.isValid() ||
+        !ctx.headSha.isValid() ||
+        ctx.headSha.isZero()
+      )
         return fail(
           ErrorCode.ValidationError,
-          `Invalid before/sha for README diff: "${ctx.beforeSha}" / "${ctx.headSha}"`,
+          `Invalid before/sha for README diff: "${ctx.beforeSha.getValue()}" / "${ctx.headSha.getValue()}"`,
         );
       try {
         // 前回の翻訳が失敗していても取りこぼさないよう、README.en.md を最後に更新したコミット
-        // （= 最後に成功した翻訳）を差分の起点にする。取得できなければ beforeSha にフォールバック。
-        let baseSha = ctx.beforeSha;
+        // （= 最後に成功した翻訳）を差分の起点にする。取得できなければ beforeSha（zero-SHA 時は空ツリー）にフォールバック。
+        let baseSha: CommitSha = ctx.beforeSha.isZero()
+          ? CommitSha.EMPTY_TREE
+          : ctx.beforeSha;
         try {
-          const lastEn = this.shell
-            .capture(`git log -1 --format=%H -- ${englishReadmePath}`)
-            .trim();
-          if (SHA_PATTERN.test(lastEn)) baseSha = lastEn;
+          const lastEn = CommitSha.of(
+            this.shell
+              .capture(`git log -1 --format=%H -- ${englishReadmePath}`)
+              .trim(),
+          );
+          if (lastEn.isValid() && !lastEn.isZero()) baseSha = lastEn;
         } catch {
-          // フォールバック: beforeSha を使用
+          // フォールバック: beforeSha（zero-SHA 時は EMPTY_TREE）を使用
         }
         diff = this.shell.capture(
-          `git diff --unified=0 ${baseSha} ${ctx.headSha} -- ${readmePath}`,
+          `git diff --unified=0 ${baseSha.getValue()} ${ctx.headSha.getValue()} -- ${readmePath}`,
         );
       } catch (err) {
         return fail(

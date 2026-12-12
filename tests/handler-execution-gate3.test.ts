@@ -7,6 +7,7 @@ import { Container } from "inversify";
 import type {
   AiLoopConfigDto,
   IssueContextDto,
+  KanbanLabelSyncRequestDto,
   PullRequestContextDto,
 } from "../core/entities/dto/index.ts";
 import {
@@ -43,10 +44,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";

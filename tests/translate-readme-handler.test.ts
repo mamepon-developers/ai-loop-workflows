@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import type { AiLoopConfigDto } from "../core/entities/dto/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
-import { TitleVo } from "../core/entities/vo/index.ts";
+import { CommitSha, TitleVo } from "../core/entities/vo/index.ts";
 import { TranslateReadmeHandler } from "../src/handler/implement/TranslateReadmeHandler.ts";
 import { ReadmeTranslationLogic } from "../src/logic/implement/ReadmeTranslationLogic.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
@@ -18,6 +18,9 @@ const config = {
 const LINK = "[English](README.en.md)";
 const TRANSLATED_LINK = "[日本語](README.md)";
 const SRC = `${LINK}\n\n# 見出し\n\n本文\n`;
+
+const BEFORE_SHA = CommitSha.of("a".repeat(40));
+const HEAD_SHA = CommitSha.of("b".repeat(40));
 
 const setup = (opts: { en?: string; diff?: string; output?: string }) => {
   const dir = mkdtempSync(join(tmpdir(), "tr-test-"));
@@ -43,8 +46,8 @@ const setup = (opts: { en?: string; diff?: string; output?: string }) => {
   );
   const ctx = {
     config,
-    beforeSha: "abcdef1",
-    headSha: "abcdef2",
+    beforeSha: BEFORE_SHA,
+    headSha: HEAD_SHA,
     readmePath: ja,
     englishReadmePath: en,
   };
@@ -112,8 +115,8 @@ describe("TranslateReadmeHandler (#414)", () => {
     );
     await handler.handle({
       config,
-      beforeSha: "abcdef1",
-      headSha: "abcdef2",
+      beforeSha: BEFORE_SHA,
+      headSha: HEAD_SHA,
       readmePath: ja,
       englishReadmePath: en,
     });
@@ -140,13 +143,15 @@ describe("TranslateReadmeHandler (#414)", () => {
     );
     await handler.handle({
       config,
-      beforeSha: "abcdef1",
-      headSha: "abcdef2",
+      beforeSha: BEFORE_SHA,
+      headSha: HEAD_SHA,
       readmePath: s.ctx.readmePath,
       englishReadmePath: s.en,
     });
     assert.ok(
-      cmds.some((c) => c.includes(`git diff --unified=0 ${lastSha} abcdef2`)),
+      cmds.some((c) =>
+        c.includes(`git diff --unified=0 ${lastSha} ${HEAD_SHA.getValue()}`),
+      ),
     );
   });
 
@@ -171,8 +176,8 @@ describe("TranslateReadmeHandler (#414)", () => {
     );
     await handler.handle({
       config,
-      beforeSha: "abcdef1",
-      headSha: "abcdef2",
+      beforeSha: BEFORE_SHA,
+      headSha: HEAD_SHA,
       readmePath: ja,
       englishReadmePath: join(dir, "README.en.md"),
     });
@@ -189,5 +194,55 @@ describe("TranslateReadmeHandler (#414)", () => {
     const r = await s.handler.handle(s.ctx);
     assert.equal(r.success, false);
     assert.equal(readFileSync(s.en, "utf8"), "EN\n");
+  });
+
+  it("beforeSha が zero-SHA で git log が取れない場合は EMPTY_TREE SHA へフォールバックし、不正 SHA / head zero-SHA は拒否する (#649)", async () => {
+    const s = setup({ en: `${TRANSLATED_LINK}\n`, diff: "" });
+    const cmds: string[] = [];
+    const handler = new TranslateReadmeHandler(
+      new ReadmeTranslationLogic(),
+      { runAgent: async () => {} } as unknown as IClaudeRepository,
+      {
+        capture: (cmd: string) => {
+          cmds.push(cmd);
+          if (cmd.startsWith("git log")) return "";
+          return "";
+        },
+      } as unknown as IShellExecutor,
+    );
+
+    const zeroBefore = await handler.handle({
+      config,
+      beforeSha: CommitSha.ZERO,
+      headSha: HEAD_SHA,
+      readmePath: s.ctx.readmePath,
+      englishReadmePath: s.en,
+    });
+    assert.equal(zeroBefore.success, true);
+    assert.ok(
+      cmds.some((c) =>
+        c.includes(
+          `git diff --unified=0 ${CommitSha.EMPTY_TREE.getValue()} ${HEAD_SHA.getValue()}`,
+        ),
+      ),
+    );
+
+    const badBefore = await handler.handle({
+      config,
+      beforeSha: CommitSha.of("not-a-sha"),
+      headSha: HEAD_SHA,
+      readmePath: s.ctx.readmePath,
+      englishReadmePath: s.en,
+    });
+    assert.equal(badBefore.success, false);
+
+    const zeroHead = await handler.handle({
+      config,
+      beforeSha: BEFORE_SHA,
+      headSha: CommitSha.ZERO,
+      readmePath: s.ctx.readmePath,
+      englishReadmePath: s.en,
+    });
+    assert.equal(zeroHead.success, false);
   });
 });

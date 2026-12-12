@@ -11,7 +11,10 @@ import type {
   ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { CommitSha } from "../../../core/entities/vo/index.ts";
+import type {
+  CommitSha,
+  GitAuthorVo,
+} from "../../../core/entities/vo/index.ts";
 export type RevisePrContextDto = {
   readonly pullRequest: PullRequestContextDto;
   readonly prState: ClientItemStateDto;
@@ -21,7 +24,7 @@ export type RevisePrContextDto = {
   readonly reviews: readonly ClientPullRequestReviewDto[];
   readonly inlineComments: readonly ClientReviewCommentDto[];
   readonly targetReviewId?: number | null;
-  readonly commitAuthor?: { readonly name: string; readonly email: string };
+  readonly commitAuthor?: GitAuthorVo;
   readonly runUrl?: string;
   readonly cwd?: string;
   readonly artifactDir?: string;

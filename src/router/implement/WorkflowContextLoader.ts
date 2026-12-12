@@ -52,6 +52,7 @@ import {
   CommitSha,
   CountVo,
   EventActionVo,
+  GitAuthorVo,
   IssueNumber,
   IssueStateFilterVo,
   ItemStateVo,
@@ -290,11 +291,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   private runUrl(repo: RepositorySlug): string {
     return this.runContext.runUrl(repo).getValue();
   }
-  private commitAuthor(): { readonly name: string; readonly email: string } {
+  private commitAuthor(): GitAuthorVo {
     const slug = (this.env.GH_APP_SLUG ?? "").trim();
     return slug
-      ? { name: `${slug}[bot]`, email: `${slug}[bot]@users.noreply.github.com` }
-      : { name: "toheros-bot", email: "toheros-bot@users.noreply.github.com" };
+      ? GitAuthorVo.of(`${slug}[bot]`, `${slug}[bot]@users.noreply.github.com`)
+      : GitAuthorVo.DEFAULT_BOT;
   }
   private toIssueDto(
     repo: RepositorySlug,
@@ -907,7 +908,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               iteration: Number(rawResume.iteration ?? 1),
             }
           : null,
-      author = raw.commitAuthor as { name?: string; email?: string } | null;
+      commitAuthor =
+        GitAuthorVo.fromPlain(
+          raw.commitAuthor as { name?: unknown; email?: unknown } | null,
+        ) ?? undefined;
     const context: ImplementContextDto = {
       issue,
       config,
@@ -919,12 +923,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       issueComments: Array.isArray(raw.issueComments)
         ? raw.issueComments.map(rehydrateComment)
         : [],
-      commitAuthor:
-        author &&
-        typeof author.name === "string" &&
-        typeof author.email === "string"
-          ? { name: author.name, email: author.email }
-          : undefined,
+      commitAuthor,
       runUrl:
         typeof raw.runUrl === "string" && raw.runUrl
           ? raw.runUrl
@@ -1367,7 +1366,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               labels: Array.isArray(rawLinked.labels) ? rawLinked.labels : [],
             })
           : null,
-      author = raw.commitAuthor as { name?: string; email?: string } | null;
+      commitAuthor =
+        GitAuthorVo.fromPlain(
+          raw.commitAuthor as { name?: unknown; email?: unknown } | null,
+        ) ?? undefined;
     const context: RevisePrContextDto = {
       pullRequest: {
         repository: repo,
@@ -1402,12 +1404,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         : [],
       targetReviewId:
         typeof raw.targetReviewId === "number" ? raw.targetReviewId : null,
-      commitAuthor:
-        author &&
-        typeof author.name === "string" &&
-        typeof author.email === "string"
-          ? { name: author.name, email: author.email }
-          : undefined,
+      commitAuthor,
       runUrl:
         typeof raw.runUrl === "string" && raw.runUrl
           ? raw.runUrl
@@ -1588,7 +1585,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               labels: Array.isArray(rawLinked.labels) ? rawLinked.labels : [],
             })
           : null,
-      author = raw.commitAuthor as { name?: string; email?: string } | null;
+      commitAuthor =
+        GitAuthorVo.fromPlain(
+          raw.commitAuthor as { name?: unknown; email?: unknown } | null,
+        ) ?? undefined;
     const context: PromoteReleaseContextDto = {
       pullRequest: {
         repository: repo,
@@ -1616,12 +1616,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       mergeable: typeof raw.mergeable === "boolean" ? raw.mergeable : null,
       mergeableState:
         typeof raw.mergeableState === "string" ? raw.mergeableState : null,
-      commitAuthor:
-        author &&
-        typeof author.name === "string" &&
-        typeof author.email === "string"
-          ? { name: author.name, email: author.email }
-          : undefined,
+      commitAuthor,
       runUrl:
         typeof raw.runUrl === "string" && raw.runUrl
           ? raw.runUrl

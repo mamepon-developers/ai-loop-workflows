@@ -7,6 +7,8 @@ import { Container } from "inversify";
 import { LABEL_HUMAN_DECISION_REQUIRED } from "../core/entities/constants/index.ts";
 import type {
   IssueContextDto,
+  KanbanLabelSyncRequestDto,
+  KanbanSyncRequestDto,
   PullRequestContextDto,
 } from "../core/entities/dto/index.ts";
 import { ErrorCode } from "../core/entities/errors/index.ts";
@@ -16,6 +18,7 @@ import {
   BodyVo,
   BranchName,
   ClientActorVo,
+  CountVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -41,11 +44,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-  KanbanSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
@@ -102,8 +101,8 @@ const createHarness = (startIssueNum: number) => {
     renderReviewGateComment: ({
       verdict,
     }: {
-      verdict: { verdictHeader: string };
-    }) => verdict.verdictHeader,
+      verdict: { verdictHeader: TextVo };
+    }) => verdict.verdictHeader.getValue(),
     formatProjectIntegrationPrLine: () => "統合 PR: 未作成",
     postComment: async (_r: RepositorySlug, n: IssueNumber, body: string) => {
       postedComments.push({ issueNumber: n.getValue(), body });
@@ -118,10 +117,10 @@ const createHarness = (startIssueNum: number) => {
     createIssue: async (_r: RepositorySlug, inp: { title: string }) => {
       const n = ++nextIssueNum;
       return {
-        id: n,
-        nodeId: `N_${n}`,
+        id: new CountVo(n),
+        nodeId: new TextVo(`N_${n}`),
         issueNumber: new IssueNumber(n),
-        htmlUrl: `https://github.com/o/r/issues/${n}`,
+        htmlUrl: new TextVo(`https://github.com/o/r/issues/${n}`),
         title: inp.title,
       };
     },

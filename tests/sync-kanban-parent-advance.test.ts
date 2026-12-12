@@ -5,11 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
-import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import type {
+  IssueContextDto,
+  KanbanSyncRequestDto,
+} from "../core/entities/dto/index.ts";
 import type { IGitHubHttpClient } from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -19,6 +23,7 @@ import {
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -36,10 +41,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 
@@ -88,15 +90,22 @@ function setup() {
     },
   } as unknown as IKanbanPresenter);
   c.bind<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter).toConstantValue({
-    renderProjectIntegrationPr: () => ({ title: "Integrate", body: "" }),
+    renderProjectIntegrationPr: () => ({
+      title: new TitleVo("Integrate"),
+      body: new BodyVo(""),
+    }),
     createOrUpdatePullRequest: async (
       _r: RepositorySlug,
       inp: { headBranch: BranchName },
     ) => {
       createdPrs.push(inp.headBranch.getValue());
       return {
-        pullRequestNumber: new PullRequestNumber(300),
-        htmlUrl: "https://github.com/o/r/pull/300",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(300),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/300"),
+        },
+        conflictReason: null,
       };
     },
     requestReviewers: async () => {},

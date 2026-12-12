@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PatchArtifactDto } from "../core/entities/dto/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
-import { BranchName, CommitSha, TextVo } from "../core/entities/vo/index.ts";
+import {
+  BranchName,
+  CommitSha,
+  GitAuthorVo,
+  TextVo,
+} from "../core/entities/vo/index.ts";
 import { GitPublisher } from "../src/workspace/implement/GitPublisher.ts";
 
 const A = "a".repeat(40);
@@ -67,9 +72,25 @@ describe("GitPublisher", () => {
     assert.ok(!f.runs[1]?.includes("force"));
   });
 
+  it("applyVerified は GitAuthorVo 指定時に user.name / user.email を shellQuote して設定する (#649)", () => {
+    const f = fake();
+    const author = GitAuthorVo.of(
+      "app's[bot]",
+      "app[bot]@users.noreply.github.com",
+    );
+    f.pub.applyVerified(patch, CommitSha.of(A), { message: "m", author });
+    assert.match(
+      f.runs[2] ?? "",
+      /^git config user\.name 'app'\\''s\[bot\]' && git config user\.email 'app\[bot\]@users\.noreply\.github\.com' && git commit -m 'm'$/,
+    );
+  });
+
   it("rebaseOnto は成功時 rebased=true を返す", () => {
     const f = fake();
-    const r = f.pub.rebaseOnto("main", new BranchName("feature/x"));
+    const r = f.pub.rebaseOnto(
+      new BranchName("main"),
+      new BranchName("feature/x"),
+    );
     assert.equal(r.rebased.getValue(), true);
     assert.deepEqual(
       r.conflictedFiles.map((c) => c.getValue()),
@@ -79,7 +100,10 @@ describe("GitPublisher", () => {
 
   it("rebaseOnto は競合時に conflict を返し rebase --abort する", () => {
     const f = fake({ failOn: /^git rebase 'origin\/main'/ });
-    const r = f.pub.rebaseOnto("main", new BranchName("feature/x"));
+    const r = f.pub.rebaseOnto(
+      new BranchName("main"),
+      new BranchName("feature/x"),
+    );
     assert.equal(r.rebased.getValue(), false);
     assert.deepEqual(
       r.conflictedFiles.map((c) => c.getValue()),

@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { Container } from "inversify";
 import type {
   IssueContextDto,
+  KanbanLabelSyncRequestDto,
   PullRequestContextDto,
 } from "../core/entities/dto/index.ts";
 import {
@@ -17,6 +18,7 @@ import {
   BranchName,
   ClientActorVo,
   CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -27,6 +29,7 @@ import {
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { AdvanceParentProjectHandler } from "../src/handler/implement/AdvanceParentProjectHandler.ts";
@@ -47,10 +50,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IOidcAuthProvider } from "../src/repository/interfaces/IOidcAuthProvider.ts";
@@ -97,7 +97,11 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
     };
     const mockIssue = {
       extractUncheckedChecklist: () => [
-        { index: 0, text: "tests pass", details: "" },
+        {
+          index: new CountVo(0),
+          text: new TextVo("tests pass"),
+          details: new TextVo(""),
+        },
       ],
       applyVerifiedChecklist: (md: string) => md.replace("[ ]", "[x]"),
       upsertPullRequestSection: (md: string, url: string) => `${url}\n${md}`,
@@ -112,10 +116,10 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       },
       addLabels: async () => {},
       createIssue: async (_r: RepositorySlug, inp: { title: string }) => ({
-        id: 301,
-        nodeId: "N_301",
+        id: new CountVo(301),
+        nodeId: new TextVo("N_301"),
         issueNumber: new IssueNumber(301),
-        htmlUrl: `https://github.com/o/r/issues/301?${inp.title}`,
+        htmlUrl: new TextVo(`https://github.com/o/r/issues/301?${inp.title}`),
       }),
     } as unknown as IIssuePresenter;
     const mockPr = {
@@ -125,22 +129,33 @@ describe("Handler layer Part 3 (Implement / RevisePr / PromoteRelease / DeployAn
       clearAutoReleaseGateLabels: async () => {},
       postComment: async () => {},
       addLabels: async () => {},
-      renderIssuePr: () => ({ title: "feat: #163", body: "Refs #163" }),
+      renderIssuePr: () => ({
+        title: new TitleVo("feat: #163"),
+        body: new BodyVo("Refs #163"),
+      }),
       renderProjectIntegrationPr: (inp: {
-        template?: { titleTemplate?: string };
+        template?: { titleTemplate?: TitleVo };
         parentIssueNumber: IssueNumber;
       }) => ({
-        title: `${inp.template?.titleTemplate ?? "default"}:#${inp.parentIssueNumber.getValue()}`,
-        body: "Closes #152",
+        title: new TitleVo(
+          `${inp.template?.titleTemplate?.getValue() ?? "default"}:#${inp.parentIssueNumber.getValue()}`,
+        ),
+        body: new BodyVo("Closes #152"),
       }),
       createOrUpdatePullRequest: async (
         _r: RepositorySlug,
-        inp: { title: string },
+        inp: { title: TitleVo | string },
       ) => {
-        if (inp.title.includes("#152")) integrationPrTitles.push(inp.title);
+        const titleStr =
+          inp.title instanceof TitleVo ? inp.title.getValue() : inp.title;
+        if (titleStr.includes("#152")) integrationPrTitles.push(titleStr);
         return {
-          pullRequestNumber: new PullRequestNumber(300),
-          htmlUrl: "https://github.com/o/r/pull/300",
+          created: new FlagVo(true),
+          pullRequest: {
+            pullRequestNumber: new PullRequestNumber(300),
+            htmlUrl: new TextVo("https://github.com/o/r/pull/300"),
+          },
+          conflictReason: null,
         };
       },
       replyToReviewComment: async (

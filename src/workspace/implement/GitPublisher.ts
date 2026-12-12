@@ -54,7 +54,7 @@ export class GitPublisher implements IGitPublisher {
     const msg = options?.message ?? DEFAULT_MESSAGE;
     const author = options?.author;
     const identity = author
-      ? `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && `
+      ? `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())} && `
       : "";
     this.shell.run(`${identity}git commit -m ${shellQuote(msg)}`, { cwd });
     return CommitSha.of(
@@ -81,14 +81,16 @@ export class GitPublisher implements IGitPublisher {
   }
 
   rebaseOnto(
-    base: string,
+    base: BranchName,
     branch: BranchName,
     options?: GitPublisherOptions,
   ): RebaseResultDto {
     const cwd = options?.cwd;
     let clean = true;
     try {
-      this.shell.run(`git rebase ${shellQuote(`origin/${base}`)}`, { cwd });
+      this.shell.run(`git rebase ${shellQuote(`origin/${base.getValue()}`)}`, {
+        cwd,
+      });
     } catch {
       clean = false;
     }

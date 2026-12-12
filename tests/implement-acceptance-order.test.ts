@@ -2,7 +2,10 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
-import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import type {
+  IssueContextDto,
+  KanbanLabelSyncRequestDto,
+} from "../core/entities/dto/index.ts";
 import {
   type IShellExecutor,
   ShellExecutor,
@@ -12,6 +15,7 @@ import {
   BranchName,
   ClientActorVo,
   CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -22,6 +26,7 @@ import {
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { ImplementHandler } from "../src/handler/implement/ImplementHandler.ts";
@@ -38,10 +43,7 @@ import { ProjectLogic } from "../src/logic/implement/ProjectLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
@@ -84,8 +86,16 @@ const runImplement = async (scenario: Scenario) => {
     extractUncheckedChecklist: () =>
       scenario.checklist
         ? [
-            { index: 0, text: "A", details: "" },
-            { index: 1, text: "B", details: "" },
+            {
+              index: new CountVo(0),
+              text: new TextVo("A"),
+              details: new TextVo(""),
+            },
+            {
+              index: new CountVo(1),
+              text: new TextVo("B"),
+              details: new TextVo(""),
+            },
           ]
         : [],
     applyVerifiedChecklist: (md: string, idx: number[]) =>
@@ -144,12 +154,19 @@ const runImplement = async (scenario: Scenario) => {
     addLabels: async () => {
       calls.push("addLabels");
     },
-    renderIssuePr: () => ({ title: "feat: #243", body: "Refs #243" }),
+    renderIssuePr: () => ({
+      title: new TitleVo("feat: #243"),
+      body: new BodyVo("Refs #243"),
+    }),
     createOrUpdatePullRequest: async () => {
       calls.push("createOrUpdatePullRequest");
       return {
-        pullRequestNumber: new PullRequestNumber(500),
-        htmlUrl: "https://github.com/o/r/pull/500",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(500),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/500"),
+        },
+        conflictReason: null,
       };
     },
     replyToReviewComment: async () => {},

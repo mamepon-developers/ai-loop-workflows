@@ -10,6 +10,10 @@ import {
   PROJECT_ITEM_RESEARCH_BACKOFF_MS,
 } from "../../../core/entities/constants/index.ts";
 import type {
+  KanbanLabelSyncRequestDto,
+  KanbanSyncRequestDto,
+} from "../../../core/entities/dto/index.ts";
+import type {
   IssueNumber,
   KanbanStatus,
   RepositorySlug,
@@ -17,7 +21,6 @@ import type {
   RiskSeverity,
 } from "../../../core/entities/vo/index.ts";
 import {
-  CountVo,
   LabelColorVo,
   LabelName,
   LabelTargetVo,
@@ -27,11 +30,7 @@ import type { IClientBoardApi } from "../../client/interfaces/IClientBoardApi.ts
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-  KanbanSyncRequestDto,
-} from "../interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../interfaces/IKanbanPresenter.ts";
 
 const strOf = (l: LabelName | string): string =>
     l instanceof LabelName ? l.getValue() : String(l),
@@ -201,9 +200,7 @@ export class KanbanPresenter implements IKanbanPresenter {
       owner: board.owner,
       projectNumber:
         projectNumberOverride !== undefined
-          ? projectNumberOverride !== null
-            ? new CountVo(projectNumberOverride)
-            : null
+          ? projectNumberOverride
           : board.projectNumber,
     });
     if (!project) return { projectItemId: null };

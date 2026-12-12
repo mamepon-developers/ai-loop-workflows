@@ -35,6 +35,7 @@ import {
 import {
   FlagVo,
   PositiveIntVo,
+  stringifyWithVo,
   TextVo,
   ThinkResultStatusVo,
 } from "../../../core/entities/vo/index.ts";
@@ -161,7 +162,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             ISSUE_TITLE: issue.title.getValue(),
             ISSUE_BODY: prepared.currentIssueBody,
             HUMAN_COMMENTS: humanComments,
-            CHECKLIST_ITEMS_JSON: JSON.stringify(unchecked),
+            CHECKLIST_ITEMS_JSON: stringifyWithVo(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
             IMPLEMENTED_DIFF: patchSlice,
             OUTPUT_LANGUAGE: config.language.getValue(),
@@ -236,10 +237,13 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
               passed: new FlagVo(gateErr === null),
             },
           ],
-          acceptanceCriteria: unchecked.map((i) => ({
-            criterion: new TextVo(i.text),
-            satisfied: new FlagVo(vSet.has(i.index) && !uSet.has(i.index)),
-          })),
+          acceptanceCriteria: unchecked.map((i) => {
+            const idx = i.index.getValue();
+            return {
+              criterion: i.text,
+              satisfied: new FlagVo(vSet.has(idx) && !uSet.has(idx)),
+            };
+          }),
         },
         resultJson = serializeThinkResult(thinkResult),
         qualityGateErrorMessage =

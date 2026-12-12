@@ -7,7 +7,11 @@ import type {
   ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { BranchName, CommitSha } from "../../../core/entities/vo/index.ts";
+import type {
+  BranchName,
+  CommitSha,
+  GitAuthorVo,
+} from "../../../core/entities/vo/index.ts";
 import type { AdvanceParentProjectContextDto } from "./IAdvanceParentProjectHandler.ts";
 export type PromoteReleaseContextDto = {
   readonly pullRequest: PullRequestContextDto;
@@ -18,7 +22,7 @@ export type PromoteReleaseContextDto = {
   readonly mergeable?: boolean | null;
   readonly mergeableState?: string | null;
   readonly hasAnthropicAuth?: boolean;
-  readonly commitAuthor?: { readonly name: string; readonly email: string };
+  readonly commitAuthor?: GitAuthorVo;
   readonly parentAdvanceContext?: AdvanceParentProjectContextDto | null;
   readonly loadParentAdvanceContext?: () => Promise<AdvanceParentProjectContextDto | null>;
   readonly readWorkspaceFile?: (filePath: string) => string;

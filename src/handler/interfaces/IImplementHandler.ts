@@ -13,6 +13,7 @@ import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type {
   BranchName,
   CommitSha,
+  GitAuthorVo,
   IssueNumber,
   LabelName,
   PullRequestNumber,
@@ -33,7 +34,7 @@ export type ImplementContextDto = {
   readonly parentEvents?: readonly ClientIssueEventDto[];
   readonly projectBranchExists?: boolean;
   readonly issueComments?: readonly ClientIssueCommentDto[];
-  readonly commitAuthor?: { readonly name: string; readonly email: string };
+  readonly commitAuthor?: GitAuthorVo;
   readonly runUrl?: string;
   readonly cwd?: string;
   readonly repoRoot?: string;

@@ -11,7 +11,9 @@ import {
   ok,
 } from "../../../core/entities/errors/index.ts";
 import {
+  GitAuthorVo,
   KanbanStatus,
+  TextVo,
   ThinkResultStatusVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -129,17 +131,16 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       }
       const workingBranch = prepared.workingBranch,
         baseBranch = prepared.baseBranch,
-        baseVal = baseBranch.getValue(),
         resume = prepared.resume;
       if (!resume && this.git.checkoutCommit) {
-        this.git.fetchBase(baseVal, { cwd: ctx.cwd });
-        this.git.checkoutCommit(prepared.baseSha, workingBranch.getValue(), {
+        this.git.fetchBase(baseBranch, { cwd: ctx.cwd });
+        this.git.checkoutCommit(prepared.baseSha, workingBranch, {
           cwd: ctx.cwd,
         });
       } else {
         this.git.checkoutBranch(
-          baseVal,
-          workingBranch.getValue(),
+          baseBranch,
+          workingBranch,
           resume ? "work" : "base",
           { cwd: ctx.cwd },
         );
@@ -149,17 +150,14 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         thought.artifact.baseSha,
         {
           cwd: ctx.cwd,
-          author: ctx.commitAuthor ?? {
-            name: "toheros-bot",
-            email: "toheros-bot@users.noreply.github.com",
-          },
+          author: ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT,
           message: resume
             ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
             : `feat: implement #${num.getValue()} (${issue.title.getValue()})`,
         },
       );
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.git.changedFiles(baseVal, { cwd: ctx.cwd }).join("\n"),
+        this.git.changedFiles(baseBranch, { cwd: ctx.cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -188,7 +186,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
               reviewUrl: resume.targetReview.htmlUrl?.getValue(),
               iteration: resume.iteration,
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
-              commitSha: commitSha.getValue() || "HEAD",
+              commitSha,
               summary: thought.revisionSummary?.summary.getValue() ?? "",
               changedFiles:
                 verified.data?.changedFiles.map((f) => f.getValue()) ?? [],
@@ -214,23 +212,26 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,
-        issueTitle: issue.title.getValue(),
+        issueTitle: issue.title,
         headBranch: workingBranch,
         baseBranch,
         parentProjectIssueNumber: prepared.isProjectBranch
           ? ctx.parentIssueNumber
           : null,
         template: config.pullRequest.issue,
-        repoRoot: ctx.repoRoot,
-        locale,
-        issueKeyPrefix: config.issueKeyPrefix.getValue(),
+        ...(ctx.repoRoot ? { repoRoot: new TextVo(ctx.repoRoot) } : {}),
+        locale: config.locale,
+        issueKeyPrefix: config.issueKeyPrefix,
       });
-      const pr = await this.prPresenter.createOrUpdatePullRequest(repo, {
-        headBranch: workingBranch,
-        baseBranch,
-        title: rendered.title,
-        body: rendered.body,
-      });
+      const prRes = await this.prPresenter.createOrUpdatePullRequest(repo, {
+          headBranch: workingBranch,
+          baseBranch,
+          title: rendered.title,
+          body: rendered.body,
+        }),
+        pr = prRes.pullRequest;
+      if (!pr) throw new Error("Pull request was not returned.");
+      const prUrl = pr.htmlUrl.getValue();
       createdPrNumber = pr.pullRequestNumber.getValue();
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
@@ -265,18 +266,13 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         );
       const nextBody = this.issuePresenter.upsertPullRequestSection(
         workingBody,
-        pr.htmlUrl,
+        prUrl,
       );
       if (nextBody !== prepared.currentIssueBody)
         await this.issuePresenter.updateIssueBody(repo, num, nextBody);
       if (prepared.isProjectBranch && ctx.parentIssueNumber)
         await this.issuePresenter
-          .linkChildPullRequestToParent(
-            repo,
-            ctx.parentIssueNumber,
-            num,
-            pr.htmlUrl,
-          )
+          .linkChildPullRequestToParent(repo, ctx.parentIssueNumber, num, prUrl)
           .catch(() => {});
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
