@@ -214,6 +214,8 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
         htmlUrl: "",
       }),
       syncVersionLabel: async () => {},
+      listTags: async () => [],
+      remoteBranchExists: async () => true,
       createRemoteBranchFromBase: async () => ({ created: true }),
       pushBranch: () => {},
       requestReviewers: async () => {},

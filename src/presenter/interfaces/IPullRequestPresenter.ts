@@ -107,6 +107,13 @@ export interface IPullRequestPresenter {
     readonly title: string;
     readonly body: string;
   };
+  /** リポジトリの Git tag 名一覧を取得する。 */
+  listTags(repository: RepositorySlug): Promise<string[]>;
+  /** リモートブランチの存在確認。 */
+  remoteBranchExists(
+    repository: RepositorySlug,
+    branch: BranchName,
+  ): Promise<boolean>;
   createRemoteBranchFromBase(
     repository: RepositorySlug,
     branch: BranchName,

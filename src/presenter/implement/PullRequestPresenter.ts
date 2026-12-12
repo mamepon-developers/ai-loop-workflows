@@ -413,6 +413,15 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       { target: "pull_request" },
     );
   }
+  async listTags(repository: RepositorySlug): Promise<string[]> {
+    return this.prApi.listTags(repository);
+  }
+  async remoteBranchExists(
+    repository: RepositorySlug,
+    branch: BranchName,
+  ): Promise<boolean> {
+    return this.prApi.branchExists(repository, branch);
+  }
   async createRemoteBranchFromBase(
     repository: RepositorySlug,
     branch: BranchName,
