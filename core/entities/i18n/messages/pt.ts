@@ -174,6 +174,8 @@ export const ptMessages: MessageCatalog = {
   gate3ReasonDirty: "O PR tem conflitos com a branch base.",
   gate3ReasonUnresolvedReviewComments:
     "Restam comentários de revisão não resolvidos.",
+  gate3ReasonReleaseCandidatePr:
+    "PRs candidatos a release (feature/tag-*) nunca são mesclados automaticamente.",
   gate3ReasonParentProjectPr: "É um PR de integração de um Project pai.",
   gate3MergedComment: (pr): string =>
     `✅ **Gate 3: o PR #${pr} foi mesclado automaticamente.**`,

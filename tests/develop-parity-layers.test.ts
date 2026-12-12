@@ -233,6 +233,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
         replies.push({ id, body });
       },
       squashMerge: async () => {},
+      updatePullRequestBase: async () => {},
     });
     c.rebind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(
       new ShellExecutor({

@@ -1,14 +1,19 @@
-import { inject, injectable } from "inversify";
+import { inject, injectable, optional } from "inversify";
 import {
   CLAUDE_DEFAULT_MODELS,
   CLAUDE_MAX_TURNS,
   CLAUDE_TOOLS_JUDGE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  KanbanStatus,
+  type LabelName,
+  VersionBumpVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -16,6 +21,7 @@ import type {
   AiJudgeResultInputDto,
   IRiskLogic,
 } from "../../logic/interfaces/IRiskLogic.ts";
+import type { IVersionLogic } from "../../logic/interfaces/IVersionLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
@@ -26,6 +32,7 @@ import type {
   EvaluateGateResultDto,
   IEvaluateGateHandler,
 } from "../interfaces/IEvaluateGateHandler.ts";
+import { resolveTagBaseBranch } from "./TagBaseBranchResolver.ts";
 
 @injectable()
 export class EvaluateGateHandler implements IEvaluateGateHandler {
@@ -44,7 +51,71 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.ShellExecutor) private readonly shell: IShellExecutor,
     @inject(DI_TYPES.GitWorkspace) private readonly git: IGitWorkspace,
+    @inject(DI_TYPES.VersionLogic)
+    @optional()
+    private readonly versionLogic?: IVersionLogic,
   ) {}
+
+  /**
+   * 実差分に基づく version_bump が現在の version:* より上位の場合のみ、Issue / PR のラベル更新と
+   * PR base の feature/tag-<x.y.z> への切替を行う（降格はしない）。競合・失敗時は失敗理由を返す。
+   */
+  private async promoteVersion(
+    ctx: EvaluateGateContextDto,
+    rawBump: unknown,
+  ): Promise<{
+    readonly promoted?: VersionBumpVo;
+    readonly failure?: string;
+  }> {
+    const v = this.versionLogic;
+    if (!v || typeof rawBump !== "string") return {};
+    const normalized = rawBump.trim().toLowerCase();
+    if (!["patch", "minor", "major"].includes(normalized)) return {};
+    const { pullRequest: pr, linkedIssue, config } = ctx,
+      required = VersionBumpVo.fromValue(normalized),
+      labels: LabelName[] = [...pr.labels, ...(linkedIssue?.labels ?? [])],
+      current = v.resolveVersionBumpFromLabels(labels);
+    if (required.compareTo(current) <= 0) return {};
+    try {
+      await this.prPresenter.syncVersionLabel(
+        pr.repository,
+        pr.pullRequestNumber,
+        required,
+      );
+      if (linkedIssue)
+        await this.kanbanPresenter.syncVersionLabel(
+          pr.repository,
+          linkedIssue.issueNumber,
+          required,
+          { target: "issue" },
+        );
+      const base = pr.baseBranch.getValue(),
+        tagPattern = config.branches.tag,
+        baseIsSwitchable =
+          tagPattern.extractVersion(base) !== null ||
+          (ctx.defaultBranch !== undefined &&
+            base === ctx.defaultBranch.getValue());
+      if (baseIsSwitchable && ctx.defaultBranch) {
+        const tag = await resolveTagBaseBranch({
+          versionLogic: v,
+          prPresenter: this.prPresenter,
+          repository: pr.repository,
+          labels: [required.toLabel()],
+          defaultBranch: ctx.defaultBranch,
+          tagPattern,
+        });
+        if (tag && tag.baseBranch.getValue() !== base)
+          await this.prPresenter.updatePullRequestBase(
+            pr.repository,
+            pr.pullRequestNumber,
+            tag.baseBranch,
+          );
+      }
+      return { promoted: required };
+    } catch (err) {
+      return { failure: err instanceof Error ? err.message : String(err) };
+    }
+  }
 
   async handle(
     ctx: EvaluateGateContextDto,
@@ -141,7 +212,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
     const aiJudge = skipAiJudge
       ? null
       : await this.claudeRepo.runJson<
-          AiJudgeResultInputDto & { reason?: string }
+          AiJudgeResultInputDto & { reason?: string; version_bump?: string }
         >({
           promptFileName: "review-judge.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
@@ -178,8 +249,15 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
             ),
             PR_DIFF: rawDiff.slice(0, 35_000),
             OUTPUT_LANGUAGE: config.language.getValue(),
+            CURRENT_VERSION_LABEL: (
+              this.versionLogic?.resolveVersionBumpFromLabels([
+                ...pr.labels,
+                ...(linkedIssue?.labels ?? []),
+              ]) ?? VersionBumpVo.fromValue(undefined)
+            ).toLabel(),
           },
         });
+    const promotion = await this.promoteVersion(ctx, aiJudge?.version_bump);
     const verdict = this.riskLogic.evaluateGate2({
       guardrailResult,
       // 省略時は空の判定結果を渡し、Impact / Severity を Medium へフォールバックさせる
@@ -194,16 +272,17 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         ? m.gate2SkipAiHardViolationReason
         : m.gate2SkipAiChecksDisabledReason
       : (aiJudge?.reason ?? "");
+    const promoteFailed = promotion.failure !== undefined;
     await this.prPresenter.setAutoReleaseGateLabel(
       repo,
       prNum,
-      verdict.eligible.getValue(),
+      verdict.eligible.getValue() && !promoteFailed,
     );
     if (linkedIssue) {
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
         issueNumber: linkedIssue.issueNumber,
-        status: verdict.nextStatus,
+        status: promoteFailed ? KanbanStatus.Wait : verdict.nextStatus,
         impact: keepRiskLabels ? null : verdict.impact,
         severity: keepRiskLabels ? null : verdict.severity,
       });
@@ -219,6 +298,22 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         }),
       );
     }
-    return ok(ErrorCode.Success, { outcome: "evaluated", verdict });
+    if (promoteFailed && linkedIssue)
+      await this.issuePresenter.postWaitComment(
+        repo,
+        linkedIssue.issueNumber,
+        m.promoteHoldWaitReason(
+          prNum.getValue(),
+          promotion.failure ?? "",
+          m.runLogSuffix(ctx.runUrl),
+        ),
+        locale,
+        WaitReasonCategory.ReleaseHold,
+      );
+    return ok(ErrorCode.Success, {
+      outcome: "evaluated",
+      verdict,
+      promotedVersionBump: promotion.promoted,
+    });
   }
 }

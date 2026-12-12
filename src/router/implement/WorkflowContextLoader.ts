@@ -1179,12 +1179,15 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const repo = this.repo(),
       ev = this.readEventPayload(),
       config = await this.loadPrStageConfig(repo, ev),
-      b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix);
+      b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix),
+      defaultBranch = await this.resolveDefaultBranch(repo, ev);
     return {
       pullRequest: b.pr,
       linkedIssue: b.linkedIssue,
       linkedIssueComments: b.linkedIssueComments,
       config,
+      defaultBranch,
+      runUrl: this.runUrl(repo),
     };
   }
   async loadRevisePrContext(): Promise<RevisePrContextDto> {

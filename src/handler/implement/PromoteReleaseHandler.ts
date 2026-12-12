@@ -41,6 +41,7 @@ import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
 import type { IPatchVerificationLogic } from "../../logic/interfaces/IPatchVerificationLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IVersionLogic } from "../../logic/interfaces/IVersionLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
@@ -84,7 +85,53 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     @inject(DI_TYPES.PatchVerificationLogic)
     @optional()
     private readonly patchVerifier?: IPatchVerificationLogic,
+    @inject(DI_TYPES.VersionLogic)
+    @optional()
+    private readonly versionLogic?: IVersionLogic,
   ) {}
+
+  /**
+   * feature/issue-* / feature/base-issue-* が feature/tag-<x.y.z> にマージされた際、
+   * feature/tag-<x.y.z> → デフォルトブランチのリリース候補 PR を作成／更新する（best-effort）。
+   * develop へのマージ自体は Gate 3 で自動マージ禁止とし、必ず人間が判断する。
+   */
+  private async upsertReleaseCandidatePr(
+    ctx: PromoteReleaseContextDto,
+  ): Promise<void> {
+    const { pullRequest: pr, linkedIssue, config } = ctx,
+      tagPattern = config.branches?.tag,
+      version = tagPattern?.extractVersion(pr.baseBranch.getValue());
+    if (
+      !tagPattern ||
+      !version ||
+      tagPattern.extractVersion(pr.headBranch.getValue()) !== null ||
+      !this.versionLogic ||
+      typeof this.prPresenter.createOrUpdateReleaseCandidatePr !== "function"
+    )
+      return;
+    try {
+      const bump = this.versionLogic.resolveVersionBumpFromLabels([
+        ...pr.labels,
+        ...(linkedIssue?.labels ?? []),
+      ]);
+      await this.prPresenter.createOrUpdateReleaseCandidatePr(pr.repository, {
+        version: version.replace(/^v/, ""),
+        bump,
+        headBranch: pr.baseBranch,
+        baseBranch: ctx.defaultBranch,
+        includedPullRequests: [
+          {
+            number: pr.pullRequestNumber.getValue(),
+            title: pr.title.getValue(),
+          },
+        ],
+        locale: config.locale.getValue(),
+        reviewers: config.reviewers.map((r) => r.getValue()).filter(Boolean),
+      });
+    } catch {
+      /* リリース候補 PR の作成失敗はマージ結果に影響させない */
+    }
+  }
 
   private async escalateWait(
     ctx: PromoteReleaseContextDto,
@@ -131,6 +178,7 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       repo = pr.repository;
     let explicitlyClosedIssue = false,
       advancedParent = false;
+    await this.upsertReleaseCandidatePr(ctx);
     if (linkedIssue) {
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,

@@ -159,6 +159,8 @@ export const zhCNMessages: MessageCatalog = {
   gate3ReasonNotMergeable: "PR 无法合并。",
   gate3ReasonDirty: "PR 与基础分支存在冲突。",
   gate3ReasonUnresolvedReviewComments: "仍有未解决的评审评论。",
+  gate3ReasonReleaseCandidatePr:
+    "发布候选 PR（feature/tag-*）不会自动合并，必须由人工决定。",
   gate3ReasonParentProjectPr: "这是父 Project 的集成 PR。",
   gate3MergedComment: (pr): string => `✅ **Gate 3：PR #${pr} 已自动合并。**`,
   gate3NotAllowedComment: (pr, reason): string =>

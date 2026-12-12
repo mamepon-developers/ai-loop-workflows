@@ -146,6 +146,7 @@ export interface MessageCatalog {
   readonly gate3ReasonNotMergeable: string;
   readonly gate3ReasonDirty: string;
   readonly gate3ReasonUnresolvedReviewComments: string;
+  readonly gate3ReasonReleaseCandidatePr: string;
   readonly gate3ReasonParentProjectPr: string;
   readonly gate3MergedComment: (p: NumStr) => string;
   readonly gate3NotAllowedComment: (p: NumStr, reason: string) => string;
