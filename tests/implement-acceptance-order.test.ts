@@ -58,6 +58,7 @@ type Scenario = {
   prCommentFail?: boolean;
   changedFilesOutput?: string;
   useRealShellRunForGates?: boolean;
+  agentErrorMessage?: string;
 };
 
 const runImplement = async (scenario: Scenario) => {
@@ -77,6 +78,9 @@ const runImplement = async (scenario: Scenario) => {
     },
     runAgent: async () => {
       calls.push("runAgent");
+      if (scenario.agentErrorMessage) {
+        throw new Error(scenario.agentErrorMessage);
+      }
     },
   };
   const mockIssue = {
@@ -299,16 +303,26 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
     );
   });
 
-  it("does not push or create a PR and retreats to Wait when required criteria are unmet", async () => {
-    const { res, calls, bodies } = await runImplement({
+  it("pushes, creates a PR with unmet comment, updates checklist, and retreats to Wait when required criteria are unmet (#680)", async () => {
+    const { res, calls, bodies, prComments, waitReasons } = await runImplement({
       checklist: true,
       acceptance: { verified_indices: [0], unmet_required_indices: [1] },
     });
     assert.equal(res.success, false);
-    assert.equal(count(calls, "pushBranch"), 0);
-    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
-    assert.equal(count(calls, "addLabels"), 0);
+    assert.equal(
+      res.message,
+      "Unmet required acceptance criteria indices: [1]",
+    );
+    assert.equal(count(calls, "pushBranch"), 1);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
+    assert.equal(count(calls, "addLabels"), 1);
+    assert.equal(count(calls, "requestReviewers"), 0);
     assert.deepEqual(bodies, ["- [x] A\n- [ ] B"]);
+    assert.equal(prComments.length, 1);
+    assert.equal(prComments[0]?.pr, 500);
+    assert.match(prComments[0]?.body ?? "", /\[1\]/);
+    assert.match(prComments[0]?.body ?? "", /- \[ \] B/);
+    assert.match(waitReasons[0] ?? "", /PR: #500/);
     assert.equal(calls.at(-2), `sync:${KanbanStatus.Wait.getValue()}`);
     assert.equal(calls.at(-1), "postWaitComment");
     assert.equal(
@@ -329,18 +343,22 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
     assert.equal(count(calls, "addLabels"), 1);
   });
 
-  it("does not push on the resume path when required criteria are unmet", async () => {
-    const { res, calls } = await runImplement({
+  it("updates the PR with unmet comment without revision-summarizer on the resume path when required criteria are unmet (#680)", async () => {
+    const { res, calls, prComments } = await runImplement({
       checklist: true,
       acceptance: { verified_indices: [], unmet_required_indices: [0] },
       resume: true,
     });
     assert.equal(res.success, false);
-    assert.equal(count(calls, "pushBranch"), 0);
-    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
+    assert.equal(count(calls, "pushBranch"), 1);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
+    assert.equal(count(calls, "addLabels"), 1);
     assert.equal(count(calls, "runJson:revision-summarizer.md"), 0);
-    assert.equal(count(calls, "postComment"), 0);
+    assert.equal(count(calls, "requestReviewers"), 0);
+    assert.equal(count(calls, "postComment"), 1);
+    assert.match(prComments[0]?.body ?? "", /\[0\]/);
     assert.equal(count(calls, "updateIssueBody"), 0);
+    assert.equal(calls.at(-2), `sync:${KanbanStatus.Wait.getValue()}`);
     assert.equal(calls.at(-1), "postWaitComment");
   });
 
@@ -539,5 +557,69 @@ describe("ImplementHandler acceptance-checker ordering (#243)", () => {
     assert.ok(waitBody.includes("PR: #500"));
     assert.ok(waitBody.includes("lint error: foo"));
     assert.equal(waitBody.split("lint error: foo").length - 1, 1);
+  });
+
+  it("runAgent 例外（Reached max turns 等）でも変更があれば品質ゲート後に PR を作成し、失敗コメントを投稿して Wait + fail にする (#680)", async () => {
+    const { res, calls, prComments, waitReasons } = await runImplement({
+      checklist: true,
+      acceptance: { verified_indices: [0, 1], unmet_required_indices: [] },
+      agentErrorMessage:
+        "Claude Code implementation agent exited with code 1\nError: Reached max turns (50)",
+    });
+    assert.equal(res.success, false);
+    assert.match(res.message ?? "", /Reached max turns \(50\)/);
+    assert.equal(count(calls, "runJson:acceptance-checker.md"), 0);
+    assert.equal(count(calls, "pushBranch"), 1);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 1);
+    assert.equal(count(calls, "addLabels"), 1);
+    assert.equal(count(calls, "requestReviewers"), 0);
+    assert.equal(prComments.length, 1);
+    assert.match(prComments[0]?.body ?? "", /Reached max turns \(50\)/);
+    assert.match(waitReasons[0] ?? "", /PR: #500/);
+    assert.match(waitReasons[0] ?? "", /Reached max turns \(50\)/);
+    assert.equal(
+      calls.includes(`sync:${KanbanStatus.InReview.getValue()}`),
+      false,
+    );
+    assert.equal(calls.at(-2), `sync:${KanbanStatus.Wait.getValue()}`);
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("runAgent 例外かつ変更がない場合は PR を作成せず Wait + fail にする (#680)", async () => {
+    const { res, calls } = await runImplement({
+      checklist: true,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      agentErrorMessage: "Error: Reached max turns (50)",
+      noChanges: true,
+    });
+    assert.equal(res.success, false);
+    assert.equal(res.message, "Error: Reached max turns (50)");
+    assert.equal(count(calls, "runJson:acceptance-checker.md"), 0);
+    assert.equal(count(calls, "pushBranch"), 0);
+    assert.equal(count(calls, "createOrUpdatePullRequest"), 0);
+    assert.equal(calls.at(-2), `sync:${KanbanStatus.Wait.getValue()}`);
+    assert.equal(calls.at(-1), "postWaitComment");
+  });
+
+  it("未達または runAgent 例外でも保護パス変更時は push・PR 作成を行わず Wait にする (#680)", async () => {
+    const unmetProt = await runImplement({
+      checklist: true,
+      acceptance: { verified_indices: [0], unmet_required_indices: [1] },
+      changedFilesOutput: "core/entities/utility/ShellExecutor.ts",
+    });
+    assert.equal(unmetProt.res.success, false);
+    assert.equal(count(unmetProt.calls, "pushBranch"), 0);
+    assert.equal(count(unmetProt.calls, "createOrUpdatePullRequest"), 0);
+    assert.equal(count(unmetProt.calls, "updateIssueBody"), 0);
+
+    const agentProt = await runImplement({
+      checklist: false,
+      acceptance: { verified_indices: [], unmet_required_indices: [] },
+      agentErrorMessage: "Error: Reached max turns (50)",
+      changedFilesOutput: ".github/workflows/ci.yml",
+    });
+    assert.equal(agentProt.res.success, false);
+    assert.equal(count(agentProt.calls, "pushBranch"), 0);
+    assert.equal(count(agentProt.calls, "createOrUpdatePullRequest"), 0);
   });
 });

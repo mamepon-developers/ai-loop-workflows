@@ -72,6 +72,7 @@ export type ImplementThinkOutputDto = {
   readonly verifiedChecklistIndices?: readonly number[];
   readonly unmetRequiredIndices?: readonly number[];
   readonly qualityGateErrorMessage?: string | null;
+  readonly agentErrorMessage?: string | null;
   readonly revisionSummary?: ImplementRevisionSummaryDto | null;
 };
 export type ImplementResultDto = {
