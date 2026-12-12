@@ -65,19 +65,32 @@ describe("reusable workflow のエンジン取得認証", () => {
           );
         }
         assert.match(source, /id: engine-repo/);
-        assert.match(
-          source,
-          /ORCHESTRATOR_REPO: \$\{\{ inputs\.orchestrator-repo \}\}/,
-        );
+        if (source.includes("audience=toheros-engine-ref")) {
+          assert.match(source, /ACTIONS_ID_TOKEN_REQUEST_URL/);
+          assert.match(source, /job_workflow_ref/);
+          assert.match(source, /job_workflow_sha/);
+        } else {
+          assert.match(
+            source,
+            /ORCHESTRATOR_REPO: \$\{\{ inputs\.orchestrator-repo \}\}/,
+          );
+        }
       });
 
       it("owner 一致時のみ発行する条件が付いている", () => {
         for (const step of tokenSteps) {
           const cond = step.match(/^\s*if: (.*)$/m)?.[1] ?? "";
-          assert.match(
-            cond,
-            /startsWith\(inputs\.orchestrator-repo, format\('\{0\}\/', github\.repository_owner\)\)/,
-          );
+          if (source.includes("audience=toheros-engine-ref")) {
+            assert.match(
+              source,
+              /CALLER_OWNER: \$\{\{ github\.repository_owner \}\}/,
+            );
+          } else {
+            assert.match(
+              cond,
+              /startsWith\(inputs\.orchestrator-repo, format\('\{0\}\/', github\.repository_owner\)\)/,
+            );
+          }
           assert.match(cond, /steps\.engine-repo\.outputs\.repo != ''/);
           assert.match(step, /owner: \$\{\{ github\.repository_owner \}\}/);
         }

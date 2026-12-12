@@ -204,6 +204,7 @@ export function parseWorkflowYaml(source: string): WorkflowDocument {
   }
 
   let pos = 0;
+  const anchors = new Map<string, YamlValue>();
   const parseBlock = (minIndent: number): YamlValue => {
     const cur = lines[pos];
     if (!cur || cur.indent < minIndent) return null;
@@ -258,7 +259,15 @@ export function parseWorkflowYaml(source: string): WorkflowDocument {
       const key = String(parseScalar(line.text.slice(0, colon)));
       const val = line.text.slice(colon + 1).trim();
       pos += 1;
-      obj[key] = val ? parseScalar(val) : parseBlock(objIndent + 1);
+      if (/^&[A-Za-z0-9_-]+$/.test(val)) {
+        const anchored = parseBlock(objIndent + 1);
+        anchors.set(val.slice(1), anchored);
+        obj[key] = anchored;
+      } else if (/^\*[A-Za-z0-9_-]+$/.test(val) && anchors.has(val.slice(1))) {
+        obj[key] = anchors.get(val.slice(1)) ?? null;
+      } else {
+        obj[key] = val ? parseScalar(val) : parseBlock(objIndent + 1);
+      }
     }
     return obj;
   };
@@ -297,9 +306,140 @@ function substituteInputs(
   return value;
 }
 
+function splitLogicalTopLevel(expr: string, op: "||" | "&&"): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let start = 0;
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i];
+    if (ch === "'" && !inDouble) {
+      if (inSingle && expr[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      inSingle = !inSingle;
+    } else if (ch === '"' && !inSingle && expr[i - 1] !== "\\") {
+      inDouble = !inDouble;
+    } else if (!inSingle && !inDouble) {
+      if (ch === "(") depth += 1;
+      else if (ch === ")") depth -= 1;
+      else if (depth === 0 && expr.slice(i, i + op.length) === op) {
+        parts.push(expr.slice(start, i).trim());
+        i += op.length - 1;
+        start = i + 1;
+      }
+    }
+  }
+  parts.push(expr.slice(start).trim());
+  return parts;
+}
+
+function unquoteGhaLiteral(raw: string): string | null {
+  const s = raw.trim();
+  if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) {
+    return s.slice(1, -1).replaceAll("''", "'");
+  }
+  if (s.startsWith('"') && s.endsWith('"') && s.length >= 2) {
+    return s.slice(1, -1);
+  }
+  return null;
+}
+
+function resolveConcreteInput(
+  name: string,
+  inputs: Record<string, YamlValue>,
+): string | null {
+  if (!(name in inputs)) return null;
+  const val = String(inputs[name] ?? "");
+  return val.includes("${{") ? null : val;
+}
+
+/**
+ * 3-valued (`true` | `false` | `null` = unknown) evaluator for composite step `if:` expressions
+ * over concrete `inputs.*` values. Returns `false` ONLY when statically guaranteed not to run.
+ */
+function evaluateCompositeIf(
+  rawExpr: string,
+  inputs: Record<string, YamlValue>,
+): boolean | null {
+  let s = rawExpr.trim();
+  if (s.startsWith("${{") && s.endsWith("}}")) {
+    s = s.slice(3, -2).trim();
+  }
+  if (!s) return null;
+
+  const orParts = splitLogicalTopLevel(s, "||");
+  if (orParts.length > 1) {
+    let allFalse = true;
+    for (const p of orParts) {
+      const r = evaluateCompositeIf(p, inputs);
+      if (r === true) return true;
+      if (r !== false) allFalse = false;
+    }
+    return allFalse ? false : null;
+  }
+
+  const andParts = splitLogicalTopLevel(s, "&&");
+  if (andParts.length > 1) {
+    let allTrue = true;
+    for (const p of andParts) {
+      const r = evaluateCompositeIf(p, inputs);
+      if (r === false) return false;
+      if (r !== true) allTrue = false;
+    }
+    return allTrue ? true : null;
+  }
+
+  if (s.startsWith("!") && !s.startsWith("!=")) {
+    const inner = evaluateCompositeIf(s.slice(1), inputs);
+    return inner === null ? null : !inner;
+  }
+
+  if (s.startsWith("(") && s.endsWith(")")) {
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < s.length - 1; i += 1) {
+      if (s[i] === "(") depth += 1;
+      else if (s[i] === ")") depth -= 1;
+      if (depth === 0) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (wrapsAll) return evaluateCompositeIf(s.slice(1, -1), inputs);
+  }
+
+  const fnMatch = s.match(
+    /^(startsWith|endsWith)\(\s*inputs\.([A-Za-z0-9_-]+)\s*,\s*('(?:''|[^'])*'|"(?:\\.|[^"])*")\s*\)$/,
+  );
+  if (fnMatch?.[1] && fnMatch[2] && fnMatch[3]) {
+    const actual = resolveConcreteInput(fnMatch[2], inputs);
+    const needle = unquoteGhaLiteral(fnMatch[3]);
+    if (actual === null || needle === null) return null;
+    return fnMatch[1] === "startsWith"
+      ? actual.startsWith(needle)
+      : actual.endsWith(needle);
+  }
+
+  const cmpMatch = s.match(
+    /^inputs\.([A-Za-z0-9_-]+)\s*(==|!=)\s*('(?:''|[^'])*'|"(?:\\.|[^"])*")$/,
+  );
+  if (cmpMatch?.[1] && cmpMatch[2] && cmpMatch[3]) {
+    const actual = resolveConcreteInput(cmpMatch[1], inputs);
+    const expected = unquoteGhaLiteral(cmpMatch[3]);
+    if (actual === null || expected === null) return null;
+    return cmpMatch[2] === "==" ? actual === expected : actual !== expected;
+  }
+
+  return null;
+}
+
 /**
  * `uses: ./.toheros/.github/actions/<name>` のステップを `.github/actions/<name>/action.yml` の
- * `runs.steps` に展開する（`with:` は `${{ inputs.* }}` に反映、呼び出し側 env は内部ステップへ継承）。
+ * `runs.steps` に展開する（`with:` は `${{ inputs.* }}` に反映、呼び出し側 env は内部ステップへ継承、
+ * `inputs.*` 条件が静的に `false` と確定する分岐ステップは除外）。
  * 存在しない composite action は Error を投げる。該当 `uses` が無いジョブは何も変更しない。
  */
 export function expandLocalCompositeSteps(
@@ -333,9 +473,16 @@ export function expandLocalCompositeSteps(
       if (def !== undefined && def !== null) inputs[k] = def;
     }
     for (const [k, v] of Object.entries(step.with ?? {})) inputs[k] = v;
+    const activeInner = inner.filter((rawStep) => {
+      const rawIf = (rawStep as YamlObject | null)?.if;
+      return (
+        typeof rawIf !== "string" ||
+        evaluateCompositeIf(rawIf, inputs) !== false
+      );
+    });
     const expandedJob = expandLocalCompositeSteps(
       {
-        steps: inner.map(
+        steps: activeInner.map(
           (s) => substituteInputs(s, inputs) as unknown as WorkflowStepSpec,
         ),
       },

@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import {
+  expandLocalCompositeSteps,
+  parseWorkflowYaml,
+} from "./helpers/workflow-yaml-parser.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 
@@ -142,13 +146,19 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
 
     for (const file of reusableFiles) {
       const content = readFileSync(join(workflowsDir, file), "utf8");
+      const doc = parseWorkflowYaml(content);
+      const expandedSerialized = JSON.stringify(
+        Object.values(doc.jobs ?? {}).map((job) =>
+          expandLocalCompositeSteps(job, REPO_ROOT),
+        ),
+      );
       assert.match(
-        content,
+        expandedSerialized,
         /Install AI Loop Engine Dependencies/,
         `${file} must install engine dependencies`,
       );
       assert.ok(
-        content.includes("pnpm-lock.yaml"),
+        expandedSerialized.includes("pnpm-lock.yaml"),
         `${file} must reference pnpm-lock.yaml`,
       );
     }
