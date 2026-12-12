@@ -57,7 +57,7 @@ describe("README and templates/caller-repo i18n documentation & starter template
         g.gate3.maxChangedFiles?.getValue(),
         g.gate3.maxChangedLines?.getValue(),
       ],
-      [25, 500],
+      [20, 400],
     );
   });
 

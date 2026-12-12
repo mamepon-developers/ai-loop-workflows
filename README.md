@@ -1180,8 +1180,8 @@ gh secret list   --repo "$TARGET_REPO"
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 25,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
-      "maxChangedLines": 500      // number | null (default: 400) — 自動マージ対象の変更行数上限（null / 0 で無制限）
+      "maxChangedFiles": 20,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
+      "maxChangedLines": 400      // number | null (default: 400) — 自動マージ対象の変更行数上限（null / 0 で無制限）
     },
     // number | null (default: 12) — 互換用の旧キー（gate2 / gate1 の maxChangedFiles 未指定時のフォールバック。不正値は未指定扱い）
     // "maxChangedFiles": 12,

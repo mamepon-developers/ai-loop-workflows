@@ -1168,8 +1168,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 25,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
-      "maxChangedLines": 500      // number | null (default: 400) — changed line count limit for auto-merge (null / 0 means unlimited)
+      "maxChangedFiles": 20,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
+      "maxChangedLines": 400      // number | null (default: 400) — changed line count limit for auto-merge (null / 0 means unlimited)
     },
     // number | null (default: 12) — legacy key for compatibility (the fallback when maxChangedFiles is unspecified in gate2 / gate1; an invalid value is treated as unspecified)
     // "maxChangedFiles": 12,
