@@ -102,6 +102,47 @@ describe("expandLocalCompositeSteps", () => {
     const job = { steps: [{ uses: "actions/checkout@v4" }] };
     assert.deepEqual(expandLocalCompositeSteps(job, "/nonexistent"), job);
   });
+
+  it("inputs.* の if 条件が静的に false の分岐ステップのみ除外し、未確定条件は保持する", () => {
+    const root = makeRoot({
+      branched: `inputs:
+  mode:
+    default: "none"
+  stage:
+    default: "implement-think"
+runs:
+  using: composite
+  steps:
+    - name: restore
+      if: \${{ inputs.mode == 'restore-only' && steps.c.outputs.enabled == 'true' }}
+      uses: actions/cache/restore@v4
+    - name: save
+      if: \${{ inputs.mode == 'read-write' && steps.c.outputs.enabled == 'true' }}
+      uses: actions/cache@v4
+    - name: think-only
+      if: \${{ endsWith(inputs.stage, '-think') }}
+      run: echo think
+    - name: apply-only
+      if: \${{ endsWith(inputs.stage, '-apply') || inputs.stage == 'sync-kanban' }}
+      run: echo apply
+`,
+    });
+    const job = expandLocalCompositeSteps(
+      {
+        steps: [
+          {
+            uses: "./.toheros/.github/actions/branched",
+            with: { mode: "restore-only", stage: "implement-think" },
+          },
+        ],
+      },
+      root,
+    );
+    assert.deepEqual(
+      (job.steps ?? []).map((s) => s.name),
+      ["restore", "think-only"],
+    );
+  });
 });
 
 describe("validateThreeJobWorkflowIsolation (composite / Prepare OIDC)", () => {
