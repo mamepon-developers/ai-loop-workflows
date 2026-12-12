@@ -103,6 +103,7 @@ function createMockClient(
       new Response(JSON.stringify(body), { status });
 
     if (url === `${API}/graphql`) return json(200, hierarchyResponse());
+    if (url.startsWith(`${API}/repos/${REPO}/tags?`)) return json(200, []);
     if (url.startsWith(`${API}/repos/${REPO}/git/ref/heads/`)) {
       if (options.branchExists === false) {
         return json(404, { message: "Not Found" });
@@ -189,10 +190,10 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     const create = findCreatePrCall(calls);
     const body = create?.body as { head: string; base: string; title: string };
     assert.equal(body.head, `feature/base-issue-${PARENT}`);
-    assert.equal(body.base, "develop");
+    assert.equal(body.base, "feature/tag-0.1.0");
     assert.equal(
       body.title,
-      `Project #${PARENT}: 統合ブランチ feature/base-issue-${PARENT} を develop へマージ`,
+      `Project #${PARENT}: 統合ブランチ feature/base-issue-${PARENT} を feature/tag-0.1.0 へマージ`,
     );
   });
 
@@ -240,7 +241,7 @@ describe("completeParentProjectIfAllSubIssuesReleased integration PR", () => {
     assert.equal(body.head, `ai/project-${PARENT}`);
     assert.equal(
       body.title,
-      `Project #${PARENT}: 統合ブランチ ai/project-${PARENT} を develop へマージ`,
+      `Project #${PARENT}: 統合ブランチ ai/project-${PARENT} を feature/tag-0.1.0 へマージ`,
     );
     assert.ok(!calls.some((c) => c.url.includes("requested_reviewers")));
   });

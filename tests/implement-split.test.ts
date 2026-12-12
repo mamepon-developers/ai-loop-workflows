@@ -175,6 +175,7 @@ function buildHarness(opts?: { patchText?: string; changedFiles?: string[] }) {
         htmlUrl: "https://github.com/o/r/pull/700",
       };
     },
+    syncVersionLabel: async () => {},
     addLabels: async () => {
       log.githubWrites.push("pr:addLabels");
     },

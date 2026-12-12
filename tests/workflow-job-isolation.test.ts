@@ -385,6 +385,7 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
         pullRequestNumber: new PullRequestNumber(609),
         htmlUrl: "https://github.com/mamepon-developers/toheros/pull/609",
       }),
+      syncVersionLabel: async () => {},
       addLabels: async () => {},
       requestReviewers: async () => {},
       replyToReviewComment: async () => {},

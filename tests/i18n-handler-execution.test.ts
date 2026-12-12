@@ -41,6 +41,8 @@ function buildHarness(failGate = false, cleanStatus = false) {
       void comments.push(b),
   });
   bind(DI_TYPES.ClientPullRequestApi, {
+    listTags: async () => [],
+    branchExists: async () => true,
     findOpenByHead: async () => null,
     createComment: noop,
     requestReviewers: noop,

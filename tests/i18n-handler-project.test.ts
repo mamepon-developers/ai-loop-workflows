@@ -31,6 +31,8 @@ function buildProjectHarness(claudeOut: unknown, failLinkAfter = -1) {
     addLabels: async () => {},
   });
   c.rebind(DI_TYPES.ClientPullRequestApi).toConstantValue({
+    listTags: async () => [],
+    branchExists: async () => true,
     createBranchFromBase: async () => vo.BranchCreateResultVo.Created,
     findOpenByHead: async () => null,
     create: async (
