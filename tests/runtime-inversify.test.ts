@@ -121,6 +121,16 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
 
     for (const file of reusableFiles) {
       const content = readFileSync(join(workflowsDir, file), "utf8");
+      assert.match(
+        content,
+        /uses:\s+\.\/\.toheros\/\.github\/actions\/setup-engine/,
+        `${file} must use setup-engine composite action`,
+      );
+      assert.match(
+        content,
+        /uses:\s+\.\/\.toheros\/\.github\/actions\/run-stage/,
+        `${file} must use run-stage composite action`,
+      );
       const doc = parseWorkflowYaml(content);
       const expandedSerialized = JSON.stringify(
         Object.values(doc.jobs ?? {}).map((job) =>
