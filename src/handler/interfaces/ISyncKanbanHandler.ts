@@ -1,10 +1,10 @@
 import type {
   AiLoopConfigDto,
+  ClientIssueEventDto,
   IssueContextDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { KanbanStatus } from "../../../core/entities/vo/index.ts";
-import type { IssueEventInputDto } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { AdvanceParentProjectContextDto } from "./IAdvanceParentProjectHandler.ts";
 
 export interface SyncKanbanContextDto {
@@ -12,7 +12,7 @@ export interface SyncKanbanContextDto {
   readonly config: AiLoopConfigDto;
   readonly eventAction: string;
   readonly triggerLabel?: string;
-  readonly issueEvents?: readonly IssueEventInputDto[];
+  readonly issueEvents?: readonly ClientIssueEventDto[];
   readonly hasParent?: boolean;
   readonly subIssueCount?: number;
   readonly parentAdvanceContext?: AdvanceParentProjectContextDto | null;

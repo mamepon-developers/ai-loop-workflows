@@ -1,16 +1,16 @@
 import type {
   AiLoopConfigDto,
+  ClientIssueCommentDto,
   IssueContextDto,
   PullRequestContextDto,
   ReviewGateVerdictDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { IssueCommentInputDto } from "../../logic/interfaces/IKanbanLogic.ts";
 
 export type EvaluateGateContextDto = {
   readonly pullRequest: PullRequestContextDto;
   readonly linkedIssue: IssueContextDto | null;
-  readonly linkedIssueComments?: readonly IssueCommentInputDto[];
+  readonly linkedIssueComments?: readonly ClientIssueCommentDto[];
   readonly config: AiLoopConfigDto;
   readonly numstatOutput?: string;
   readonly rawDiffOutput?: string;

@@ -42,8 +42,10 @@ import {
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
+  AuthorAssociationVo,
   BodyVo,
   BranchName,
+  ClientActorVo,
   CommitSha,
   CountVo,
   EventActionVo,
@@ -52,6 +54,7 @@ import {
   ItemStateVo,
   LabelName,
   PullRequestNumber,
+  PullRequestReviewStateVo,
   RepositorySlug,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
@@ -90,16 +93,8 @@ import type { WriteSpecContextDto } from "../../handler/interfaces/IWriteSpecHan
 import type { IBranchLogic } from "../../logic/interfaces/IBranchLogic.ts";
 import type { ICacheLogic } from "../../logic/interfaces/ICacheLogic.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
-import type {
-  IKanbanLogic,
-  IssueCommentInputDto,
-  IssueEventInputDto,
-} from "../../logic/interfaces/IKanbanLogic.ts";
-import type {
-  IPrMergeLogic,
-  PullRequestInlineCommentInputDto,
-  PullRequestReviewInputDto,
-} from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
+import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
 import type {
   ImplementApplyStageInputDto,
@@ -118,53 +113,71 @@ const TRACKED_PREFIXES = [
 ] as const;
 const toState = (s?: string | ItemStateVo): ClientItemStateDto =>
   ItemStateVo.from(s);
-const toPlainAuthor = (raw: ClientIssueDto) => ({
-  author_association: raw.authorAssociation?.getValue() ?? null,
-  user: raw.user ? raw.user.toPlain() : undefined,
-});
-const toPlainEvent = (e: ClientIssueEventDto): IssueEventInputDto => ({
-  id: e.id.getValue(),
-  event: e.event.getValue(),
-  ...(e.createdAt !== undefined ? { created_at: e.createdAt.getValue() } : {}),
-  ...(e.label ? { label: { name: e.label.getValue() } } : {}),
-});
-const toPlainComment = (c: ClientIssueCommentDto): IssueCommentInputDto => ({
-  ...(c.body !== undefined ? { body: c.body?.getValue() ?? null } : {}),
-  ...(c.createdAt !== undefined ? { created_at: c.createdAt.getValue() } : {}),
-  ...(c.authorAssociation !== undefined
-    ? { author_association: c.authorAssociation?.getValue() ?? null }
-    : {}),
-  ...(c.user !== undefined ? { user: c.user?.toPlain() ?? undefined } : {}),
-});
-type PlainTrustedReview = PullRequestReviewInputDto & {
-  readonly author_association?: string | null;
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const toCount = (v: unknown): CountVo => {
+  const n = Number(v ?? 0);
+  return new CountVo(Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
 };
-type PlainTrustedReviewComment = PullRequestInlineCommentInputDto & {
-  readonly author_association?: string | null;
+const toOptCount = (v: unknown): CountVo | null =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= 0
+    ? new CountVo(v)
+    : null;
+const toOptText = (v: unknown): TextVo | null =>
+  typeof v === "string" ? new TextVo(v) : null;
+const toOptActor = (v: unknown): ClientActorVo | null =>
+  isObj(v)
+    ? ClientActorVo.fromPlain({
+        login: typeof v.login === "string" ? v.login : null,
+        type: typeof v.type === "string" ? v.type : null,
+      })
+    : null;
+const rehydrateComment = (raw: unknown): ClientIssueCommentDto => {
+  const o = isObj(raw) ? raw : {};
+  return {
+    ...(o.body !== undefined
+      ? { body: o.body === null ? null : new BodyVo(String(o.body)) }
+      : {}),
+    ...(typeof o.createdAt === "string"
+      ? { createdAt: new TextVo(o.createdAt) }
+      : {}),
+    ...(o.authorAssociation !== undefined
+      ? {
+          authorAssociation: AuthorAssociationVo.fromNullable(
+            o.authorAssociation,
+          ),
+        }
+      : {}),
+    ...(o.user !== undefined ? { user: toOptActor(o.user) } : {}),
+  };
 };
-const toPlainReview = (r: ClientPullRequestReviewDto): PlainTrustedReview => ({
-  id: r.id.getValue(),
-  state: r.state?.getValue() ?? null,
-  body: r.body?.getValue() ?? null,
-  submitted_at: r.submittedAt?.getValue() ?? null,
-  html_url: r.htmlUrl?.getValue() ?? null,
-  author_association: r.authorAssociation?.getValue() ?? null,
-  ...(r.user ? { user: r.user.toPlain() } : {}),
-});
-const toPlainReviewComment = (
-  c: ClientReviewCommentDto,
-): PlainTrustedReviewComment => ({
-  id: c.id.getValue(),
-  pull_request_review_id: c.pullRequestReviewId?.getValue() ?? null,
-  in_reply_to_id: c.inReplyToId?.getValue() ?? null,
-  path: c.path.getValue(),
-  line: c.line?.getValue() ?? null,
-  original_line: c.originalLine?.getValue() ?? null,
-  diff_hunk: c.diffHunk?.getValue() ?? null,
-  body: c.body.getValue(),
-  author_association: c.authorAssociation?.getValue() ?? null,
-  ...(c.user ? { user: c.user.toPlain() } : {}),
-});
+const rehydrateReview = (raw: unknown): ClientPullRequestReviewDto => {
+  const o = isObj(raw) ? raw : {};
+  return {
+    id: toCount(o.id),
+    state: PullRequestReviewStateVo.fromNullable(o.state),
+    body: typeof o.body === "string" ? new BodyVo(o.body) : null,
+    submittedAt: toOptText(o.submittedAt),
+    htmlUrl: toOptText(o.htmlUrl),
+    authorAssociation: AuthorAssociationVo.fromNullable(o.authorAssociation),
+    user: toOptActor(o.user),
+  };
+};
+const rehydrateReviewComment = (raw: unknown): ClientReviewCommentDto => {
+  const o = isObj(raw) ? raw : {};
+  return {
+    id: toCount(o.id),
+    pullRequestReviewId: toOptCount(o.pullRequestReviewId),
+    inReplyToId: toOptCount(o.inReplyToId),
+    path: new TextVo(typeof o.path === "string" ? o.path : ""),
+    line: toOptCount(o.line),
+    originalLine: toOptCount(o.originalLine),
+    diffHunk: toOptText(o.diffHunk),
+    body: new BodyVo(typeof o.body === "string" ? o.body : ""),
+    authorAssociation: AuthorAssociationVo.fromNullable(o.authorAssociation),
+    user: toOptActor(o.user),
+  };
+};
 const needsEventsForDisambiguation = (
   labels: readonly string[],
   triggerLabel = "",
@@ -291,14 +304,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       labels: readonly (LabelName | string)[];
       /** 指定時のみ作成者の信頼判定を行い、未信頼なら title / body をプレースホルダーへ置換する。 */
       author?: {
-        readonly author_association?: string | null;
-        readonly user?: {
-          readonly login?: string | null;
-          readonly type?: string | null;
-        };
+        readonly authorAssociation?: AuthorAssociationVo | null;
+        readonly user?: ClientActorVo | null;
       };
     },
-    events?: readonly IssueEventInputDto[],
+    events?: readonly ClientIssueEventDto[],
     triggerLabel = "",
   ): IssueContextDto {
     const labels = raw.labels.map((n) =>
@@ -343,7 +353,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   private async fetchIssue(
     repo: RepositorySlug,
     num: IssueNumber,
-    events?: readonly IssueEventInputDto[],
+    events?: readonly ClientIssueEventDto[],
     triggerLabel = "",
     screenAuthor = false,
   ): Promise<{ dto: IssueContextDto; raw: ClientIssueDto }> {
@@ -358,7 +368,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           body: raw.body?.getValue(),
           state: raw.state,
           labels: raw.labels,
-          author: screenAuthor ? toPlainAuthor(raw) : undefined,
+          author: screenAuthor ? raw : undefined,
         },
         events,
         triggerLabel,
@@ -373,7 +383,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
   ): Promise<{
     dto: IssueContextDto;
     raw: ClientIssueDto;
-    events: IssueEventInputDto[];
+    events: ClientIssueEventDto[];
     fromEvent: boolean;
   }> {
     const evIssue = ev?.issue;
@@ -411,7 +421,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
             body: evIssue.body?.getValue(),
             state: evIssue.state ?? undefined,
             labels: evIssue.labels,
-            author: toPlainAuthor(raw),
+            author: raw,
           },
           events,
           triggerLabel,
@@ -428,41 +438,37 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       );
     return { dto, raw, events, fromEvent: false };
   }
-  private async fetchIssueEvents(
+  private fetchIssueEvents(
     repo: RepositorySlug,
     num: IssueNumber,
-  ): Promise<IssueEventInputDto[]> {
-    return (await this.issueApi.listEvents(repo, num)).map(toPlainEvent);
+  ): Promise<ClientIssueEventDto[]> {
+    return this.issueApi.listEvents(repo, num);
   }
   private fetchIssueComments(
     repo: RepositorySlug,
     num: IssueNumber,
-  ): Promise<IssueCommentInputDto[]> {
+  ): Promise<ClientIssueCommentDto[]> {
     // 外部ユーザーのコメントは AI プロンプトへ渡さない（プロンプトインジェクション対策）。
     return this.issueApi
       .listComments(repo, num)
-      .then((cs) =>
-        this.kanbanLogic.filterTrustedAuthors(cs.map(toPlainComment)),
-      );
+      .then((cs) => this.kanbanLogic.filterTrustedAuthors(cs));
   }
   /** 信頼済み作成者（OWNER / MEMBER / COLLABORATOR）または bot のレビューのみを返す。 */
   private async listTrustedReviews(
     repo: RepositorySlug,
     prNum: PullRequestNumber,
-  ): Promise<PlainTrustedReview[]> {
+  ): Promise<ClientPullRequestReviewDto[]> {
     return this.kanbanLogic.filterTrustedAuthors(
-      (await this.prApi.listReviews(repo, prNum)).map(toPlainReview),
+      await this.prApi.listReviews(repo, prNum),
     );
   }
   /** 信頼済み作成者（OWNER / MEMBER / COLLABORATOR）または bot のインラインコメントのみを返す。 */
   private async listTrustedReviewComments(
     repo: RepositorySlug,
     prNum: PullRequestNumber,
-  ): Promise<PlainTrustedReviewComment[]> {
+  ): Promise<ClientReviewCommentDto[]> {
     return this.kanbanLogic.filterTrustedAuthors(
-      (await this.prApi.listReviewComments(repo, prNum)).map(
-        toPlainReviewComment,
-      ),
+      await this.prApi.listReviewComments(repo, prNum),
     );
   }
   /**
@@ -658,7 +664,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               : freshIssue.body?.getValue(),
             state: freshIssue.state,
             labels: freshIssue.labels,
-            author: screenAuthor ? toPlainAuthor(freshIssue) : undefined,
+            author: screenAuthor ? freshIssue : undefined,
           },
           freshEvents,
           triggerLabel,
@@ -714,7 +720,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const [{ dto, raw, events, fromEvent }, issueComments] = await Promise.all([
       this.resolveTriggerIssue(repo, num, ev, triggerLabel),
       eventAction !== "labeled"
-        ? Promise.resolve<IssueCommentInputDto[]>([])
+        ? Promise.resolve<ClientIssueCommentDto[]>([])
         : this.fetchIssueComments(repo, num),
     ]);
     const h =
@@ -809,9 +815,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         this.listTrustedReviewComments(repo, prNum),
         this.prApi
           .listComments(repo, prNum)
-          .then((cs) =>
-            this.kanbanLogic.filterTrustedAuthors(cs.map(toPlainComment)),
-          ),
+          .then((cs) => this.kanbanLogic.filterTrustedAuthors(cs)),
       ]);
       const targetReview = this.prMergeLogic.selectPendingRevisionReview({
         reviews,
@@ -820,7 +824,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       if (!targetReview) return null;
       const iteration = reviews.filter(
         (r) =>
-          String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+          r.state?.equals(PullRequestReviewStateVo.ChangesRequested) &&
           !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
       ).length;
       return {
@@ -880,8 +884,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       ),
       rawResume = raw.resume as {
         pullRequestNumber?: number;
-        targetReview?: PullRequestReviewInputDto;
-        inlineComments?: readonly PullRequestInlineCommentInputDto[];
+        targetReview?: unknown;
+        inlineComments?: readonly unknown[];
         reviewFeedbackMarkdown?: string;
         iteration?: number;
       } | null,
@@ -891,9 +895,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               pullRequestNumber: new PullRequestNumber(
                 rawResume.pullRequestNumber,
               ),
-              targetReview: rawResume.targetReview ?? { id: 0 },
+              targetReview: rehydrateReview(rawResume.targetReview),
               inlineComments: Array.isArray(rawResume.inlineComments)
-                ? rawResume.inlineComments
+                ? rawResume.inlineComments.map(rehydrateReviewComment)
                 : [],
               reviewFeedbackMarkdown: rawResume.reviewFeedbackMarkdown ?? "",
               iteration: Number(rawResume.iteration ?? 1),
@@ -909,7 +913,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           ? new IssueNumber(raw.parentIssueNumber)
           : null,
       issueComments: Array.isArray(raw.issueComments)
-        ? (raw.issueComments as IssueCommentInputDto[])
+        ? raw.issueComments.map(rehydrateComment)
         : [],
       commitAuthor:
         author &&
@@ -1082,7 +1086,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
             prepared.resume.inlineComments,
             prepared.resume.targetReview.id,
           )
-          .map((c) => c.id)
+          .map((c) => c.id.getValue())
       : [];
     return {
       context,
@@ -1137,7 +1141,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     mergeable: boolean | null;
     mergeableState: string | null;
     linkedIssue: IssueContextDto | null;
-    linkedIssueComments: IssueCommentInputDto[];
+    linkedIssueComments: ClientIssueCommentDto[];
   }> {
     const prNum = new PullRequestNumber(
         Number(
@@ -1195,7 +1199,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const [iss, linkedIssueComments] = await Promise.all([
       this.fetchIssue(repo, linkedNum),
       opts.includeLinkedComments === false
-        ? Promise.resolve<IssueCommentInputDto[]>([])
+        ? Promise.resolve<ClientIssueCommentDto[]>([])
         : this.fetchIssueComments(repo, linkedNum),
     ]);
     return {
@@ -1394,14 +1398,14 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       prState: toState(typeof raw.prState === "string" ? raw.prState : "open"),
       linkedIssue,
       linkedIssueComments: Array.isArray(raw.linkedIssueComments)
-        ? (raw.linkedIssueComments as IssueCommentInputDto[])
+        ? raw.linkedIssueComments.map(rehydrateComment)
         : [],
       config,
       reviews: Array.isArray(raw.reviews)
-        ? (raw.reviews as RevisePrContextDto["reviews"])
+        ? raw.reviews.map(rehydrateReview)
         : [],
       inlineComments: Array.isArray(raw.inlineComments)
-        ? (raw.inlineComments as RevisePrContextDto["inlineComments"])
+        ? raw.inlineComments.map(rehydrateReviewComment)
         : [],
       targetReviewId:
         typeof raw.targetReviewId === "number" ? raw.targetReviewId : null,
@@ -1473,12 +1477,14 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           : null,
       targetRev =
         (context.targetReviewId
-          ? context.reviews.find((r) => r.id === context.targetReviewId)
+          ? context.reviews.find(
+              (r) => r.id.getValue() === context.targetReviewId,
+            )
           : undefined) ??
         context.reviews
           .filter(
             (r) =>
-              String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+              r.state?.equals(PullRequestReviewStateVo.ChangesRequested) &&
               !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
           )
           .at(-1),
@@ -1487,7 +1493,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           context.inlineComments,
           targetRev?.id ?? context.targetReviewId,
         )
-        .map((c) => c.id),
+        .map((c) => c.id.getValue()),
       revisionSummary: RevisePrRevisionSummaryDto | null = rawRev
         ? {
             summary: typeof rawRev.summary === "string" ? rawRev.summary : "",

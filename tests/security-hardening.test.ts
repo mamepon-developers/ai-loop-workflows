@@ -133,15 +133,30 @@ describe("Security: untrusted input filtering (author_association)", () => {
 
   it("filterTrustedAuthors drops outside users but keeps bots and collaborators", () => {
     const items = [
-      { id: 1, author_association: "NONE", user: { login: "attacker" } },
-      { id: 2, author_association: "MEMBER", user: { login: "dev" } },
-      { id: 3, user: { login: "nobody" } },
+      {
+        id: 1,
+        authorAssociation: vo.AuthorAssociationVo.None,
+        user: vo.ClientActorVo.fromPlain({ login: "attacker" }),
+      },
+      {
+        id: 2,
+        authorAssociation: vo.AuthorAssociationVo.Member,
+        user: vo.ClientActorVo.fromPlain({ login: "dev" }),
+      },
+      { id: 3, user: vo.ClientActorVo.fromPlain({ login: "nobody" }) },
       {
         id: 4,
-        author_association: "NONE",
-        user: { login: "toheros[bot]", type: "Bot" },
+        authorAssociation: vo.AuthorAssociationVo.None,
+        user: vo.ClientActorVo.fromPlain({
+          login: "toheros[bot]",
+          type: "Bot",
+        }),
       },
-      { id: 5, author_association: "CONTRIBUTOR", user: { login: "ex" } },
+      {
+        id: 5,
+        authorAssociation: vo.AuthorAssociationVo.Contributor,
+        user: vo.ClientActorVo.fromPlain({ login: "ex" }),
+      },
     ];
     assert.deepEqual(
       kanban.filterTrustedAuthors(items).map((i) => i.id),
@@ -250,13 +265,58 @@ describe("Security: untrusted input filtering (author_association)", () => {
       .get<IWorkflowContextLoader>(DI_TYPES.WorkflowContextLoader)
       .loadRevisePrContext();
     assert.deepEqual(
-      ctx.reviews.map((r) => r.id),
+      ctx.reviews.map((r) => r.id.getValue()),
       [2],
     );
     assert.deepEqual(
-      ctx.inlineComments.map((r) => r.id),
+      ctx.inlineComments.map((r) => r.id.getValue()),
       [11],
     );
+  });
+
+  it("Client*Dto unification (#645): removes legacy *InputDto / PlainTrusted* / toPlain* from src while preserving Client*Dto trust & Kanban behavior", () => {
+    const root = join(import.meta.dirname, "..");
+    for (const [rel, pattern] of [
+      [
+        "src/logic/interfaces/IKanbanLogic.ts",
+        /\b(?:IssueEventInputDto|IssueCommentInputDto)\b/,
+      ],
+      [
+        "src/logic/interfaces/IPrMergeLogic.ts",
+        /\b(?:PullRequestReviewInputDto|PullRequestInlineCommentInputDto)\b/,
+      ],
+      [
+        "src/router/implement/WorkflowContextLoader.ts",
+        /\b(?:PlainTrustedReview|PlainTrustedReviewComment|toPlainAuthor|toPlainEvent|toPlainComment|toPlainReview|toPlainReviewComment)\b/,
+      ],
+    ] as const) {
+      assert.doesNotMatch(readFileSync(join(root, rel), "utf8"), pattern, rel);
+    }
+
+    assert.equal(
+      kanban.isTrustedAuthorAssociation(vo.AuthorAssociationVo.Owner),
+      true,
+    );
+    assert.equal(
+      kanban.isTrustedAuthorAssociation(vo.AuthorAssociationVo.Unknown),
+      false,
+    );
+    const status = kanban.resolveLatestStatus(
+      ["status:backlog", "status:ready"],
+      [
+        {
+          id: new vo.CountVo(1),
+          event: vo.IssueEventTypeVo.Labeled,
+          label: new vo.LabelName("status:backlog"),
+        },
+        {
+          id: new vo.CountVo(2),
+          event: vo.IssueEventTypeVo.Labeled,
+          label: new vo.LabelName("status:ready"),
+        },
+      ],
+    );
+    assert.equal(status?.equals(vo.KanbanStatus.Ready), true);
   });
 });
 

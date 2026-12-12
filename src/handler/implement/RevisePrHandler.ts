@@ -31,6 +31,7 @@ import {
   FlagVo,
   KanbanStatus,
   PositiveIntVo,
+  PullRequestReviewStateVo,
   stringifyWithVo,
   TextVo,
   ThinkResultStatusVo,
@@ -383,10 +384,10 @@ export class RevisePrHandler implements IRevisePrHandler {
           REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown || m.noFeedbackBody,
           REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
             replyTargets.map((c) => ({
-              id: c.id,
-              path: c.path,
-              line: c.line ?? c.original_line,
-              body: c.body,
+              id: c.id.getValue(),
+              path: c.path.getValue(),
+              line: c.line?.getValue() ?? c.originalLine?.getValue() ?? null,
+              body: c.body.getValue(),
             })),
           ),
           REVISION_DIFF: revisionDiff,
@@ -398,7 +399,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
       replies: this.prMergeLogic.sanitizeRevisionReplies(
         sumOut.replies,
-        replyTargets.map((c) => c.id),
+        replyTargets.map((c) => c.id.getValue()),
       ),
     };
   }
@@ -406,12 +407,12 @@ export class RevisePrHandler implements IRevisePrHandler {
   private resolveTargetReview(ctx: RevisePrContextDto) {
     return (
       (ctx.targetReviewId
-        ? ctx.reviews.find((r) => r.id === ctx.targetReviewId)
+        ? ctx.reviews.find((r) => r.id.getValue() === ctx.targetReviewId)
         : undefined) ??
       ctx.reviews
         .filter(
           (r) =>
-            String(r.state ?? "").toUpperCase() === "CHANGES_REQUESTED" &&
+            r.state?.equals(PullRequestReviewStateVo.ChangesRequested) &&
             !this.kanbanLogic.isBotLogin(r.user?.login, r.user?.type),
         )
         .at(-1)
@@ -586,8 +587,8 @@ export class RevisePrHandler implements IRevisePrHandler {
         repo,
         prNum,
         this.prMergeLogic.buildRevisionSummaryComment({
-          reviewerLogin: targetRev?.user?.login,
-          reviewUrl: targetRev?.html_url,
+          reviewerLogin: targetRev?.user?.login?.getValue(),
+          reviewUrl: targetRev?.htmlUrl?.getValue(),
           iteration: dec.iteration,
           maxIterations: dec.maxIterations,
           commitSha: sha,
@@ -602,12 +603,15 @@ export class RevisePrHandler implements IRevisePrHandler {
         .replyToReviewComment(
           repo,
           prNum,
-          replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id,
+          replyTargets
+            .find((c) => c.id.getValue() === id)
+            ?.inReplyToId?.getValue() ?? id,
           reply,
         )
         .catch(() => {});
+    const targetLogin = targetRev?.user?.login?.getValue();
     const reviewers = [
-      ...(targetRev?.user?.login ? [targetRev.user.login] : []),
+      ...(targetLogin ? [targetLogin] : []),
       ...config.reviewers.map((r) => r.getValue()),
     ];
     if (reviewers.length > 0)

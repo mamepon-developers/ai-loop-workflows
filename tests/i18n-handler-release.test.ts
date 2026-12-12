@@ -128,10 +128,13 @@ describe("RevisePr & PromoteRelease i18n and handler Japanese literal scan (#313
     const h = buildReleaseHarness();
     const enCfg = h.cfg.normalizeConfig({ language: "English" });
     const rev = (id: number, body = "Please fix") => ({
-      id,
-      state: "CHANGES_REQUESTED",
-      body,
-      user: { login: "alice" },
+      id: new vo.CountVo(id),
+      state: vo.PullRequestReviewStateVo.ChangesRequested,
+      body: new vo.BodyVo(body),
+      submittedAt: null,
+      htmlUrl: null,
+      authorAssociation: null,
+      user: vo.ClientActorVo.fromPlain({ login: "alice" }),
     });
 
     await h.revise.handle({

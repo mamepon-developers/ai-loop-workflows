@@ -1,6 +1,9 @@
 import type {
   AiLoopConfigDto,
+  ClientIssueCommentDto,
   ClientItemStateDto,
+  ClientPullRequestReviewDto,
+  ClientReviewCommentDto,
   IssueContextDto,
   PatchArtifactDto,
   PullRequestContextDto,
@@ -8,12 +11,7 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { CommitSha } from "../../../core/entities/vo/index.ts";
-import type { IssueCommentInputDto } from "../../logic/interfaces/IKanbanLogic.ts";
-import type {
-  PullRequestInlineCommentInputDto,
-  PullRequestReviewInputDto,
-  RevisionReplyDto,
-} from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { RevisionReplyDto } from "../../logic/interfaces/IPrMergeLogic.ts";
 export type RevisePrRevisionSummaryDto = {
   readonly summary: string;
   readonly replies: readonly RevisionReplyDto[];
@@ -22,14 +20,10 @@ export type RevisePrContextDto = {
   readonly pullRequest: PullRequestContextDto;
   readonly prState: ClientItemStateDto;
   readonly linkedIssue: IssueContextDto | null;
-  readonly linkedIssueComments?: readonly IssueCommentInputDto[];
+  readonly linkedIssueComments?: readonly ClientIssueCommentDto[];
   readonly config: AiLoopConfigDto;
-  readonly reviews: readonly (PullRequestReviewInputDto & {
-    readonly html_url?: string | null;
-  })[];
-  readonly inlineComments: readonly (PullRequestInlineCommentInputDto & {
-    readonly in_reply_to_id?: number | null;
-  })[];
+  readonly reviews: readonly ClientPullRequestReviewDto[];
+  readonly inlineComments: readonly ClientReviewCommentDto[];
   readonly targetReviewId?: number | null;
   readonly commitAuthor?: { readonly name: string; readonly email: string };
   readonly runUrl?: string;

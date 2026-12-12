@@ -202,10 +202,11 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
                 resume.reviewFeedbackMarkdown || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
                 targets.map((c) => ({
-                  id: c.id,
-                  path: c.path,
-                  line: c.line ?? c.original_line,
-                  body: c.body,
+                  id: c.id.getValue(),
+                  path: c.path.getValue(),
+                  line:
+                    c.line?.getValue() ?? c.originalLine?.getValue() ?? null,
+                  body: c.body.getValue(),
                 })),
               ),
               REVISION_DIFF: patchSlice,
@@ -217,7 +218,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
           replies: this.prMergeLogic.sanitizeRevisionReplies(
             sumOut.replies,
-            targets.map((c) => c.id),
+            targets.map((c) => c.id.getValue()),
           ),
         };
       }

@@ -597,10 +597,11 @@ export class ImplementHandler implements IImplementHandler {
                 resume.reviewFeedbackMarkdown || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
                 replyTargets.map((c) => ({
-                  id: c.id,
-                  path: c.path,
-                  line: c.line ?? c.original_line,
-                  body: c.body,
+                  id: c.id.getValue(),
+                  path: c.path.getValue(),
+                  line:
+                    c.line?.getValue() ?? c.originalLine?.getValue() ?? null,
+                  body: c.body.getValue(),
                 })),
               ),
               REVISION_DIFF: this.git.diffLastCommit(35_000, { cwd: ctx.cwd }),
@@ -613,8 +614,8 @@ export class ImplementHandler implements IImplementHandler {
             repo,
             resume.pullRequestNumber,
             this.prMergeLogic.buildRevisionSummaryComment({
-              reviewerLogin: resume.targetReview.user?.login,
-              reviewUrl: resume.targetReview.html_url,
+              reviewerLogin: resume.targetReview.user?.login?.getValue(),
+              reviewUrl: resume.targetReview.htmlUrl?.getValue(),
               iteration: resume.iteration,
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: sha,
@@ -630,13 +631,15 @@ export class ImplementHandler implements IImplementHandler {
           reply,
         } of this.prMergeLogic.sanitizeRevisionReplies(
           sumOut.replies,
-          replyTargets.map((c) => c.id),
+          replyTargets.map((c) => c.id.getValue()),
         ))
           await this.prPresenter
             .replyToReviewComment(
               repo,
               resume.pullRequestNumber,
-              replyTargets.find((c) => c.id === id)?.in_reply_to_id ?? id,
+              replyTargets
+                .find((c) => c.id.getValue() === id)
+                ?.inReplyToId?.getValue() ?? id,
               reply,
             )
             .catch(() => {});
@@ -679,10 +682,9 @@ export class ImplementHandler implements IImplementHandler {
           .catch(() => {});
         throw qualityGateError;
       }
+      const resumeLogin = resume?.targetReview.user?.login?.getValue();
       const reviewers = [
-        ...(resume?.targetReview.user?.login
-          ? [resume.targetReview.user.login]
-          : []),
+        ...(resumeLogin ? [resumeLogin] : []),
         ...config.reviewers.map((r) => r.getValue()),
       ].filter(Boolean);
       if (reviewers.length > 0)

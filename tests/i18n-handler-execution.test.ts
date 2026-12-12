@@ -146,10 +146,13 @@ describe("Execution handlers i18n", () => {
     assert.match(h.comments.at(-1) ?? "", /\| Check \| Result \|/);
 
     const rev = {
-      id: 1,
-      state: "CHANGES_REQUESTED",
-      body: "Fix",
-      user: { login: "u" },
+      id: new vo.CountVo(1),
+      state: vo.PullRequestReviewStateVo.ChangesRequested,
+      body: new vo.BodyVo("Fix"),
+      submittedAt: null,
+      htmlUrl: null,
+      authorAssociation: null,
+      user: vo.ClientActorVo.fromPlain({ login: "u" }),
     };
     await h.run(DI_TYPES.RevisePrHandler, {
       ...basePr,
@@ -229,7 +232,15 @@ describe("Execution handlers i18n", () => {
       detectReviewResume: async () => ({
         pullRequestNumber: new vo.PullRequestNumber(412),
         iteration: 1,
-        targetReview: { id: 10, user: { login: "rev" } },
+        targetReview: {
+          id: new vo.CountVo(10),
+          state: null,
+          body: null,
+          submittedAt: null,
+          htmlUrl: null,
+          authorAssociation: null,
+          user: vo.ClientActorVo.fromPlain({ login: "rev" }),
+        },
         reviewFeedbackMarkdown: "",
         inlineComments: [],
       }),

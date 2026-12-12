@@ -1,4 +1,7 @@
 import type {
+  ClientIssueCommentDto,
+  ClientPullRequestReviewDto,
+  ClientReviewCommentDto,
   LoopConfigDto,
   ReleasePromotionDecisionDto,
   RiskMatrixDto,
@@ -6,6 +9,7 @@ import type {
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchName,
+  CountVo,
   FlagVo,
   IssueNumber,
   ItemStateVo,
@@ -14,32 +18,6 @@ import type {
   RiskMatrixPlain,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
-import type { IssueCommentInputDto } from "./IKanbanLogic.ts";
-export type PullRequestReviewInputDto = {
-  readonly id: number;
-  readonly state?: string | null;
-  readonly body?: string | null;
-  readonly submitted_at?: string | null;
-  readonly html_url?: string | null;
-  readonly user?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
-};
-export type PullRequestInlineCommentInputDto = {
-  readonly id: number;
-  readonly pull_request_review_id?: number | null;
-  readonly in_reply_to_id?: number | null;
-  readonly path: string;
-  readonly line?: number | null;
-  readonly original_line?: number | null;
-  readonly diff_hunk?: string | null;
-  readonly body: string;
-  readonly user?: {
-    readonly login?: string | null;
-    readonly type?: string | null;
-  };
-};
 export type RevisionReplyDto = {
   readonly comment_id: number;
   readonly reply: string;
@@ -110,17 +88,17 @@ export interface IPrMergeLogic {
     issueKeyPrefix?: string,
   ): IssueNumber | null;
   selectRevisionReplyTargetComments(
-    inlineComments?: readonly PullRequestInlineCommentInputDto[],
-    targetReviewId?: number | null,
-  ): readonly PullRequestInlineCommentInputDto[];
+    inlineComments?: readonly ClientReviewCommentDto[],
+    targetReviewId?: CountVo | number | null,
+  ): readonly ClientReviewCommentDto[];
   sanitizeRevisionReplies(
     replies: unknown,
     allowedIds: Iterable<number>,
   ): readonly RevisionReplyDto[];
   selectPendingRevisionReview(input: {
-    readonly reviews?: readonly PullRequestReviewInputDto[];
-    readonly prComments?: readonly IssueCommentInputDto[];
-  }): PullRequestReviewInputDto | null;
+    readonly reviews?: readonly ClientPullRequestReviewDto[];
+    readonly prComments?: readonly ClientIssueCommentDto[];
+  }): ClientPullRequestReviewDto | null;
   buildRevisionSummaryComment(
     input: {
       readonly reviewerLogin?: string | null;
@@ -137,9 +115,9 @@ export interface IPrMergeLogic {
   ): string;
   formatReviewFeedback(
     input: {
-      readonly reviews?: readonly PullRequestReviewInputDto[];
-      readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
-      readonly targetReviewId?: number | null;
+      readonly reviews?: readonly ClientPullRequestReviewDto[];
+      readonly inlineComments?: readonly ClientReviewCommentDto[];
+      readonly targetReviewId?: CountVo | number | null;
       readonly locale?: SupportedLocale;
     },
     locale?: SupportedLocale,
@@ -149,9 +127,9 @@ export interface IPrMergeLogic {
       readonly prState: ItemStateVo | string;
       readonly prLabels: readonly (LabelName | string)[];
       readonly linkedIssueLabels?: readonly (LabelName | string)[];
-      readonly reviews?: readonly PullRequestReviewInputDto[];
-      readonly inlineComments?: readonly PullRequestInlineCommentInputDto[];
-      readonly targetReviewId?: number | null;
+      readonly reviews?: readonly ClientPullRequestReviewDto[];
+      readonly inlineComments?: readonly ClientReviewCommentDto[];
+      readonly targetReviewId?: CountVo | number | null;
       readonly maxReviewIterations?: PositiveIntVo | number;
       readonly aiLabel?: LabelName | string;
       readonly locale?: SupportedLocale;
