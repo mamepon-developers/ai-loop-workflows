@@ -1,4 +1,5 @@
 import type {
+  ClientIssueEventDto,
   GuardrailEvaluationDto,
   ReviewGateVerdictDto,
   RiskMatrixDto,
@@ -19,7 +20,6 @@ import type {
   RiskMatrixPlain,
   RiskSeverity,
 } from "../../../core/entities/vo/index.ts";
-import type { IssueEventInputDto } from "./IKanbanLogic.ts";
 export type RiskMatrixInput = RiskMatrixDto | RiskMatrixPlain;
 export type Gate1GuardrailInput =
   | Gate1ConfigVo
@@ -128,7 +128,7 @@ export interface IRiskLogic {
       readonly issueState: ItemStateVo | string;
       readonly issueBody?: string | null;
       readonly currentLabels: readonly (LabelName | string)[];
-      readonly issueEvents?: readonly IssueEventInputDto[];
+      readonly issueEvents?: readonly ClientIssueEventDto[];
       readonly aiLabel?: LabelName | string;
       readonly hasParent?: boolean;
       readonly subIssueCount?: number;

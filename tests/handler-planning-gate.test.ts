@@ -15,6 +15,7 @@ import { ShellExecutor } from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
+  ClientActorVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -484,8 +485,8 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
       eventAction: "labeled",
       issueComments: [
         {
-          body: "Initial memo via comment",
-          user: { login: "alice", type: "User" },
+          body: new BodyVo("Initial memo via comment"),
+          user: ClientActorVo.fromPlain({ login: "alice", type: "User" }),
         },
       ],
     });

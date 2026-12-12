@@ -1,7 +1,14 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { IssueNumber } from "../core/entities/vo/index.ts";
+import {
+  BodyVo,
+  ClientActorVo,
+  CountVo,
+  IssueNumber,
+  PullRequestReviewStateVo,
+  TextVo,
+} from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
 import type { IPrMergeLogic } from "../src/logic/interfaces/IPrMergeLogic.ts";
@@ -50,21 +57,27 @@ describe("PrMergeLogic i18n (ja / en)", () => {
     const input = {
       reviews: [
         {
-          id: 10,
-          state: "CHANGES_REQUESTED",
-          body: "Please fix.",
-          user: { login: "rev" },
+          id: new CountVo(10),
+          state: PullRequestReviewStateVo.ChangesRequested,
+          body: new BodyVo("Please fix."),
+          submittedAt: null,
+          htmlUrl: null,
+          authorAssociation: null,
+          user: ClientActorVo.fromPlain({ login: "rev" }),
         },
       ],
       inlineComments: [
         {
-          id: 20,
-          pull_request_review_id: 10,
-          path: "src/a.ts",
-          line: 42,
-          diff_hunk: hunk,
-          body: "Check null.",
-          user: { login: "rev" },
+          id: new CountVo(20),
+          pullRequestReviewId: new CountVo(10),
+          inReplyToId: null,
+          path: new TextVo("src/a.ts"),
+          line: new CountVo(42),
+          originalLine: null,
+          diffHunk: new TextVo(hunk),
+          body: new BodyVo("Check null."),
+          authorAssociation: null,
+          user: ClientActorVo.fromPlain({ login: "rev" }),
         },
       ],
     };
@@ -79,14 +92,20 @@ describe("PrMergeLogic i18n (ja / en)", () => {
   });
 
   it("localizes revision/merge/conflict hold reasons while keeping boolean decisions identical", () => {
+    const mkRev = (id: number, body: string) => ({
+      id: new CountVo(id),
+      state: PullRequestReviewStateVo.ChangesRequested,
+      body: new BodyVo(body),
+      submittedAt: null,
+      htmlUrl: null,
+      authorAssociation: null,
+      user: ClientActorVo.fromPlain({ login: "u" }),
+    });
     const overInput = {
       prState: "open",
       prLabels: ["AI"],
       maxReviewIterations: 1,
-      reviews: [
-        { id: 1, state: "CHANGES_REQUESTED", body: "a", user: { login: "u" } },
-        { id: 2, state: "CHANGES_REQUESTED", body: "b", user: { login: "u" } },
-      ],
+      reviews: [mkRev(1, "a"), mkRev(2, "b")],
     };
     const overJa = logic.evaluateReviewRevision(overInput);
     const overEn = logic.evaluateReviewRevision({ ...overInput, locale: "en" });
@@ -101,14 +120,7 @@ describe("PrMergeLogic i18n (ja / en)", () => {
     const emptyInput = {
       prState: "open",
       prLabels: ["AI"],
-      reviews: [
-        {
-          id: 1,
-          state: "CHANGES_REQUESTED",
-          body: "   ",
-          user: { login: "u" },
-        },
-      ],
+      reviews: [mkRev(1, "   ")],
       locale: "en" as const,
     };
     assert.match(

@@ -1,5 +1,9 @@
 import type {
   AiLoopConfigDto,
+  ClientIssueCommentDto,
+  ClientIssueEventDto,
+  ClientPullRequestReviewDto,
+  ClientReviewCommentDto,
   IssueContextDto,
   PatchArtifactDto,
   ThinkResultDto,
@@ -12,19 +16,11 @@ import type {
   LabelName,
   PullRequestNumber,
 } from "../../../core/entities/vo/index.ts";
-import type {
-  IssueCommentInputDto,
-  IssueEventInputDto,
-} from "../../logic/interfaces/IKanbanLogic.ts";
-import type {
-  PullRequestInlineCommentInputDto,
-  PullRequestReviewInputDto,
-  RevisionReplyDto,
-} from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { RevisionReplyDto } from "../../logic/interfaces/IPrMergeLogic.ts";
 export type ImplementReviewResumeDto = {
   readonly pullRequestNumber: PullRequestNumber;
-  readonly targetReview: PullRequestReviewInputDto;
-  readonly inlineComments: readonly PullRequestInlineCommentInputDto[];
+  readonly targetReview: ClientPullRequestReviewDto;
+  readonly inlineComments: readonly ClientReviewCommentDto[];
   readonly reviewFeedbackMarkdown: string;
   readonly iteration: number;
 };
@@ -34,9 +30,9 @@ export type ImplementContextDto = {
   readonly defaultBranch: BranchName;
   readonly parentIssueNumber?: IssueNumber | null;
   readonly parentLabels?: readonly (LabelName | string)[];
-  readonly parentEvents?: readonly IssueEventInputDto[];
+  readonly parentEvents?: readonly ClientIssueEventDto[];
   readonly projectBranchExists?: boolean;
-  readonly issueComments?: readonly IssueCommentInputDto[];
+  readonly issueComments?: readonly ClientIssueCommentDto[];
   readonly commitAuthor?: { readonly name: string; readonly email: string };
   readonly runUrl?: string;
   readonly cwd?: string;

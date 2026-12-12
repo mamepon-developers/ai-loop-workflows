@@ -13,11 +13,14 @@ import {
 import {
   BodyVo,
   BranchName,
+  ClientActorVo,
+  CountVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
   LabelName,
   PullRequestNumber,
+  PullRequestReviewStateVo,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
@@ -122,16 +125,21 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     const prMerge = c.get<IPrMergeLogic>(DI_TYPES.PrMergeLogic);
     const reviews = [
       {
-        id: 7,
-        state: "CHANGES_REQUESTED",
-        body: "Please handle null",
-        submitted_at: "2026-12-07T10:00:00Z",
-        html_url: "https://github.com/o/r/pull/55#pullrequestreview-7",
-        user: { login: "bob" },
+        id: new CountVo(7),
+        state: PullRequestReviewStateVo.ChangesRequested,
+        body: new BodyVo("Please handle null"),
+        submittedAt: new TextVo("2026-12-07T10:00:00Z"),
+        htmlUrl: new TextVo(
+          "https://github.com/o/r/pull/55#pullrequestreview-7",
+        ),
+        authorAssociation: null,
+        user: ClientActorVo.fromPlain({ login: "bob" }),
       },
     ];
     assert.equal(
-      prMerge.selectPendingRevisionReview({ reviews, prComments: [] })?.id,
+      prMerge
+        .selectPendingRevisionReview({ reviews, prComments: [] })
+        ?.id.getValue(),
       7,
     );
     assert.equal(
@@ -139,8 +147,8 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
         reviews,
         prComments: [
           {
-            body: REVISION_SUMMARY_COMMENT_MARKER,
-            created_at: "2026-12-07T10:00:00Z",
+            body: new BodyVo(REVISION_SUMMARY_COMMENT_MARKER),
+            createdAt: new TextVo("2026-12-07T10:00:00Z"),
           },
         ],
       }),
@@ -286,13 +294,16 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
           targetReview: reviews[0],
           inlineComments: [
             {
-              id: 22,
-              in_reply_to_id: 20,
-              pull_request_review_id: 7,
-              path: "src/x.ts",
-              line: 12,
-              body: "Check null",
-              user: { login: "bob" },
+              id: new CountVo(22),
+              inReplyToId: new CountVo(20),
+              pullRequestReviewId: new CountVo(7),
+              path: new TextVo("src/x.ts"),
+              line: new CountVo(12),
+              originalLine: null,
+              diffHunk: null,
+              body: new BodyVo("Check null"),
+              authorAssociation: null,
+              user: ClientActorVo.fromPlain({ login: "bob" }),
             },
           ],
           reviewFeedbackMarkdown: "### 指摘\nPlease handle null",

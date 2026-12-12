@@ -1,5 +1,6 @@
 import type {
   AiLoopConfigDto,
+  ClientIssueEventDto,
   ParentProjectHierarchyDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
@@ -8,14 +9,13 @@ import type {
   PullRequestNumber,
   RepositorySlug,
 } from "../../../core/entities/vo/index.ts";
-import type { IssueEventInputDto } from "../../logic/interfaces/IKanbanLogic.ts";
 
 export interface AdvanceParentProjectContextDto {
   readonly repository: RepositorySlug;
   readonly config: AiLoopConfigDto;
   readonly defaultBranch: BranchName;
   readonly hierarchy: ParentProjectHierarchyDto | null;
-  readonly parentEvents?: readonly IssueEventInputDto[];
+  readonly parentEvents?: readonly ClientIssueEventDto[];
   readonly existingIntegrationPrNumber?: PullRequestNumber | null;
   readonly repoRoot?: string;
 }

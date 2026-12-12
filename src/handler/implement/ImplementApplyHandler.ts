@@ -184,8 +184,8 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
             repo,
             resume.pullRequestNumber,
             this.prMergeLogic.buildRevisionSummaryComment({
-              reviewerLogin: resume.targetReview.user?.login,
-              reviewUrl: resume.targetReview.html_url,
+              reviewerLogin: resume.targetReview.user?.login?.getValue(),
+              reviewUrl: resume.targetReview.htmlUrl?.getValue(),
               iteration: resume.iteration,
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: commitSha.getValue() || "HEAD",
@@ -202,7 +202,9 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
             .replyToReviewComment(
               repo,
               resume.pullRequestNumber,
-              targets.find((c) => c.id === id)?.in_reply_to_id ?? id,
+              targets
+                .find((c) => c.id.getValue() === id)
+                ?.inReplyToId?.getValue() ?? id,
               reply,
             )
             .catch(() => {});
@@ -247,10 +249,9 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           .catch(() => {});
         throw new Error(errText);
       }
+      const resumeLogin = resume?.targetReview.user?.login?.getValue();
       const reviewers = [
-        ...(resume?.targetReview.user?.login
-          ? [resume.targetReview.user.login]
-          : []),
+        ...(resumeLogin ? [resumeLogin] : []),
         ...config.reviewers.map((r) => r.getValue()),
       ].filter(Boolean);
       if (reviewers.length > 0)

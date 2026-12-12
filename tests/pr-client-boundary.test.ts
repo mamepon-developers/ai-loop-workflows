@@ -300,10 +300,13 @@ describe("PR / Issue client boundary & STAGE_TRIGGER_LABEL (#419)", () => {
       config: h.config,
       reviews: [
         {
-          id: 88,
-          state: "CHANGES_REQUESTED",
-          body: "Fix",
-          user: { login: "alice" },
+          id: new vo.CountVo(88),
+          state: vo.PullRequestReviewStateVo.ChangesRequested,
+          body: new vo.BodyVo("Fix"),
+          submittedAt: null,
+          htmlUrl: null,
+          authorAssociation: null,
+          user: vo.ClientActorVo.fromPlain({ login: "alice" }),
         },
       ],
       inlineComments: [],

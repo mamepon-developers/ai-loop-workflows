@@ -1,5 +1,7 @@
 import type {
   AiLoopConfigDto,
+  ClientIssueCommentDto,
+  ClientIssueEventDto,
   IssueContextDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
@@ -7,15 +9,11 @@ import type {
   BranchName,
   IssueNumber,
 } from "../../../core/entities/vo/index.ts";
-import type {
-  IssueCommentInputDto,
-  IssueEventInputDto,
-} from "../../logic/interfaces/IKanbanLogic.ts";
 
 export type DecomposeProjectLatestStateDto = {
   readonly issue: IssueContextDto;
   readonly issueNodeId?: string;
-  readonly issueEvents: readonly IssueEventInputDto[];
+  readonly issueEvents: readonly ClientIssueEventDto[];
   readonly hasParent: boolean;
   readonly existingSubIssueCount: number;
 };
@@ -26,8 +24,8 @@ export type DecomposeProjectContextDto = {
   readonly config: AiLoopConfigDto;
   readonly defaultBranch: BranchName;
   readonly triggerLabel?: string;
-  readonly issueEvents?: readonly IssueEventInputDto[];
-  readonly issueComments?: readonly IssueCommentInputDto[];
+  readonly issueEvents?: readonly ClientIssueEventDto[];
+  readonly issueComments?: readonly ClientIssueCommentDto[];
   readonly hasParent?: boolean;
   readonly existingSubIssueCount?: number;
   readonly runUrl?: string;
