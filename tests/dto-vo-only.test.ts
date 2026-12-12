@@ -230,24 +230,15 @@ describe("DTO VO-only 静的検査 (#596)", () => {
     const dtoFiles = readdirSync(DTO_DIR).filter(
       (f) => f.endsWith(".ts") && f !== "index.ts",
     );
-    assert.deepEqual(dtoFiles.sort(), [
-      "AiLoopConfigDto.ts",
-      "CacheDto.ts",
-      "ClaudeResponseDto.ts",
+    // ディレクトリ列挙により新規 DTO ファイルは自動的に検査対象となる
+    assert.ok(dtoFiles.length > 0, "DTO files must be discovered");
+    for (const required of [
       "ClientDto.ts",
-      "DiffGuardrailDto.ts",
       "HandlerDto.ts",
-      "PatchArtifactDto.ts",
-      "PatchVerificationDto.ts",
-      "PrMergeDto.ts",
       "PresenterDto.ts",
-      "ProjectDto.ts",
-      "ReadmeDto.ts",
-      "RebaseResultDto.ts",
-      "ThinkResultDto.ts",
-      "WorkflowContextDto.ts",
-      "WorkflowDecisionDto.ts",
-    ]);
+    ]) {
+      assert.ok(dtoFiles.includes(required), `${required} must exist`);
+    }
 
     const allViolations: string[] = [];
     for (const file of dtoFiles) {
@@ -312,6 +303,110 @@ describe("DTO VO-only 静的検査 (#596)", () => {
         `Expected violation for negative case "${c.name}", got none`,
       );
     }
+  });
+});
+
+/**
+ * src/ 配下に残存を許容する既知の *Dto 宣言ファイル（リポジトリルート相対パス）。
+ * src/repository/** は保護パスのため人間対応が完了するまで残る。対応完了後はこの許容リストから外すこと。
+ */
+const SRC_DTO_ALLOWLIST: ReadonlySet<string> = new Set([
+  "src/repository/dto/InternalClaudeInvocationDto.ts",
+  // 以下は interfaces 内に残存しているローカル *Dto 型（core/entities/dto/ への移設が未完了）。
+  // 移設完了後に許容リストから外すこと（本 Issue のスコープ外のため現状は既知例外として管理）。
+  "src/handler/interfaces/IAutoMergeGate3Handler.ts",
+  "src/handler/interfaces/IDecomposeProjectHandler.ts",
+  "src/handler/interfaces/IDeployAndDiscoverHandler.ts",
+  "src/handler/interfaces/IImplementHandler.ts",
+  "src/handler/interfaces/IPromoteReleaseHandler.ts",
+  "src/handler/interfaces/ISyncKanbanHandler.ts",
+  "src/handler/interfaces/IWriteSpecHandler.ts",
+  "src/logic/interfaces/IKanbanLogic.ts",
+  "src/logic/interfaces/IPrMergeLogic.ts",
+  "src/logic/interfaces/IProjectLogic.ts",
+  "src/logic/interfaces/IRiskLogic.ts",
+]);
+
+function walkDir(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) walkDir(full, out);
+    else out.push(full);
+  }
+  return out;
+}
+
+/** 与えられたソースに *Dto の interface / type / class 宣言があれば名前を返す。 */
+export function findDtoDeclarations(
+  fileName: string,
+  sourceText: string,
+): string[] {
+  const sf = ts.createSourceFile(
+    fileName,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const names: string[] = [];
+  for (const stmt of sf.statements) {
+    if (
+      (ts.isInterfaceDeclaration(stmt) ||
+        ts.isTypeAliasDeclaration(stmt) ||
+        ts.isClassDeclaration(stmt)) &&
+      stmt.name?.text.endsWith("Dto")
+    ) {
+      names.push(stmt.name.text);
+    }
+  }
+  return names;
+}
+
+describe("src 配下の *Dto 残存禁止の静的検査 (#652)", () => {
+  const srcFiles = walkDir(join(ROOT, "src")).map((f) =>
+    f
+      .slice(ROOT.length + 1)
+      .split("\\")
+      .join("/"),
+  );
+
+  it("src/ 配下に *Dto 型宣言が残っていない（保護パスの既知例外を除く）", () => {
+    const found: string[] = [];
+    for (const rel of srcFiles.filter((f) => f.endsWith(".ts"))) {
+      if (SRC_DTO_ALLOWLIST.has(rel)) continue;
+      const names = findDtoDeclarations(
+        rel,
+        readFileSync(join(ROOT, rel), "utf8"),
+      );
+      found.push(...names.map((n) => `${rel}: ${n}`));
+    }
+    assert.deepEqual(found, []);
+  });
+
+  it("src/**/dto/ ディレクトリが残っていない（許容リストのファイルを除く）", () => {
+    const offenders = srcFiles.filter(
+      (f) => f.split("/").includes("dto") && !SRC_DTO_ALLOWLIST.has(f),
+    );
+    assert.deepEqual(offenders, []);
+  });
+
+  it("許容リストは実在するファイルのみを指す（解消後は許容リストから外す）", () => {
+    for (const allowed of SRC_DTO_ALLOWLIST) {
+      assert.ok(srcFiles.includes(allowed), `${allowed} is stale`);
+    }
+  });
+
+  it("負例: *Dto 宣言を含むソースは検出される", () => {
+    assert.deepEqual(
+      findDtoDeclarations("x.ts", "export interface FooDto { a: string }"),
+      ["FooDto"],
+    );
+    assert.deepEqual(findDtoDeclarations("x.ts", "export type BarDto = X;"), [
+      "BarDto",
+    ]);
+    assert.deepEqual(
+      findDtoDeclarations("x.ts", "export interface Foo {}"),
+      [],
+    );
   });
 });
 
