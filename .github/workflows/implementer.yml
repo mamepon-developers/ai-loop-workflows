@@ -44,11 +44,11 @@ jobs:
       (github.event.label.name == 'status:ready' && contains(github.event.issue.labels.*.name, 'AI')) ||
       (github.event.label.name == 'AI' && contains(github.event.issue.labels.*.name, 'status:ready'))
     needs: resolve-config
-    uses: mamepon-developers/toheros/.github/workflows/reusable-implementer.yml@v1.3.1
+    uses: mamepon-developers/toheros/.github/workflows/reusable-implementer.yml@v1.4.0
     with:
       issue-number: ${{ github.event.issue.number }}
       orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
-      orchestrator-ref: "v1.3.1"
+      orchestrator-ref: "v1.4.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
       anthropic-federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
       anthropic-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
