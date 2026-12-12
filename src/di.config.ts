@@ -51,6 +51,7 @@ import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
 import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
 import { ReadmeTranslationLogic } from "./logic/implement/ReadmeTranslationLogic.ts";
 import { RiskLogic } from "./logic/implement/RiskLogic.ts";
+import { StateTransitionLogic } from "./logic/implement/StateTransitionLogic.ts";
 import { VersionLogic } from "./logic/implement/VersionLogic.ts";
 import { WorkflowPinLogic } from "./logic/implement/WorkflowPinLogic.ts";
 import type { ICacheLogic } from "./logic/interfaces/ICacheLogic.ts";
@@ -157,6 +158,7 @@ export function buildBaseContainer(
     [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
     [DI_TYPES.KanbanLogic, KanbanLogic],
     [DI_TYPES.RiskLogic, RiskLogic],
+    [DI_TYPES.StateTransitionLogic, StateTransitionLogic],
     [DI_TYPES.ProjectLogic, ProjectLogic],
     [DI_TYPES.PrMergeLogic, PrMergeLogic],
     [DI_TYPES.VersionLogic, VersionLogic],
