@@ -168,6 +168,8 @@ export const enMessages: MessageCatalog = {
   gate3ReasonNotMergeable: "The PR is not mergeable.",
   gate3ReasonDirty: "The PR has conflicts with the base branch.",
   gate3ReasonUnresolvedReviewComments: "Unresolved review comments remain.",
+  gate3ReasonReleaseCandidatePr:
+    "Release candidate PRs (feature/tag-* to the default branch) are never auto-merged; a human must decide.",
   gate3ReasonParentProjectPr: "This is a parent Project integration PR.",
   gate3MergedComment: (pr): string =>
     `✅ **Gate 3: PR #${pr} was auto-merged.**`,

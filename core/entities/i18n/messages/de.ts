@@ -172,6 +172,8 @@ export const deMessages: MessageCatalog = {
   gate3ReasonDirty: "Der PR hat Konflikte mit dem Basis-Branch.",
   gate3ReasonUnresolvedReviewComments:
     "Es gibt noch ungelöste Review-Kommentare.",
+  gate3ReasonReleaseCandidatePr:
+    "Release-Kandidaten-PRs (feature/tag-*) werden nie automatisch gemergt.",
   gate3ReasonParentProjectPr:
     "Dies ist ein Integrations-PR eines übergeordneten Projects.",
   gate3MergedComment: (pr): string =>

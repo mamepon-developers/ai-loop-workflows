@@ -109,6 +109,7 @@ function buildHarness(opts?: {
   ).toConstantValue({
     branchExists: async () => false,
     createBranchFromBase: async () => vo.BranchCreateResultVo.Created,
+    listTags: async () => [],
     findOpenByHead: async () => (opts?.openPr ? prRef(opts.openPr) : null),
     get: async (_r, pullRequestNumber) => ({
       pullRequestNumber,

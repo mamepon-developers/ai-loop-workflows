@@ -7,6 +7,7 @@ import { BranchName } from "./GitHubTargetVo.ts";
 import type { GuardrailsPlain } from "./GuardrailsVo.ts";
 import type { Nullable } from "./NullableVo.ts";
 import { StructVo } from "./StructVo.ts";
+import { TagBranchPatternVo } from "./TagBranchPatternVo.ts";
 import { TextVo, TitleVo } from "./TextVo.ts";
 import { ValueObject } from "./ValueObject.ts";
 import {
@@ -190,20 +191,27 @@ export class BranchPatternVo extends ValueObject<string> {
 }
 
 export type BranchPatternsPlain = Readonly<
-  Record<"projectBase" | "issue" | "childIssue", string>
+  Record<"projectBase" | "issue" | "childIssue" | "tag", string>
 >;
 
-/** プロジェクト統合ブランチ / Issue / 子 Issue のブランチ名パターン。 */
+/** プロジェクト統合ブランチ / Issue / 子 Issue / tag ブランチのブランチ名パターン。 */
 export class BranchPatternsVo extends StructVo<{
   readonly projectBase: BranchPatternVo;
   readonly issue: BranchPatternVo;
   readonly childIssue: BranchPatternVo;
+  readonly tag: TagBranchPatternVo;
 }> {
-  static fromPlain(plain: BranchPatternsPlain): BranchPatternsVo {
+  static fromPlain(
+    plain: Omit<BranchPatternsPlain, "tag"> & { readonly tag?: string },
+  ): BranchPatternsVo {
     return new BranchPatternsVo({
       projectBase: new BranchPatternVo(plain.projectBase),
       issue: new BranchPatternVo(plain.issue),
       childIssue: new BranchPatternVo(plain.childIssue),
+      tag:
+        plain.tag === undefined
+          ? TagBranchPatternVo.default()
+          : new TagBranchPatternVo(plain.tag),
     });
   }
 
@@ -216,12 +224,16 @@ export class BranchPatternsVo extends StructVo<{
   get childIssue(): BranchPatternVo {
     return this.value.childIssue;
   }
+  get tag(): TagBranchPatternVo {
+    return this.value.tag;
+  }
 
   toPlain(): BranchPatternsPlain {
     return {
       projectBase: this.projectBase.getValue(),
       issue: this.issue.getValue(),
       childIssue: this.childIssue.getValue(),
+      tag: this.tag.getValue(),
     };
   }
 }

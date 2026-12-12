@@ -24,6 +24,10 @@ pnpm test          # 単体テスト実行
 - 既存のテストファイルや既存テストケース（`it()` / `test()`）を削除しないでください（新規テストケースの追加は推奨）。
 
 ## 4. ブランチ運用（Project 統合ブランチ）
+- **4 階層ブランチ運用**: `develop` ← `feature/tag-<x.y.z>`（`branches.tag`、`{{VERSION}}` が SemVer に置き換わります） ← `feature/base-issue-<親Issue番号>`（`branches.projectBase`） ← `feature/issue-<子Issue番号>`（`branches.childIssue`）の順にマージされます。`develop` へ直接マージしないでください。
+- **SemVer 3 区分（`version:*` ラベル）**: `version:major`（破壊的変更）/ `version:minor`（後方互換のある機能追加）/ `version:patch`（後方互換のある修正）。Issue ごとに 1 つ付与します。
+- **tag ブランチの再利用・繰り上げ**: 次バージョンは最新リリースタグに、未リリースの対象 Issue の最大区分を適用して算出します。同じバージョンの tag ブランチが既にあれば再利用し、より大きな区分（patch → minor → major）の Issue が加わった場合は新しいバージョンへ繰り上げます。
+- **リリース手順**: tag ブランチ → `develop` のリリース PR は **人間が内容を確認してマージするかを判断します**（AI は自動マージしません）。
 - ブランチ名は `.github/toheros.config.json` の `branches.*` 設定に従います（`{{ISSUE_NUMBER}}` が Issue 番号に置き換わります）。既定値は `branches.issue` / `branches.childIssue` が `ai/issue-{{ISSUE_NUMBER}}`、`branches.projectBase` が `ai/project-{{ISSUE_NUMBER}}` です。
 - 単体 Issue の実装ブランチは `branches.issue` の名前（既定: `ai/issue-<番号>`）とし、PR はベースブランチ向けに作成されます。
 - 親 Issue（`Project`）を子 Issue に分割すると、`branches.projectBase` の名前（既定: `ai/project-<親Issue番号>`）で統合ブランチが作成されます。子 Issue のブランチ（`branches.childIssue`、既定: `ai/issue-<番号>`）の PR はこの統合ブランチ向けに作成され、子 Issue の変更は統合ブランチ上に順に積み上がります。

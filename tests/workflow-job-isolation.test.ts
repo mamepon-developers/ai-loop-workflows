@@ -429,6 +429,7 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
         },
         conflictReason: null,
       }),
+      syncVersionLabel: async () => {},
       addLabels: async () => {},
       requestReviewers: async () => {},
       replyToReviewComment: async () => {},

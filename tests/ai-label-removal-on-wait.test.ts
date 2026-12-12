@@ -53,6 +53,7 @@ function createHarness(
     n instanceof vo.PullRequestNumber ? prLabels : issueLabels;
   c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
     ensureLabel: async () => {},
+    syncVersionLabel: async () => {},
     syncIssueLabels: async () => {},
     syncIssueKanban: async () => ({ projectItemId: null }),
   });

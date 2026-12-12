@@ -9,6 +9,7 @@ import {
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
+  LABEL_PREFIX_VERSION,
   LABEL_STATUS_BACKLOG,
   LABEL_STATUS_RELEASE,
   LOCKFILES,
@@ -109,6 +110,7 @@ const TRACKED_PREFIXES = [
   LABEL_PREFIX_STATUS,
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
+  LABEL_PREFIX_VERSION,
 ] as const;
 const toState = (s?: string | ItemStateVo): ClientItemStateDto =>
   ItemStateVo.from(s);
@@ -1230,12 +1232,15 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     const repo = this.repo(),
       ev = this.readEventPayload(),
       config = await this.loadPrStageConfig(repo, ev),
-      b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix);
+      b = await this.resolvePrBundle(repo, ev, config.issueKeyPrefix),
+      defaultBranch = await this.resolveDefaultBranch(repo, ev);
     return {
       pullRequest: b.pr,
       linkedIssue: b.linkedIssue,
       linkedIssueComments: b.linkedIssueComments,
       config,
+      defaultBranch,
+      runUrl: new TextVo(this.runUrl(repo)),
     };
   }
   async loadRevisePrContext(): Promise<RevisePrContextDto> {

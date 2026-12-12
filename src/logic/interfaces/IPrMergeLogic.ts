@@ -20,6 +20,7 @@ import type {
   LabelName,
   PositiveIntVo,
   RiskMatrixPlain,
+  TagBranchPatternVo,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
 export type ReviewRevisionDecisionDto = {
@@ -55,6 +56,9 @@ export type Gate3AutoMergeInputDto = {
   readonly unresolvedReviewComments: number;
   readonly isParentProjectPr: boolean;
   readonly aiLabel?: LabelName | string;
+  /** リリース候補 PR 判定用（head が feature/tag-<x.y.z> パターンなら拒否）。 */
+  readonly headBranch?: BranchName | string;
+  readonly tagPattern?: TagBranchPatternVo | string;
 };
 export interface IPrMergeLogic {
   evaluateGate3AutoMerge(

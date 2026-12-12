@@ -1,4 +1,4 @@
-import { inject, injectable } from "inversify";
+import { inject, injectable, optional } from "inversify";
 import {
   getMessages,
   PROJECT_INTEGRATION_PR_LINE_MARKER,
@@ -15,9 +15,11 @@ import {
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
+import type { IVersionLogic } from "../../logic/interfaces/IVersionLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
+import { resolveTagBaseBranch } from "./TagBaseBranchResolver.ts";
 
 @injectable()
 export class AdvanceParentProjectHandler
@@ -29,6 +31,9 @@ export class AdvanceParentProjectHandler
     private readonly prPresenter: IPullRequestPresenter,
     @inject(DI_TYPES.IssuePresenter)
     private readonly issuePresenter: IIssuePresenter,
+    @inject(DI_TYPES.VersionLogic)
+    @optional()
+    private readonly versionLogic?: IVersionLogic,
   ) {}
 
   async handle(
@@ -105,6 +110,16 @@ export class AdvanceParentProjectHandler
       });
     }
 
+    // 最終統合 PR の base は親 Issue の version:* に対応する feature/tag-<x.y.z>。
+    const tag = await resolveTagBaseBranch({
+        versionLogic: this.versionLogic,
+        prPresenter: this.prPresenter,
+        repository: ctx.repository,
+        labels: parent.labels,
+        defaultBranch: ctx.defaultBranch,
+        tagPattern: ctx.config.branches.tag,
+      }),
+      integrationBase = tag?.baseBranch ?? ctx.defaultBranch;
     const rendered = this.prPresenter.renderProjectIntegrationPr({
       parentIssueNumber: parent.issueNumber,
       parentTitle: parent.title,
@@ -114,7 +129,7 @@ export class AdvanceParentProjectHandler
         title: s.title,
       })),
       headBranch: expectedBranch,
-      baseBranch: ctx.defaultBranch,
+      baseBranch: integrationBase,
       template: ctx.config.pullRequest.projectIntegration,
       ...(ctx.repoRoot ? { repoRoot: ctx.repoRoot } : {}),
       locale: ctx.config.locale,
@@ -124,7 +139,7 @@ export class AdvanceParentProjectHandler
         ctx.repository,
         {
           headBranch: expectedBranch,
-          baseBranch: ctx.defaultBranch,
+          baseBranch: integrationBase,
           title: rendered.title,
           body: rendered.body,
           skipExistingLookup: true,
@@ -155,6 +170,10 @@ export class AdvanceParentProjectHandler
         integrationPrNumber: pr.pullRequestNumber,
       });
     }
+    if (tag)
+      await this.prPresenter
+        .syncVersionLabel(ctx.repository, pr.pullRequestNumber, tag.bump)
+        .catch(() => {});
     if (ctx.config.reviewers.length > 0)
       await this.prPresenter.requestReviewers(
         ctx.repository,
@@ -195,7 +214,7 @@ export class AdvanceParentProjectHandler
       m.advanceIntegrationPrOpenedComment(
         prUrl || `#${pr.pullRequestNumber.getValue()}`,
         expectedBranch.getValue(),
-        ctx.defaultBranch.getValue(),
+        integrationBase.getValue(),
       ),
     );
     return ok(ErrorCode.Success, {

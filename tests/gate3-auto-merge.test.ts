@@ -195,3 +195,21 @@ describe("PrMergeLogic.evaluateGate3AutoMerge", () => {
     assert.equal(res.reasonCode.getValue(), "wait_label");
   });
 });
+
+describe("evaluateGate3AutoMerge: リリース候補 PR (feature/tag-*) は自動マージ禁止 (#626)", () => {
+  it("gate3 が有効でも feature/tag-<x.y.z> head の PR は release_candidate_pr で拒否する", () => {
+    const d = logic.evaluateGate3AutoMerge({
+      ...base,
+      headBranch: "feature/tag-1.2.0",
+    });
+    assert.equal(d.shouldMerge.getValue(), false);
+    assert.equal(d.reasonCode.getValue(), "release_candidate_pr");
+  });
+  it("通常の feature/issue-* head は従来どおりマージ可能", () => {
+    const d = logic.evaluateGate3AutoMerge({
+      ...base,
+      headBranch: "feature/issue-1",
+    });
+    assert.equal(d.shouldMerge.getValue(), true);
+  });
+});

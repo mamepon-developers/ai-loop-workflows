@@ -1,4 +1,4 @@
-import { inject, injectable } from "inversify";
+import { inject, injectable, optional } from "inversify";
 import {
   formatAgentExecutionFailureComment,
   formatUnmetAcceptanceComment,
@@ -32,6 +32,7 @@ import {
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IPatchVerificationLogic } from "../../logic/interfaces/IPatchVerificationLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IVersionLogic } from "../../logic/interfaces/IVersionLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
@@ -59,6 +60,9 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
     private readonly kanbanPresenter: IKanbanPresenter,
     @inject(DI_TYPES.GitWorkspace) private readonly git: IGitWorkspace,
     @inject(DI_TYPES.GitPublisher) private readonly publisher: IGitPublisher,
+    @inject(DI_TYPES.VersionLogic)
+    @optional()
+    private readonly versionLogic?: IVersionLogic,
   ) {}
 
   async apply(
@@ -247,6 +251,18 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
+      // Issue の version:* ラベルを PR へ引き継ぐ（未指定は minor）。
+      if (
+        this.versionLogic &&
+        typeof this.prPresenter.syncVersionLabel === "function"
+      )
+        await this.prPresenter
+          .syncVersionLabel(
+            repo,
+            pr.pullRequestNumber,
+            this.versionLogic.resolveVersionBumpFromLabels(issue.labels),
+          )
+          .catch(() => {});
       if (hasFailure) {
         if (workingBody !== currentIssueBodyStr) {
           await this.issuePresenter

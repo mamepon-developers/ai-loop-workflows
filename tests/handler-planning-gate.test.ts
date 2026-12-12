@@ -86,6 +86,7 @@ const createHarness = (startIssueNum: number) => {
   };
   const mockKanban = {
     async ensureLabel() {},
+    async syncVersionLabel() {},
     async syncIssueLabels(req: KanbanLabelSyncRequestDto) {
       synced.push(req);
     },
@@ -254,6 +255,7 @@ describe("Handler layer Part 2 (DecomposeProject / WriteSpec / EvaluateGate)", (
     };
     const mockKanban = {
       async ensureLabel() {},
+      async syncVersionLabel() {},
       async syncIssueLabels(req: KanbanLabelSyncRequestDto) {
         synced.push(req);
       },

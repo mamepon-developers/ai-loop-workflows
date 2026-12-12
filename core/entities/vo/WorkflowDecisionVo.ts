@@ -38,10 +38,11 @@ export const GATE3_REASON_CODE_VALUES = [
   "dirty",
   "unresolved_review_comments",
   "parent_project_pr",
+  "release_candidate_pr",
 ] as const;
 export type Gate3ReasonCodeValue = (typeof GATE3_REASON_CODE_VALUES)[number];
 
-/** Gate 3（自動マージ）判定理由コード VO（全 16 種）。 */
+/** Gate 3（自動マージ）判定理由コード VO（全 17 種）。 */
 export class Gate3ReasonCodeVo extends WorkflowEnumVo<Gate3ReasonCodeValue> {
   static readonly Ok = new Gate3ReasonCodeVo("ok");
   static readonly Disabled = new Gate3ReasonCodeVo("disabled");
@@ -67,6 +68,9 @@ export class Gate3ReasonCodeVo extends WorkflowEnumVo<Gate3ReasonCodeValue> {
     "unresolved_review_comments",
   );
   static readonly ParentProjectPr = new Gate3ReasonCodeVo("parent_project_pr");
+  static readonly ReleaseCandidatePr = new Gate3ReasonCodeVo(
+    "release_candidate_pr",
+  );
 
   protected allowedValues(): readonly string[] {
     return GATE3_REASON_CODE_VALUES;

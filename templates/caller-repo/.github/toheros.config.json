@@ -86,7 +86,8 @@
   "branches": {
     "projectBase": "ai/project-{{ISSUE_NUMBER}}",
     "issue": "ai/issue-{{ISSUE_NUMBER}}",
-    "childIssue": "ai/issue-{{ISSUE_NUMBER}}"
+    "childIssue": "ai/issue-{{ISSUE_NUMBER}}",
+    "tag": "feature/tag-{{VERSION}}"
   },
   "pullRequest": {
     "issue": {

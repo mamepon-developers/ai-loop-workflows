@@ -25,6 +25,7 @@ import type {
   RevisePrPrepareOutcomeVo,
   TextVo,
   TranslateReadmeOutcomeVo,
+  VersionBumpVo,
   WriteSpecOutcomeVo,
 } from "../vo/index.ts";
 import type { AiLoopConfigDto } from "./AiLoopConfigDto.ts";
@@ -160,11 +161,16 @@ export interface EvaluateGateContextDto {
   readonly numstatOutput?: TextVo;
   readonly rawDiffOutput?: TextVo;
   readonly cwd?: TextVo;
+  /** デフォルトブランチ（version 昇格時の tag ブランチ作成元 / base 切替可否判定）。 */
+  readonly defaultBranch?: BranchName;
+  readonly runUrl?: TextVo;
 }
 
 /** EvaluateGateHandler の実行結果。 */
 export interface EvaluateGateResultDto {
   readonly outcome: EvaluateGateOutcomeVo;
+  /** Gate 2 で version:* を昇格した場合の昇格先（昇格なしは undefined）。 */
+  readonly promotedVersionBump?: VersionBumpVo;
   readonly verdict: Nullable<ReviewGateVerdictDto>;
 }
 

@@ -165,6 +165,8 @@ export const koMessages: MessageCatalog = {
   gate3ReasonDirty: "베이스 브랜치와 충돌이 있습니다.",
   gate3ReasonUnresolvedReviewComments:
     "해결되지 않은 리뷰 코멘트가 남아 있습니다.",
+  gate3ReasonReleaseCandidatePr:
+    "릴리스 후보 PR(feature/tag-*)은 자동 병합되지 않으며 사람이 판단합니다.",
   gate3ReasonParentProjectPr: "상위 Project 통합 PR 입니다.",
   gate3MergedComment: (pr): string =>
     `✅ **Gate 3: PR #${pr} 을(를) 자동 머지했습니다.**`,

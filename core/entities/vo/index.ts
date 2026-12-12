@@ -164,13 +164,21 @@ export type { Nullable } from "./NullableVo.ts";
 export { CountVo } from "./NumericVo.ts";
 export type { ReadmeLineRangePlain } from "./ReadmeVo.ts";
 export { ReadmeLineRangeVo } from "./ReadmeVo.ts";
+export { SemVerVo } from "./SemVerVo.ts";
 export type { StructMembers } from "./StructVo.ts";
 export { StructVo } from "./StructVo.ts";
+export {
+  DEFAULT_TAG_BRANCH_PATTERN,
+  TAG_BRANCH_VERSION_PLACEHOLDER,
+  TagBranchPatternVo,
+} from "./TagBranchPatternVo.ts";
 export { BodyVo, TextVo, TitleVo } from "./TextVo.ts";
 export type { ThinkResultStatus } from "./ThinkResultVo.ts";
 export { THINK_RESULT_STATUSES, ThinkResultStatusVo } from "./ThinkResultVo.ts";
 export type { Primitive } from "./ValueObject.ts";
 export { stringifyWithVo, ValueObject } from "./ValueObject.ts";
+export type { VersionBumpValue } from "./VersionBumpVo.ts";
+export { VERSION_BUMP_VALUES, VersionBumpVo } from "./VersionBumpVo.ts";
 export type {
   Gate3ReasonCodeValue,
   GitAuthorMembers,

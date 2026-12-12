@@ -2,6 +2,7 @@ import type {
   ClientCreatePullRequestResultDto,
   IssuePrRenderInputDto,
   ProjectIntegrationPrRenderInputDto,
+  PullRequestTemplateInputDto,
   RenderedPullRequestDto,
 } from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
@@ -12,9 +13,61 @@ import type {
   LabelName,
   PullRequestNumber,
   RepositorySlug,
+  TemplatePathVo,
   TitleVo,
+  VersionBumpVo,
 } from "../../../core/entities/vo/index.ts";
+
+export type ReleaseCandidatePrRenderInput = {
+  /** 次バージョン（x.y.z、先頭 v なし）。 */
+  readonly version: string;
+  readonly bump: VersionBumpVo;
+  /** feature/tag-<x.y.z>。 */
+  readonly headBranch: BranchName;
+  /** デフォルトブランチ。 */
+  readonly baseBranch: BranchName;
+  readonly includedPullRequests: ReadonlyArray<{
+    readonly number: number;
+    readonly title?: string | null;
+  }>;
+  readonly template?:
+    | PullRequestTemplateInputDto
+    | {
+        readonly titleTemplate?: TitleVo | string;
+        readonly bodyTemplatePath?: TemplatePathVo | string;
+      };
+  readonly repoRoot?: string;
+  readonly locale?: SupportedLocale;
+};
+
 export interface IPullRequestPresenter {
+  renderReleaseCandidatePr(
+    input: ReleaseCandidatePrRenderInput,
+    locale?: SupportedLocale,
+  ): { readonly title: string; readonly body: string };
+  /** リリース候補 PR を未作成なら作成・既存なら本文（収録一覧）と base を更新し、レビュアー指定と version ラベル付与を行う。 */
+  createOrUpdateReleaseCandidatePr(
+    repository: RepositorySlug,
+    input: ReleaseCandidatePrRenderInput & {
+      readonly reviewers?: readonly string[];
+    },
+  ): Promise<{
+    readonly pullRequestNumber: PullRequestNumber;
+    readonly htmlUrl: string;
+    readonly created?: boolean;
+  }>;
+  /** PR の version:* ラベルを排他的に付与・更新する。 */
+  syncVersionLabel(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    bump: VersionBumpVo,
+  ): Promise<void>;
+  /** PR の base ブランチのみを切り替える（title / body は維持）。 */
+  updatePullRequestBase(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    baseBranch: BranchName,
+  ): Promise<void>;
   renderTitle(
     template: TitleVo | string | null | undefined,
     variables: {
@@ -39,6 +92,13 @@ export interface IPullRequestPresenter {
     input: ProjectIntegrationPrRenderInputDto,
     locale?: SupportedLocale,
   ): RenderedPullRequestDto;
+  /** リポジトリの Git tag 名一覧を取得する。 */
+  listTags(repository: RepositorySlug): Promise<string[]>;
+  /** リモートブランチの存在確認。 */
+  remoteBranchExists(
+    repository: RepositorySlug,
+    branch: BranchName,
+  ): Promise<boolean>;
   createRemoteBranchFromBase(
     repository: RepositorySlug,
     branch: BranchName,

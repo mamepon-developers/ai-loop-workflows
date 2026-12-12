@@ -12,6 +12,7 @@ import type { RevisionReplyDto } from "./PrMergeDto.ts";
 export interface SpecWriterOutputDto {
   readonly impact: TextVo | null;
   readonly severity: TextVo | null;
+  readonly versionBump: TextVo | null;
   readonly needsHumanDecision: FlagVo;
   readonly decisionReason: TextVo | null;
   readonly specMarkdown: TextVo | null;
@@ -27,6 +28,7 @@ export interface DecomposedTaskDto {
   readonly title: TextVo;
   readonly impact: TextVo | null;
   readonly severity: TextVo | null;
+  readonly versionBump: TextVo | null;
   readonly aiEligible: FlagVo | null;
   readonly specMarkdown: TextVo | null;
   /** depends_on が配列で指定されたか（未指定は旧形式の直列チェーン扱い）。 */
@@ -44,6 +46,7 @@ export interface ProjectDecomposerOutputDto {
   readonly needsHumanDecision: FlagVo;
   readonly decisionReason: TextVo | null;
   readonly decompositionSummary: TextVo | null;
+  readonly versionBump: TextVo | null;
   readonly tasks: readonly DecomposedTaskDto[];
 }
 
@@ -63,6 +66,7 @@ export interface RevisionSummaryDto {
 export interface ReviewJudgeOutputDto {
   readonly impact: TextVo | null;
   readonly severity: TextVo | null;
+  readonly versionBump: TextVo | null;
   readonly specAligned: FlagVo | null;
   readonly reason: TextVo | null;
 }
@@ -121,6 +125,7 @@ function indices(raw: Record<string, unknown>, key: string): CountVo[] | null {
 const SPEC_TEXT_KEYS = [
   "impact",
   "severity",
+  "version_bump",
   "decision_reason",
   "spec_markdown",
   "overview",
@@ -142,6 +147,7 @@ export function parseSpecWriterOutput(
   return ok(ErrorCode.Success, {
     impact: optText(input, "impact") ?? null,
     severity: optText(input, "severity") ?? null,
+    versionBump: optText(input, "version_bump") ?? null,
     needsHumanDecision: new FlagVo(input.needs_human_decision === true),
     decisionReason: optText(input, "decision_reason") ?? null,
     specMarkdown: optText(input, "spec_markdown") ?? null,
@@ -160,7 +166,7 @@ export function parseProjectDecomposerOutput(
   if (!isRecord(input)) return bad(label, "object expected");
   const badText = firstInvalid(
     input,
-    ["decision_reason", "decomposition_summary"],
+    ["decision_reason", "decomposition_summary", "version_bump"],
     "text",
   );
   if (badText) return bad(label, `invalid ${badText}`);
@@ -192,6 +198,7 @@ export function parseProjectDecomposerOutput(
       title: new TextVo(String(t.title ?? "")),
       impact: optText(t, "impact") ?? null,
       severity: optText(t, "severity") ?? null,
+      versionBump: optText(t, "version_bump") ?? null,
       aiEligible: optFlag(t, "ai_eligible") ?? null,
       specMarkdown: optText(t, "spec_markdown") ?? null,
       hasDependsOn: new FlagVo(hasDependsOn),
@@ -207,6 +214,7 @@ export function parseProjectDecomposerOutput(
     needsHumanDecision: new FlagVo(input.needs_human_decision === true),
     decisionReason: optText(input, "decision_reason") ?? null,
     decompositionSummary: optText(input, "decomposition_summary") ?? null,
+    versionBump: optText(input, "version_bump") ?? null,
     tasks,
   });
 }
@@ -293,13 +301,18 @@ export function parseReviewJudgeOutput(
 ): LogicResult<ReviewJudgeOutputDto> {
   const label = "ReviewJudgeOutput";
   if (!isRecord(input)) return bad(label, "object expected");
-  const badText = firstInvalid(input, ["impact", "severity", "reason"], "text");
+  const badText = firstInvalid(
+    input,
+    ["impact", "severity", "version_bump", "reason"],
+    "text",
+  );
   if (badText) return bad(label, `invalid ${badText}`);
   if (optFlag(input, "spec_aligned") === undefined)
     return bad(label, "invalid spec_aligned");
   return ok(ErrorCode.Success, {
     impact: optText(input, "impact") ?? null,
     severity: optText(input, "severity") ?? null,
+    versionBump: optText(input, "version_bump") ?? null,
     specAligned: optFlag(input, "spec_aligned") ?? null,
     reason: optText(input, "reason") ?? null,
   });

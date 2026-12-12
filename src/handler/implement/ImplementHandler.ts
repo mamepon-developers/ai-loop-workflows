@@ -39,6 +39,7 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import {
   BodyVo,
+  type BranchName,
   FlagVo,
   GitAuthorVo,
   ImplementOutcomeVo,
@@ -54,6 +55,7 @@ import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
+import type { IVersionLogic } from "../../logic/interfaces/IVersionLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
@@ -66,6 +68,7 @@ import type {
   ImplementContextDto,
 } from "../interfaces/IImplementHandler.ts";
 import { ImplementThinkHandler } from "./ImplementThinkHandler.ts";
+import { resolveTagBaseBranch } from "./TagBaseBranchResolver.ts";
 
 @injectable()
 export class ImplementHandler implements IImplementHandler {
@@ -91,7 +94,27 @@ export class ImplementHandler implements IImplementHandler {
     @inject(DI_TYPES.ImplementApplyHandler)
     @optional()
     private readonly applyDelegate?: IImplementApplyHandler,
+    @inject(DI_TYPES.VersionLogic)
+    @optional()
+    private readonly versionLogic?: IVersionLogic,
   ) {}
+
+  /** 親 Project を持たない単体 Issue の base を feature/tag-<x.y.z> へ解決する。 */
+  private async resolveStandaloneBase(
+    ctx: ImplementContextDto,
+    baseDec: { baseBranch: BranchName; isProjectBranch: boolean },
+  ): Promise<BranchName> {
+    if (baseDec.isProjectBranch) return baseDec.baseBranch;
+    const tag = await resolveTagBaseBranch({
+      versionLogic: this.versionLogic,
+      prPresenter: this.prPresenter,
+      repository: ctx.issue.repository,
+      labels: ctx.issue.labels,
+      defaultBranch: ctx.defaultBranch,
+      tagPattern: ctx.config.branches.tag,
+    });
+    return tag?.baseBranch ?? baseDec.baseBranch;
+  }
 
   async prepare(
     ctx: ImplementContextDto,
@@ -151,7 +174,6 @@ export class ImplementHandler implements IImplementHandler {
         projectBranchExists: ctx.projectBranchExists,
         projectBranchPattern: config.branches.projectBase,
       }),
-      baseBranch = baseDec.baseBranch,
       workingBranch = this.projectLogic.buildIssueWorkingBranch({
         issueNumber: num,
         hasParentProject: baseDec.isProjectBranch,
@@ -162,7 +184,9 @@ export class ImplementHandler implements IImplementHandler {
       issueNumber: num,
       status: KanbanStatus.InProgress,
     });
+    let baseBranch = baseDec.baseBranch;
     try {
+      baseBranch = await this.resolveStandaloneBase(ctx, baseDec);
       const baseVal = baseBranch.getValue(),
         workVal = workingBranch.getValue(),
         resume = ctx.detectReviewResume
@@ -415,21 +439,22 @@ export class ImplementHandler implements IImplementHandler {
       projectBranchExists: ctx.projectBranchExists,
       projectBranchPattern: config.branches.projectBase,
     });
-    const baseBranch = baseDec.baseBranch,
-      workingBranch = this.projectLogic.buildIssueWorkingBranch({
-        issueNumber: num,
-        hasParentProject: baseDec.isProjectBranch,
-        branches: config.branches,
-      });
+    const workingBranch = this.projectLogic.buildIssueWorkingBranch({
+      issueNumber: num,
+      hasParentProject: baseDec.isProjectBranch,
+      branches: config.branches,
+    });
     await this.kanbanPresenter.syncIssueLabels({
       repository: repo,
       issueNumber: num,
       status: KanbanStatus.InProgress,
     });
     let createdPrNumber: number | null = null;
+    let baseBranch = baseDec.baseBranch;
     let resumePrNumber: PullRequestNumber | null = null;
     let failureNotice: string | null = null;
     try {
+      baseBranch = await this.resolveStandaloneBase(ctx, baseDec);
       this.shell.setupPackageManager(
         {
           packageManager: config.packageManager.getValue(),

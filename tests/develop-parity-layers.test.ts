@@ -181,6 +181,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
       async ensureLabel() {},
       async syncIssueLabels() {},
+      async syncVersionLabel() {},
       async syncIssueKanban() {
         return { projectItemId: "P1" };
       },
@@ -223,6 +224,14 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
         title: new TitleVo("t"),
         body: new BodyVo("b"),
       }),
+      renderReleaseCandidatePr: () => ({ title: "t", body: "b" }),
+      createOrUpdateReleaseCandidatePr: async () => ({
+        pullRequestNumber: new PullRequestNumber(1),
+        htmlUrl: "",
+      }),
+      syncVersionLabel: async () => {},
+      listTags: async () => [],
+      remoteBranchExists: async () => true,
       createRemoteBranchFromBase: async () => ({ created: true }),
       pushBranch: () => {},
       requestReviewers: async () => {},
@@ -244,6 +253,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
         replies.push({ id, body });
       },
       squashMerge: async () => {},
+      updatePullRequestBase: async () => {},
     });
     c.rebind<IShellExecutor>(DI_TYPES.ShellExecutor).toConstantValue(
       new ShellExecutor({

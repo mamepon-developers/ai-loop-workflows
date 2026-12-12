@@ -28,6 +28,7 @@ import {
   BranchName,
   CountVo,
   DEFAULT_GATE3_RISK_MATRIX_DTO,
+  DEFAULT_TAG_BRANCH_PATTERN,
   FlagVo,
   type Gate3ReasonCodeValue,
   Gate3ReasonCodeVo,
@@ -36,6 +37,7 @@ import {
   PositiveIntVo,
   PullRequestReviewStateVo,
   RiskMatrixVo,
+  TagBranchPatternVo,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -382,6 +384,19 @@ export class PrMergeLogic implements IPrMergeLogic {
       ),
     };
   }
+  private isReleaseCandidatePr(input: Gate3AutoMergeInputDto): boolean {
+    const head = String(input.headBranch ?? "").trim();
+    if (!head) return false;
+    const pattern =
+      input.tagPattern instanceof TagBranchPatternVo
+        ? input.tagPattern
+        : new TagBranchPatternVo(
+            input.tagPattern ?? DEFAULT_TAG_BRANCH_PATTERN,
+          );
+    return pattern.isValid()
+      ? pattern.extractVersion(head) !== null
+      : TagBranchPatternVo.default().extractVersion(head) !== null;
+  }
   evaluateGate3AutoMerge(
     input: Gate3AutoMergeInputDto,
   ): Gate3AutoMergeDecisionDto {
@@ -405,6 +420,8 @@ export class PrMergeLogic implements IPrMergeLogic {
         gate3?.enabled instanceof FlagVo
           ? gate3.enabled.getValue()
           : gate3?.enabled;
+    // リリース候補 PR（tag ブランチ head）は gate3 設定に関わらず自動マージ禁止（develop へのマージは人間が判断する）。
+    if (this.isReleaseCandidatePr(input)) return no("release_candidate_pr");
     if (gate3Enabled !== true) return no("disabled");
     const aiLabel = String(input.aiLabel ?? DEFAULT_AI_LABEL);
     if (!has(aiLabel) && !hasInIssue(aiLabel)) return no("missing_ai_label");

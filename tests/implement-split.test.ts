@@ -219,6 +219,7 @@ function buildHarness(opts?: {
         conflictReason: null,
       };
     },
+    syncVersionLabel: async () => {},
     addLabels: async () => {
       log.githubWrites.push("pr:addLabels");
     },

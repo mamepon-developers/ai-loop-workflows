@@ -57,6 +57,8 @@ const reasonText = (m: MessageCatalog, code: Gate3ReasonCodeValue): string => {
       return m.gate3ReasonDirty;
     case "unresolved_review_comments":
       return m.gate3ReasonUnresolvedReviewComments;
+    case "release_candidate_pr":
+      return m.gate3ReasonReleaseCandidatePr;
     case "parent_project_pr":
       return m.gate3ReasonParentProjectPr;
   }
@@ -99,6 +101,8 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
       ciSucceeded: ctx.ciSucceeded,
       unresolvedReviewComments: ctx.unresolvedReviewComments,
       isParentProjectPr: ctx.isParentProjectPr,
+      headBranch: pr.headBranch.getValue(),
+      tagPattern: config.branches.tag,
       aiLabel: config.aiLabel.getValue(),
     });
     const prNum = pr.pullRequestNumber;

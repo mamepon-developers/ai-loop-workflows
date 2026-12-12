@@ -42,6 +42,7 @@ import {
   CountVo,
   DEFAULT_GATE3_RISK_MATRIX_DTO,
   DEFAULT_RISK_MATRIX_DTO,
+  DEFAULT_TAG_BRANCH_PATTERN,
   DisplayLocale,
   FlagVo,
   Gate1ConfigVo,
@@ -58,6 +59,8 @@ import {
   type RiskMatrixPlain,
   RiskMatrixVo,
   StatusOptionMapVo,
+  TAG_BRANCH_VERSION_PLACEHOLDER,
+  TagBranchPatternVo,
   TextVo,
   TitleVo,
 } from "../../../core/entities/vo/index.ts";
@@ -263,6 +266,22 @@ export class ConfigLogic implements IConfigLogic {
     return DisplayLocale.from(resolveLocale(undefined, normalizedLanguage));
   }
 
+  private normalizeTagBranchPattern(raw: unknown): string {
+    if (raw === undefined) return DEFAULT_TAG_BRANCH_PATTERN;
+    if (typeof raw !== "string") {
+      throw new Error(
+        `Invalid branches.tag: must be a string containing ${TAG_BRANCH_VERSION_PLACEHOLDER}`,
+      );
+    }
+    const candidate = raw.trim();
+    if (!new TagBranchPatternVo(candidate).isValid()) {
+      throw new Error(
+        `Invalid branches.tag "${raw}": must contain ${TAG_BRANCH_VERSION_PLACEHOLDER} exactly once and expand to a valid branch name`,
+      );
+    }
+    return candidate;
+  }
+
   normalizeBranches(raw?: Readonly<Record<string, unknown>>): BranchPatternsVo {
     const s = rec(raw),
       projectBase = this.branchLogic.normalizePattern(
@@ -277,6 +296,7 @@ export class ConfigLogic implements IConfigLogic {
       projectBase,
       issue,
       childIssue: this.branchLogic.normalizePattern(s.childIssue, issue),
+      tag: this.normalizeTagBranchPattern(s.tag),
     });
   }
 
