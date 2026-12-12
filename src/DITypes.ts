@@ -16,6 +16,7 @@ export const DI_TYPES = {
   KanbanLogic: Symbol.for("DI.KanbanLogic"),
   ProjectLogic: Symbol.for("DI.ProjectLogic"),
   PrMergeLogic: Symbol.for("DI.PrMergeLogic"),
+  VersionLogic: Symbol.for("DI.VersionLogic"),
   OidcAuthProvider: Symbol.for("DI.OidcAuthProvider"),
   ClaudeRepository: Symbol.for("DI.ClaudeRepository"),
   ClientLabelApi: Symbol.for("DI.ClientLabelApi"),

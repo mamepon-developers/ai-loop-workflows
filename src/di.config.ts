@@ -51,6 +51,7 @@ import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
 import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
 import { ReadmeTranslationLogic } from "./logic/implement/ReadmeTranslationLogic.ts";
 import { RiskLogic } from "./logic/implement/RiskLogic.ts";
+import { VersionLogic } from "./logic/implement/VersionLogic.ts";
 import type { ICacheLogic } from "./logic/interfaces/ICacheLogic.ts";
 import type { IConfigLogic } from "./logic/interfaces/IConfigLogic.ts";
 import { ActionOutputPresenter } from "./presenter/implement/ActionOutputPresenter.ts";
@@ -157,6 +158,7 @@ export function buildBaseContainer(
     [DI_TYPES.RiskLogic, RiskLogic],
     [DI_TYPES.ProjectLogic, ProjectLogic],
     [DI_TYPES.PrMergeLogic, PrMergeLogic],
+    [DI_TYPES.VersionLogic, VersionLogic],
     [DI_TYPES.OidcAuthProvider, OidcAuthProviderImpl],
     [DI_TYPES.ClaudeRepository, ClaudeRepositoryImpl],
     [DI_TYPES.ClientLabelApi, GitHubLabelApi],

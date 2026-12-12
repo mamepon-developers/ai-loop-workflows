@@ -60,6 +60,7 @@ const VALID_BRANCHES = {
   projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
   issue: "feature/issue-{{ISSUE_NUMBER}}",
   childIssue: "feature/issue-{{ISSUE_NUMBER}}",
+  tag: "feature/tag-{{VERSION}}",
 } as const;
 
 const VALID_OIDC = {
@@ -223,6 +224,21 @@ describe("設定系構造体 VO の等価性・不変性・不正値拒否 (#592
         issue: "invalid-no-placeholder",
       }).isValid(),
       false,
+    );
+    assert.equal(
+      BranchPatternsVo.fromPlain({
+        ...VALID_BRANCHES,
+        tag: "feature/tag-without-version",
+      }).isValid(),
+      false,
+    );
+    assert.equal(
+      BranchPatternsVo.fromPlain({
+        projectBase: VALID_BRANCHES.projectBase,
+        issue: VALID_BRANCHES.issue,
+        childIssue: VALID_BRANCHES.childIssue,
+      }).tag.getValue(),
+      "feature/tag-{{VERSION}}",
     );
   });
 

@@ -77,6 +77,7 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
       projectBase: "feature/base-issue-{{ISSUE_NUMBER}}",
       issue: "feature/issue-{{ISSUE_NUMBER}}",
       childIssue: "feature/issue-{{ISSUE_NUMBER}}",
+      tag: "feature/tag-{{VERSION}}",
     });
   });
 
