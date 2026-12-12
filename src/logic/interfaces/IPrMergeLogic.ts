@@ -44,6 +44,8 @@ export type Gate3AutoMergeInputDto = {
     readonly maxChangedLines?: PositiveIntVo | number | null;
   };
   readonly prLabels: readonly (LabelName | string)[];
+  /** リンク先 Issue のラベル（Impact / Severity の判定元。未指定は空配列扱い） */
+  readonly linkedIssueLabels?: readonly (LabelName | string)[];
   readonly changedFiles: number;
   readonly changedLines: number;
   readonly protectedPathChanged: boolean;

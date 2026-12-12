@@ -90,6 +90,7 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
         maxChangedLines: gate3.maxChangedLines?.getValue() ?? 0,
       },
       prLabels: pr.labels,
+      linkedIssueLabels: ctx.linkedIssue?.labels ?? [],
       changedFiles: ctx.changedFiles,
       changedLines: ctx.changedLines,
       protectedPathChanged: ctx.protectedPathChanged,

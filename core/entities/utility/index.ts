@@ -36,6 +36,7 @@ export type {
   IShellExecutor,
   PackageManagerSetupInput,
   ShellCaptureFn,
+  ShellCaptureOptions,
   ShellOptions,
   ShellRunFn,
 } from "./ShellExecutor.ts";
