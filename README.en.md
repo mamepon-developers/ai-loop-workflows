@@ -403,6 +403,145 @@ An **opt-in** mechanism that automatically squash-merges a PR that passed Check 
 - **Waits for human Approve when not allowed**: If the conditions are not met, the PR is not merged and waits for a human Approve as before.
 - **Existing Approve path unchanged**: Merging by `approve-release.yml` when a human approves is unchanged.
 
+#### Recommended gate settings (by phase)
+
+Recommended gate1 / gate2 / gate3 settings according to the growth stage of your product. In all three phases, gate1 and gate2 are enabled (`enabled: true`), and only gate3 is switched per phase.
+
+**Strictness of the risk table** (the `Impact × Severity` cells that are allowed; no cell containing `High` is allowed in any of them):
+
+| Name | Allowed cells | Notes |
+| :---: | :--- | :--- |
+| **Normal** | `Low×Low` / `Low×Medium` / `Medium×Low` | Default for gate1 / gate2 |
+| **Relaxed** | `Low×Low` / `Low×Medium` / `Medium×Low` / `Medium×Medium` | Normal plus `Medium×Medium` |
+| **Strict** | `Low×Low` only | Default for gate3 |
+
+| Item | Prototype | Service improvement | Service operation |
+| :--- | :--- | :--- | :--- |
+| **Situation** | Fast development, no users | Fast development, few users | Slow development, many users |
+| **gate1** (before implementation) | on / Normal / 500 lines / 25 files | on / Normal / 500 lines / 25 files | on / Normal / 500 lines / 25 files |
+| **gate2** (after PR creation) | on / Relaxed / 1000 lines / 50 files | on / Normal / 800 lines / 40 files | on / Normal / 800 lines / 40 files |
+| **gate3** (auto-merge) | on / Strict / 500 lines / 25 files | on / Strict / 500 lines / 25 files | Not used (`enabled: false`) |
+| **Operating policy** | Limit gate1 to an amount a human can judge, and by default leave gate2 to the AI without halting development. Release as is if the impact is small | gate1 is an amount a human can judge. gate2 is collaborative development between humans and the AI. Release as is if the impact is small | Large changes are rare and there are many users, so do not take the risk of auto-merge and require a human Approve |
+
+Example excerpts from `toheros.config.json` (under `guardrails`):
+
+**Prototype**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": true, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 50,
+      "maxChangedLines": 1000
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**Service improvement**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**Service operation**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": false
+    }
+  }
+}
+```
+
+**Notes on choosing**:
+
+- **Why gate3 is not used for service operation**: Large code changes are rare and there are many users, so the risk of merging without a human Approve is not taken.
+- **Relationship between the limits**: All recommended values satisfy `gate1` <= `gate2` (for both files and lines). As described in the Note above, if `gate1` is larger than `gate2`, it is clamped to the `gate2` value.
+- **These are guidelines**: The values shown here are only guidelines. Adjust them to your product's situation (number of users, release frequency, test coverage, etc.).
+- **Difference from the defaults**: Values such as the prototype's `gate2` (1000 lines / 50 files) are larger than the defaults (15 files / 500 lines), so they take effect only when explicitly specified in the adopting repository's `toheros.config.json`.
+
 ### Reliability
 
 Mechanisms that keep processing stable and converging on the same result even in the face of transient failures or unnecessary AI edits.
