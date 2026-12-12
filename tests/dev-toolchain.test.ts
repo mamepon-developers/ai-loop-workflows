@@ -146,6 +146,11 @@ describe("Issue #206 dev toolchain regression (pnpm + Biome + CI)", () => {
 
     for (const file of reusableFiles) {
       const content = readFileSync(join(workflowsDir, file), "utf8");
+      assert.match(
+        content,
+        /uses:\s+\.\/\.toheros\/\.github\/actions\/setup-engine/,
+        `${file} must delegate dependency setup to setup-engine composite action`,
+      );
       const doc = parseWorkflowYaml(content);
       const expandedSerialized = JSON.stringify(
         Object.values(doc.jobs ?? {}).map((job) =>
