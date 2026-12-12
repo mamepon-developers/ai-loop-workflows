@@ -63,7 +63,7 @@ describe("reusable workflow のエンジン取得認証", () => {
         }
       });
 
-      it("repositories が orchestrator-repo 由来である", () => {
+      it("repositories が OIDC engine-repo 由来である", () => {
         for (const step of tokenSteps) {
           assert.match(
             step,
@@ -121,8 +121,8 @@ describe("reusable workflow のエンジン取得認証", () => {
             | undefined
         )?.inputs;
         assert.ok(wfInputs);
-        assert.equal("orchestrator-repo" in wfInputs, true);
-        assert.equal("orchestrator-ref" in wfInputs, true);
+        assert.equal("orchestrator-repo" in wfInputs, false);
+        assert.equal("orchestrator-ref" in wfInputs, false);
 
         for (const [jobId, job] of Object.entries(doc.jobs ?? {})) {
           const hasOidcBootstrap = (job.steps ?? []).some(

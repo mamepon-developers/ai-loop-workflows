@@ -12,16 +12,6 @@ on:
         required: false
         type: string
         default: ""
-      orchestrator-repo:
-        description: "Repository hosting toheros (owner/repo)"
-        required: false
-        type: string
-        default: "mamepon-developers/toheros"
-      orchestrator-ref:
-        description: "Git ref of toheros"
-        required: false
-        type: string
-        default: "develop"
       config-path:
         description: "Path to toheros.config.json in caller repo"
         required: false

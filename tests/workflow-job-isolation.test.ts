@@ -817,7 +817,7 @@ describe("4 composite actions & 3-job OIDC bootstrap / ./caller separation (#693
     }
   });
 
-  it("shares Prepare OIDC engine tarball across Think & Apply, isolates ./caller from read-only ./.toheros, and keeps workflow_call.inputs compatibility", () => {
+  it("shares Prepare OIDC engine tarball across Think & Apply, isolates ./caller from read-only ./.toheros, and removes legacy orchestrator-* inputs", () => {
     const workflows = [
       { file: "reusable-implementer.yml", prefix: "implement" },
       { file: "reusable-revise-pr.yml", prefix: "revise-pr" },
@@ -831,15 +831,15 @@ describe("4 composite actions & 3-job OIDC bootstrap / ./caller separation (#693
       );
       const doc = parseWorkflowYaml(raw);
 
-      // Compatibility: workflow_call.inputs still accepts orchestrator-repo and orchestrator-ref in Step 3
+      // v2: workflow_call.inputs removes deprecated orchestrator-repo and orchestrator-ref (#695)
       const wfInputs = (
         doc.on?.workflow_call as
           | { inputs?: Record<string, unknown> }
           | undefined
       )?.inputs;
       assert.ok(wfInputs, `${wf.file} must declare workflow_call.inputs`);
-      assert.equal("orchestrator-repo" in wfInputs, true);
-      assert.equal("orchestrator-ref" in wfInputs, true);
+      assert.equal("orchestrator-repo" in wfInputs, false);
+      assert.equal("orchestrator-ref" in wfInputs, false);
 
       const prepare = doc.jobs?.prepare;
       const think = doc.jobs?.think;
