@@ -722,7 +722,7 @@ toheros/
 │   │   ├── interfaces/                # IClientIssueApi, IClientPullRequestApi, IClientLabelApi, IClientBoardApi, IClientRunContext
 │   │   └── implement/                 # GitHubIssueApi, GitHubPullRequestApi, GitHubLabelApi, GitHubProjectBoardApi, GitHubActionsRunContext
 │   ├── repository/                    # AI agent execution and authentication layer (Anthropic OIDC / Claude Code CLI)
-│   │   ├── dto/                       # InternalClaudeInvocationDto
+│   │   ├── dto/                       # InternalClaudeInvocationDto (known exception on a protected path; DTOs are consolidated in core/entities/dto/)
 │   │   ├── interfaces/                # IOidcAuthProvider, IClaudeRepository
 │   │   └── implement/                 # OidcAuthProviderImpl, ClaudeRepositoryImpl
 │   ├── logic/                         # Pure domain-decision layer (no external I/O)
