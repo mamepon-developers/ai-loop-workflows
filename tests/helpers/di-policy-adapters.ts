@@ -54,6 +54,7 @@ import {
   KanbanStatus,
   type KanbanStatusValue,
   LabelName,
+  PackageManagerNameVo,
   PullRequestNumber,
   PullRequestReviewStateVo,
   type PullRequestTemplatesPlain,
@@ -65,16 +66,9 @@ import {
 import { DI_TYPES } from "../../src/DITypes.ts";
 import { createContainer } from "../../src/di.config.ts";
 import type { IBranchLogic } from "../../src/logic/interfaces/IBranchLogic.ts";
-import type {
-  ICacheLogic,
-  PackageManagerCacheName,
-  StorePathsOptionsDto,
-} from "../../src/logic/interfaces/ICacheLogic.ts";
+import type { ICacheLogic } from "../../src/logic/interfaces/ICacheLogic.ts";
 import type { IConfigLogic } from "../../src/logic/interfaces/IConfigLogic.ts";
-import type {
-  DiffFileStatDto,
-  IDiffGuardrailLogic,
-} from "../../src/logic/interfaces/IDiffGuardrailLogic.ts";
+import type { IDiffGuardrailLogic } from "../../src/logic/interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../../src/logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../src/logic/interfaces/IPrMergeLogic.ts";
 import type {
@@ -351,23 +345,57 @@ export const normalizeBranchNamePattern = (raw: unknown, fb: string): string =>
 export const expandBranchNamePattern = (pattern: string, num: number): string =>
   branchLogic.expandPattern(pattern, num).getValue();
 
+const optText = (v: string | undefined): TextVo | null =>
+  v === undefined ? null : new TextVo(v);
+const plainCacheDecision = (d: {
+  cache: { getValue(): string };
+  cacheDependencyPath: { getValue(): string };
+}) => ({
+  cache: d.cache.getValue(),
+  cacheDependencyPath: d.cacheDependencyPath.getValue(),
+});
+/** 計画 DTO を平文化する（該当しない command / binDir は省略）。 */
+const plainInstallPlan = (p: {
+  action: { getValue(): string };
+  command: { getValue(): string };
+  binDir: { getValue(): string };
+}) => ({
+  action: p.action.getValue(),
+  ...(p.command.getValue() ? { command: p.command.getValue() } : {}),
+  ...(p.binDir.getValue() ? { binDir: p.binDir.getValue() } : {}),
+});
 export const resolvePackageManagerCache = (
   existsFn: (path: string) => boolean,
   packageManager?: string,
 ) =>
-  cacheLogic.resolvePackageManagerCache(
-    LOCKFILES.filter((f) => existsFn(f)),
-    packageManager,
+  plainCacheDecision(
+    cacheLogic.resolvePackageManagerCache(
+      LOCKFILES.filter((f) => existsFn(f)).map((f) => new TextVo(f)),
+      packageManager === undefined ? null : new TextVo(packageManager),
+    ),
   );
 export const planClaudeCliInstall = (
   input: Parameters<ICacheLogic["planClaudeCliInstall"]>[0],
-) => cacheLogic.planClaudeCliInstall(input);
+) => plainInstallPlan(cacheLogic.planClaudeCliInstall(input));
 export const formatIsoWeekBucket = (date?: Date): string =>
   cacheLogic.formatIsoWeekBucket(date);
 export const resolvePackageManagerStorePaths = (
-  manager: PackageManagerCacheName,
-  options: StorePathsOptionsDto,
-) => [...cacheLogic.resolvePackageManagerStorePaths(manager, options)];
+  manager: "pnpm" | "yarn" | "npm",
+  options: {
+    homeDir: string;
+    platform?: string;
+    npmCacheDir?: string;
+    pnpmHome?: string;
+  },
+) =>
+  cacheLogic
+    .resolvePackageManagerStorePaths(new PackageManagerNameVo(manager), {
+      homeDir: new TextVo(options.homeDir),
+      platform: optText(options.platform),
+      npmCacheDir: optText(options.npmCacheDir),
+      pnpmHome: optText(options.pnpmHome),
+    })
+    .map((p) => p.getValue());
 export const formatGitHubActionsOutputs = (
   outputs: Record<string, string>,
 ): string => outputPresenter.formatOutputs(outputs);
@@ -381,20 +409,22 @@ export function ensureClaudeCliInstalled(
 ): void {
   const env = deps.env ?? process.env,
     prefix = (env[CLAUDE_CLI_PREFIX_ENV] ?? "").trim();
-  const plan = cacheLogic.planClaudeCliInstall({
-    claudeOnPath: deps.isOnPath ? deps.isOnPath() : false,
-    prefix,
-    cachedBinaryExists: Boolean(
-      prefix &&
-        (deps.fileExists
-          ? deps.fileExists(`${prefix}/bin/claude`)
-          : existsSync(`${prefix}/bin/claude`)),
-    ),
-    packageName: CLAUDE_CLI_NPM_PACKAGE,
-  });
+  const plan = plainInstallPlan(
+    cacheLogic.planClaudeCliInstall({
+      claudeOnPath: deps.isOnPath ? deps.isOnPath() : false,
+      prefix,
+      cachedBinaryExists: Boolean(
+        prefix &&
+          (deps.fileExists
+            ? deps.fileExists(`${prefix}/bin/claude`)
+            : existsSync(`${prefix}/bin/claude`)),
+      ),
+      packageName: CLAUDE_CLI_NPM_PACKAGE,
+    }),
+  );
   if (plan.action === "install")
     (deps.runCommand ?? ((c: string) => new ShellExecutor().run(c)))(
-      plan.command,
+      plan.command ?? "",
     );
   if (
     "binDir" in plan &&
@@ -446,9 +476,12 @@ export function runQualityGates(
   new ShellExecutor({ runFn }).runQualityGates(toVoCommands(config.commands));
 }
 
-export const parseNumstat = (numstatOutput: string): DiffFileStatDto[] => [
-  ...diffGuardrailLogic.parseNumstat(numstatOutput),
-];
+export const parseNumstat = (numstatOutput: string) =>
+  diffGuardrailLogic.parseNumstat(numstatOutput).map((s) => ({
+    filePath: s.filePath.getValue(),
+    added: s.added.getValue(),
+    deleted: s.deleted.getValue(),
+  }));
 export const globToRegExp = (glob: string): RegExp =>
   diffGuardrailLogic.globToRegExp(glob);
 export const matchesAnyGlob = (

@@ -202,10 +202,14 @@ describe("DTO VO-only 静的検査 (#596)", () => {
     );
     assert.deepEqual(dtoFiles.sort(), [
       "AiLoopConfigDto.ts",
+      "CacheDto.ts",
       "ClientDto.ts",
+      "DiffGuardrailDto.ts",
       "PatchArtifactDto.ts",
+      "PatchVerificationDto.ts",
       "PrMergeDto.ts",
       "ProjectDto.ts",
+      "ReadmeDto.ts",
       "RebaseResultDto.ts",
       "ThinkResultDto.ts",
       "WorkflowContextDto.ts",

@@ -94,7 +94,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       ].join("\n"),
     );
     assert.deepEqual(
-      stats.map((s) => s.filePath),
+      stats.map((s) => s.filePath.getValue()),
       [".github/new/ci.yml", "src/new.ts", "src/leaf.ts"],
     );
     const blocked = guard.evaluate({

@@ -74,7 +74,7 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
     }
     const changed = this.logic.extractChangedRanges(diff, enExists);
     if (
-      !changed.fullTranslation &&
+      !changed.fullTranslation.getValue() &&
       changed.ranges.length === 0 &&
       changed.deletedAt.length === 0
     )
@@ -87,7 +87,7 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
     const current = enExists ? readFileSync(englishReadmePath, "utf8") : "";
     const rangeText = [
       ...changed.ranges.map((r) => `${r.start}-${r.end}`),
-      ...changed.deletedAt.map((n) => `deleted-after:${n}`),
+      ...changed.deletedAt.map((n) => `deleted-after:${n.getValue()}`),
     ].join(", ");
 
     const workDir = mkdtempSync(join(tmpdir(), "translate-readme-"));
@@ -117,7 +117,7 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
           : undefined,
         oidcConfig: config.anthropic?.oidc?.toPlain(),
         variables: {
-          FULL_TRANSLATION: String(changed.fullTranslation),
+          FULL_TRANSLATION: String(changed.fullTranslation.getValue()),
           CHANGED_RANGES: rangesForPrompt || "(none)",
           README_DIFF_PATH: diffPath,
           README_JA_PATH: jaPath,
@@ -133,15 +133,15 @@ export class TranslateReadmeHandler implements ITranslateReadmeHandler {
         );
       const translated = readFileSync(outputPath, "utf8");
       const verdict = this.logic.validateTranslation(source, translated);
-      if (!verdict.ok)
+      if (!verdict.ok.getValue())
         return fail(
           ErrorCode.ValidationError,
-          `Translation validation failed: ${verdict.errors.join("; ")}`,
+          `Translation validation failed: ${verdict.errors.map((e) => e.getValue()).join("; ")}`,
         );
       writeFileSync(englishReadmePath, translated, "utf8");
       return ok(ErrorCode.Success, {
         outcome: "translated",
-        fullTranslation: changed.fullTranslation,
+        fullTranslation: changed.fullTranslation.getValue(),
       });
     } finally {
       rmSync(workDir, { recursive: true, force: true });

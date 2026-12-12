@@ -226,14 +226,16 @@ describe("Handler layer Part 1 (AdvanceParentProject / SyncKanban / ResolveCache
     const cacheRes = await c
       .get<IResolveCacheHandler>(DI_TYPES.ResolveCacheHandler)
       .handle({
-        existingLockfiles: ["package-lock.json"],
-        packageManager: "npm@10",
-        lockfileHash: "deadbeef",
-        homeDir: "/home/r",
-        platform: "linux",
-        arch: "x64",
-        nodeMajor: "24",
-        date: new Date("2026-12-07T00:00:00Z"),
+        existingLockfiles: [new TextVo("package-lock.json")],
+        packageManager: new TextVo("npm@10"),
+        lockfileHash: new TextVo("deadbeef"),
+        homeDir: new TextVo("/home/r"),
+        platform: new TextVo("linux"),
+        arch: new TextVo("x64"),
+        nodeMajor: new TextVo("24"),
+        npmCacheDir: null,
+        pnpmHome: null,
+        date: new TextVo("2026-12-07T00:00:00Z"),
       });
     assert.equal(
       cacheRes.success && cacheRes.data?.["pm-key"],

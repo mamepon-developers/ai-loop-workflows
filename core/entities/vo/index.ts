@@ -1,4 +1,14 @@
 export type {
+  ClaudeCliInstallActionValue,
+  PackageManagerNameValue,
+} from "./CacheVo.ts";
+export {
+  CLAUDE_CLI_INSTALL_ACTION_VALUES,
+  ClaudeCliInstallActionVo,
+  PACKAGE_MANAGER_NAME_VALUES,
+  PackageManagerNameVo,
+} from "./CacheVo.ts";
+export type {
   AuthorAssociationValue,
   BranchCreateResultValue,
   ClientActorMembers,
@@ -51,6 +61,7 @@ export type {
   BoardFieldsPlain,
   BranchPatternsPlain,
   OidcConfigKey,
+  PromptRepoConfigPlain,
   PullRequestTemplatePlain,
   PullRequestTemplatesPlain,
   RepoCommandKey,
@@ -107,6 +118,8 @@ export {
 } from "./GuardrailsVo.ts";
 export type { Nullable } from "./NullableVo.ts";
 export { CountVo } from "./NumericVo.ts";
+export type { ReadmeLineRangePlain } from "./ReadmeVo.ts";
+export { ReadmeLineRangeVo } from "./ReadmeVo.ts";
 export type { StructMembers } from "./StructVo.ts";
 export { StructVo } from "./StructVo.ts";
 export { BodyVo, TextVo, TitleVo } from "./TextVo.ts";
