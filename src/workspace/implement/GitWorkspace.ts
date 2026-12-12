@@ -164,9 +164,11 @@ export class GitWorkspace implements IGitWorkspace {
     this.shell.run("git add -N .", { cwd });
     const patch = this.shell.capture(`git diff --binary --full-index ${q}`, {
       cwd,
+      trim: false,
     });
     const raw = this.shell.capture(`git diff --raw --no-renames -z ${q}`, {
       cwd,
+      trim: false,
     });
     const { changedFiles, modeChanges } = parseRawDiff(raw);
     return {

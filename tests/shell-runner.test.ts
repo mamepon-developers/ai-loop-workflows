@@ -93,6 +93,15 @@ describe("ShellExecutor defaultRun tee output tail capture & failure formatting 
     assert.equal(shell.run("echo 'ok line' # trailing comment"), undefined);
   });
 
+  it("capture trims by default and preserves trailing whitespace/newlines when trim=false", () => {
+    const shell = new ShellExecutor();
+    assert.equal(shell.capture("printf ' line1\\n \\n'"), "line1");
+    assert.equal(
+      shell.capture("printf ' line1\\n \\n'", { trim: false }),
+      " line1\n \n",
+    );
+  });
+
   it("includes both exit status and stdout/stderr tail in Error message on failure", () => {
     const shell = new ShellExecutor();
     assert.throws(

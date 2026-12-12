@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type IShellExecutor,
+  type ShellCaptureOptions,
   shellQuote,
 } from "../core/entities/utility/index.ts";
 import { BranchName, CommitSha } from "../core/entities/vo/index.ts";
@@ -16,14 +17,16 @@ const SHA = "a".repeat(40);
 function fake(responses: Record<string, string> = {}) {
   const runs: string[] = [];
   const captures: string[] = [];
+  const captureOpts: Array<ShellCaptureOptions | undefined> = [];
   const shell = {
     run: (c: string) => void runs.push(c),
-    capture: (c: string) => {
+    capture: (c: string, opts?: ShellCaptureOptions) => {
       captures.push(c);
+      captureOpts.push(opts);
       return responses[c] ?? "";
     },
   } as unknown as IShellExecutor;
-  return { ws: new GitWorkspace(shell), runs, captures };
+  return { ws: new GitWorkspace(shell), runs, captures, captureOpts };
 }
 
 describe("GitWorkspace", () => {
@@ -92,15 +95,17 @@ describe("GitWorkspace", () => {
       "plain.ts",
       "",
     ].join("\0");
-    const { ws, runs, captures } = fake({
-      [`git diff --binary --full-index '${SHA}'`]: "PATCH",
+    const { ws, runs, captures, captureOpts } = fake({
+      [`git diff --binary --full-index '${SHA}'`]: "PATCH\n \n",
       [`git diff --raw --no-renames -z '${SHA}'`]: raw,
     });
     const art = ws.exportPatch(CommitSha.of(SHA));
     assert.equal(runs[0], "git add -N .");
     assert.equal(captures.length, 2);
+    assert.equal(captureOpts[0]?.trim, false);
+    assert.equal(captureOpts[1]?.trim, false);
     assert.equal(art.baseSha.getValue(), SHA);
-    assert.equal(art.patch.getValue(), "PATCH");
+    assert.equal(art.patch.getValue(), "PATCH\n \n");
     assert.deepEqual(
       art.changedFiles.map((f) => f.getValue()),
       ["run.sh", "link", "sub", "plain.ts"],
