@@ -10,10 +10,17 @@ import {
   getMessages,
 } from "../../../core/entities/constants/index.ts";
 import {
+  emptyRevisionSummary,
+  filterRevisionReplies,
+  parseAcceptanceCheckOutput,
+  parseRevisionSummary,
+  type RevisionSummaryDto,
   serializePatchArtifact,
+  serializeRevisionSummary,
   serializeThinkResult,
   THINK_RESULT_SCHEMA_VERSION,
   type ThinkResultDto,
+  unwrapParsed,
 } from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
@@ -42,15 +49,8 @@ import type {
   IImplementThinkHandler,
   ImplementContextDto,
   ImplementPrepareDto,
-  ImplementRevisionSummaryDto,
   ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
-
-type AcceptanceJson = {
-  verified_indices?: number[];
-  unmet_required_indices?: number[];
-};
-type SummaryJson = { summary?: string; replies?: unknown };
 
 @injectable()
 export class ImplementThinkHandler implements IImplementThinkHandler {
@@ -143,7 +143,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       let verifiedIndices: number[] = [],
         unmetIndices: number[] = [];
       if (unchecked.length > 0 && gateErr === null) {
-        const check = await this.claudeRepo.runJson<AcceptanceJson>({
+        const checkRaw = await this.claudeRepo.runJson<unknown>({
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.ACCEPTANCE_CHECKER,
@@ -167,21 +167,18 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
-        verifiedIndices = (check.verified_indices ?? []).filter(
-          Number.isInteger,
-        );
-        unmetIndices = (check.unmet_required_indices ?? []).filter(
-          Number.isInteger,
-        );
+        const check = unwrapParsed(parseAcceptanceCheckOutput(checkRaw));
+        verifiedIndices = check.verifiedIndices.map((n) => n.getValue());
+        unmetIndices = check.unmetRequiredIndices.map((n) => n.getValue());
       }
-      let revisionSummary: ImplementRevisionSummaryDto | null = null;
+      let revisionSummary: RevisionSummaryDto | null = null;
       if (resume && unmetIndices.length === 0 && gateErr === null) {
         const targets = this.prMergeLogic.selectRevisionReplyTargetComments(
           resume.inlineComments,
           resume.targetReview.id,
         );
         const sumOut = await this.claudeRepo
-          .runJson<SummaryJson>({
+          .runJson<unknown>({
             promptFileName: "revision-summarizer.md",
             tools: CLAUDE_TOOLS_NONE,
             maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
@@ -213,14 +210,14 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
               OUTPUT_LANGUAGE: config.language.getValue(),
             },
           })
-          .catch((): SummaryJson => ({}));
-        revisionSummary = {
-          summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
-          replies: this.prMergeLogic.sanitizeRevisionReplies(
-            sumOut.replies,
-            targets.map((c) => c.id.getValue()),
-          ),
-        };
+          .then((raw) =>
+            filterRevisionReplies(
+              unwrapParsed(parseRevisionSummary(raw)),
+              targets.map((c) => c.id.getValue()),
+            ),
+          )
+          .catch((): RevisionSummaryDto => emptyRevisionSummary());
+        revisionSummary = sumOut;
       }
       const vSet = new Set(verifiedIndices),
         uSet = new Set(unmetIndices),
@@ -260,7 +257,9 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             verifiedChecklistIndices: verifiedIndices,
             unmetRequiredIndices: unmetIndices,
             qualityGateErrorMessage,
-            revisionSummary,
+            revisionSummary: revisionSummary
+              ? serializeRevisionSummary(revisionSummary)
+              : null,
           }),
           "utf8",
         );

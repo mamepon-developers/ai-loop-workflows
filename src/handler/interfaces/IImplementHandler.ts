@@ -6,7 +6,7 @@ import type {
   ClientReviewCommentDto,
   IssueContextDto,
   PatchArtifactDto,
-  RevisionReplyDto,
+  RevisionSummaryDto,
   ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
@@ -57,10 +57,6 @@ export type ImplementPrepareDto = {
   readonly pullRequestNumber?: PullRequestNumber | null;
   readonly contextJson: string;
 };
-export type ImplementRevisionSummaryDto = {
-  readonly summary: string;
-  readonly replies: readonly RevisionReplyDto[];
-};
 export type ImplementThinkOutputDto = {
   readonly artifact: PatchArtifactDto;
   readonly thinkResult: ThinkResultDto;
@@ -68,7 +64,7 @@ export type ImplementThinkOutputDto = {
   readonly verifiedChecklistIndices?: readonly number[];
   readonly unmetRequiredIndices?: readonly number[];
   readonly qualityGateErrorMessage?: string | null;
-  readonly revisionSummary?: ImplementRevisionSummaryDto | null;
+  readonly revisionSummary?: RevisionSummaryDto | null;
 };
 export type ImplementResultDto = {
   readonly outcome: "skipped" | "escalated_wait" | "implemented";

@@ -10,11 +10,17 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
+  emptyRevisionSummary,
+  filterRevisionReplies,
   type PatchArtifactDto,
+  parseRevisionSummary,
+  type RevisionSummaryDto,
   serializePatchArtifact,
+  serializeRevisionSummary,
   serializeThinkResult,
   THINK_RESULT_SCHEMA_VERSION,
   type ThinkResultDto,
+  unwrapParsed,
 } from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
@@ -53,10 +59,7 @@ import type {
   RevisePrContextDto,
   RevisePrPrepareDto,
   RevisePrResultDto,
-  RevisePrRevisionSummaryDto,
 } from "../interfaces/IRevisePrHandler.ts";
-
-type SummaryJson = { summary?: string; replies?: unknown };
 
 @injectable()
 export class RevisePrHandler implements IRevisePrHandler {
@@ -353,7 +356,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     ctx: RevisePrContextDto,
     dec: { iteration: number; maxIterations: number; feedbackMarkdown: string },
     revisionDiff: string,
-  ): Promise<RevisePrRevisionSummaryDto> {
+  ): Promise<RevisionSummaryDto> {
     const { pullRequest: pr, config } = ctx,
       locale = config.locale.getValue(),
       m = getMessages(locale),
@@ -363,7 +366,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         targetRev?.id ?? ctx.targetReviewId,
       );
     const sumOut = await this.claudeRepo
-      .runJson<SummaryJson>({
+      .runJson<unknown>({
         promptFileName: "revision-summarizer.md",
         tools: CLAUDE_TOOLS_NONE,
         maxTurns: CLAUDE_MAX_TURNS_TOOLLESS,
@@ -394,14 +397,14 @@ export class RevisePrHandler implements IRevisePrHandler {
           OUTPUT_LANGUAGE: config.language.getValue(),
         },
       })
-      .catch((): SummaryJson => ({}));
-    return {
-      summary: typeof sumOut.summary === "string" ? sumOut.summary : "",
-      replies: this.prMergeLogic.sanitizeRevisionReplies(
-        sumOut.replies,
-        replyTargets.map((c) => c.id.getValue()),
-      ),
-    };
+      .then((raw) =>
+        filterRevisionReplies(
+          unwrapParsed(parseRevisionSummary(raw)),
+          replyTargets.map((c) => c.id.getValue()),
+        ),
+      )
+      .catch((): RevisionSummaryDto => emptyRevisionSummary());
+    return sumOut;
   }
 
   private resolveTargetReview(ctx: RevisePrContextDto) {
@@ -465,7 +468,9 @@ export class RevisePrHandler implements IRevisePrHandler {
         mkdirSync(ctx.artifactDir, { recursive: true });
         writeFileSync(
           paths.patchPath,
-          serializePatchArtifact(artifact, { revisionSummary }),
+          serializePatchArtifact(artifact, {
+            revisionSummary: serializeRevisionSummary(revisionSummary),
+          }),
           "utf8",
         );
         writeFileSync(
@@ -573,10 +578,10 @@ export class RevisePrHandler implements IRevisePrHandler {
         ctx.inlineComments,
         targetRev?.id ?? ctx.targetReviewId,
       );
-    const resolvedSummary: RevisePrRevisionSummaryDto =
+    const resolvedSummary: RevisionSummaryDto =
       ctx.revisionSummary ??
       (ctx.artifactDir
-        ? { summary: "", replies: [] }
+        ? emptyRevisionSummary()
         : await this.summarizeRevision(
             ctx,
             dec,
@@ -592,7 +597,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           iteration: dec.iteration,
           maxIterations: dec.maxIterations,
           commitSha: sha,
-          summary: resolvedSummary.summary,
+          summary: resolvedSummary.summary.getValue(),
           changedFiles,
           locale,
         }),

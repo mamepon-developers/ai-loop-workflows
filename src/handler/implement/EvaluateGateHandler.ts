@@ -5,6 +5,10 @@ import {
   CLAUDE_TOOLS_JUDGE,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
+import {
+  parseReviewJudgeOutput,
+  unwrapParsed,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
@@ -138,11 +142,9 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
         config.guardrails.gate2.checkRiskMatrix.getValue() === false &&
         config.guardrails.gate2.checkSpecAlignment.getValue() === false,
       skipAiJudge = hardViolation || aiChecksDisabled;
-    const aiJudge = skipAiJudge
+    const aiJudgeRaw = skipAiJudge
       ? null
-      : await this.claudeRepo.runJson<
-          AiJudgeResultInputDto & { reason?: string }
-        >({
+      : await this.claudeRepo.runJson<unknown>({
           promptFileName: "review-judge.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
           maxTurns: CLAUDE_MAX_TURNS.REVIEW_JUDGE,
@@ -180,10 +182,21 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
             OUTPUT_LANGUAGE: config.language.getValue(),
           },
         });
+    const aiJudge =
+        aiJudgeRaw === null
+          ? null
+          : unwrapParsed(parseReviewJudgeOutput(aiJudgeRaw)),
+      aiJudgeResult: AiJudgeResultInputDto = aiJudge
+        ? {
+            impact: aiJudge.impact?.getValue(),
+            severity: aiJudge.severity?.getValue(),
+            spec_aligned: aiJudge.specAligned?.getValue(),
+          }
+        : {};
     const verdict = this.riskLogic.evaluateGate2({
       guardrailResult,
       // 省略時は空の判定結果を渡し、Impact / Severity を Medium へフォールバックさせる
-      aiJudgeResult: aiJudge ?? {},
+      aiJudgeResult,
       guardrails: config.guardrails,
       locale,
     });
@@ -193,7 +206,7 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       ? hardViolation
         ? m.gate2SkipAiHardViolationReason
         : m.gate2SkipAiChecksDisabledReason
-      : (aiJudge?.reason ?? "");
+      : (aiJudge?.reason?.getValue() ?? "");
     await this.prPresenter.setAutoReleaseGateLabel(
       repo,
       prNum,

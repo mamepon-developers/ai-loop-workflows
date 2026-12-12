@@ -7,15 +7,11 @@ import type {
   IssueContextDto,
   PatchArtifactDto,
   PullRequestContextDto,
-  RevisionReplyDto,
+  RevisionSummaryDto,
   ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { CommitSha } from "../../../core/entities/vo/index.ts";
-export type RevisePrRevisionSummaryDto = {
-  readonly summary: string;
-  readonly replies: readonly RevisionReplyDto[];
-};
 export type RevisePrContextDto = {
   readonly pullRequest: PullRequestContextDto;
   readonly prState: ClientItemStateDto;
@@ -29,7 +25,7 @@ export type RevisePrContextDto = {
   readonly runUrl?: string;
   readonly cwd?: string;
   readonly artifactDir?: string;
-  readonly revisionSummary?: RevisePrRevisionSummaryDto | null;
+  readonly revisionSummary?: RevisionSummaryDto | null;
   readonly thinkResult?: ThinkResultDto | null;
 };
 export type RevisePrResultDto = {
