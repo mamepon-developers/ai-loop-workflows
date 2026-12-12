@@ -4,6 +4,7 @@ import {
   type ClaudeRoleKey,
 } from "../constants/WorkflowDefaultsConst.ts";
 import { BranchName } from "./GitHubTargetVo.ts";
+import type { GuardrailsPlain } from "./GuardrailsVo.ts";
 import type { Nullable } from "./NullableVo.ts";
 import { StructVo } from "./StructVo.ts";
 import { TextVo, TitleVo } from "./TextVo.ts";
@@ -645,3 +646,14 @@ export class AnthropicConfigVo extends StructVo<{
     };
   }
 }
+
+/** プロンプト（`REPO_CONFIG_JSON`）へ埋め込むための平文リポジトリ設定。 */
+export type PromptRepoConfigPlain = {
+  readonly aiLabel: string;
+  readonly language: string;
+  readonly commands: RepoCommandsPlain;
+  readonly guardrails: GuardrailsPlain;
+  readonly loop: {
+    readonly focusAreas: readonly string[];
+  };
+};

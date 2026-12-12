@@ -100,13 +100,11 @@ export function createClaudeCliSetup(
       cachedBinaryExists: Boolean(prefix && fileExists(`${prefix}/bin/claude`)),
       packageName: CLAUDE_CODE_NPM_PACKAGE,
     });
-    if (plan.action === "install") shell.run(plan.command);
-    if (
-      "binDir" in plan &&
-      plan.binDir &&
-      !(pathEnv.PATH ?? "").split(delimiter).includes(plan.binDir)
-    )
-      pathEnv.PATH = `${plan.binDir}${delimiter}${pathEnv.PATH ?? ""}`;
+    if (plan.action.getValue() === "install")
+      shell.run(plan.command.getValue());
+    const binDir = plan.binDir.getValue();
+    if (binDir && !(pathEnv.PATH ?? "").split(delimiter).includes(binDir))
+      pathEnv.PATH = `${binDir}${delimiter}${pathEnv.PATH ?? ""}`;
   };
 }
 

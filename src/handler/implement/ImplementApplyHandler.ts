@@ -190,7 +190,8 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: commitSha.getValue() || "HEAD",
               summary: thought.revisionSummary?.summary ?? "",
-              changedFiles: verified.data?.changedFiles ?? [],
+              changedFiles:
+                verified.data?.changedFiles.map((f) => f.getValue()) ?? [],
               resumedFromWait: true,
               locale,
             }),

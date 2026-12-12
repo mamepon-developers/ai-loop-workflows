@@ -554,17 +554,18 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
     }
     const existingLockfiles = LOCKFILES.filter((f) => existsSync(f)),
       dec = this.cacheLogic.resolvePackageManagerCache(
-        existingLockfiles,
-        packageManager,
+        existingLockfiles.map((f) => new TextVo(f)),
+        packageManager ? new TextVo(packageManager) : null,
       );
+    const cacheDependencyPath = dec.cacheDependencyPath.getValue();
     const lockfileHash =
-      dec.cacheDependencyPath && existsSync(dec.cacheDependencyPath)
+      cacheDependencyPath && existsSync(cacheDependencyPath)
         ? createHash("sha256")
-            .update(readFileSync(dec.cacheDependencyPath))
+            .update(readFileSync(cacheDependencyPath))
             .digest("hex")
         : undefined;
     let npmCacheDir: string | undefined;
-    if (dec.cache === "npm") {
+    if (dec.cache.getValue() === "npm") {
       try {
         npmCacheDir = this.shell.capture("npm config get cache");
       } catch {
@@ -572,15 +573,16 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       }
     }
     return {
-      homeDir: homedir(),
-      platform: process.platform,
-      arch: process.arch,
-      nodeMajor: process.versions.node.split(".")[0] || "24",
-      existingLockfiles,
-      packageManager,
-      lockfileHash,
-      npmCacheDir,
-      pnpmHome: this.env.PNPM_HOME,
+      homeDir: new TextVo(homedir()),
+      platform: new TextVo(process.platform),
+      arch: new TextVo(process.arch),
+      nodeMajor: new TextVo(process.versions.node.split(".")[0] || "24"),
+      existingLockfiles: existingLockfiles.map((f) => new TextVo(f)),
+      packageManager: packageManager ? new TextVo(packageManager) : null,
+      lockfileHash: lockfileHash ? new TextVo(lockfileHash) : null,
+      npmCacheDir: npmCacheDir ? new TextVo(npmCacheDir) : null,
+      pnpmHome: this.env.PNPM_HOME ? new TextVo(this.env.PNPM_HOME) : null,
+      date: null,
       outputFilePath: this.runContext.outputFilePath()?.getValue(),
     };
   }

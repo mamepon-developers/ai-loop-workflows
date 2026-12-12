@@ -51,6 +51,7 @@ import {
   guardrailsToPlain,
   LabelName,
   PositiveIntVo,
+  type PromptRepoConfigPlain,
   PullRequestTemplatesVo,
   type RepoCommandsPlain,
   RepoCommandsVo,
@@ -62,10 +63,7 @@ import {
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IBranchLogic } from "../interfaces/IBranchLogic.ts";
-import type {
-  IConfigLogic,
-  PromptRepoConfigDto,
-} from "../interfaces/IConfigLogic.ts";
+import type { IConfigLogic } from "../interfaces/IConfigLogic.ts";
 
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -448,7 +446,7 @@ export class ConfigLogic implements IConfigLogic {
       : (g as unknown as GuardrailsPlain);
   }
 
-  buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigDto {
+  buildPromptConfig(config: AiLoopConfigDto): PromptRepoConfigPlain {
     const aiLabel =
       typeof config.aiLabel === "string"
         ? config.aiLabel
