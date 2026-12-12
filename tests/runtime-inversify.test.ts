@@ -20,6 +20,10 @@ import {
 } from "../core/entities/utility/Paths.ts";
 import { WORKFLOW_STAGES } from "../src/router/interfaces/IWorkflowRouter.ts";
 import { loadRepoConfig } from "./helpers/di-policy-adapters.ts";
+import {
+  expandLocalCompositeSteps,
+  parseWorkflowYaml,
+} from "./helpers/workflow-yaml-parser.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 
@@ -119,11 +123,27 @@ describe("Issue #153 runtime foundation (InversifyJS + tsx + branch config)", ()
       const content = readFileSync(join(workflowsDir, file), "utf8");
       assert.match(
         content,
+        /uses:\s+\.\/\.toheros\/\.github\/actions\/setup-engine/,
+        `${file} must use setup-engine composite action`,
+      );
+      assert.match(
+        content,
+        /uses:\s+\.\/\.toheros\/\.github\/actions\/run-stage/,
+        `${file} must use run-stage composite action`,
+      );
+      const doc = parseWorkflowYaml(content);
+      const expandedSerialized = JSON.stringify(
+        Object.values(doc.jobs ?? {}).map((job) =>
+          expandLocalCompositeSteps(job, REPO_ROOT),
+        ),
+      );
+      assert.match(
+        expandedSerialized,
         /Install AI Loop Engine Dependencies/,
         `${file} must install engine dependencies`,
       );
       assert.match(
-        content,
+        expandedSerialized,
         /node_modules\/\.bin\/tsx/,
         `${file} must execute stages via tsx`,
       );

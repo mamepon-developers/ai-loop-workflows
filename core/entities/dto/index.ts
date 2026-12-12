@@ -16,6 +16,7 @@ export {
 } from "./ClaudeResponseDto.ts";
 export type * from "./ClientDto.ts";
 export type * from "./DiffGuardrailDto.ts";
+export type * from "./EngineOriginDto.ts";
 export type * from "./HandlerDto.ts";
 export type * from "./PatchArtifactDto.ts";
 export { serializePatchArtifact } from "./PatchArtifactDto.ts";

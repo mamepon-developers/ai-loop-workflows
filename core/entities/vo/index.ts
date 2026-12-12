@@ -86,6 +86,7 @@ export {
   TemplatePathVo,
   UsdBudgetVo,
 } from "./ConfigVo.ts";
+export { EngineRef } from "./EngineOriginVo.ts";
 export { FlagVo } from "./FlagVo.ts";
 export {
   BranchName,

@@ -892,24 +892,31 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 > [!NOTE]
 > - If your default branch is not `develop` (for example `main`), rewrite `on.push.branches: [develop]` in `deploy-and-loop.yml`.
-> - If you fork this repository and use it, rewrite `uses:` and `orchestrator-repo:` in each workflow.
+> - If you fork this repository and use it, rewrite only the repository path in `uses:` of each workflow.
 
 > [!IMPORTANT]
-> The starter workflows call the engine **pinned to a release tag (for example `v1.0.0`)** (`uses: ...@v1.0.0` and `orchestrator-ref: "v1.0.0"`). If they referenced a mutable branch (`develop`), changes on the engine side would run immediately with the adopting repository's secrets. For stricter pinning, pin to a **commit SHA (40 characters)** instead of a tag. When updating, always set the `@ref` of `uses:` and `orchestrator-ref` to the same value. If `orchestrator-ref` is a mutable branch, a warning appears in the workflow log.
+> The starter workflows call the engine **pinned to a commit SHA (40 characters)**. Pinning is done in **exactly one place**, the `uses: mamepon-developers/toheros/.github/workflows/reusable-*.yml@<40-char SHA> # vX.Y.Z` line of each workflow (keep the human-readable tag in the trailing comment). Do not reference a mutable branch (`develop`) or a bare tag, because engine-side changes could then run immediately with the adopting repository's secrets. When updating, change the SHA in `uses:` and the tag in the comment together.
 
-### Private operation (passing orchestrator-repo and replacing `uses:`)
+### Private operation (replacing the repository path in `uses:`)
 
 Depending on the visibility of the adopting repository and the engine, there are three patterns.
 
 | Pattern | Setup | Required action |
 | :--- | :--- | :--- |
-| (a) Only the adopting repository is private | Use the public `mamepon-developers/toheros` engine as is | No extra action is needed (leave `uses:` / `orchestrator-repo` at their defaults). |
-| (b) Engine is a private fork | The adopting repository is public, and the engine is your organization's private fork | Replace `uses:` and `orchestrator-repo` with the fork, and set the Actions access permission on the fork side. |
+| (a) Only the adopting repository is private | Use the public `mamepon-developers/toheros` engine as is | No extra action is needed (leave `uses:` at its default). |
+| (b) Engine is a private fork | The adopting repository is public, and the engine is your organization's private fork | Replace the repository path in `uses:` with the fork, and set the Actions access permission on the fork side. |
 | (c) Both are private | Both the adopting repository and the engine are private | Do the same replacement and permission setup as (b). |
 
-**How to pass `orchestrator-repo`**: `orchestrator-repo` is a **value needed before checkout** to check out the engine, and the engine-side config loader cannot read it, so the caller resolves it first. Write the value in `orchestratorRepo` of the config file (default `mamepon-developers/toheros`). Each caller workflow reads this value from the default branch's config file in its leading `resolve-config` job and passes it to `with: orchestrator-repo:` (the PR branch's config is not referenced, so it cannot be rewritten from a PR).
+**Version pinning and automatic updates (Renovate / Dependabot)**: The engine is referenced in exactly one place, `uses: ...@<40-char SHA> # vX.Y.Z`. The SHA in `uses:` and the tag in the comment can be updated automatically with either of the following.
 
-**Replacing `uses:`**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` cannot be parameterized with `${{ }}`. When using a private fork, replace `uses:` and `orchestrator-repo` in the following 8 files for each adopting repository (keep `@ref` and `orchestrator-ref` at the same value).
+- **Renovate**: The `github-actions` manager recognizes the `@<SHA> # vX.Y.Z` format and opens a PR that updates the SHA and the tag comment together (the `helpers:pinGitHubActionDigests` preset keeps SHA pinning in place).
+- **Dependabot**: Set `package-ecosystem: "github-actions"` (`directory: "/"`) in `.github/dependabot.yml`, and it likewise opens PRs that update the SHA and the tag comment.
+
+Have a human review each update PR before merging.
+
+**OIDC for the Prepare-only audience `toheros-engine-ref` (security)**: Only the first Prepare job of a reusable workflow requests a GitHub OIDC token with the audience `toheros-engine-ref`, and derives the repository, ref, and commit SHA of the engine that was actually called from the token's `job_workflow_ref` / `job_workflow_sha`. If the pinned value in `uses:` does not match the OIDC value, the run fails, so the caller side cannot substitute a different engine or revision. This audience is dedicated to Prepare, separated from other OIDC uses such as Claude authentication, and no adopting-repository secret needs to be passed.
+
+**Replacing `uses:`**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` cannot be parameterized with `${{ }}`. When using a private fork, replace **only the repository path** in `uses:` in the following 8 files for each adopting repository (keep `@<40-char SHA> # vX.Y.Z` in the same format, matching the corresponding SHA and tag in your fork).
 
 - `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml` (all under `.github/workflows/`)
 
@@ -930,7 +937,7 @@ If the **owners differ** between the adopting repository and the engine fork, th
 
 ### Step 2. Product settings (3 files)
 
-- **`.github/toheros.config.json`** (see [8. Configuration Reference](#8-configuration-reference) for details): Set **`orchestratorRepo` (the engine repository; the template ships a placeholder `<orchestrator-owner>/toheros`, so be sure to rewrite it to `mamepon-developers/toheros` for the public engine, or to your fork's `owner/repo` for a private fork; while the placeholder remains, the `resolve-config` job in each workflow fails; if the key is omitted, `mamepon-developers/toheros` is used)**, `board.owner` (the Org name), `packageManager` / `nodeVersion` / `commands` (skip unneeded steps with `""`), `guardrails.protectedGlobs` (protected paths), `reviewers`, `branches` / `pullRequest` (see [Branch naming and PR templates](#branch-naming-and-pr-templates)), and `loop.focusAreas` (directories to explore for improvements).
+- **`.github/toheros.config.json`** (see [8. Configuration Reference](#8-configuration-reference) for details): Set `board.owner` (the Org name), `packageManager` / `nodeVersion` / `commands` (skip unneeded steps with `""`), `guardrails.protectedGlobs` (protected paths), `reviewers`, `branches` / `pullRequest` (see [Branch naming and PR templates](#branch-naming-and-pr-templates)), and `loop.focusAreas` (directories to explore for improvements).
 - **`CLAUDE.md`**: Write the development rules you want Claude Code to follow, such as the architecture, the role of each directory, coding conventions, and the testing policy.
 - **`.github/scripts/smoke-test.sh`**: Write the post-release checks (build / test verification, a `/health` connectivity check, and so on). If the exit code is non-zero, the target Issue falls back to `Wait`.
 
