@@ -12,6 +12,7 @@ import type {
   LabelName,
   PositiveIntVo,
   RiskMatrixPlain,
+  TagBranchPatternVo,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IssueCommentInputDto } from "./IKanbanLogic.ts";
@@ -76,7 +77,8 @@ export type Gate3ReasonCode =
   | "not_mergeable"
   | "dirty"
   | "unresolved_review_comments"
-  | "parent_project_pr";
+  | "parent_project_pr"
+  | "release_candidate_pr";
 export type Gate3AutoMergeInputDto = {
   readonly gate3: {
     readonly enabled?: FlagVo | boolean;
@@ -96,6 +98,9 @@ export type Gate3AutoMergeInputDto = {
   readonly unresolvedReviewComments: number;
   readonly isParentProjectPr: boolean;
   readonly aiLabel?: LabelName | string;
+  /** リリース候補 PR 判定用（head が feature/tag-<x.y.z> パターンなら拒否）。 */
+  readonly headBranch?: BranchName | string;
+  readonly tagPattern?: TagBranchPatternVo | string;
 };
 export type Gate3AutoMergeDecisionDto = {
   readonly shouldMerge: boolean;

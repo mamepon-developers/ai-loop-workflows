@@ -174,6 +174,8 @@ export const frMessages: MessageCatalog = {
   gate3ReasonDirty: "La PR est en conflit avec la branche de base.",
   gate3ReasonUnresolvedReviewComments:
     "Des commentaires de revue non résolus subsistent.",
+  gate3ReasonReleaseCandidatePr:
+    "Les PR candidates à la release (feature/tag-*) ne sont jamais fusionnées automatiquement.",
   gate3ReasonParentProjectPr:
     "Il s'agit d'une PR d'intégration d'un Project parent.",
   gate3MergedComment: (pr): string =>

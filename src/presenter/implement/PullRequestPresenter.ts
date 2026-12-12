@@ -413,6 +413,18 @@ export class PullRequestPresenter implements IPullRequestPresenter {
       { target: "pull_request" },
     );
   }
+  async updatePullRequestBase(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    baseBranch: BranchName,
+  ): Promise<void> {
+    const current = await this.prApi.get(repository, pullRequestNumber);
+    await this.prApi.update(repository, pullRequestNumber, {
+      title: new TitleVo(current.title.getValue()),
+      body: current.body,
+      baseBranch,
+    });
+  }
   async listTags(repository: RepositorySlug): Promise<string[]> {
     return this.prApi.listTags(repository);
   }

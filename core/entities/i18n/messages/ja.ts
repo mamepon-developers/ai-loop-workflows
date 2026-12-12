@@ -168,6 +168,8 @@ export const jaMessages: MessageCatalog = {
   gate3ReasonDirty: "ベースブランチと競合しています。",
   gate3ReasonUnresolvedReviewComments:
     "未解決のレビューコメントが残っています。",
+  gate3ReasonReleaseCandidatePr:
+    "リリース候補 PR（feature/tag-* → develop）は人間が判断するため自動マージできません。",
   gate3ReasonParentProjectPr: "親 Project 統合 PR です。",
   gate3MergedComment: (pr): string =>
     `✅ **Gate 3: PR #${pr} を自動マージしました。**`,

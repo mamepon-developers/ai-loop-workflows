@@ -70,6 +70,12 @@ export interface IPullRequestPresenter {
     pullRequestNumber: PullRequestNumber,
     bump: VersionBumpVo,
   ): Promise<void>;
+  /** PR の base ブランチのみを切り替える（title / body は維持）。 */
+  updatePullRequestBase(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    baseBranch: BranchName,
+  ): Promise<void>;
   renderTitle(
     template: TitleVo | string | null | undefined,
     variables: {
