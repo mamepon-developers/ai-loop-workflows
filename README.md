@@ -899,24 +899,32 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 > [!NOTE]
 > - デフォルトブランチが `develop` 以外（`main` など）の場合は、`deploy-and-loop.yml` の `on.push.branches: [develop]` を書き換えてください。
-> - このリポジトリを fork して使う場合は、各ワークフローの `uses:` と `orchestrator-repo:` を書き換えてください。
+> - このリポジトリを fork して使う場合は、各ワークフローの `uses:` のリポジトリパスのみ書き換えてください。
 
 > [!IMPORTANT]
-> スターターワークフローは、エンジンを **リリースタグ（例: `v1.0.0`）で固定** して呼び出します（`uses: ...@v1.0.0` と `orchestrator-ref: "v1.0.0"`）。可変ブランチ（`develop`）を参照すると、エンジン側の変更が導入先のシークレット付きで即座に実行されてしまうためです。より厳密にするなら、タグの代わりに **コミット SHA（40桁）** で固定してください。更新するときは、`uses:` の `@ref` と `orchestrator-ref` を必ず同じ値に揃えてください。`orchestrator-ref` が可変ブランチだと、ワークフローのログに警告が出ます。
+> スターターワークフローは、エンジンを **コミット SHA（40桁）で固定** して呼び出します。固定は各ワークフローの `uses: mamepon-developers/toheros/.github/workflows/reusable-*.yml@<40桁SHA> # vX.Y.Z` の **1 箇所のみ** で行います（末尾コメントに人間可読のタグを残します）。可変ブランチ（`develop`）やタグだけの参照は、エンジン側の変更が導入先のシークレット付きで即座に実行されうるため使わないでください。更新するときは `uses:` の SHA とコメントのタグを同時に書き換えます。
 
-### プライベート運用（orchestrator-repo と `uses:` の置換）
+### プライベート運用（`uses:` のリポジトリパス置換）
 
 導入先とエンジンの公開範囲により、次の 3 パターンがあります。
 
 | パターン | 構成 | 必要な対応 |
 | :--- | :--- | :--- |
-| (a) 導入先のみ private | エンジンは公開の `mamepon-developers/toheros` をそのまま利用 | 追加対応は不要です（`uses:` / `orchestrator-repo` は既定のまま）。 |
-| (b) エンジンを private fork | 導入先は public、エンジンは自組織の private fork | `uses:` と `orchestrator-repo` を fork に置換し、fork 側の Actions アクセス許可を設定します。 |
+| (a) 導入先のみ private | エンジンは公開の `mamepon-developers/toheros` をそのまま利用 | 追加対応は不要です（`uses:` は既定のまま）。 |
+| (b) エンジンを private fork | 導入先は public、エンジンは自組織の private fork | `uses:` のリポジトリパスを fork に置換し、fork 側の Actions アクセス許可を設定します。 |
 | (c) 両方 private | 導入先もエンジンも private | (b) と同じ置換・許可設定を行います。 |
 
-**`orchestrator-repo` の渡し方**: `orchestrator-repo` はエンジンを checkout するために **checkout 前に必要な値** で、エンジン側の設定ローダーでは読めないため、caller 側で先に解決します。値は設定ファイルの `orchestratorRepo`（既定 `mamepon-developers/toheros`）に書きます。各 caller ワークフローは先頭の `resolve-config` ジョブでデフォルトブランチの設定ファイルからこの値を読み、`with: orchestrator-repo:` に渡します（PR 側で書き換えられないよう、PR ブランチの設定は参照しません）。
+**バージョン固定と自動更新（Renovate / Dependabot）**: エンジンの参照は `uses: ...@<40桁SHA> # vX.Y.Z` の 1 箇所のみです。`uses:` の SHA とコメントのタグは、次のいずれかで自動更新できます。
 
-**`uses:` の置換**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` は `${{ }}` で変数化できません。private fork を使う場合は、導入先ごとに次の 8 ファイルの `uses:` と `orchestrator-repo` を置換してください（`@ref` と `orchestrator-ref` は同じ値に揃えます）。
+- **Renovate**: `github-actions` マネージャーが `@<SHA> # vX.Y.Z` 形式を認識し、SHA とタグコメントを同時に更新する PR を作成します（`helpers:pinGitHubActionDigests` プリセットで SHA 固定を維持できます）。
+- **Dependabot**: `.github/dependabot.yml` に `package-ecosystem: "github-actions"`（`directory: "/"`）を設定すると、同様に SHA とタグコメントを更新する PR が作成されます。
+
+更新 PR は人間がレビューしてからマージしてください。
+
+**Prepare 専用 audience `toheros-engine-ref` の OIDC（セキュリティ）**: reusable workflow は、最初の Prepare ジョブだけで audience `toheros-engine-ref` の GitHub OIDC トークンを発行し、そのトークンの `job_workflow_ref` / `job_workflow_sha` から、実際に呼び出されたエンジンのリポジトリ・参照・コミット SHA を導出します。`uses:` の固定値とこの OIDC の値が一致しない場合は失敗するため、caller 側から別のエンジンやリビジョンを差し込めません。この audience は Prepare 専用で、Claude 認証用などの他の OIDC とは分離されており、導入先のシークレットを渡す必要はありません。
+
+
+**`uses:` の置換**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` は `${{ }}` で変数化できません。private fork を使う場合は、導入先ごとに次の 8 ファイルの `uses:` の **リポジトリパスのみ** を置換してください（`@<40桁SHA> # vX.Y.Z` はそのまま、fork 側の対応する SHA とタグに合わせます）。
 
 - `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml`（いずれも `.github/workflows/` 配下）
 
@@ -937,7 +945,7 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 
 ### Step 2. プロダクト用の設定（3ファイル）
 
-- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: **`orchestratorRepo`（エンジンのリポジトリ。テンプレートは仮値 `<orchestrator-owner>/toheros` なので、公開エンジンを使う場合は `mamepon-developers/toheros`、private fork の場合は fork の `owner/repo` に必ず書き換えてください。仮値のままだと各ワークフローの `resolve-config` ジョブが失敗します。キー自体を省略した場合は `mamepon-developers/toheros` が使われます）**、`board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
+- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: `board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
 - **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守らせる開発ルールを記述します。
 - **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認や `/health` 疎通チェックなど）を記述します。終了コードが 0 以外になると対象 Issue が `Wait` に退避します。
 
@@ -1199,9 +1207,6 @@ gh secret list   --repo "$TARGET_REPO"
 
 ```jsonc
 {
-  // string (必須。テンプレートは仮値 "<orchestrator-owner>/toheros") — エンジンのリポジトリ（owner/repo）。caller の resolve-config ジョブがデフォルトブランチのこの値を読む
-  "orchestratorRepo": "mamepon-developers/toheros",
-
   // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
 

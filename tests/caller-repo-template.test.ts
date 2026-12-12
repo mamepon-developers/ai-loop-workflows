@@ -435,11 +435,25 @@ describe("starter workflows security posture (#444)", () => {
     }
   });
 
-  it("README がテンプレートの orchestratorRepo 仮値の書き換えを案内している", () => {
+  it("README が v2 の SHA 固定・自動更新・Prepare 専用 OIDC を案内し、廃止語を含まない", () => {
     for (const name of ["README.md", "README.en.md"]) {
       const readme = readRepoFile(REPO_ROOT, name);
-      assert.ok(readme.includes("<orchestrator-owner>/toheros"), name);
-      assert.ok(readme.includes("orchestratorRepo"), name);
+      assert.ok(readme.includes("@<40"), name);
+      assert.ok(readme.includes("# vX.Y.Z"), name);
+      assert.ok(readme.includes("Renovate"), name);
+      assert.ok(readme.includes("Dependabot"), name);
+      assert.ok(readme.includes("toheros-engine-ref"), name);
+      for (const removed of [
+        "orchestrator-ref",
+        "orchestrator-repo",
+        "orchestratorRepo",
+        "resolve-config",
+      ]) {
+        assert.ok(
+          !readme.includes(removed),
+          `${name} must not mention ${removed}`,
+        );
+      }
     }
   });
 
@@ -453,6 +467,20 @@ describe("starter workflows security posture (#444)", () => {
     assert.ok(doc.includes(".github/toheros.config.json"));
     assert.ok(!doc.includes("toheros.config.json の"));
     assert.ok(doc.includes("`uses:`"));
-    assert.ok(doc.includes("orchestrator-repo"));
+    assert.ok(doc.includes("toheros-engine-ref"));
+    assert.ok(doc.includes("Renovate"));
+    assert.ok(doc.includes("Dependabot"));
+    assert.ok(doc.includes("# vX.Y.Z"));
+    for (const removed of [
+      "orchestrator-ref",
+      "orchestrator-repo",
+      "orchestratorRepo",
+      "resolve-config",
+    ]) {
+      assert.ok(
+        !doc.includes(removed),
+        `CLAUDE.md must not mention ${removed}`,
+      );
+    }
   });
 });
