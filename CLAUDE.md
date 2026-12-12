@@ -17,7 +17,7 @@ Lint / フォーマット（Biome: `pnpm lint:check`）は `.github/workflows/li
 ## 2. ディレクトリ構成とアーキテクチャ規約（7レイヤー + VO/DTO + InversifyJS DI）
 - **`core/`（ルート直下の独立基盤 — どこからでも参照可能、`src/` への依存は完全禁止）**:
   - `core/entities/vo/`: 不変の基底値オブジェクト `ValueObject<T>` とドメイン VO 群（`IssueNumber`, `PullRequestNumber`, `RepositorySlug`, `BranchName`, `LabelName`, `KanbanStatus`, `RiskImpact`, `RiskSeverity` 等）。
-  - `core/entities/dto/`: VO と `readonly` プロパティで構成される層間データ転送オブジェクト群（トラッカー非依存の `Client*` DTO を定義する `ClientDto.ts` を含む）。
+  - `core/entities/dto/`: VO と `readonly` プロパティで構成される層間データ転送オブジェクト群（トラッカー非依存の `Client*` DTO を定義する `ClientDto.ts` を含む）。DTO は `core/entities/dto/` に集約し、`src/` 配下に `*Dto` 型宣言や `dto/` ディレクトリを新設しないこと（`tests/dto-vo-only.test.ts` が静的検査する。保護パス `src/repository/dto/InternalClaudeInvocationDto.ts` のみ人間対応完了までの既知例外）。
   - `core/entities/constants/` & `core/entities/errors/`: マジックナンバー・ラベル定数群、および `AppError` / `LogicResult<T>`（`ok` / `fail`）。
   - `core/entities/utility/`: 業務知識を持たない低レベル共通ユーティリティ（`Paths`, `TemplateRenderer`, `GitHubHttpClient`, `ShellExecutor`）。
 - **`src/`（エンジン本体 6 レイヤー + InversifyJS DI + 互換起動シム）**:
