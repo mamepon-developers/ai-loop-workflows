@@ -1040,6 +1040,14 @@ This is the list of labels created by `setup-labels.sh`. The names, colors, and 
 | `severity:medium` | `#f9c513` | 🤖👤 | Same as above | Functional / business severity: medium |
 | `severity:high` | `#d93f0b` | 🤖👤 | Same as above | Functional / business severity: high |
 
+##### Version impact / SemVer (exactly one)
+
+| Label | Color | Applied by | Main timing / workflow | Purpose |
+| :--- | :---: | :---: | :--- | :--- |
+| `version:major` | `#b60205` | 🤖👤 | Applied during spec confirmation (a human may review and change it) | SemVer major: breaking change |
+| `version:minor` | `#1d76db` | 🤖👤 | Same as above | SemVer minor: backward-compatible feature addition |
+| `version:patch` | `#5319e7` | 🤖👤 | Same as above | SemVer patch: backward-compatible fix |
+
 ##### PR gate and autonomous-loop control
 
 | Label | Color | Applied by | Main timing / workflow | Purpose |
@@ -1374,6 +1382,14 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
 ```
 
 ### Branch naming and PR templates
+
+#### Version management and release procedure (SemVer, 4-level branches)
+
+- **Three SemVer levels**: The labels `version:major` (breaking change) / `version:minor` (backward-compatible feature addition) / `version:patch` (backward-compatible fix) express an Issue's version impact (they are created by `setup-labels.sh`).
+- **4-level branches**: `develop` ← `feature/tag-<x.y.z>` (`branches.tag`, a pattern containing `{{VERSION}}`) ← `feature/base-issue-<parent>` (`branches.projectBase`) ← `feature/issue-<child>` (`branches.childIssue`).
+- **Calculating, reusing, and bumping the tag branch**: The next version is calculated by applying the largest level among the target Issues to the latest release tag. If a tag branch for the same version exists it is reused, and when an Issue with a larger level is added it is bumped to a new version.
+- **No direct merges into `develop`**: Integration branches are brought into `develop` only via the tag branch.
+- **Humans decide on the release PR**: A human reviews and merges the release PR from the tag branch into `develop`.
 
 #### Available placeholders
 
