@@ -1,14 +1,12 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { Gate3ReasonCodeValue } from "../core/entities/vo/index.ts";
 import { DiffGuardrailLogic } from "../src/logic/implement/DiffGuardrailLogic.ts";
 import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
 import { PrMergeLogic } from "../src/logic/implement/PrMergeLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
-import type {
-  Gate3AutoMergeInputDto,
-  Gate3ReasonCode,
-} from "../src/logic/interfaces/IPrMergeLogic.ts";
+import type { Gate3AutoMergeInputDto } from "../src/logic/interfaces/IPrMergeLogic.ts";
 
 const kanban = new KanbanLogic(),
   logic = new PrMergeLogic(
@@ -39,7 +37,7 @@ const kanban = new KanbanLogic(),
   rejectCases: readonly [
     string,
     Partial<Gate3AutoMergeInputDto>,
-    Gate3ReasonCode,
+    Gate3ReasonCodeValue,
   ][] = [
     ["enabled=false", { gate3: { ...base.gate3, enabled: false } }, "disabled"],
     ["AI ラベルなし", { prLabels: without("AI") }, "missing_ai_label"],
@@ -95,17 +93,15 @@ const kanban = new KanbanLogic(),
 describe("PrMergeLogic.evaluateGate3AutoMerge", () => {
   for (const [name, patch, code] of rejectCases)
     it(`${name} は shouldMerge=false / ${code}`, () => {
-      assert.deepEqual(logic.evaluateGate3AutoMerge({ ...base, ...patch }), {
-        shouldMerge: false,
-        reasonCode: code,
-      });
+      const res = logic.evaluateGate3AutoMerge({ ...base, ...patch });
+      assert.equal(res.shouldMerge.getValue(), false);
+      assert.equal(res.reasonCode.getValue(), code);
     });
 
   it("全条件を満たす境界値入力（Low×Low / 12 ファイル / 400 行）は shouldMerge=true", () => {
-    assert.deepEqual(logic.evaluateGate3AutoMerge(base), {
-      shouldMerge: true,
-      reasonCode: "ok",
-    });
+    const res = logic.evaluateGate3AutoMerge(base);
+    assert.equal(res.shouldMerge.getValue(), true);
+    assert.equal(res.reasonCode.getValue(), "ok");
   });
 
   it("gate3.riskMatrix で Low×Medium を許可すると Low×Medium の PR が通る", () => {
@@ -121,7 +117,7 @@ describe("PrMergeLogic.evaluateGate3AutoMerge", () => {
       },
       prLabels: [...without("severity:low"), "severity:medium"],
     });
-    assert.equal(res.shouldMerge, true);
+    assert.equal(res.shouldMerge.getValue(), true);
   });
 
   it("上限値 0 は無制限として扱う", () => {
@@ -131,12 +127,14 @@ describe("PrMergeLogic.evaluateGate3AutoMerge", () => {
       changedFiles: 9999,
       changedLines: 999999,
     });
-    assert.equal(res.shouldMerge, true);
+    assert.equal(res.shouldMerge.getValue(), true);
   });
 
   it("mergeable=null（未確定）は不許可", () => {
     assert.equal(
-      logic.evaluateGate3AutoMerge({ ...base, mergeable: null }).reasonCode,
+      logic
+        .evaluateGate3AutoMerge({ ...base, mergeable: null })
+        .reasonCode.getValue(),
       "not_mergeable",
     );
   });

@@ -258,17 +258,21 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
       true,
     );
     assert.equal(
-      proj.evaluateProjectIntegrationAction({
-        projectBranchExists: true,
-        existingIntegrationPrNumber: null,
-      }).action,
+      proj
+        .evaluateProjectIntegrationAction({
+          projectBranchExists: true,
+          existingIntegrationPrNumber: null,
+        })
+        .action.getValue(),
       "open_integration_pr",
     );
     assert.equal(
-      proj.evaluateProjectIntegrationAction({
-        projectBranchExists: true,
-        existingIntegrationPrNumber: new PullRequestNumber(170),
-      }).action,
+      proj
+        .evaluateProjectIntegrationAction({
+          projectBranchExists: true,
+          existingIntegrationPrNumber: new PullRequestNumber(170),
+        })
+        .action.getValue(),
       "already_open",
     );
     assert.equal(pr.extractLinkedIssueNumber("Closes #158")?.getValue(), 158);
@@ -310,11 +314,13 @@ describe("Logic workflow rules layer (Risk / Kanban / Project / PrMerge)", () =>
       true,
     );
     assert.equal(
-      pr.evaluateMergeConflictAction({
-        mergeable: false,
-        mergeableState: "dirty",
-        autoRebaseOnConflict: true,
-      }).action,
+      pr
+        .evaluateMergeConflictAction({
+          mergeable: false,
+          mergeableState: "dirty",
+          autoRebaseOnConflict: true,
+        })
+        .action.getValue(),
       "rebase_and_merge",
     );
     assert.equal(

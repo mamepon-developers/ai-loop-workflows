@@ -95,6 +95,8 @@ export type {
   RiskMatrixRowPlain,
 } from "./GuardrailsVo.ts";
 export {
+  DEFAULT_GATE3_RISK_MATRIX_DTO,
+  DEFAULT_RISK_MATRIX_DTO,
   Gate1ConfigVo,
   Gate2ConfigVo,
   Gate3ConfigVo,
@@ -112,6 +114,26 @@ export type { ThinkResultStatus } from "./ThinkResultVo.ts";
 export { THINK_RESULT_STATUSES, ThinkResultStatusVo } from "./ThinkResultVo.ts";
 export type { Primitive } from "./ValueObject.ts";
 export { stringifyWithVo, ValueObject } from "./ValueObject.ts";
+export type {
+  Gate3ReasonCodeValue,
+  GitAuthorMembers,
+  LabelPrefixValue,
+  MergeConflictActionValue,
+  ProjectIntegrationActionValue,
+  RiskPairMembers,
+} from "./WorkflowDecisionVo.ts";
+export {
+  GATE3_REASON_CODE_VALUES,
+  Gate3ReasonCodeVo,
+  GitAuthorVo,
+  LABEL_PREFIX_VALUES,
+  LabelPrefixVo,
+  MERGE_CONFLICT_ACTION_VALUES,
+  MergeConflictActionVo,
+  PROJECT_INTEGRATION_ACTION_VALUES,
+  ProjectIntegrationActionVo,
+  RiskPairVo,
+} from "./WorkflowDecisionVo.ts";
 export type {
   DisplayLocaleValue,
   KanbanStatusValue,

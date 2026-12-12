@@ -196,8 +196,9 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
             }),
           )
           .catch(() => {});
-        for (const { comment_id: id, reply } of thought.revisionSummary
-          ?.replies ?? [])
+        for (const { commentId, reply } of thought.revisionSummary?.replies ??
+          []) {
+          const id = commentId.getValue();
           await this.prPresenter
             .replyToReviewComment(
               repo,
@@ -205,9 +206,10 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
               targets
                 .find((c) => c.id.getValue() === id)
                 ?.inReplyToId?.getValue() ?? id,
-              reply,
+              reply.getValue(),
             )
             .catch(() => {});
+        }
       }
       const rendered = this.prPresenter.renderIssuePr({
         issueNumber: num,

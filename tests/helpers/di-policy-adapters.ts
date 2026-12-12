@@ -76,10 +76,7 @@ import type {
   IDiffGuardrailLogic,
 } from "../../src/logic/interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../../src/logic/interfaces/IKanbanLogic.ts";
-import type {
-  IPrMergeLogic,
-  RevisionReplyDto,
-} from "../../src/logic/interfaces/IPrMergeLogic.ts";
+import type { IPrMergeLogic } from "../../src/logic/interfaces/IPrMergeLogic.ts";
 import type {
   IProjectLogic,
   RawChildTaskInputDto,
@@ -223,7 +220,7 @@ const toVoReviewComment = (
 });
 export type RevisionSummaryOutput = {
   summary?: string;
-  replies?: RevisionReplyDto[];
+  replies?: { comment_id: number; reply: string }[];
 };
 
 export const CLAUDE_CLI_NPM_PACKAGE = "@anthropic-ai/claude-code";
@@ -871,11 +868,13 @@ export const evaluateMergeConflictAction = (inp: {
   mergeable?: boolean | null;
   mergeableState?: string | null;
   autoRebaseOnConflict?: boolean;
-}) =>
-  prMergeLogic.evaluateMergeConflictAction({
+}) => {
+  const d = prMergeLogic.evaluateMergeConflictAction({
     autoRebaseOnConflict: DEFAULT_AUTO_REBASE_ON_CONFLICT,
     ...inp,
   });
+  return { action: d.action.getValue(), reason: d.reason.getValue() };
+};
 export const canAttemptAiConflictResolution = (inp: {
   conflictedFiles: string[];
   protectedGlobs?: string[];
@@ -1005,14 +1004,16 @@ export const shouldExplicitlyCloseLinkedIssueAfterMerge = (inp: {
 export const evaluateProjectIntegrationAction = (inp: {
   projectBranchExists: boolean;
   existingIntegrationPrNumber?: number | null;
-}) =>
-  projectLogic.evaluateProjectIntegrationAction({
+}) => {
+  const d = projectLogic.evaluateProjectIntegrationAction({
     projectBranchExists: inp.projectBranchExists,
     existingIntegrationPrNumber:
       typeof inp.existingIntegrationPrNumber === "number"
         ? new PullRequestNumber(inp.existingIntegrationPrNumber)
         : null,
   });
+  return { action: d.action.getValue(), reason: d.reason.getValue() };
+};
 export const formatProjectBranchNote = ({
   projectBranch,
   baseBranch,
@@ -1175,9 +1176,11 @@ export const selectRevisionReplyTargetComments = (
 export const sanitizeRevisionReplies = (
   replies: unknown,
   allowedIds: Iterable<number>,
-): RevisionReplyDto[] => [
-  ...prMergeLogic.sanitizeRevisionReplies(replies, allowedIds),
-];
+): { comment_id: number; reply: string }[] =>
+  prMergeLogic.sanitizeRevisionReplies(replies, allowedIds).map((r) => ({
+    comment_id: r.commentId.getValue(),
+    reply: r.reply.getValue(),
+  }));
 export const selectPendingRevisionReview = (inp: {
   reviews?: GitHubPullRequestReview[];
   prComments?: GitHubComment[];

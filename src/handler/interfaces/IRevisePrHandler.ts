@@ -7,11 +7,11 @@ import type {
   IssueContextDto,
   PatchArtifactDto,
   PullRequestContextDto,
+  RevisionReplyDto,
   ThinkResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { CommitSha } from "../../../core/entities/vo/index.ts";
-import type { RevisionReplyDto } from "../../logic/interfaces/IPrMergeLogic.ts";
 export type RevisePrRevisionSummaryDto = {
   readonly summary: string;
   readonly replies: readonly RevisionReplyDto[];

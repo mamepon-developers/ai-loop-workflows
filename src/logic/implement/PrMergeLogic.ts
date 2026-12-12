@@ -14,7 +14,10 @@ import {
 import type {
   ClientPullRequestReviewDto,
   ClientReviewCommentDto,
+  Gate3AutoMergeDecisionDto,
+  MergeConflictActionDto,
   ReleasePromotionDecisionDto,
+  RevisionReplyDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import {
@@ -24,8 +27,12 @@ import {
 import {
   BranchName,
   CountVo,
+  DEFAULT_GATE3_RISK_MATRIX_DTO,
   FlagVo,
+  type Gate3ReasonCodeValue,
+  Gate3ReasonCodeVo,
   IssueNumber,
+  MergeConflictActionVo,
   PositiveIntVo,
   PullRequestReviewStateVo,
   RiskMatrixVo,
@@ -36,22 +43,13 @@ import type { IDiffGuardrailLogic } from "../interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../interfaces/IKanbanLogic.ts";
 import type {
   DiscoveryQuotaDecisionDto,
-  Gate3AutoMergeDecisionDto,
   Gate3AutoMergeInputDto,
-  Gate3ReasonCode,
   IPrMergeLogic,
-  MergeConflictActionDto,
   ReviewRevisionDecisionDto,
-  RevisionReplyDto,
 } from "../interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../interfaces/IRiskLogic.ts";
 
-const DEFAULT_GATE3_RISK_MATRIX: RiskMatrixDto = RiskMatrixVo.fromPlain({
-    Low: { Low: true, Medium: false, High: false },
-    Medium: { Low: false, Medium: false, High: false },
-    High: { Low: false, Medium: false, High: false },
-  }),
-  branchStr = (b: BranchName | string): string =>
+const branchStr = (b: BranchName | string): string =>
     (b instanceof BranchName ? b.getValue() : String(b ?? "")).trim(),
   MAX_SUMMARY_CHARS = 60_000;
 
@@ -119,7 +117,7 @@ export class PrMergeLogic implements IPrMergeLogic {
         text
       ) {
         seen.add(id);
-        out.push({ comment_id: id, reply: text });
+        out.push({ commentId: new CountVo(id), reply: new TextVo(text) });
       }
     }
     return out;
@@ -388,9 +386,9 @@ export class PrMergeLogic implements IPrMergeLogic {
     input: Gate3AutoMergeInputDto,
   ): Gate3AutoMergeDecisionDto {
     const { gate3, prLabels } = input,
-      no = (reasonCode: Gate3ReasonCode): Gate3AutoMergeDecisionDto => ({
-        shouldMerge: false,
-        reasonCode,
+      no = (reasonCode: Gate3ReasonCodeValue): Gate3AutoMergeDecisionDto => ({
+        shouldMerge: new FlagVo(false),
+        reasonCode: new Gate3ReasonCodeVo(reasonCode),
       }),
       has = (l: string): boolean => this.riskLogic.hasLabel(prLabels, l),
       exceeds = (
@@ -416,7 +414,7 @@ export class PrMergeLogic implements IPrMergeLogic {
       !this.riskLogic.isAllowedInMatrix(
         impact,
         severity,
-        gate3.riskMatrix ?? DEFAULT_GATE3_RISK_MATRIX,
+        gate3.riskMatrix ?? DEFAULT_GATE3_RISK_MATRIX_DTO,
       )
     )
       return no("risk_not_allowed");
@@ -436,7 +434,7 @@ export class PrMergeLogic implements IPrMergeLogic {
     if (input.unresolvedReviewComments > 0)
       return no("unresolved_review_comments");
     if (input.isParentProjectPr) return no("parent_project_pr");
-    return { shouldMerge: true, reasonCode: "ok" };
+    return { shouldMerge: new FlagVo(true), reasonCode: Gate3ReasonCodeVo.Ok };
   }
   evaluateMergeConflictAction(
     {
@@ -458,13 +456,21 @@ export class PrMergeLogic implements IPrMergeLogic {
           : autoRebaseOnConflict;
     return mergeable === false || state === "dirty" || state === "behind"
       ? allowRebase
-        ? { action: "rebase_and_merge", reason: "Rebase required." }
-        : {
-            action: "escalate_wait",
-            reason: getMessages(localeOverride ?? locale)
-              .autoRebaseDisabledWaitReason,
+        ? {
+            action: MergeConflictActionVo.RebaseAndMerge,
+            reason: new TextVo("Rebase required."),
           }
-      : { action: "merge_direct", reason: "Mergeable." };
+        : {
+            action: MergeConflictActionVo.EscalateWait,
+            reason: new TextVo(
+              getMessages(localeOverride ?? locale)
+                .autoRebaseDisabledWaitReason,
+            ),
+          }
+      : {
+          action: MergeConflictActionVo.MergeDirect,
+          reason: new TextVo("Mergeable."),
+        };
   }
   canAttemptAiConflictResolution(
     {

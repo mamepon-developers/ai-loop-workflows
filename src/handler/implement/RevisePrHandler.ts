@@ -598,7 +598,8 @@ export class RevisePrHandler implements IRevisePrHandler {
         }),
       )
       .catch(() => {});
-    for (const { comment_id: id, reply } of resolvedSummary.replies)
+    for (const { commentId, reply } of resolvedSummary.replies) {
+      const id = commentId.getValue();
       await this.prPresenter
         .replyToReviewComment(
           repo,
@@ -606,9 +607,10 @@ export class RevisePrHandler implements IRevisePrHandler {
           replyTargets
             .find((c) => c.id.getValue() === id)
             ?.inReplyToId?.getValue() ?? id,
-          reply,
+          reply.getValue(),
         )
         .catch(() => {});
+    }
     const targetLogin = targetRev?.user?.login?.getValue();
     const reviewers = [
       ...(targetLogin ? [targetLogin] : []),

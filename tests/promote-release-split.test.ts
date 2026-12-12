@@ -11,6 +11,7 @@ import {
   IssueNumber,
   ItemStateVo,
   LabelName,
+  MergeConflictActionVo,
   PullRequestNumber,
   RepositorySlug,
   TextVo,
@@ -94,7 +95,10 @@ function build(
         escalateToWait: new FlagVo(false),
         reason: new TextVo(""),
       }),
-      evaluateMergeConflictAction: () => ({ action: "rebase_and_merge" }),
+      evaluateMergeConflictAction: () => ({
+        action: MergeConflictActionVo.RebaseAndMerge,
+        reason: new TextVo("Rebase required."),
+      }),
       canAttemptAiConflictResolution: () =>
         opts.allow === false
           ? { allowed: false, reason: "no" }

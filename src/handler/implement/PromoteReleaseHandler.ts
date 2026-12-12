@@ -31,6 +31,7 @@ import {
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
+  MergeConflictActionVo,
   PositiveIntVo,
   stringifyWithVo,
   TextVo,
@@ -248,18 +249,21 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
       autoRebaseOnConflict: config.guardrails.autoRebaseOnConflict,
       locale,
     });
-    if (action.action === "escalate_wait")
+    if (action.action.equals(MergeConflictActionVo.EscalateWait))
       return this.terminal(
-        this.unwrap(await this.escalateWait(ctx, action.reason)),
+        this.unwrap(await this.escalateWait(ctx, action.reason.getValue())),
       );
     // rebase / AI 競合解消 / 品質ゲートは PR ヘッドのコードを実行し得るため、禁止時は直接マージのみ許可する。
     const allowRebase = opts.allowRebase !== false;
-    if (!allowRebase && action.action !== "merge_direct")
+    if (
+      !allowRebase &&
+      !action.action.equals(MergeConflictActionVo.MergeDirect)
+    )
       return this.terminal(
-        this.unwrap(await this.escalateWait(ctx, action.reason)),
+        this.unwrap(await this.escalateWait(ctx, action.reason.getValue())),
       );
     let directMergeError = "";
-    if (action.action === "merge_direct") {
+    if (action.action.equals(MergeConflictActionVo.MergeDirect)) {
       try {
         await this.prPresenter.squashMerge(repo, prNum);
         return this.terminal(

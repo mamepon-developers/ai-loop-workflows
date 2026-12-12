@@ -2,6 +2,7 @@ import type {
   BranchPatternsDto,
   ClientIssueEventDto,
   ProjectChildTaskDto,
+  ProjectIntegrationActionDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import type {
@@ -43,13 +44,6 @@ export type SubIssueSummaryInputDto = {
 };
 export type ParentProjectCompletionDecisionDto = {
   readonly shouldComplete: boolean;
-  readonly reason: string;
-};
-export type ProjectIntegrationActionDto = {
-  readonly action:
-    | "skip_no_integration_branch"
-    | "already_open"
-    | "open_integration_pr";
   readonly reason: string;
 };
 export interface IProjectLogic {

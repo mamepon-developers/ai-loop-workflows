@@ -8,11 +8,9 @@ import {
   type LogicResult,
   ok,
 } from "../../../core/entities/errors/index.ts";
+import type { Gate3ReasonCodeValue } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
-import type {
-  Gate3ReasonCode,
-  IPrMergeLogic,
-} from "../../logic/interfaces/IPrMergeLogic.ts";
+import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type {
   AutoMergeGate3ContextDto,
@@ -21,7 +19,7 @@ import type {
 } from "../interfaces/IAutoMergeGate3Handler.ts";
 import type { IPromoteReleaseHandler } from "../interfaces/IPromoteReleaseHandler.ts";
 
-const reasonText = (m: MessageCatalog, code: Gate3ReasonCode): string => {
+const reasonText = (m: MessageCatalog, code: Gate3ReasonCodeValue): string => {
   switch (code) {
     case "ok":
       return m.gate3ReasonOk;
@@ -97,18 +95,18 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
       aiLabel: config.aiLabel.getValue(),
     });
     const prNum = pr.pullRequestNumber;
-    if (!decision.shouldMerge) {
+    if (!decision.shouldMerge.getValue()) {
       await this.prPresenter.postComment(
         pr.repository,
         prNum,
         m.gate3NotAllowedComment(
           prNum.getValue(),
-          reasonText(m, decision.reasonCode),
+          reasonText(m, decision.reasonCode.getValue()),
         ),
       );
       return ok(ErrorCode.Success, {
         outcome: "held",
-        reasonCode: decision.reasonCode,
+        reasonCode: decision.reasonCode.getValue(),
       });
     }
     const merged = await this.promoteRelease.mergeEligible(ctx, {
@@ -125,7 +123,7 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
       );
     return ok(ErrorCode.Success, {
       outcome: isMerged ? "merged" : "escalated_wait",
-      reasonCode: decision.reasonCode,
+      reasonCode: decision.reasonCode.getValue(),
       release,
     });
   }
