@@ -44,6 +44,7 @@ import {
   BranchName,
   type BranchPatternsPlain,
   ClientActorVo,
+  CommitSha,
   CountVo,
   type DisplayLocaleValue,
   FlagVo,
@@ -572,9 +573,12 @@ export const upsertChildPullRequestLink = (
   url: string,
 ): string =>
   issuePresenter.upsertChildPullRequestLink(body, childIssueNumber, url);
-export const extractUncheckedChecklistItems = (md: string) => [
-  ...issuePresenter.extractUncheckedChecklist(md),
-];
+export const extractUncheckedChecklistItems = (md: string) =>
+  issuePresenter.extractUncheckedChecklist(md).map((item) => ({
+    index: item.index.getValue(),
+    text: item.text.getValue(),
+    details: item.details.getValue(),
+  }));
 export const applyVerifiedChecklistIndices = (
   md: string,
   indices: number[],
@@ -1227,8 +1231,20 @@ export const selectPendingRevisionReview = (inp: {
     : null;
 };
 export const buildRevisionSummaryComment = (
-  inp: Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0],
-): string => prMergeLogic.buildRevisionSummaryComment(inp);
+  inp: Omit<
+    Parameters<IPrMergeLogic["buildRevisionSummaryComment"]>[0],
+    "commitSha"
+  > & {
+    readonly commitSha: CommitSha | string;
+  },
+): string =>
+  prMergeLogic.buildRevisionSummaryComment({
+    ...inp,
+    commitSha:
+      inp.commitSha instanceof CommitSha
+        ? inp.commitSha
+        : CommitSha.of(inp.commitSha),
+  });
 
 export async function postRevisionSummary(p: {
   gh: {

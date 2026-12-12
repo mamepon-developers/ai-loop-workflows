@@ -17,6 +17,7 @@ import {
   ShellExecutor,
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
+import { CommitSha } from "../core/entities/vo/index.ts";
 import { GitHubActionsRunContext } from "./client/implement/GitHubActionsRunContext.ts";
 import { GitHubIssueApi } from "./client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "./client/implement/GitHubLabelApi.ts";
@@ -266,8 +267,8 @@ function loadTranslateReadmeContext(
   );
   return {
     config,
-    beforeSha: (env.TRANSLATE_README_BEFORE ?? "").trim(),
-    headSha: (env.TRANSLATE_README_SHA ?? "").trim(),
+    beforeSha: CommitSha.of((env.TRANSLATE_README_BEFORE ?? "").trim()),
+    headSha: CommitSha.of((env.TRANSLATE_README_SHA ?? "").trim()),
     readmePath: env.TRANSLATE_README_PATH?.trim() || "README.md",
     englishReadmePath: env.TRANSLATE_README_EN_PATH?.trim() || "README.en.md",
   };

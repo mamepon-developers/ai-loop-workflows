@@ -1,23 +1,11 @@
-import type { BoardConfigDto } from "../../../core/entities/dto/index.ts";
 import type {
-  IssueNumber,
-  KanbanStatus,
+  KanbanLabelSyncRequestDto,
+  KanbanSyncRequestDto,
+} from "../../../core/entities/dto/index.ts";
+import type {
   LabelName,
   RepositorySlug,
-  RiskImpact,
-  RiskSeverity,
 } from "../../../core/entities/vo/index.ts";
-export type KanbanLabelSyncRequestDto = {
-  readonly repository: RepositorySlug;
-  readonly issueNumber: IssueNumber;
-  readonly status?: KanbanStatus | null;
-  readonly impact?: RiskImpact | null;
-  readonly severity?: RiskSeverity | null;
-};
-export type KanbanSyncRequestDto = KanbanLabelSyncRequestDto & {
-  readonly board: BoardConfigDto;
-  readonly projectNumberOverride?: number | null;
-};
 export interface IKanbanPresenter {
   ensureLabel(
     repository: RepositorySlug,

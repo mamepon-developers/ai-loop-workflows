@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   type IssueContextDto,
+  type KanbanLabelSyncRequestDto,
   type PatchArtifactDto,
   parseThinkResult,
   THINK_RESULT_SCHEMA_VERSION,
@@ -18,6 +19,8 @@ import {
   BodyVo,
   BranchName,
   CommitSha,
+  CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -29,6 +32,7 @@ import {
   RiskSeverity,
   TextVo,
   ThinkResultStatusVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { buildApplyContainer, buildThinkContainer } from "../src/di.config.ts";
@@ -40,10 +44,7 @@ import type {
 } from "../src/handler/interfaces/IImplementHandler.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import type { IGitPublisher } from "../src/workspace/interfaces/IGitPublisher.ts";
@@ -95,7 +96,7 @@ function buildHarness(opts?: { patchText?: string; changedFiles?: string[] }) {
   });
   c.rebind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue({
     checkoutBranch: (_b, w, from) => {
-      log.git.push(`checkout:${w}:${from}`);
+      log.git.push(`checkout:${w.getValue()}:${from}`);
     },
     diffAgainst: () => VALID_PATCH,
     changedFiles: () => artifact.changedFiles.map((f) => f.getValue()),
@@ -132,7 +133,13 @@ function buildHarness(opts?: { patchText?: string; changedFiles?: string[] }) {
     syncIssueKanban: async () => ({ projectItemId: "P1" }),
   } as unknown as IKanbanPresenter);
   c.rebind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
-    extractUncheckedChecklist: () => [{ index: 0, text: "AC1", details: "" }],
+    extractUncheckedChecklist: () => [
+      {
+        index: new CountVo(0),
+        text: new TextVo("AC1"),
+        details: new TextVo(""),
+      },
+    ],
     applyVerifiedChecklist: (md: string) => md.replace("[ ]", "[x]"),
     upsertPullRequestSection: (md: string, url: string) => `${md}\nPR: ${url}`,
     updateIssueBody: async () => {
@@ -167,12 +174,19 @@ function buildHarness(opts?: { patchText?: string; changedFiles?: string[] }) {
       log.githubWrites.push("pr:comment");
       log.prComments.push(body);
     },
-    renderIssuePr: () => ({ title: "feat: #471", body: "Refs #471" }),
+    renderIssuePr: () => ({
+      title: new TitleVo("feat: #471"),
+      body: new BodyVo("Refs #471"),
+    }),
     createOrUpdatePullRequest: async () => {
       log.githubWrites.push("pr:upsert");
       return {
-        pullRequestNumber: new PullRequestNumber(700),
-        htmlUrl: "https://github.com/o/r/pull/700",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(700),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/700"),
+        },
+        conflictReason: null,
       };
     },
     addLabels: async () => {

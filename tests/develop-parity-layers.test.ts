@@ -15,6 +15,7 @@ import {
   BranchName,
   ClientActorVo,
   CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -25,6 +26,7 @@ import {
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -202,10 +204,10 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       addLabels: async () => {},
       linkSubIssue: async () => {},
       createIssue: async () => ({
-        id: 1,
-        nodeId: "N1",
+        id: new CountVo(1),
+        nodeId: new TextVo("N1"),
         issueNumber: new IssueNumber(1),
-        htmlUrl: "https://github.com/o/r/issues/1",
+        htmlUrl: new TextVo("https://github.com/o/r/issues/1"),
       }),
     });
     c.rebind<IPullRequestPresenter>(
@@ -213,8 +215,14 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     ).toConstantValue({
       renderTitle: () => "t",
       ensureLinkedIssueReference: (b) => b,
-      renderIssuePr: () => ({ title: "t", body: "Refs #188" }),
-      renderProjectIntegrationPr: () => ({ title: "t", body: "b" }),
+      renderIssuePr: () => ({
+        title: new TitleVo("t"),
+        body: new BodyVo("Refs #188"),
+      }),
+      renderProjectIntegrationPr: () => ({
+        title: new TitleVo("t"),
+        body: new BodyVo("b"),
+      }),
       createRemoteBranchFromBase: async () => ({ created: true }),
       pushBranch: () => {},
       requestReviewers: async () => {},
@@ -225,8 +233,12 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       },
       addLabels: async () => {},
       createOrUpdatePullRequest: async () => ({
-        pullRequestNumber: new PullRequestNumber(55),
-        htmlUrl: "https://github.com/o/r/pull/55",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(55),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/55"),
+        },
+        conflictReason: null,
       }),
       replyToReviewComment: async (_r, _p, id, body) => {
         replies.push({ id, body });

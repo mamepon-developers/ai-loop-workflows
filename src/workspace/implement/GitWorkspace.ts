@@ -7,7 +7,11 @@ import {
   type IShellExecutor,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
-import { CommitSha, TextVo } from "../../../core/entities/vo/index.ts";
+import {
+  BranchName,
+  CommitSha,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type {
   GitWorkspaceOptions,
@@ -24,38 +28,40 @@ export class GitWorkspace implements IGitWorkspace {
   ) {}
 
   checkoutBranch(
-    base: string,
-    work: string,
+    base: BranchName,
+    work: BranchName,
     from: "base" | "work",
     options?: GitWorkspaceOptions,
   ): void {
+    const baseVal = base.getValue(),
+      workVal = work.getValue();
     const fetchRefs =
       from === "work"
-        ? `${shellQuote(base)} ${shellQuote(work)}`
-        : shellQuote(base);
-    const source = from === "work" ? work : base;
+        ? `${shellQuote(baseVal)} ${shellQuote(workVal)}`
+        : shellQuote(baseVal);
+    const source = from === "work" ? workVal : baseVal;
     this.shell.run(
-      `git fetch origin ${fetchRefs} && git checkout -B ${shellQuote(work)} ${shellQuote(`origin/${source}`)}`,
+      `git fetch origin ${fetchRefs} && git checkout -B ${shellQuote(workVal)} ${shellQuote(`origin/${source}`)}`,
       { cwd: options?.cwd },
     );
   }
 
   diffAgainst(
-    base: string,
+    base: BranchName,
     maxBytes: number,
     options?: GitWorkspaceOptions,
   ): string {
     return this.shell
-      .capture(`git diff ${shellQuote(`origin/${base}...HEAD`)}`, {
+      .capture(`git diff ${shellQuote(`origin/${base.getValue()}...HEAD`)}`, {
         cwd: options?.cwd,
       })
       .slice(0, maxBytes);
   }
 
-  changedFiles(base: string, options?: GitWorkspaceOptions): string[] {
+  changedFiles(base: BranchName, options?: GitWorkspaceOptions): string[] {
     return this.shell
       .capture(
-        `git diff --name-only --no-renames ${shellQuote(`origin/${base}...HEAD`)}`,
+        `git diff --name-only --no-renames ${shellQuote(`origin/${base.getValue()}...HEAD`)}`,
         { cwd: options?.cwd },
       )
       .split("\n")
@@ -63,8 +69,8 @@ export class GitWorkspace implements IGitWorkspace {
       .filter(Boolean);
   }
 
-  fetchBase(base: string, options?: GitWorkspaceOptions): void {
-    this.shell.run(`git fetch origin ${shellQuote(base)}`, {
+  fetchBase(base: BranchName, options?: GitWorkspaceOptions): void {
+    this.shell.run(`git fetch origin ${shellQuote(base.getValue())}`, {
       cwd: options?.cwd,
     });
   }
@@ -91,9 +97,9 @@ export class GitWorkspace implements IGitWorkspace {
       .filter(Boolean);
   }
 
-  numstatAgainst(base: string, options?: GitWorkspaceOptions): string {
+  numstatAgainst(base: BranchName, options?: GitWorkspaceOptions): string {
     return this.shell.capture(
-      `git diff --numstat ${shellQuote(`origin/${base}...HEAD`)}`,
+      `git diff --numstat ${shellQuote(`origin/${base.getValue()}...HEAD`)}`,
       { cwd: options?.cwd },
     );
   }
@@ -114,25 +120,26 @@ export class GitWorkspace implements IGitWorkspace {
 
   checkoutCommit(
     commit: CommitSha,
-    branch?: string | null,
+    branch?: BranchName | string | null,
     options?: GitWorkspaceOptions,
   ): void {
     const sha = commit.getValue();
     if (!commit.isValid()) throw new Error(`Invalid commit SHA: ${sha}`);
-    const cmd = branch
-      ? `git checkout -B ${shellQuote(branch)} ${shellQuote(sha)}`
+    const branchVal = branch instanceof BranchName ? branch.getValue() : branch;
+    const cmd = branchVal
+      ? `git checkout -B ${shellQuote(branchVal)} ${shellQuote(sha)}`
       : `git checkout --detach ${shellQuote(sha)}`;
     this.shell.run(cmd, { cwd: options?.cwd });
   }
 
   remoteBranchSha(
-    branch: string,
+    branch: BranchName,
     options?: GitWorkspaceOptions,
   ): CommitSha | null {
     try {
       const raw = this.shell
         .capture(
-          `git rev-parse --verify --quiet ${shellQuote(`refs/remotes/origin/${branch}`)}`,
+          `git rev-parse --verify --quiet ${shellQuote(`refs/remotes/origin/${branch.getValue()}`)}`,
           { cwd: options?.cwd },
         )
         .trim();

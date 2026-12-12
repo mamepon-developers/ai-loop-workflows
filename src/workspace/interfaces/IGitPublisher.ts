@@ -2,14 +2,18 @@ import type {
   PatchArtifactDto,
   RebaseResultDto,
 } from "../../../core/entities/dto/index.ts";
-import type { BranchName, CommitSha } from "../../../core/entities/vo/index.ts";
+import type {
+  BranchName,
+  CommitSha,
+  GitAuthorVo,
+} from "../../../core/entities/vo/index.ts";
 
 export type GitPublisherOptions = { readonly cwd?: string };
 
 export type ApplyVerifiedOptions = GitPublisherOptions & {
   /** コミットメッセージ（未指定時は既定メッセージ）。 */
   readonly message?: string;
-  readonly author?: { readonly name: string; readonly email: string };
+  readonly author?: GitAuthorVo;
 };
 
 /**
@@ -33,7 +37,7 @@ export interface IGitPublisher {
   ): void;
   /** `origin/<base>` へ rebase する。競合時は abort し conflict 情報を返す。 */
   rebaseOnto(
-    base: string,
+    base: BranchName,
     branch: BranchName,
     options?: GitPublisherOptions,
   ): RebaseResultDto;

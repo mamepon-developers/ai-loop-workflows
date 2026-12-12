@@ -16,6 +16,7 @@ import {
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
 import {
+  BodyVo,
   BranchCreateResultVo,
   BranchName,
   CollaboratorPermissionVo,
@@ -180,26 +181,29 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     const prPres = c.get<IPullRequestPresenter>(DI_TYPES.PullRequestPresenter),
       renderedPr = prPres.renderIssuePr({
         issueNumber: issueNum,
-        issueTitle: 'feat: presenter "$test"',
+        issueTitle: new TextVo('feat: presenter "$test"'),
         headBranch: new BranchName("feature/issue-160"),
         baseBranch: new BranchName("feature/base-issue-152"),
         parentProjectIssueNumber: new IssueNumber(152),
       });
-    assert.equal(renderedPr.title, "feat: feat: presenter test (#160)");
-    assert.match(renderedPr.body, /Refs #160[\s\S]*親 Project #152/);
+    assert.equal(
+      renderedPr.title.getValue(),
+      "feat: feat: presenter test (#160)",
+    );
+    assert.match(renderedPr.body.getValue(), /Refs #160[\s\S]*親 Project #152/);
     const projPr = prPres.renderProjectIntegrationPr({
       parentIssueNumber: new IssueNumber(152),
-      parentTitle: "6-Layer DIP",
-      parentBody: "## 1. 概要・目的\nDIP architecture",
+      parentTitle: new TextVo("6-Layer DIP"),
+      parentBody: new BodyVo("## 1. 概要・目的\nDIP architecture"),
       subIssues: [
-        { number: 160, title: "Presenter" },
-        { number: 154, title: "VO" },
+        { issueNumber: new IssueNumber(160), title: new TextVo("Presenter") },
+        { issueNumber: new IssueNumber(154), title: new TextVo("VO") },
       ],
       headBranch: new BranchName("feature/base-issue-152"),
       baseBranch: new BranchName("develop"),
     });
     assert.match(
-      projPr.body,
+      projPr.body.getValue(),
       /Closes #152[\s\S]*DIP architecture[\s\S]*- #154 VO\n- #160 Presenter/,
     );
     prPres.pushBranch(new BranchName("feature/issue-160"), {
@@ -433,13 +437,15 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     lookupQueue = [ref(300)];
     const updated = await call("updated");
     assert.equal(
-      updated.created === false && updated.pullRequestNumber.getValue() === 300,
+      updated.created.getValue() === false &&
+        updated.pullRequest?.pullRequestNumber.getValue() === 300,
       true,
     );
     lookupQueue = [null];
     const created = await call("new");
     assert.equal(
-      created.created === true && created.pullRequestNumber.getValue() === 301,
+      created.created.getValue() === true &&
+        created.pullRequest?.pullRequestNumber.getValue() === 301,
       true,
     );
     lookupQueue = [null, ref(302)];
@@ -450,7 +456,8 @@ describe("Presenter layer (Kanban / Issue / PullRequest / ActionOutput)", () => 
     };
     const raced = await call("raced");
     assert.equal(
-      raced.created === false && raced.pullRequestNumber.getValue() === 302,
+      raced.created.getValue() === false &&
+        raced.pullRequest?.pullRequestNumber.getValue() === 302,
       true,
     );
     assert.deepEqual(log, [

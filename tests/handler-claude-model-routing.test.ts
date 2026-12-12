@@ -15,6 +15,7 @@ import {
   BranchName,
   ClientActorVo,
   CountVo,
+  FlagVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -25,6 +26,7 @@ import {
   RiskImpact,
   RiskSeverity,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
@@ -74,7 +76,13 @@ describe("Handler Claude model and effort routing (#381)", () => {
       renderSpecBody: () => "<!-- ai-spec-generated -->\nSpec",
       renderReviewGateComment: () => "Gate OK",
       formatProjectIntegrationPrLine: () => "統合 PR: 未作成",
-      extractUncheckedChecklist: () => [{ index: 0, text: "A", details: "" }],
+      extractUncheckedChecklist: () => [
+        {
+          index: new CountVo(0),
+          text: new TextVo("A"),
+          details: new TextVo(""),
+        },
+      ],
       applyVerifiedChecklist: (md: string) => md.replace("[ ]", "[x]"),
       upsertPullRequestSection: (md: string) => md,
       upsertChildPullRequestLink: (b: string) => b,
@@ -86,12 +94,11 @@ describe("Handler Claude model and effort routing (#381)", () => {
       closeIssue: async () => {},
       addLabels: async () => {},
       linkSubIssue: async () => {},
-      createIssue: async (_r: RepositorySlug, inp: { title: string }) => ({
-        id: 1,
-        nodeId: "N_1",
+      createIssue: async () => ({
+        id: new CountVo(1),
+        nodeId: new TextVo("N_1"),
         issueNumber: new IssueNumber(400),
-        htmlUrl: "https://github.com/o/r/issues/400",
-        title: inp.title,
+        htmlUrl: new TextVo("https://github.com/o/r/issues/400"),
       }),
     } as unknown as IIssuePresenter);
     c.rebind<IPullRequestPresenter>(
@@ -104,11 +111,21 @@ describe("Handler Claude model and effort routing (#381)", () => {
       postComment: async () => {},
       addLabels: async () => {},
       createRemoteBranchFromBase: async () => ({ created: true }),
-      renderIssuePr: () => ({ title: "feat", body: "Closes #1" }),
-      renderProjectIntegrationPr: () => ({ title: "proj", body: "Closes #2" }),
+      renderIssuePr: () => ({
+        title: new TitleVo("feat"),
+        body: new BodyVo("Closes #1"),
+      }),
+      renderProjectIntegrationPr: () => ({
+        title: new TitleVo("proj"),
+        body: new BodyVo("Closes #2"),
+      }),
       createOrUpdatePullRequest: async () => ({
-        pullRequestNumber: new PullRequestNumber(50),
-        htmlUrl: "https://github.com/o/r/pull/50",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(50),
+          htmlUrl: new TextVo("https://github.com/o/r/pull/50"),
+        },
+        conflictReason: null,
       }),
       replyToReviewComment: async () => {},
       squashMerge: async () => {},

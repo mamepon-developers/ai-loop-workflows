@@ -12,6 +12,7 @@ import type {
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
   BranchName,
+  CommitSha,
   CountVo,
   FlagVo,
   IssueNumber,
@@ -79,7 +80,7 @@ export interface IPrMergeLogic {
       readonly reviewUrl?: string | null;
       readonly iteration: number;
       readonly maxIterations: number;
-      readonly commitSha: string;
+      readonly commitSha: CommitSha;
       readonly summary?: string | null;
       readonly changedFiles?: readonly string[];
       readonly resumedFromWait?: boolean;

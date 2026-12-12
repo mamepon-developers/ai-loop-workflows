@@ -6,6 +6,7 @@ import type { IssueContextDto } from "../core/entities/dto/index.ts";
 import {
   BodyVo,
   BranchName,
+  CountVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -59,14 +60,13 @@ const createHarness = (nextJson: unknown) => {
     formatProjectIntegrationPrLine: () => "統合 PR: 未作成",
     postComment: async () => {},
     postWaitComment: async () => {},
-    createIssue: async (_r: RepositorySlug, inp: { title: string }) => {
+    createIssue: async () => {
       const n = ++nextIssueNum;
       return {
-        id: n,
-        nodeId: `N_${n}`,
+        id: new CountVo(n),
+        nodeId: new TextVo(`N_${n}`),
         issueNumber: new IssueNumber(n),
-        htmlUrl: `https://github.com/o/r/issues/${n}`,
-        title: inp.title,
+        htmlUrl: new TextVo(`https://github.com/o/r/issues/${n}`),
       };
     },
     updateIssueBody: async (

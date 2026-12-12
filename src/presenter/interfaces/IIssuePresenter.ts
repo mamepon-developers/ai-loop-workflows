@@ -1,40 +1,25 @@
 import type { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type {
-  GuardrailEvaluationDto,
-  ReviewGateVerdictDto,
+  ChecklistItemDto,
+  ClientCreatedIssueDto,
+  ReviewGateCommentInputDto,
 } from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type { TemplateVariables } from "../../../core/entities/utility/index.ts";
 import type {
+  CountVo,
   IssueNumber,
   LabelName,
-  PullRequestNumber,
   RepositorySlug,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
-export type ChecklistItemDto = {
-  readonly index: number;
-  readonly text: string;
-  readonly details: string;
-};
-export type CreatedIssueDto = {
-  readonly id: number;
-  readonly nodeId: string;
-  readonly issueNumber: IssueNumber;
-  readonly htmlUrl: string;
-};
 export interface IIssuePresenter {
   renderSpecBody(
     variables: TemplateVariables,
     locale?: SupportedLocale,
   ): string;
   renderReviewGateComment(
-    input: {
-      readonly pullRequestNumber: PullRequestNumber;
-      readonly guardrail: GuardrailEvaluationDto;
-      readonly verdict: ReviewGateVerdictDto;
-      readonly aiReason: string;
-      readonly locale?: SupportedLocale;
-    },
+    input: ReviewGateCommentInputDto,
     locale?: SupportedLocale,
   ): string;
   upsertPullRequestSection(issueBody: string, prUrl: string): string;
@@ -82,7 +67,7 @@ export interface IIssuePresenter {
       readonly body?: string;
       readonly labels?: readonly (LabelName | string)[];
     },
-  ): Promise<CreatedIssueDto>;
+  ): Promise<ClientCreatedIssueDto>;
   updateIssueBody(
     repository: RepositorySlug,
     issueNumber: IssueNumber,
@@ -101,10 +86,10 @@ export interface IIssuePresenter {
     repository: RepositorySlug,
     input: {
       readonly parentIssueNumber: IssueNumber;
-      readonly parentNodeId?: string;
+      readonly parentNodeId?: TextVo | string;
       readonly childIssueNumber: IssueNumber;
-      readonly childNodeId?: string;
-      readonly childDatabaseId?: number;
+      readonly childNodeId?: TextVo | string;
+      readonly childDatabaseId?: CountVo | number;
     },
   ): Promise<void>;
 }

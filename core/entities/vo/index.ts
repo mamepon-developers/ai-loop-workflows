@@ -130,6 +130,7 @@ export { stringifyWithVo, ValueObject } from "./ValueObject.ts";
 export type {
   Gate3ReasonCodeValue,
   GitAuthorMembers,
+  GitAuthorPlain,
   LabelPrefixValue,
   MergeConflictActionValue,
   ProjectIntegrationActionValue,

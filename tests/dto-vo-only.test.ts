@@ -5,14 +5,17 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import ts from "typescript";
 import {
+  CommitSha,
   FlagVo,
   Gate1ConfigVo,
   Gate2ConfigVo,
   Gate3ConfigVo,
+  GitAuthorVo,
   guardrailsToPlain,
   PositiveIntVo,
   RiskMatrixRowVo,
   RiskMatrixVo,
+  stringifyWithVo,
   TextVo,
 } from "../core/entities/vo/index.ts";
 
@@ -209,6 +212,7 @@ describe("DTO VO-only 静的検査 (#596)", () => {
       "PatchArtifactDto.ts",
       "PatchVerificationDto.ts",
       "PrMergeDto.ts",
+      "PresenterDto.ts",
       "ProjectDto.ts",
       "ReadmeDto.ts",
       "RebaseResultDto.ts",
@@ -384,5 +388,55 @@ describe("GuardrailsVo 構造体 VO 単体テスト（等価性・不変性・�
     assert.equal(plain.gate1.maxChangedLines, null);
     assert.equal(plain.gate2.checkSpecAlignment, false);
     assert.deepEqual(plain.protectedGlobs, [".github/**"]);
+  });
+
+  it("GitAuthorVo の DEFAULT_BOT・fromPlain・toPlain・stringifyWithVo 往復と不正値拒否 (#649)", () => {
+    const bot = GitAuthorVo.DEFAULT_BOT;
+    assert.equal(bot.isValid(), true);
+    assert.equal(bot.name.getValue(), "toheros-bot");
+    assert.equal(bot.email.getValue(), "toheros-bot@users.noreply.github.com");
+    assert.deepEqual(bot.toPlain(), {
+      name: "toheros-bot",
+      email: "toheros-bot@users.noreply.github.com",
+    });
+
+    const appBot = GitAuthorVo.of(
+      "my-app[bot]",
+      "my-app[bot]@users.noreply.github.com",
+    );
+    const parsed = GitAuthorVo.fromPlain(
+      JSON.parse(stringifyWithVo({ commitAuthor: appBot })).commitAuthor,
+    );
+    assert.ok(parsed);
+    assert.equal(parsed.equals(appBot), true);
+    assert.equal(parsed.equals(bot), false);
+    assert.equal(Object.isFrozen(appBot.getValue()), true);
+
+    assert.equal(GitAuthorVo.fromPlain(null), null);
+    assert.equal(GitAuthorVo.fromPlain(undefined), null);
+    assert.equal(GitAuthorVo.fromPlain({ name: "  ", email: "a@b" }), null);
+    assert.equal(GitAuthorVo.fromPlain({ name: "bot", email: "" }), null);
+    assert.equal(GitAuthorVo.fromPlain({ name: 123, email: "a@b" }), null);
+  });
+
+  it("CommitSha の ZERO / EMPTY_TREE / isZero 判定と SHA 変換検証 (#649)", () => {
+    const validUpper = "ABCDEF1234567890ABCDEF1234567890ABCDEF12";
+    const sha = CommitSha.of(validUpper);
+    assert.equal(sha.isValid(), true);
+    assert.equal(sha.isZero(), false);
+    assert.equal(sha.getValue(), validUpper.toLowerCase());
+
+    assert.equal(CommitSha.ZERO.isValid(), true);
+    assert.equal(CommitSha.ZERO.isZero(), true);
+    assert.equal(CommitSha.of("0".repeat(40)).isZero(), true);
+
+    assert.equal(CommitSha.EMPTY_TREE.isValid(), true);
+    assert.equal(CommitSha.EMPTY_TREE.isZero(), false);
+
+    for (const invalid of ["", "abcdef1", "0".repeat(39), "z".repeat(40)]) {
+      const bad = CommitSha.of(invalid);
+      assert.equal(bad.isValid(), false, invalid);
+      assert.equal(bad.isZero(), false, invalid);
+    }
   });
 });

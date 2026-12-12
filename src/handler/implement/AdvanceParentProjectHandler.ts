@@ -5,7 +5,10 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, ok } from "../../../core/entities/errors/index.ts";
-import { ProjectIntegrationActionVo } from "../../../core/entities/vo/index.ts";
+import {
+  ProjectIntegrationActionVo,
+  TextVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
@@ -104,36 +107,39 @@ export class AdvanceParentProjectHandler
 
     const rendered = this.prPresenter.renderProjectIntegrationPr({
       parentIssueNumber: parent.issueNumber,
-      parentTitle: parent.title.getValue(),
-      parentBody: parent.body.getValue(),
+      parentTitle: parent.title,
+      parentBody: parent.body,
       subIssues: subIssues.map((s) => ({
-        number: s.issueNumber.getValue(),
-        title: s.title.getValue(),
+        issueNumber: s.issueNumber,
+        title: s.title,
       })),
       headBranch: expectedBranch,
       baseBranch: ctx.defaultBranch,
       template: ctx.config.pullRequest.projectIntegration,
-      repoRoot: ctx.repoRoot,
-      locale,
-      issueKeyPrefix: ctx.config.issueKeyPrefix.getValue(),
+      ...(ctx.repoRoot ? { repoRoot: new TextVo(ctx.repoRoot) } : {}),
+      locale: ctx.config.locale,
+      issueKeyPrefix: ctx.config.issueKeyPrefix,
     });
-    const pr = await this.prPresenter.createOrUpdatePullRequest(
-      ctx.repository,
-      {
-        headBranch: expectedBranch,
-        baseBranch: ctx.defaultBranch,
-        title: rendered.title,
-        body: rendered.body,
-        skipExistingLookup: true,
-      },
-    );
-    if (pr.created === false) {
+    const prRes = await this.prPresenter.createOrUpdatePullRequest(
+        ctx.repository,
+        {
+          headBranch: expectedBranch,
+          baseBranch: ctx.defaultBranch,
+          title: rendered.title,
+          body: rendered.body,
+          skipExistingLookup: true,
+        },
+      ),
+      pr = prRes.pullRequest;
+    if (!pr) throw new Error("Integration pull request was not returned.");
+    const prUrl = pr.htmlUrl.getValue();
+    if (!prRes.created.getValue()) {
       if (isPendingBody(parent.body.getValue())) {
         const nextBody = this.issuePresenter.upsertProjectIntegrationPrLine(
           parent.body.getValue(),
           {
             number: pr.pullRequestNumber.getValue(),
-            htmlUrl: pr.htmlUrl || null,
+            htmlUrl: prUrl || null,
           },
           locale,
         );
@@ -157,7 +163,7 @@ export class AdvanceParentProjectHandler
       );
     const createdPr = {
         number: pr.pullRequestNumber.getValue(),
-        htmlUrl: pr.htmlUrl,
+        htmlUrl: prUrl,
       },
       // 同じ PR 行が既に記録済みなら、本文を書き換えない（不要な PATCH を避ける）。
       alreadyRecorded =
@@ -187,7 +193,7 @@ export class AdvanceParentProjectHandler
       ctx.repository,
       parent.issueNumber,
       m.advanceIntegrationPrOpenedComment(
-        pr.htmlUrl || `#${pr.pullRequestNumber.getValue()}`,
+        prUrl || `#${pr.pullRequestNumber.getValue()}`,
         expectedBranch.getValue(),
         ctx.defaultBranch.getValue(),
       ),

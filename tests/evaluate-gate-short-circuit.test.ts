@@ -2,7 +2,10 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
-import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import type {
+  IssueContextDto,
+  KanbanLabelSyncRequestDto,
+} from "../core/entities/dto/index.ts";
 import { ErrorCode } from "../core/entities/errors/index.ts";
 import { getMessages } from "../core/entities/i18n/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
@@ -30,10 +33,7 @@ import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
@@ -70,7 +70,7 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
   const mockIssue = {
     renderReviewGateComment: (input: ReviewGateCommentInput) => {
       rendered.push(input);
-      return `${input.verdict.verdictHeader.getValue()}\n${input.guardrail.violations.map((v) => v.getValue()).join("\n")}\n${input.aiReason}`;
+      return `${input.verdict.verdictHeader.getValue()}\n${input.guardrail.violations.map((v) => v.getValue()).join("\n")}\n${input.aiReason.getValue()}`;
     },
     postComment: async (_r: RepositorySlug, _n: IssueNumber, body: string) => {
       comments.push(body);
@@ -185,7 +185,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       /Protected path modified: `package\.json`/,
     );
     assert.match(
-      h.rendered.at(-1)?.aiReason ?? "",
+      h.rendered.at(-1)?.aiReason.getValue() ?? "",
       /決定論的判定のため AI 判定を省略/,
     );
   });
@@ -214,7 +214,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     assert.equal(sync?.impact ?? null, null);
     assert.equal(sync?.severity ?? null, null);
     assert.match(
-      h.rendered.at(-1)?.aiReason ?? "",
+      h.rendered.at(-1)?.aiReason.getValue() ?? "",
       /決定論的判定のため AI 判定を省略/,
     );
   });
@@ -237,7 +237,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);
     assert.equal(sync?.impact?.equals(RiskImpact.Low), true);
     assert.equal(sync?.severity?.equals(RiskSeverity.Low), true);
-    assert.equal(h.rendered.at(-1)?.aiReason, "LGTM");
+    assert.equal(h.rendered.at(-1)?.aiReason.getValue(), "LGTM");
   });
 });
 

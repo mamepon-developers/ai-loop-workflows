@@ -8,6 +8,7 @@ import {
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
+  type ClientCreatedIssueDto,
   parseProjectDecomposerOutput,
   unwrapParsed,
 } from "../../../core/entities/dto/index.ts";
@@ -23,10 +24,7 @@ import type {
   IProjectLogic,
 } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
-import type {
-  CreatedIssueDto,
-  IIssuePresenter,
-} from "../../presenter/interfaces/IIssuePresenter.ts";
+import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
@@ -276,7 +274,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         };
       });
       const created: Array<{
-        child: CreatedIssueDto;
+        child: ClientCreatedIssueDto;
         item: (typeof prepared)[number];
       }> = [];
       for (const item of prepared) {

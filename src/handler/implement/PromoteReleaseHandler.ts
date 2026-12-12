@@ -28,6 +28,7 @@ import {
 import {
   CommitSha,
   FlagVo,
+  GitAuthorVo,
   IssueNumber,
   ItemStateVo,
   KanbanStatus,
@@ -181,16 +182,8 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     );
   }
 
-  private commitAuthorOf(ctx: PromoteReleaseContextDto): {
-    name: string;
-    email: string;
-  } {
-    return (
-      ctx.commitAuthor ?? {
-        name: "toheros-bot",
-        email: "toheros-bot@users.noreply.github.com",
-      }
-    );
+  private commitAuthorOf(ctx: PromoteReleaseContextDto): GitAuthorVo {
+    return ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT;
   }
 
   private abortRebase(ctx: PromoteReleaseContextDto): void {
@@ -297,10 +290,10 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
     try {
       const author = this.commitAuthorOf(ctx);
       this.shell.run(
-        `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)}`,
+        `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())}`,
         { cwd: ctx.cwd },
       );
-      this.workspace.checkoutBranch(baseRef, headRef, "work", {
+      this.workspace.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
         cwd: ctx.cwd,
       });
       const expectedRemote = this.workspace.headSha({ cwd: ctx.cwd });
@@ -504,13 +497,13 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
           throw new Error("prepare did not record PR head SHA.");
         const author = this.commitAuthorOf(ctx);
         this.shell.run(
-          `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)}`,
+          `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())}`,
           { cwd: ctx.cwd },
         );
         if (this.workspace.checkoutCommit) {
           this.workspace.checkoutCommit(
             prepared.expectedRemote,
-            pr.headBranch.getValue(),
+            pr.headBranch,
             { cwd: ctx.cwd },
           );
         }
@@ -624,14 +617,13 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         : fail(ErrorCode.ValidationError, "prepare is not ready.");
     const { pullRequest: pr, linkedIssue, config } = ctx,
       m = getMessages(config.locale.getValue()),
-      baseRef = pr.baseBranch.getValue(),
-      headRef = pr.headBranch.getValue();
+      baseRef = pr.baseBranch.getValue();
     try {
       if (!this.publisher) throw new Error("IGitPublisher is not available.");
       const author = this.commitAuthorOf(ctx);
       this.abortRebase(ctx);
       this.shell.run(
-        `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)}`,
+        `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())}`,
         { cwd: ctx.cwd },
       );
       if (ctx.artifactDir) {
@@ -655,13 +647,13 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
               "Think stage did not complete with success status.",
             );
         }
-        this.workspace.fetchBase(baseRef, { cwd: ctx.cwd });
+        this.workspace.fetchBase(pr.baseBranch, { cwd: ctx.cwd });
         if (this.workspace.checkoutCommit) {
-          this.workspace.checkoutCommit(prepared.baseSha, headRef, {
+          this.workspace.checkoutCommit(prepared.baseSha, pr.headBranch, {
             cwd: ctx.cwd,
           });
         } else {
-          this.workspace.checkoutBranch(baseRef, headRef, "base", {
+          this.workspace.checkoutBranch(pr.baseBranch, pr.headBranch, "base", {
             cwd: ctx.cwd,
           });
         }
@@ -674,17 +666,17 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         });
       } else {
         if (prepared.rebaseClean) {
-          this.workspace.checkoutBranch(baseRef, headRef, "work", {
+          this.workspace.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
             cwd: ctx.cwd,
           });
-          const r = this.publisher.rebaseOnto(baseRef, pr.headBranch, {
+          const r = this.publisher.rebaseOnto(pr.baseBranch, pr.headBranch, {
             cwd: ctx.cwd,
           });
           if (!r.rebased.getValue())
             throw new Error("Rebase conflicted unexpectedly during apply.");
         } else {
           if (!patch) throw new Error("Conflict resolution patch is missing.");
-          this.workspace.checkoutBranch(baseRef, headRef, "base", {
+          this.workspace.checkoutBranch(pr.baseBranch, pr.headBranch, "base", {
             cwd: ctx.cwd,
           });
           this.publisher.applyVerified(patch, patch.baseSha, {
@@ -703,11 +695,11 @@ export class PromoteReleaseHandler implements IPromoteReleaseHandler {
         this.shell.runQualityGates(config.commands, { cwd: ctx.cwd });
       }
       const gr = this.diffGuardrailLogic.evaluate({
-        numstatOutput: this.workspace.numstatAgainst(baseRef, {
+        numstatOutput: this.workspace.numstatAgainst(pr.baseBranch, {
           cwd: ctx.cwd,
         }),
         rawDiffOutput: this.workspace.diffAgainst(
-          baseRef,
+          pr.baseBranch,
           Number.POSITIVE_INFINITY,
           { cwd: ctx.cwd },
         ),

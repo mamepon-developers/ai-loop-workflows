@@ -35,6 +35,7 @@ import {
 } from "../../../core/entities/utility/index.ts";
 import {
   FlagVo,
+  GitAuthorVo,
   KanbanStatus,
   PositiveIntVo,
   PullRequestReviewStateVo,
@@ -108,9 +109,9 @@ export class RevisePrHandler implements IRevisePrHandler {
         },
         { cwd: ctx.cwd },
       );
-      const baseRef = pr.baseBranch.getValue(),
-        headRef = pr.headBranch.getValue();
-      this.git.checkoutBranch(baseRef, headRef, "work", { cwd: ctx.cwd });
+      this.git.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
+        cwd: ctx.cwd,
+      });
       await this.runReviser(ctx, dec);
       this.shell.runQualityGates(config.commands, {
         restoreFormatterChanges: true,
@@ -120,18 +121,15 @@ export class RevisePrHandler implements IRevisePrHandler {
         throw new Error(
           "No code changes were produced to address the review feedback.",
         );
-      const author = ctx.commitAuthor ?? {
-        name: "toheros-bot",
-        email: "toheros-bot@users.noreply.github.com",
-      };
+      const author = ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT;
       this.shell.run(
-        `git config user.name ${shellQuote(author.name)} && git config user.email ${shellQuote(author.email)} && git add -A && git commit -m ${shellQuote(`fix: address review feedback on #${prNum.getValue()} (round ${dec.iteration}/${dec.maxIterations})`)}`,
+        `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())} && git add -A && git commit -m ${shellQuote(`fix: address review feedback on #${prNum.getValue()} (round ${dec.iteration}/${dec.maxIterations})`)}`,
         { cwd: ctx.cwd },
       );
       // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
       // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.git.changedFiles(baseRef, { cwd: ctx.cwd }).join("\n"),
+        this.git.changedFiles(pr.baseBranch, { cwd: ctx.cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -215,8 +213,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     const { pullRequest: pr, linkedIssue, config } = ctx,
       locale = config.locale.getValue(),
       m = getMessages(locale),
-      prNum = pr.pullRequestNumber,
-      baseRef = pr.baseBranch.getValue();
+      prNum = pr.pullRequestNumber;
     await this.claudeRepo.runAgent({
       promptFileName: "pr-reviser.md",
       allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
@@ -243,7 +240,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         ITERATION: dec.iteration,
         MAX_ITERATIONS: dec.maxIterations,
         REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown,
-        CURRENT_PR_DIFF: this.git.diffAgainst(baseRef, 35_000, {
+        CURRENT_PR_DIFF: this.git.diffAgainst(pr.baseBranch, 35_000, {
           cwd: ctx.cwd,
         }),
         REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
@@ -294,12 +291,9 @@ export class RevisePrHandler implements IRevisePrHandler {
           { cwd: ctx.cwd },
         );
       }
-      this.git.checkoutBranch(
-        pr.baseBranch.getValue(),
-        pr.headBranch.getValue(),
-        "work",
-        { cwd: ctx.cwd },
-      );
+      this.git.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
+        cwd: ctx.cwd,
+      });
       const expectedRemote = this.git.headSha({ cwd: ctx.cwd }),
         contextJson = stringifyWithVo({
           repository: repo.getValue(),
@@ -518,18 +512,12 @@ export class RevisePrHandler implements IRevisePrHandler {
         throw new Error(
           `Refusing to push changes to protected paths: ${protectedChanges.join(", ")}`,
         );
-      this.git.checkoutBranch(
-        pr.baseBranch.getValue(),
-        pr.headBranch.getValue(),
-        "work",
-        { cwd: ctx.cwd },
-      );
+      this.git.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
+        cwd: ctx.cwd,
+      });
       const commitSha = this.publisher.applyVerified(patch, patch.baseSha, {
         cwd: ctx.cwd,
-        author: ctx.commitAuthor ?? {
-          name: "toheros-bot",
-          email: "toheros-bot@users.noreply.github.com",
-        },
+        author: ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT,
         message: `fix: address review feedback on #${pr.pullRequestNumber.getValue()} (round ${prepared.iteration}/${prepared.maxIterations})`,
       });
       // expectedRemote（prepare 時の PR ヘッド）と不一致なら --force-with-lease により push は拒否される。
@@ -572,7 +560,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       prNum = pr.pullRequestNumber,
       dec = { iteration, maxIterations, feedbackMarkdown },
       targetRev = this.resolveTargetReview(ctx),
-      sha = this.git.headSha({ cwd: ctx.cwd }).getValue() || "HEAD",
+      headCommitSha = this.git.headSha({ cwd: ctx.cwd }),
       changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd }),
       replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
         ctx.inlineComments,
@@ -596,7 +584,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           reviewUrl: targetRev?.htmlUrl?.getValue(),
           iteration: dec.iteration,
           maxIterations: dec.maxIterations,
-          commitSha: sha,
+          commitSha: headCommitSha,
           summary: resolvedSummary.summary.getValue(),
           changedFiles,
           locale,

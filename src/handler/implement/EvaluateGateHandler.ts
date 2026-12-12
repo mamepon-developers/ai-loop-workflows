@@ -12,7 +12,7 @@ import {
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IShellExecutor } from "../../../core/entities/utility/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import { KanbanStatus, TextVo } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IDiffGuardrailLogic } from "../../logic/interfaces/IDiffGuardrailLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -99,15 +99,15 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
       );
     }
 
-    const baseRef = pr.baseBranch.getValue();
     let numstat = ctx.numstatOutput,
       rawDiff = ctx.rawDiffOutput;
     if (numstat === undefined || rawDiff === undefined) {
-      this.git.fetchBase(baseRef, { cwd: ctx.cwd });
-      numstat = numstat ?? this.git.numstatAgainst(baseRef, { cwd: ctx.cwd });
+      this.git.fetchBase(pr.baseBranch, { cwd: ctx.cwd });
+      numstat =
+        numstat ?? this.git.numstatAgainst(pr.baseBranch, { cwd: ctx.cwd });
       rawDiff =
         rawDiff ??
-        this.git.diffAgainst(baseRef, Number.POSITIVE_INFINITY, {
+        this.git.diffAgainst(pr.baseBranch, Number.POSITIVE_INFINITY, {
           cwd: ctx.cwd,
         });
     }
@@ -227,8 +227,8 @@ export class EvaluateGateHandler implements IEvaluateGateHandler {
           pullRequestNumber: prNum,
           guardrail: guardrailResult,
           verdict,
-          aiReason,
-          locale,
+          aiReason: new TextVo(aiReason),
+          locale: config.locale,
         }),
       );
     }

@@ -19,6 +19,7 @@ export type * from "./DiffGuardrailDto.ts";
 export type * from "./PatchArtifactDto.ts";
 export { serializePatchArtifact } from "./PatchArtifactDto.ts";
 export type * from "./PatchVerificationDto.ts";
+export type * from "./PresenterDto.ts";
 export type * from "./PrMergeDto.ts";
 export type * from "./ProjectDto.ts";
 export type * from "./ReadmeDto.ts";

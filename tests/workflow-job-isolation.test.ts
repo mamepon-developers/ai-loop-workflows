@@ -33,6 +33,7 @@ import {
   PullRequestReviewStateVo,
   RepositorySlug,
   TextVo,
+  TitleVo,
 } from "../core/entities/vo/index.ts";
 import type { IClientIssueApi } from "../src/client/interfaces/IClientIssueApi.ts";
 import type { IClientPullRequestApi } from "../src/client/interfaces/IClientPullRequestApi.ts";
@@ -325,8 +326,10 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
     c.rebind<IGitWorkspace>(DI_TYPES.GitWorkspace).toConstantValue({
       checkoutBranch: () => {},
       checkoutCommit: (sha, branch) => {
+        const branchStr =
+          branch instanceof BranchName ? branch.getValue() : branch;
         logs.published.push(
-          `checkoutCommit:${kind}:${branch}:${sha.getValue()}`,
+          `checkoutCommit:${kind}:${branchStr}:${sha.getValue()}`,
         );
       },
       remoteBranchSha: () => null,
@@ -364,7 +367,13 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
       },
     } as unknown as IKanbanPresenter);
     c.rebind<IIssuePresenter>(DI_TYPES.IssuePresenter).toConstantValue({
-      extractUncheckedChecklist: () => [{ index: 0, text: "Isolate jobs" }],
+      extractUncheckedChecklist: () => [
+        {
+          index: new CountVo(0),
+          text: new TextVo("Isolate jobs"),
+          details: new TextVo(""),
+        },
+      ],
       applyVerifiedChecklist: () => "- [x] Isolate jobs",
       upsertPullRequestSection: (b: string, u: string) => `PR: ${u}\n\n${b}`,
       updateIssueBody: async () => {},
@@ -383,10 +392,19 @@ describe("3-stage runtime pipeline (implement-prepare -> implement-think -> impl
       clearAutoReleaseGateLabels: async () => {},
       setAutoReleaseGateLabel: async () => {},
       postComment: async () => {},
-      renderIssuePr: () => ({ title: "feat: #475", body: "Refs #475" }),
+      renderIssuePr: () => ({
+        title: new TitleVo("feat: #475"),
+        body: new BodyVo("Refs #475"),
+      }),
       createOrUpdatePullRequest: async () => ({
-        pullRequestNumber: new PullRequestNumber(609),
-        htmlUrl: "https://github.com/mamepon-developers/toheros/pull/609",
+        created: new FlagVo(true),
+        pullRequest: {
+          pullRequestNumber: new PullRequestNumber(609),
+          htmlUrl: new TextVo(
+            "https://github.com/mamepon-developers/toheros/pull/609",
+          ),
+        },
+        conflictReason: null,
       }),
       addLabels: async () => {},
       requestReviewers: async () => {},

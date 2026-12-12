@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   BodyVo,
   ClientActorVo,
+  CommitSha,
   CountVo,
   IssueNumber,
   PullRequestReviewStateVo,
@@ -17,12 +18,13 @@ describe("PrMergeLogic i18n (ja / en)", () => {
   const logic = createContainer({}).get<IPrMergeLogic>(DI_TYPES.PrMergeLogic);
 
   it("renders revision summary comments with localized headings, placeholders, and truncation", () => {
+    const sha = "abc1234000000000000000000000000000000000";
     const base = {
       reviewerLogin: "bob",
       reviewUrl: "https://example.com/r/1",
       iteration: 2,
       maxIterations: 3,
-      commitSha: "abc1234",
+      commitSha: CommitSha.of(sha),
       summary: "",
       changedFiles: [],
       resumedFromWait: true,
@@ -39,7 +41,7 @@ describe("PrMergeLogic i18n (ja / en)", () => {
     assert.match(enOut, /Round 2\/3/);
     assert.match(enOut, /\[review\]\(https:\/\/example\.com\/r\/1\)/);
     assert.match(enOut, /resuming from `Wait`/);
-    assert.match(enOut, /\*\*Commit\*\*: abc1234/);
+    assert.match(enOut, new RegExp(`\\*\\*Commit\\*\\*: ${sha}`));
     assert.match(enOut, /### Revision Summary\n\(failed to generate summary\)/);
     assert.match(enOut, /### Changed Files\n- \(none\)/);
 
