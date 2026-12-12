@@ -14,15 +14,12 @@ const kanban = new KanbanLogic(),
     kanban,
     new DiffGuardrailLogic(),
   ),
-  baseLabels = [
-    "AI",
-    "auto-release:eligible",
-    "impact:low",
-    "severity:low",
-  ] as const,
+  baseLabels = ["AI", "auto-release:eligible"] as const,
+  issueBaseLabels = ["impact:low", "severity:low"] as const,
   base: Gate3AutoMergeInputDto = {
     gate3: { enabled: true, maxChangedFiles: 12, maxChangedLines: 400 },
     prLabels: baseLabels,
+    linkedIssueLabels: issueBaseLabels,
     changedFiles: 12,
     changedLines: 400,
     protectedPathChanged: false,
@@ -34,6 +31,8 @@ const kanban = new KanbanLogic(),
   },
   without = (...names: string[]): string[] =>
     baseLabels.filter((l) => !names.includes(l)),
+  issueWithout = (...names: string[]): string[] =>
+    issueBaseLabels.filter((l) => !names.includes(l)),
   rejectCases: readonly [
     string,
     Partial<Gate3AutoMergeInputDto>,
@@ -54,22 +53,26 @@ const kanban = new KanbanLogic(),
     ["Wait あり", { prLabels: [...baseLabels, "status:wait"] }, "wait_label"],
     [
       "Impact ラベルなし",
-      { prLabels: without("impact:low") },
+      { linkedIssueLabels: issueWithout("impact:low") },
       "missing_risk_labels",
     ],
     [
       "Severity ラベルなし",
-      { prLabels: without("severity:low") },
+      { linkedIssueLabels: issueWithout("severity:low") },
       "missing_risk_labels",
     ],
     [
       "Low×Medium は既定で不許可",
-      { prLabels: [...without("severity:low"), "severity:medium"] },
+      {
+        linkedIssueLabels: [...issueWithout("severity:low"), "severity:medium"],
+      },
       "risk_not_allowed",
     ],
     [
       "Medium×Low は既定で不許可",
-      { prLabels: [...without("impact:low"), "impact:medium"] },
+      {
+        linkedIssueLabels: [...issueWithout("impact:low"), "impact:medium"],
+      },
       "risk_not_allowed",
     ],
     ["ファイル数 13", { changedFiles: 13 }, "too_many_files"],
@@ -115,7 +118,7 @@ describe("PrMergeLogic.evaluateGate3AutoMerge", () => {
           High: { Low: false, Medium: false, High: false },
         },
       },
-      prLabels: [...without("severity:low"), "severity:medium"],
+      linkedIssueLabels: [...issueWithout("severity:low"), "severity:medium"],
     });
     assert.equal(res.shouldMerge.getValue(), true);
   });
@@ -137,5 +140,58 @@ describe("PrMergeLogic.evaluateGate3AutoMerge", () => {
         .reasonCode.getValue(),
       "not_mergeable",
     );
+  });
+
+  it("PR にリスクなし・Issue に impact:low+severity:low なら ok", () => {
+    const res = logic.evaluateGate3AutoMerge(base);
+    assert.equal(res.reasonCode.getValue(), "ok");
+  });
+
+  it("PR のみにリスクがあり Issue に無い場合は missing_risk_labels", () => {
+    const res = logic.evaluateGate3AutoMerge({
+      ...base,
+      prLabels: [...baseLabels, "impact:low", "severity:low"],
+      linkedIssueLabels: [],
+    });
+    assert.equal(res.shouldMerge.getValue(), false);
+    assert.equal(res.reasonCode.getValue(), "missing_risk_labels");
+  });
+
+  it("linkedIssueLabels 未指定は missing_risk_labels", () => {
+    const res = logic.evaluateGate3AutoMerge({
+      ...base,
+      linkedIssueLabels: undefined,
+    });
+    assert.equal(res.reasonCode.getValue(), "missing_risk_labels");
+  });
+
+  it("Issue の impact:high は risk_not_allowed", () => {
+    const res = logic.evaluateGate3AutoMerge({
+      ...base,
+      linkedIssueLabels: ["impact:high", "severity:low"],
+    });
+    assert.equal(res.reasonCode.getValue(), "risk_not_allowed");
+  });
+
+  it("AI ラベルが Issue のみにあっても通り、どちらにも無ければ missing_ai_label", () => {
+    const issueAi = logic.evaluateGate3AutoMerge({
+      ...base,
+      prLabels: without("AI"),
+      linkedIssueLabels: [...issueBaseLabels, "AI"],
+    });
+    assert.equal(issueAi.reasonCode.getValue(), "ok");
+    const none = logic.evaluateGate3AutoMerge({
+      ...base,
+      prLabels: without("AI"),
+    });
+    assert.equal(none.reasonCode.getValue(), "missing_ai_label");
+  });
+
+  it("status:wait が Issue のみにあっても wait_label", () => {
+    const res = logic.evaluateGate3AutoMerge({
+      ...base,
+      linkedIssueLabels: [...issueBaseLabels, "status:wait"],
+    });
+    assert.equal(res.reasonCode.getValue(), "wait_label");
   });
 });

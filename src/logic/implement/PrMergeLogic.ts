@@ -386,11 +386,14 @@ export class PrMergeLogic implements IPrMergeLogic {
     input: Gate3AutoMergeInputDto,
   ): Gate3AutoMergeDecisionDto {
     const { gate3, prLabels } = input,
+      issueLabels = input.linkedIssueLabels ?? [],
       no = (reasonCode: Gate3ReasonCodeValue): Gate3AutoMergeDecisionDto => ({
         shouldMerge: new FlagVo(false),
         reasonCode: new Gate3ReasonCodeVo(reasonCode),
       }),
       has = (l: string): boolean => this.riskLogic.hasLabel(prLabels, l),
+      hasInIssue = (l: string): boolean =>
+        this.riskLogic.hasLabel(issueLabels, l),
       exceeds = (
         value: number,
         max?: PositiveIntVo | number | null,
@@ -403,12 +406,14 @@ export class PrMergeLogic implements IPrMergeLogic {
           ? gate3.enabled.getValue()
           : gate3?.enabled;
     if (gate3Enabled !== true) return no("disabled");
-    if (!has(String(input.aiLabel ?? DEFAULT_AI_LABEL)))
-      return no("missing_ai_label");
+    const aiLabel = String(input.aiLabel ?? DEFAULT_AI_LABEL);
+    if (!has(aiLabel) && !hasInIssue(aiLabel)) return no("missing_ai_label");
     if (!has(LABEL_AUTO_RELEASE_ELIGIBLE)) return no("missing_eligible_label");
     if (has(LABEL_AUTO_RELEASE_BLOCKED)) return no("blocked_label");
-    if (has(LABEL_STATUS_WAIT)) return no("wait_label");
-    const { impact, severity } = this.riskLogic.extractRiskFromLabels(prLabels);
+    if (has(LABEL_STATUS_WAIT) || hasInIssue(LABEL_STATUS_WAIT))
+      return no("wait_label");
+    const { impact, severity } =
+      this.riskLogic.extractRiskFromLabels(issueLabels);
     if (!impact || !severity) return no("missing_risk_labels");
     if (
       !this.riskLogic.isAllowedInMatrix(
