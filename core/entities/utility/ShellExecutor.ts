@@ -23,10 +23,11 @@ import {
 } from "./UntrustedExecution.ts";
 
 export type ShellOptions = { cwd?: string; env?: NodeJS.ProcessEnv };
+export type ShellCaptureOptions = ShellOptions & { trim?: boolean };
 export type ShellRunFn = (command: string, options?: ShellOptions) => void;
 export type ShellCaptureFn = (
   command: string,
-  options?: ShellOptions,
+  options?: ShellCaptureOptions,
 ) => string;
 export type PackageManagerSetupInput = {
   packageManager?: string;
@@ -35,7 +36,7 @@ export type PackageManagerSetupInput = {
 
 export interface IShellExecutor {
   run(command: string, options?: ShellOptions): void;
-  capture(command: string, options?: ShellOptions): string;
+  capture(command: string, options?: ShellCaptureOptions): string;
   /**
    * AI が生成・変更したコードを実行し得るコマンド（smoke test / build 等）を、機微な環境変数を除去した
    * 環境で実行し、終了後に Git 設定・フックの改ざんを元に戻す。
@@ -184,14 +185,16 @@ const defaultRun: ShellRunFn = (
 
 const defaultCapture: ShellCaptureFn = (
   command,
-  { cwd = process.cwd(), env = process.env } = {},
-) =>
-  execSync(command, {
+  { cwd = process.cwd(), env = process.env, trim = true } = {},
+) => {
+  const output = execSync(command, {
     cwd,
     env,
     encoding: "utf8",
     maxBuffer: SHELL_CAPTURE_MAX_BUFFER_BYTES,
-  }).trim();
+  });
+  return trim ? output.trim() : output;
+};
 
 /** Stateless shell execution helper; `runFn` / `captureFn` are injectable for tests. */
 export class ShellExecutor implements IShellExecutor {
@@ -206,7 +209,7 @@ export class ShellExecutor implements IShellExecutor {
   run(command: string, options?: ShellOptions): void {
     this.runFn(command, options);
   }
-  capture(command: string, options?: ShellOptions): string {
+  capture(command: string, options?: ShellCaptureOptions): string {
     return this.captureFn(command, options);
   }
   runUntrusted(command: string, { cwd }: { cwd?: string } = {}): void {
