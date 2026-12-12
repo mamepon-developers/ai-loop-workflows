@@ -1,5 +1,9 @@
 import { inject, injectable } from "inversify";
-import { getMessages } from "../../../core/entities/constants/index.ts";
+import {
+  formatAgentExecutionFailureComment,
+  formatUnmetAcceptanceComment,
+  getMessages,
+} from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type {
   ImplementPrepareDto,
@@ -16,7 +20,6 @@ import {
 import {
   extractProtectedPathFailureReason,
   formatQualityGateFailure,
-  type QualityGateFailureDetail,
 } from "../../../core/entities/utility/index.ts";
 import {
   FlagVo,
@@ -72,7 +75,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       runUrl = optStr(ctx.runUrl),
       repoRoot = optStr(ctx.repoRoot);
     let createdPrNumber: number | null = null,
-      qualityGateDetail: QualityGateFailureDetail | null = null;
+      prFailureNotice: string | null = null;
     const retreatWait = async (extra = "") => {
       await this.kanbanPresenter
         .syncIssueLabels({
@@ -123,17 +126,12 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           currentIssueBodyStr,
           (thought.verifiedChecklistIndices ?? []).map((n) => n.getValue()),
         ),
-        unmet = (thought.unmetRequiredIndices ?? []).map((n) => n.getValue());
-      if (
-        unmet.length > 0 ||
-        verified.data?.thinkResult.status.equals(ThinkResultStatusVo.Wait)
-      ) {
-        if (workingBody !== currentIssueBodyStr)
-          await this.issuePresenter.updateIssueBody(repo, num, workingBody);
-        throw new Error(
-          `Unmet required acceptance criteria indices: [${unmet.join(", ")}]`,
-        );
-      }
+        unmet = (thought.unmetRequiredIndices ?? []).map((n) => n.getValue()),
+        acceptanceUnmet =
+          unmet.length > 0 ||
+          Boolean(
+            verified.data?.thinkResult.status.equals(ThinkResultStatusVo.Wait),
+          );
       const workingBranch = prepared.workingBranch,
         baseBranch = prepared.baseBranch,
         isProjectBranch = prepared.isProjectBranch.getValue(),
@@ -173,15 +171,19 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       this.publisher.push(workingBranch, prepared.expectedRemote, {
         cwd,
       });
-      const gateFailedMsg = thought.qualityGateErrorMessage?.getValue() || null,
+      const agentFailedMsg = thought.agentErrorMessage?.getValue() || null,
+        gateFailedMsg = thought.qualityGateErrorMessage?.getValue() || null,
+        agentFailed = Boolean(agentFailedMsg),
         gateFailed =
           Boolean(gateFailedMsg) ||
-          Boolean(
-            verified.data?.thinkResult.status.equals(
-              ThinkResultStatusVo.Failed,
-            ),
-          );
-      if (resume && !gateFailed) {
+          (!agentFailed &&
+            Boolean(
+              verified.data?.thinkResult.status.equals(
+                ThinkResultStatusVo.Failed,
+              ),
+            )),
+        hasFailure = agentFailed || gateFailed || acceptanceUnmet;
+      if (resume && !hasFailure) {
         const targets = this.prMergeLogic.selectRevisionReplyTargetComments(
           resume.inlineComments,
           resume.targetReview.id,
@@ -245,20 +247,58 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       await this.prPresenter.addLabels(repo, pr.pullRequestNumber, [
         config.aiLabel,
       ]);
-      if (gateFailed) {
-        const errText = gateFailedMsg ?? "Quality gates failed in Think stage.";
-        qualityGateDetail = formatQualityGateFailure(errText);
-        await this.prPresenter
-          .postComment(
-            repo,
-            pr.pullRequestNumber,
-            m.qualityGateFailureDetail(
-              qualityGateDetail.block,
-              qualityGateDetail.truncated,
+      if (hasFailure) {
+        if (workingBody !== currentIssueBodyStr) {
+          await this.issuePresenter
+            .updateIssueBody(repo, num, workingBody)
+            .catch(() => {});
+        }
+        const notices: string[] = [];
+        let thrownMessage = "";
+        if (agentFailed && agentFailedMsg) {
+          const detail = formatQualityGateFailure(agentFailedMsg);
+          notices.push(
+            formatAgentExecutionFailureComment(
+              detail.block,
+              detail.truncated,
+              locale,
             ),
-          )
+          );
+          thrownMessage = agentFailedMsg;
+        }
+        if (gateFailed) {
+          const errText =
+            gateFailedMsg ?? "Quality gates failed in Think stage.";
+          const detail = formatQualityGateFailure(errText);
+          notices.push(
+            m.qualityGateFailureDetail(detail.block, detail.truncated),
+          );
+          if (!thrownMessage) thrownMessage = errText;
+        }
+        if (acceptanceUnmet) {
+          const unchecked =
+            this.issuePresenter.extractUncheckedChecklist?.(
+              currentIssueBodyStr,
+            ) ?? [];
+          const uSet = new Set(unmet);
+          const unmetItems =
+            unchecked.length > 0 && uSet.size > 0
+              ? unchecked
+                  .filter((i) => uSet.has(i.index.getValue()))
+                  .map((i) => i.text.getValue())
+              : thought.thinkResult.acceptanceCriteria
+                  .filter((c) => !c.satisfied.getValue())
+                  .map((c) => c.criterion.getValue());
+          notices.push(formatUnmetAcceptanceComment(unmet, unmetItems, locale));
+          if (!thrownMessage) {
+            thrownMessage = `Unmet required acceptance criteria indices: [${unmet.join(", ")}]`;
+          }
+        }
+        prFailureNotice = notices.join("\n\n");
+        await this.prPresenter
+          .postComment(repo, pr.pullRequestNumber, prFailureNotice)
           .catch(() => {});
-        throw new Error(errText);
+        throw new Error(thrownMessage);
       }
       const resumeLogin = resume?.targetReview.user?.login?.getValue();
       const reviewers = [
@@ -311,11 +351,8 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         }
       }
       const suffix =
-        createdPrNumber !== null && qualityGateDetail !== null
-          ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
-              qualityGateDetail.block,
-              qualityGateDetail.truncated,
-            )}`
+        createdPrNumber !== null && prFailureNotice !== null
+          ? `\n\nPR: #${createdPrNumber}\n\n${prFailureNotice}`
           : protectedReason !== null
             ? `\n\n${protectedReason}`
             : "";

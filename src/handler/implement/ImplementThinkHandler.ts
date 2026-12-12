@@ -105,33 +105,39 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
               prepared.resumeDiff.getValue() || m.noDiff,
             )
           : "";
-      await this.claudeRepo.runAgent({
-        promptFileName: "implementer.md",
-        allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
-        maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
-        model:
-          anth?.models?.implementer?.getValue() ??
-          CLAUDE_DEFAULT_MODELS.implementer,
-        effort: anth?.efforts?.implementer?.getValue(),
-        maxBudgetUsd: anth?.maxBudgetUsd
-          ? (anth.maxBudgetUsd.implementer?.getValue() ?? null)
-          : undefined,
-        oidcConfig: anth?.oidc?.toPlain(),
-        cwd,
-        variables: {
-          ISSUE_NUMBER: num.getValue(),
-          ISSUE_TITLE: issue.title.getValue(),
-          ISSUE_BODY: issue.body.getValue(),
-          HUMAN_COMMENTS: humanComments,
-          REVIEW_FEEDBACK_SECTION: reviewSection,
-          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          CMD_LINT: config.commands.lint.getValue(),
-          CMD_TYPECHECK: config.commands.typecheck.getValue(),
-          CMD_BUILD: config.commands.build.getValue(),
-          CMD_TEST: config.commands.test.getValue(),
-          OUTPUT_LANGUAGE: config.language.getValue(),
-        },
-      });
+      let agentErr: unknown = null;
+      try {
+        await this.claudeRepo.runAgent({
+          promptFileName: "implementer.md",
+          allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
+          maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
+          model:
+            anth?.models?.implementer?.getValue() ??
+            CLAUDE_DEFAULT_MODELS.implementer,
+          effort: anth?.efforts?.implementer?.getValue(),
+          maxBudgetUsd: anth?.maxBudgetUsd
+            ? (anth.maxBudgetUsd.implementer?.getValue() ?? null)
+            : undefined,
+          oidcConfig: anth?.oidc?.toPlain(),
+          cwd,
+          variables: {
+            ISSUE_NUMBER: num.getValue(),
+            ISSUE_TITLE: issue.title.getValue(),
+            ISSUE_BODY: issue.body.getValue(),
+            HUMAN_COMMENTS: humanComments,
+            REVIEW_FEEDBACK_SECTION: reviewSection,
+            REPO_CONFIG_JSON:
+              this.configLogic.buildPromptRepoConfigJson(config),
+            CMD_LINT: config.commands.lint.getValue(),
+            CMD_TYPECHECK: config.commands.typecheck.getValue(),
+            CMD_BUILD: config.commands.build.getValue(),
+            CMD_TEST: config.commands.test.getValue(),
+            OUTPUT_LANGUAGE: config.language.getValue(),
+          },
+        });
+      } catch (e) {
+        agentErr = e;
+      }
       let gateErr: unknown = null;
       try {
         this.shell.runQualityGates(config.commands, {
@@ -141,8 +147,10 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       } catch (e) {
         gateErr = e;
       }
-      if (!this.git.hasUncommittedChanges({ cwd }))
+      if (!this.git.hasUncommittedChanges({ cwd })) {
+        if (agentErr !== null) throw agentErr;
         throw new Error("No code changes were produced by Claude Code.");
+      }
       const artifact = this.git.exportPatch(prepared.baseSha, { cwd }),
         patchSlice = artifact.patch.getValue().slice(0, 35_000),
         currentIssueBodyStr = prepared.currentIssueBody.getValue(),
@@ -150,7 +158,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           this.issuePresenter.extractUncheckedChecklist(currentIssueBodyStr);
       let verifiedIndices: number[] = [],
         unmetIndices: number[] = [];
-      if (unchecked.length > 0 && gateErr === null) {
+      if (unchecked.length > 0 && gateErr === null && agentErr === null) {
         const checkRaw = await this.claudeRepo.runJson<unknown>({
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
@@ -180,7 +188,12 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
         unmetIndices = check.unmetRequiredIndices.map((n) => n.getValue());
       }
       let revisionSummary: RevisionSummaryDto | null = null;
-      if (resume && unmetIndices.length === 0 && gateErr === null) {
+      if (
+        resume &&
+        unmetIndices.length === 0 &&
+        gateErr === null &&
+        agentErr === null
+      ) {
         const targets = this.prMergeLogic.selectRevisionReplyTargetComments(
           resume.inlineComments,
           resume.targetReview.id,
@@ -230,7 +243,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       const vSet = new Set(verifiedIndices),
         uSet = new Set(unmetIndices),
         status =
-          gateErr !== null
+          gateErr !== null || agentErr !== null
             ? ThinkResultStatusVo.Failed
             : unmetIndices.length > 0
               ? ThinkResultStatusVo.Wait
@@ -258,7 +271,13 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             ? null
             : gateErr instanceof Error
               ? gateErr.message
-              : String(gateErr);
+              : String(gateErr),
+        agentErrorMessage =
+          agentErr === null
+            ? null
+            : agentErr instanceof Error
+              ? agentErr.message
+              : String(agentErr);
       if (artifactDir) {
         mkdirSync(artifactDir, { recursive: true });
         const paths = resolveImplementArtifactPaths(artifactDir);
@@ -268,6 +287,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             verifiedChecklistIndices: verifiedIndices,
             unmetRequiredIndices: unmetIndices,
             qualityGateErrorMessage,
+            agentErrorMessage,
             revisionSummary: revisionSummary
               ? serializeRevisionSummary(revisionSummary)
               : null,
@@ -286,6 +306,8 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           qualityGateErrorMessage !== null
             ? new TextVo(qualityGateErrorMessage)
             : null,
+        agentErrorMessage:
+          agentErrorMessage !== null ? new TextVo(agentErrorMessage) : null,
         revisionSummary,
       });
     } catch (err) {

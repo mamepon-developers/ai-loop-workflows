@@ -218,6 +218,7 @@ export interface ImplementThinkOutputDto {
   readonly verifiedChecklistIndices?: readonly CountVo[];
   readonly unmetRequiredIndices?: readonly CountVo[];
   readonly qualityGateErrorMessage?: Nullable<TextVo>;
+  readonly agentErrorMessage?: Nullable<TextVo>;
   readonly revisionSummary?: Nullable<RevisionSummaryDto>;
 }
 

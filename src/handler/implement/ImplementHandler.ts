@@ -7,6 +7,8 @@ import {
   CLAUDE_TOOLS_AGENT_WRITE,
   CLAUDE_TOOLS_JUDGE,
   CLAUDE_TOOLS_NONE,
+  formatAgentExecutionFailureComment,
+  formatUnmetAcceptanceComment,
   getMessages,
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
@@ -32,7 +34,6 @@ import {
   extractProtectedPathFailureReason,
   formatQualityGateFailure,
   type IShellExecutor,
-  type QualityGateFailureDetail,
   resolveImplementArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
@@ -427,7 +428,7 @@ export class ImplementHandler implements IImplementHandler {
     });
     let createdPrNumber: number | null = null;
     let resumePrNumber: PullRequestNumber | null = null;
-    let qualityGateDetail: QualityGateFailureDetail | null = null;
+    let failureNotice: string | null = null;
     try {
       this.shell.setupPackageManager(
         {
@@ -465,34 +466,40 @@ export class ImplementHandler implements IImplementHandler {
             resumeDiff || m.noDiff,
           )
         : "";
-      await this.claudeRepo.runAgent({
-        promptFileName: "implementer.md",
-        allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
-        maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
-        model:
-          config.anthropic?.models?.implementer?.getValue() ??
-          CLAUDE_DEFAULT_MODELS.implementer,
-        effort: config.anthropic?.efforts?.implementer?.getValue(),
-        maxBudgetUsd: config.anthropic?.maxBudgetUsd
-          ? (config.anthropic.maxBudgetUsd.implementer?.getValue() ?? null)
-          : undefined,
-        oidcConfig: config.anthropic?.oidc?.toPlain(),
-        cwd: ctx.cwd,
-        variables: {
-          ISSUE_NUMBER: num.getValue(),
-          ISSUE_TITLE: issue.title.getValue(),
-          ISSUE_BODY: issue.body.getValue(),
-          HUMAN_COMMENTS: humanComments,
-          REVIEW_FEEDBACK_SECTION: reviewSection,
-          REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
-          CMD_LINT: config.commands.lint.getValue(),
-          CMD_TYPECHECK: config.commands.typecheck.getValue(),
-          CMD_BUILD: config.commands.build.getValue(),
-          CMD_TEST: config.commands.test.getValue(),
-          OUTPUT_LANGUAGE: config.language.getValue(),
-        },
-      });
-      // 品質ゲート失敗でも、変更があれば PR を作成・更新したうえで Wait にする。
+      let agentError: unknown = null;
+      try {
+        await this.claudeRepo.runAgent({
+          promptFileName: "implementer.md",
+          allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
+          maxTurns: CLAUDE_MAX_TURNS.IMPLEMENTER,
+          model:
+            config.anthropic?.models?.implementer?.getValue() ??
+            CLAUDE_DEFAULT_MODELS.implementer,
+          effort: config.anthropic?.efforts?.implementer?.getValue(),
+          maxBudgetUsd: config.anthropic?.maxBudgetUsd
+            ? (config.anthropic.maxBudgetUsd.implementer?.getValue() ?? null)
+            : undefined,
+          oidcConfig: config.anthropic?.oidc?.toPlain(),
+          cwd: ctx.cwd,
+          variables: {
+            ISSUE_NUMBER: num.getValue(),
+            ISSUE_TITLE: issue.title.getValue(),
+            ISSUE_BODY: issue.body.getValue(),
+            HUMAN_COMMENTS: humanComments,
+            REVIEW_FEEDBACK_SECTION: reviewSection,
+            REPO_CONFIG_JSON:
+              this.configLogic.buildPromptRepoConfigJson(config),
+            CMD_LINT: config.commands.lint.getValue(),
+            CMD_TYPECHECK: config.commands.typecheck.getValue(),
+            CMD_BUILD: config.commands.build.getValue(),
+            CMD_TEST: config.commands.test.getValue(),
+            OUTPUT_LANGUAGE: config.language.getValue(),
+          },
+        });
+      } catch (agentErr) {
+        agentError = agentErr;
+      }
+      // エージェント途中終了・品質ゲート失敗・受け入れ条件未達でも、変更があれば PR を作成・更新したうえで Wait にする。
       let qualityGateError: unknown = null;
       try {
         this.shell.runQualityGates(config.commands, {
@@ -503,8 +510,15 @@ export class ImplementHandler implements IImplementHandler {
         qualityGateError = gateErr;
       }
       if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd })) {
+        if (agentError !== null) {
+          throw agentError;
+        }
         if (qualityGateError !== null) {
-          qualityGateDetail = formatQualityGateFailure(qualityGateError);
+          const detail = formatQualityGateFailure(qualityGateError);
+          failureNotice = m.qualityGateFailureDetail(
+            detail.block,
+            detail.truncated,
+          );
           throw qualityGateError;
         }
         throw new Error("No code changes were produced by Claude Code.");
@@ -517,15 +531,18 @@ export class ImplementHandler implements IImplementHandler {
         `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())} && git add -A && git commit -m ${shellQuote(msg)}`,
         { cwd: ctx.cwd },
       );
-      // 受け入れ条件の検証は Push・PR 作成・AI ラベル付与より前に行う。
-      // 未達のまま Push / PR 作成すると並列起動する review-gate が InReview で上書きし得るため。
       const currentBody = ctx.reloadIssueBody
         ? await ctx.reloadIssueBody()
         : issue.body.getValue();
       let workingBody = currentBody;
+      let unmetIndices: number[] = [];
       const unchecked =
         this.issuePresenter.extractUncheckedChecklist(workingBody);
-      if (unchecked.length > 0 && qualityGateError === null) {
+      if (
+        unchecked.length > 0 &&
+        qualityGateError === null &&
+        agentError === null
+      ) {
         const checkRaw = await this.claudeRepo.runJson<unknown>({
           promptFileName: "acceptance-checker.md",
           allowedTools: CLAUDE_TOOLS_JUDGE,
@@ -558,14 +575,7 @@ export class ImplementHandler implements IImplementHandler {
           workingBody,
           check.verifiedIndices.map((n) => n.getValue()),
         );
-        const unmet = check.unmetRequiredIndices.map((n) => n.getValue());
-        if (unmet.length > 0) {
-          if (workingBody !== currentBody)
-            await this.issuePresenter.updateIssueBody(repo, num, workingBody);
-          throw new Error(
-            `Unmet required acceptance criteria indices: [${unmet.join(", ")}]`,
-          );
-        }
+        unmetIndices = check.unmetRequiredIndices.map((n) => n.getValue());
       }
       // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
       // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
@@ -581,7 +591,11 @@ export class ImplementHandler implements IImplementHandler {
         forceWithLease: true,
         cwd: ctx.cwd,
       });
-      if (resume) {
+      const hasFailure =
+        agentError !== null ||
+        qualityGateError !== null ||
+        unmetIndices.length > 0;
+      if (resume && !hasFailure) {
         const prVal = resume.pullRequestNumber.getValue(),
           headCommitSha = this.git.headSha({ cwd: ctx.cwd }),
           changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd });
@@ -689,19 +703,47 @@ export class ImplementHandler implements IImplementHandler {
         config.aiLabel,
       ]);
       // PR 作成後に失敗内容を PR コメントへ残し、例外を投げて catch 側で Wait 同期 + Wait コメント + fail を行う（InReview へは同期しない）。
-      if (qualityGateError !== null) {
-        qualityGateDetail = formatQualityGateFailure(qualityGateError);
-        await this.prPresenter
-          .postComment(
-            repo,
-            pr.pullRequestNumber,
-            m.qualityGateFailureDetail(
-              qualityGateDetail.block,
-              qualityGateDetail.truncated,
+      if (hasFailure) {
+        if (workingBody !== currentBody) {
+          await this.issuePresenter
+            .updateIssueBody(repo, num, workingBody)
+            .catch(() => {});
+        }
+        const notices: string[] = [];
+        if (agentError !== null) {
+          const detail = formatQualityGateFailure(agentError);
+          notices.push(
+            formatAgentExecutionFailureComment(
+              detail.block,
+              detail.truncated,
+              locale,
             ),
-          )
+          );
+        }
+        if (qualityGateError !== null) {
+          const detail = formatQualityGateFailure(qualityGateError);
+          notices.push(
+            m.qualityGateFailureDetail(detail.block, detail.truncated),
+          );
+        }
+        if (unmetIndices.length > 0) {
+          const uSet = new Set(unmetIndices);
+          const unmetItems = unchecked
+            .filter((i) => uSet.has(i.index.getValue()))
+            .map((i) => i.text.getValue());
+          notices.push(
+            formatUnmetAcceptanceComment(unmetIndices, unmetItems, locale),
+          );
+        }
+        failureNotice = notices.join("\n\n");
+        await this.prPresenter
+          .postComment(repo, pr.pullRequestNumber, failureNotice)
           .catch(() => {});
-        throw qualityGateError;
+        if (agentError !== null) throw agentError;
+        if (qualityGateError !== null) throw qualityGateError;
+        throw new Error(
+          `Unmet required acceptance criteria indices: [${unmetIndices.join(", ")}]`,
+        );
       }
       const resumeLogin = resume?.targetReview.user?.login?.getValue();
       const reviewers = [
@@ -747,16 +789,10 @@ export class ImplementHandler implements IImplementHandler {
           .catch(() => {});
       }
       const detailSuffix =
-        createdPrNumber !== null && qualityGateDetail !== null
-          ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
-              qualityGateDetail.block,
-              qualityGateDetail.truncated,
-            )}`
-          : qualityGateDetail !== null
-            ? `\n\n${m.qualityGateFailureDetail(
-                qualityGateDetail.block,
-                qualityGateDetail.truncated,
-              )}`
+        createdPrNumber !== null && failureNotice !== null
+          ? `\n\nPR: #${createdPrNumber}\n\n${failureNotice}`
+          : failureNotice !== null
+            ? `\n\n${failureNotice}`
             : protectedReason !== null
               ? `\n\n${protectedReason}`
               : "";

@@ -1131,6 +1131,10 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           p.qualityGateErrorMessage
             ? new TextVo(p.qualityGateErrorMessage)
             : null,
+        agentErrorMessage:
+          typeof p.agentErrorMessage === "string" && p.agentErrorMessage
+            ? new TextVo(p.agentErrorMessage)
+            : null,
         revisionSummary: this.parseRevisionSummaryOrNull(
           p.revisionSummary,
           allowedReplyIds,
