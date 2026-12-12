@@ -289,7 +289,7 @@ block-beta
 | **`InProgress`** | `status:inprogress` | 🤖 | 実装開始 / PR で `Request changes` | コード実装またはレビュー指摘の修正と、`lint` / `typecheck` / `build` / `test` の品質ゲートを実行します（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | `status:inreview` | 🤖👤 | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件更新、差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けて人間のレビューを待ちます（`review-gate.yml`）。`gate3.enabled: true` で条件を満たす場合は、人間の Approve を待たず自動マージされます（`auto-merge-gate3.yml`）。 |
 | **`Release`** | `status:release` | 🤖👤 | PR を Approve / 子・単体 Issue の Close | **子 Issue および単体 Issue の完了状態**です。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズと次 Issue 起票を行います（`deploy-and-loop.yml`）。 |
-| **`Wait`** | `status:wait` | 🤖👤 | 問題発生 / `status:wait` を付与 | **人間の判断待ち状態**です。AI は作業を止めて理由を Issue にコメントし、人がコメントで回答して `status:ready` を付け直すと再開します。 |
+| **`Wait`** | `status:wait` | 🤖👤 | 問題発生 / `status:wait` を付与 | **人間の判断待ち状態**です。AI は作業を止めて Issue から `AI` ラベルを自動で外し、理由をコメントします。人が対応・回答して `human-decision-required` を外し、`AI` と `status:ready` を付け直すと再開します。 |
 | **`Done`** | `status:done` | 🤖👤 | 統合 PR のマージ / Project の Close | **Project（親 Issue）の完了状態**です。全子 Issue の `Release` 到達後に作られる統合 PR を人がレビューしてマージするか、親 Issue を Close すると遷移します。 |
 
 `Wait` に遷移する主なケース（`Backlog` の Issue は `Wait` へ移さず、`Ready` 以降でのみ遷移します）:
@@ -402,6 +402,145 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 - **保護パス除外**: `protectedGlobs` に該当するファイルを変更した PR は自動マージされません。
 - **不許可時は人間 Approve 待ち**: 条件を満たさない場合はマージせず、これまでどおり人間の Approve を待ちます。
 - **既存の Approve 経路は不変**: 人間が Approve したときの `approve-release.yml` によるマージ動作は変わりません。
+
+#### オススメの gate 設定（フェーズ別）
+
+プロダクトの成長段階に応じた gate1 / gate2 / gate3 の推奨設定です。3 フェーズとも gate1・gate2 は有効（`enabled: true`）にし、gate3 だけフェーズごとに切り替えます。
+
+**リスク表の厳しさ**（許可する `Impact × Severity` のセル。`High` を含むセルはいずれも許可しません）:
+
+| 呼び方 | 許可するセル | 備考 |
+| :---: | :--- | :--- |
+| **普通** | `Low×Low` / `Low×Medium` / `Medium×Low` | gate1 / gate2 の既定値 |
+| **緩め** | `Low×Low` / `Low×Medium` / `Medium×Low` / `Medium×Medium` | 普通に `Medium×Medium` を加えたもの |
+| **厳しめ** | `Low×Low` のみ | gate3 の既定値 |
+
+| 項目 | プロトタイプ | サービスの改善 | サービスの運用 |
+| :--- | :--- | :--- | :--- |
+| **状況** | 開発速度が速く、ユーザーがいない | 開発速度が速く、ユーザーが少ない | 開発速度が遅く、ユーザーが多い |
+| **gate1**（実装前） | on / 普通 / 500 行 / 25 ファイル | on / 普通 / 500 行 / 25 ファイル | on / 普通 / 500 行 / 25 ファイル |
+| **gate2**（PR 作成後） | on / 緩め / 1000 行 / 50 ファイル | on / 普通 / 800 行 / 40 ファイル | on / 普通 / 800 行 / 40 ファイル |
+| **gate3**（自動マージ） | on / 厳しめ / 500 行 / 25 ファイル | on / 厳しめ / 500 行 / 25 ファイル | 使わない（`enabled: false`） |
+| **運用方針** | gate1 は人間が判断できる量に絞り、gate2 は基本的に開発を止めず AI に任せる。影響が少なければそのままリリースする | gate1 は人間が判断できる量。gate2 は人間と AI の協調開発。影響が少なければそのままリリースする | 大きな変更が少なくユーザーも多いため、自動マージのリスクを取らず人間の Approve を必須にする |
+
+`toheros.config.json` の抜粋例（`guardrails` 配下）:
+
+**プロトタイプ**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": true, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 50,
+      "maxChangedLines": 1000
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**サービスの改善**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**サービスの運用**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": false
+    }
+  }
+}
+```
+
+**選び方の注意点**:
+
+- **サービスの運用で gate3 を使わない理由**: 大きなコード変更が少なく、ユーザーも多いため、人間の Approve なしにマージされるリスクを取らないためです。
+- **上限の大小関係**: すべての推奨値で `gate1` <= `gate2`（ファイル数・行数とも）を満たしています。上の「注意」のとおり、`gate1` が `gate2` より大きい場合は `gate2` の値に切り詰められます。
+- **目安であること**: ここに示した値はあくまで目安です。プロダクトの状況（ユーザー数、リリース頻度、テストの充実度など）に応じて調整してください。
+- **既定値との違い**: プロトタイプの `gate2`（1000 行 / 50 ファイル）などは既定値（15 ファイル / 500 行）より大きいため、導入先の `toheros.config.json` で明示的に指定したときだけ有効になります。
 
 ### 信頼性
 
@@ -673,7 +812,7 @@ block-beta
 
 ### 実行シーケンス（例: `write-spec`）
 
-全 11 本の stage は同一の起動パイプラインで動作します。`WorkflowRouter.run()` が `WorkflowContextLoader` で Context DTO を組み立てて対応する Handler へ委譲する流れを、空本文 Issue に `AI` ラベルが付与された際の `write-spec`（`WriteSpecHandler`）を例に示します（エラー時はコメント投稿と `human-decision-required` 付与を行い `Backlog` のまま停止します）。
+全 11 本の stage は同一の起動パイプラインで動作します。`WorkflowRouter.run()` が `WorkflowContextLoader` で Context DTO を組み立てて対応する Handler へ委譲する流れを、空本文 Issue に `AI` ラベルが付与された際の `write-spec`（`WriteSpecHandler`）を例に示します（エラー時はコメント投稿・`human-decision-required` 付与・`AI` ラベル削除を行い `Backlog` のまま停止します）。
 
 ```mermaid
 sequenceDiagram
@@ -787,6 +926,14 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 ```
 
 **Actions アクセス許可**: private なエンジン fork 側で **Settings → Actions → General → Access** を開き、「Accessible from repositories in the organization（または user）」を選んで導入先リポジトリからの reusable workflow 呼び出しを許可してください。
+
+**エンジン取得の認証（(b)(c) で private なエンジン fork を使う場合）**: reusable workflow は、エンジン fork を checkout するための認証を次の順に試します。
+
+1. **GitHub App のトークン**: App を **導入先とエンジン fork の両方** にインストールしてください。エンジン fork に必要な権限は **Contents: Read** です（導入先には通常の運用で必要な権限を付与します）。
+2. **匿名**: App で取得できない場合は匿名で取得を試みます（public なエンジンのみ成功します）。
+3. **`PROJECT_PAT`**: 上記で取得できない場合のフォールバックです。
+
+導入先とエンジン fork の **owner が異なる** 場合、App は単一 owner にしかインストールできず取得できないため、エンジン fork を読める **`PROJECT_PAT`**（対象はエンジン fork を含む最小権限の Fine-grained PAT）が必要になります。
 
 ### Step 2. プロダクト用の設定（3ファイル）
 
@@ -991,7 +1138,7 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイも実行したい場合 |
 | `DEPLOY_SSH_KNOWN_HOSTS` | 任意（SSH デプロイ時は推奨） | デプロイ先のホスト鍵（`ssh-keyscan -H <host>` の出力などを確認したもの）。設定するとホスト鍵を厳密に検証します（未設定時は初回接続を信頼する `accept-new` になり、警告が出ます） |
-| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
+| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です（private なエンジン fork の取得にも使う場合は、対象にエンジン fork を含め Contents: Read を付与します。エンジン取得では App → 匿名 → `PROJECT_PAT` の順に試すため、導入先とエンジンの owner が異なる場合に必要になります）。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
 | `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要） |
 
 <details>
@@ -1148,8 +1295,8 @@ gh secret list   --repo "$TARGET_REPO"
         "High": { "Low": false, "Medium": false, "High": false }
       },
       "requireRiskLabels": true,  // boolean (default: true) — Impact / Severity ラベル未付与の Issue を Wait に移すか
-      "maxChangedFiles": 12,      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もりファイル数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
-      "maxChangedLines": 400      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
+      "maxChangedFiles": 25,      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もりファイル数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
+      "maxChangedLines": 500      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
     },
     // チェック②（PR 作成後の実差分チェック）
     "gate2": {
@@ -1161,8 +1308,8 @@ gh secret list   --repo "$TARGET_REPO"
       },
       "checkRiskMatrix": true,    // boolean (default: true) — 差分から AI が再評価した Impact × Severity でもリスク表を判定するか
       "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
-      "maxChangedFiles": 15,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
-      "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
+      "maxChangedFiles": 40,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
+      "maxChangedLines": 800      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
     },
     // チェック③（自動マージ。デフォルト無効）
     "gate3": {
@@ -1172,7 +1319,7 @@ gh secret list   --repo "$TARGET_REPO"
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 12,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
+      "maxChangedFiles": 20,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
       "maxChangedLines": 400      // number | null (default: 400) — 自動マージ対象の変更行数上限（null / 0 で無制限）
     },
     // number | null (default: 12) — 互換用の旧キー（gate2 / gate1 の maxChangedFiles 未指定時のフォールバック。不正値は未指定扱い）

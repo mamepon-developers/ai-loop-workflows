@@ -33,7 +33,10 @@ import {
   ok,
 } from "../../../core/entities/errors/index.ts";
 import {
+  extractProtectedPathFailureReason,
+  formatQualityGateFailure,
   type IShellExecutor,
+  type QualityGateFailureDetail,
   resolveRevisePrArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
@@ -115,14 +118,27 @@ export class RevisePrHandler implements IRevisePrHandler {
         cwd,
       });
       await this.runReviser(ctx, dec);
-      this.shell.runQualityGates(config.commands, {
-        restoreFormatterChanges: true,
-        cwd,
-      });
-      if (!this.git.hasUncommittedChanges({ cwd }))
+      let qualityGateError: unknown = null;
+      try {
+        this.shell.runQualityGates(config.commands, {
+          restoreFormatterChanges: true,
+          cwd,
+        });
+      } catch (gateErr) {
+        qualityGateError = gateErr;
+      }
+      if (!this.git.hasUncommittedChanges({ cwd })) {
+        if (qualityGateError !== null) {
+          return this.failWithWait(
+            ctx,
+            qualityGateError,
+            formatQualityGateFailure(qualityGateError),
+          );
+        }
         throw new Error(
           "No code changes were produced to address the review feedback.",
         );
+      }
       const author = ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT;
       this.shell.run(
         `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())} && git add -A && git commit -m ${shellQuote(`fix: address review feedback on #${prNum.getValue()} (round ${dec.iteration}/${dec.maxIterations})`)}`,
@@ -142,6 +158,18 @@ export class RevisePrHandler implements IRevisePrHandler {
         forceWithLease: true,
         cwd,
       });
+      if (qualityGateError !== null) {
+        const detail = formatQualityGateFailure(qualityGateError),
+          m = getMessages(config.locale.getValue());
+        await this.prPresenter
+          .postComment(
+            repo,
+            prNum,
+            m.qualityGateFailureDetail(detail.block, detail.truncated),
+          )
+          .catch(() => {});
+        return this.failWithWait(ctx, qualityGateError, detail);
+      }
       await this.publishAfterPush(
         ctx,
         dec.iteration,
@@ -195,6 +223,7 @@ export class RevisePrHandler implements IRevisePrHandler {
           m.reviseHoldWaitReason(prNum.getValue(), dec.reason),
           locale,
           WaitReasonCategory.ReviewLimitExceeded,
+          config.aiLabel,
         );
       }
       return ok(ErrorCode.Success, {
@@ -433,6 +462,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         maxIterations: prepared.maxIterations.getValue(),
         feedbackMarkdown: prepared.feedbackMarkdown.getValue(),
       };
+    let gateErr: unknown = null;
     try {
       if (!prepared.expectedRemote)
         throw new Error("prepare did not record the PR head SHA.");
@@ -446,37 +476,64 @@ export class RevisePrHandler implements IRevisePrHandler {
         );
       }
       await this.runReviser(ctx, dec);
-      this.shell.runQualityGates(ctx.config.commands, {
-        restoreFormatterChanges: true,
-        cwd,
-      });
-      if (!this.git.hasUncommittedChanges({ cwd }))
+      try {
+        this.shell.runQualityGates(ctx.config.commands, {
+          restoreFormatterChanges: true,
+          cwd,
+        });
+      } catch (e) {
+        gateErr = e;
+      }
+      if (!this.git.hasUncommittedChanges({ cwd })) {
+        if (gateErr !== null) throw gateErr;
         throw new Error(
           "No code changes were produced to address the review feedback.",
         );
+      }
+      if (gateErr !== null && !artifactDir) {
+        throw gateErr;
+      }
       const artifact = this.git.exportPatch(prepared.expectedRemote, {
         cwd,
       });
       if (artifactDir) {
-        const revisionSummary = await this.summarizeRevision(
-            ctx,
-            dec,
-            artifact.patch.getValue().slice(0, 35_000),
-          ),
+        const revisionSummary =
+            gateErr === null
+              ? await this.summarizeRevision(
+                  ctx,
+                  dec,
+                  artifact.patch.getValue().slice(0, 35_000),
+                )
+              : null,
           thinkResult: ThinkResultDto = {
             schemaVersion: new PositiveIntVo(THINK_RESULT_SCHEMA_VERSION),
-            status: ThinkResultStatusVo.Success,
+            status:
+              gateErr !== null
+                ? ThinkResultStatusVo.Failed
+                : ThinkResultStatusVo.Success,
             qualityGates: [
-              { name: new TextVo("quality-gates"), passed: new FlagVo(true) },
+              {
+                name: new TextVo("quality-gates"),
+                passed: new FlagVo(gateErr === null),
+              },
             ],
             acceptanceCriteria: [],
           },
+          qualityGateErrorMessage =
+            gateErr === null
+              ? null
+              : gateErr instanceof Error
+                ? gateErr.message
+                : String(gateErr),
           paths = resolveRevisePrArtifactPaths(artifactDir);
         mkdirSync(artifactDir, { recursive: true });
         writeFileSync(
           paths.patchPath,
           serializePatchArtifact(artifact, {
-            revisionSummary: serializeRevisionSummary(revisionSummary),
+            revisionSummary: revisionSummary
+              ? serializeRevisionSummary(revisionSummary)
+              : null,
+            qualityGateErrorMessage,
           }),
           "utf8",
         );
@@ -494,7 +551,11 @@ export class RevisePrHandler implements IRevisePrHandler {
           err instanceof Error ? err.message : String(err),
         );
       }
-      return this.failWithWait(ctx, err);
+      return this.failWithWait(
+        ctx,
+        err,
+        gateErr !== null ? formatQualityGateFailure(gateErr) : null,
+      );
     }
   }
 
@@ -540,6 +601,23 @@ export class RevisePrHandler implements IRevisePrHandler {
       this.publisher.push(pr.headBranch, prepared.expectedRemote, {
         cwd,
       });
+      const gateFailedMsg = ctx.qualityGateErrorMessage?.getValue() || null,
+        gateFailed =
+          Boolean(gateFailedMsg) ||
+          Boolean(ctx.thinkResult?.status.equals(ThinkResultStatusVo.Failed));
+      if (gateFailed) {
+        const errText = gateFailedMsg ?? "Quality gates failed in Think stage.",
+          detail = formatQualityGateFailure(errText),
+          m = getMessages(config.locale.getValue());
+        await this.prPresenter
+          .postComment(
+            pr.repository,
+            pr.pullRequestNumber,
+            m.qualityGateFailureDetail(detail.block, detail.truncated),
+          )
+          .catch(() => {});
+        return this.failWithWait(ctx, new Error(errText), detail);
+      }
       await this.publishAfterPush(
         ctx,
         iterVal,
@@ -650,15 +728,22 @@ export class RevisePrHandler implements IRevisePrHandler {
   private async failWithWait(
     ctx: RevisePrContextDto,
     err: unknown,
+    qualityGateDetail: QualityGateFailureDetail | null = null,
   ): Promise<LogicResult<never>> {
     const { pullRequest: pr, linkedIssue, config } = ctx,
       locale = config.locale.getValue(),
       m = getMessages(locale),
       repo = pr.repository,
-      prNum = pr.pullRequestNumber;
+      prNum = pr.pullRequestNumber,
+      protectedReason = extractProtectedPathFailureReason(err);
     await this.prPresenter
       .setAutoReleaseGateLabel(repo, prNum, false)
       .catch(() => {});
+    if (protectedReason !== null) {
+      await this.prPresenter
+        .postComment(repo, prNum, protectedReason)
+        .catch(() => {});
+    }
     if (linkedIssue) {
       await this.kanbanPresenter
         .syncIssueLabels({
@@ -667,6 +752,15 @@ export class RevisePrHandler implements IRevisePrHandler {
           status: KanbanStatus.Wait,
         })
         .catch(() => {});
+      const detailSuffix =
+        qualityGateDetail !== null
+          ? `\n\n${m.qualityGateFailureDetail(
+              qualityGateDetail.block,
+              qualityGateDetail.truncated,
+            )}`
+          : protectedReason !== null
+            ? `\n\n${protectedReason}`
+            : "";
       await this.issuePresenter
         .postWaitComment(
           repo,
@@ -674,9 +768,10 @@ export class RevisePrHandler implements IRevisePrHandler {
           m.reviseErrorWaitReason(
             prNum.getValue(),
             m.runLogSuffix(ctx.runUrl?.getValue()),
-          ),
+          ) + detailSuffix,
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
     }

@@ -2,6 +2,7 @@ import { inject, injectable } from "inversify";
 import {
   CHILD_PR_LINKS_END_MARKER,
   CHILD_PR_LINKS_START_MARKER,
+  DEFAULT_AI_LABEL,
   LABEL_HUMAN_DECISION_REQUIRED,
   PR_SECTION_END_MARKER,
   PR_SECTION_START_MARKER,
@@ -280,10 +281,12 @@ export class IssuePresenter implements IIssuePresenter {
     reason: string,
     locale: SupportedLocale = DEFAULT_LOCALE,
     category?: WaitReasonCategory,
+    aiLabel: LabelName | string = DEFAULT_AI_LABEL,
   ): Promise<void> {
     await this.addLabels(repository, issueNumber, [
       LABEL_HUMAN_DECISION_REQUIRED,
     ]);
+    await this.removeAiLabel(repository, issueNumber, aiLabel);
     const msgs = getMessages(locale);
     const body = category
       ? `${msgs.waitReasonLabels[category]}\n\n${reason}`
@@ -293,6 +296,30 @@ export class IssuePresenter implements IIssuePresenter {
       issueNumber,
       msgs.waitEscalationComment(body),
     );
+  }
+  async removeAiLabel(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+    aiLabel: LabelName | string = DEFAULT_AI_LABEL,
+  ): Promise<void> {
+    const target = strOf(aiLabel).trim();
+    if (!target) return;
+    if (
+      typeof this.labelApi.listLabels !== "function" ||
+      typeof this.labelApi.removeLabel !== "function"
+    )
+      return;
+    try {
+      const current = await this.labelApi.listLabels(repository, issueNumber),
+        targetLower = target.toLowerCase();
+      for (const label of current) {
+        const name = label.getValue().trim();
+        if (name.toLowerCase() === targetLower)
+          await this.labelApi.removeLabel(repository, issueNumber, name);
+      }
+    } catch {
+      // 404 等の削除失敗時も Wait 退避や後続コメント投稿を失敗させない。
+    }
   }
   async updateIssueBody(
     repository: RepositorySlug,

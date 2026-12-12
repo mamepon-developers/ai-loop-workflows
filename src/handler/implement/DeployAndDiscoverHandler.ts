@@ -146,6 +146,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
               msg.releaseDeployErrorWaitReason(msg.runLogSuffix(ctx.runUrl)),
               locale,
               WaitReasonCategory.ExecutionError,
+              config.aiLabel,
             )
             .catch(() => {});
         }

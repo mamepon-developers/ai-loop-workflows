@@ -1503,12 +1503,18 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       revisionSummary = this.parseRevisionSummaryOrNull(
         p.revisionSummary,
         allowedReplyIds,
-      );
+      ),
+      qualityGateErrorMessage =
+        typeof p.qualityGateErrorMessage === "string" &&
+        p.qualityGateErrorMessage
+          ? new TextVo(p.qualityGateErrorMessage)
+          : null;
     return {
       context: {
         ...context,
         revisionSummary,
         thinkResult: parsed.thinkResult,
+        qualityGateErrorMessage,
       },
       prepared,
       patch: parsed.artifact,

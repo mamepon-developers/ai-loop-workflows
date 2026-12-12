@@ -252,6 +252,7 @@ export interface RevisePrContextDto {
   readonly artifactDir?: TextVo;
   readonly revisionSummary?: Nullable<RevisionSummaryDto>;
   readonly thinkResult?: Nullable<ThinkResultDto>;
+  readonly qualityGateErrorMessage?: Nullable<TextVo>;
 }
 
 /** RevisePrHandler.prepare のステージ結果。 */

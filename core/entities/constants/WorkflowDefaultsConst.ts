@@ -216,3 +216,5 @@ export const CLAUDE_CODE_NPM_PACKAGE = "@anthropic-ai/claude-code";
 /** Claude Code CLI のキャッシュ先（`$HOME` からの相対サフィックス）。 */
 export const CLAUDE_CLI_CACHE_DIR_SUFFIX = "/.cache/toheros/claude-cli";
 export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;
+/** `ShellExecutor.defaultRun` が失敗時に例外メッセージへ付与する出力末尾の最大バイト数。 */
+export const SHELL_RUN_ERROR_TAIL_MAX_BYTES = 32 * 1024;

@@ -7,6 +7,7 @@ import type {
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import type { TextVo } from "../../../core/entities/vo/index.ts";
+
 export interface IRevisePrHandler {
   /** 判定・ラベル更新・PR ブランチ checkout・ヘッド SHA 記録。Claude 呼び出しや push はしない。 */
   prepare(

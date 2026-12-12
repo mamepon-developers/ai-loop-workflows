@@ -8,7 +8,6 @@ import {
   CLAUDE_TOOLS_JUDGE,
   CLAUDE_TOOLS_NONE,
   getMessages,
-  QUALITY_GATE_DETAIL_MAX_CHARS,
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
@@ -30,7 +29,10 @@ import {
   ok,
 } from "../../../core/entities/errors/index.ts";
 import {
+  extractProtectedPathFailureReason,
+  formatQualityGateFailure,
   type IShellExecutor,
+  type QualityGateFailureDetail,
   resolveImplementArtifactPaths,
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
@@ -41,6 +43,7 @@ import {
   ImplementOutcomeVo,
   ImplementPrepareOutcomeVo,
   KanbanStatus,
+  type PullRequestNumber,
   stringifyWithVo,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
@@ -62,18 +65,6 @@ import type {
   ImplementContextDto,
 } from "../interfaces/IImplementHandler.ts";
 import { ImplementThinkHandler } from "./ImplementThinkHandler.ts";
-
-/** 品質ゲート失敗の内容を末尾優先で切り詰め、コードフェンスを壊さないブロックに整形する。 */
-const formatQualityGateFailure = (
-  err: unknown,
-): { block: string; truncated: boolean } => {
-  const raw = err instanceof Error ? err.message : String(err),
-    truncated = raw.length > QUALITY_GATE_DETAIL_MAX_CHARS,
-    text = truncated ? raw.slice(-QUALITY_GATE_DETAIL_MAX_CHARS) : raw,
-    longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length)),
-    fence = "`".repeat(Math.max(3, longestRun + 1));
-  return { block: `${fence}text\n${text}\n${fence}`, truncated };
-};
 
 @injectable()
 export class ImplementHandler implements IImplementHandler {
@@ -147,6 +138,7 @@ export class ImplementHandler implements IImplementHandler {
         gate1.reason,
         locale,
         WaitReasonCategory.GateRejected,
+        config.aiLabel,
       );
       return emptyPrep(ImplementPrepareOutcomeVo.EscalatedWait);
     }
@@ -269,6 +261,7 @@ export class ImplementHandler implements IImplementHandler {
           m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
       return fail(
@@ -361,6 +354,7 @@ export class ImplementHandler implements IImplementHandler {
               m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)),
               loc,
               WaitReasonCategory.ExecutionError,
+              ctx.config.aiLabel,
             )
             .catch(() => {});
           return !thought.success
@@ -403,6 +397,7 @@ export class ImplementHandler implements IImplementHandler {
         gate1.reason,
         locale,
         WaitReasonCategory.GateRejected,
+        config.aiLabel,
       );
       return ok(ErrorCode.Success, {
         outcome: ImplementOutcomeVo.EscalatedWait,
@@ -431,7 +426,8 @@ export class ImplementHandler implements IImplementHandler {
       status: KanbanStatus.InProgress,
     });
     let createdPrNumber: number | null = null;
-    let qualityGateDetail: { block: string; truncated: boolean } | null = null;
+    let resumePrNumber: PullRequestNumber | null = null;
+    let qualityGateDetail: QualityGateFailureDetail | null = null;
     try {
       this.shell.setupPackageManager(
         {
@@ -445,6 +441,7 @@ export class ImplementHandler implements IImplementHandler {
         : null;
       let resumeDiff = "";
       if (resume) {
+        resumePrNumber = resume.pullRequestNumber;
         await this.prPresenter
           .clearAutoReleaseGateLabels(repo, resume.pullRequestNumber)
           .catch(() => {});
@@ -505,8 +502,13 @@ export class ImplementHandler implements IImplementHandler {
       } catch (gateErr) {
         qualityGateError = gateErr;
       }
-      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
+      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd })) {
+        if (qualityGateError !== null) {
+          qualityGateDetail = formatQualityGateFailure(qualityGateError);
+          throw qualityGateError;
+        }
         throw new Error("No code changes were produced by Claude Code.");
+      }
       const author = ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT,
         msg = resume
           ? `fix: address review feedback on #${resume.pullRequestNumber.getValue()} (resumed from Wait)`
@@ -735,6 +737,29 @@ export class ImplementHandler implements IImplementHandler {
         resumedFromWait: new FlagVo(Boolean(resume)),
       });
     } catch (err) {
+      const protectedReason = extractProtectedPathFailureReason(err);
+      if (protectedReason !== null && resumePrNumber !== null) {
+        await this.prPresenter
+          .setAutoReleaseGateLabel?.(repo, resumePrNumber, false)
+          .catch(() => {});
+        await this.prPresenter
+          .postComment(repo, resumePrNumber, protectedReason)
+          .catch(() => {});
+      }
+      const detailSuffix =
+        createdPrNumber !== null && qualityGateDetail !== null
+          ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
+              qualityGateDetail.block,
+              qualityGateDetail.truncated,
+            )}`
+          : qualityGateDetail !== null
+            ? `\n\n${m.qualityGateFailureDetail(
+                qualityGateDetail.block,
+                qualityGateDetail.truncated,
+              )}`
+            : protectedReason !== null
+              ? `\n\n${protectedReason}`
+              : "";
       await this.kanbanPresenter
         .syncIssueLabels({
           repository: repo,
@@ -746,15 +771,10 @@ export class ImplementHandler implements IImplementHandler {
         .postWaitComment(
           repo,
           num,
-          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)) +
-            (createdPrNumber !== null && qualityGateDetail !== null
-              ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
-                  qualityGateDetail.block,
-                  qualityGateDetail.truncated,
-                )}`
-              : ""),
+          m.implementErrorWaitReason(m.runLogSuffix(ctx.runUrl)) + detailSuffix,
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
       return fail(

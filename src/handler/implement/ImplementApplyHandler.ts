@@ -1,8 +1,5 @@
 import { inject, injectable } from "inversify";
-import {
-  getMessages,
-  QUALITY_GATE_DETAIL_MAX_CHARS,
-} from "../../../core/entities/constants/index.ts";
+import { getMessages } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import type {
   ImplementPrepareDto,
@@ -16,6 +13,11 @@ import {
   type LogicResult,
   ok,
 } from "../../../core/entities/errors/index.ts";
+import {
+  extractProtectedPathFailureReason,
+  formatQualityGateFailure,
+  type QualityGateFailureDetail,
+} from "../../../core/entities/utility/index.ts";
 import {
   FlagVo,
   GitAuthorVo,
@@ -39,16 +41,6 @@ import type {
 
 const optStr = (v?: TextVo | string): string | undefined =>
   v instanceof TextVo ? v.getValue() : v;
-
-const formatQualityGateFailure = (
-  raw: string,
-): { block: string; truncated: boolean } => {
-  const truncated = raw.length > QUALITY_GATE_DETAIL_MAX_CHARS,
-    text = truncated ? raw.slice(-QUALITY_GATE_DETAIL_MAX_CHARS) : raw,
-    longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length)),
-    fence = "`".repeat(Math.max(3, longestRun + 1));
-  return { block: `${fence}text\n${text}\n${fence}`, truncated };
-};
 
 @injectable()
 export class ImplementApplyHandler implements IImplementApplyHandler {
@@ -80,7 +72,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
       runUrl = optStr(ctx.runUrl),
       repoRoot = optStr(ctx.repoRoot);
     let createdPrNumber: number | null = null,
-      qualityGateDetail: { block: string; truncated: boolean } | null = null;
+      qualityGateDetail: QualityGateFailureDetail | null = null;
     const retreatWait = async (extra = "") => {
       await this.kanbanPresenter
         .syncIssueLabels({
@@ -96,6 +88,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
           `${m.implementErrorWaitReason(m.runLogSuffix(runUrl))}${extra}`,
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
     };
@@ -302,13 +295,30 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         commitSha,
       });
     } catch (err) {
+      const protectedReason = extractProtectedPathFailureReason(err);
+      if (protectedReason !== null) {
+        const prNum =
+          prepared.pullRequestNumber ??
+          prepared.resume?.pullRequestNumber ??
+          null;
+        if (prNum) {
+          await this.prPresenter
+            .setAutoReleaseGateLabel(repo, prNum, false)
+            .catch(() => {});
+          await this.prPresenter
+            .postComment(repo, prNum, protectedReason)
+            .catch(() => {});
+        }
+      }
       const suffix =
         createdPrNumber !== null && qualityGateDetail !== null
           ? `\n\nPR: #${createdPrNumber}\n\n${m.qualityGateFailureDetail(
               qualityGateDetail.block,
               qualityGateDetail.truncated,
             )}`
-          : "";
+          : protectedReason !== null
+            ? `\n\n${protectedReason}`
+            : "";
       await retreatWait(suffix);
       return fail(
         ErrorCode.ExternalServiceError,
@@ -351,6 +361,7 @@ export class ImplementApplyHandler implements IImplementApplyHandler {
         m.implementErrorWaitReason(m.runLogSuffix(runUrl)),
         locale,
         WaitReasonCategory.ExecutionError,
+        config.aiLabel,
       )
       .catch(() => {});
     return fail(ErrorCode.ExternalServiceError, reason);

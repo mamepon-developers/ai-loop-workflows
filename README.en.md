@@ -289,7 +289,7 @@ The role of each status (column) and the workflow it triggers are as follows.
 | **`InProgress`** | `status:inprogress` | 🤖 | Implementation started / `Request changes` on the PR | Implements the code or fixes review feedback, and runs the `lint` / `typecheck` / `build` / `test` quality gates (`implementer.yml` / `revise-pr.yml`). |
 | **`InReview`** | `status:inreview` | 🤖👤 | PR created / updated | Creates the PR, assigns reviewers, updates the acceptance criteria, and checks the diff. The result is recorded on the Issue, and if it passes, `auto-release:eligible` is added to the PR to await human review (`review-gate.yml`). |
 | **`Release`** | `status:release` | 🤖👤 | PR approved / child or standalone Issue closed | The **completed state for child Issues and standalone Issues**. After the squash merge (`approve-release.yml`), once the smoke test passes, it closes the Issue as completed and files the next Issue (`deploy-and-loop.yml`). |
-| **`Wait`** | `status:wait` | 🤖👤 | A problem occurred / `status:wait` added | The **waiting-for-human-decision state**. The AI stops work and comments the reason on the Issue; when a human answers in a comment and re-adds `status:ready`, work resumes. |
+| **`Wait`** | `status:wait` | 🤖👤 | A problem occurred / `status:wait` added | The **waiting-for-human-decision state**. The AI stops work, automatically removes the `AI` label from the Issue, and comments the reason; when a human responds or answers, removes `human-decision-required`, and re-adds `AI` and `status:ready`, work resumes. |
 | **`Done`** | `status:done` | 🤖👤 | Integration PR merged / Project closed | The **completed state for a Project (parent Issue)**. It transitions when a human reviews and merges the integration PR created after all child Issues reach `Release`, or when the parent Issue is closed. |
 
 The main cases that transition to `Wait` (an Issue in `Backlog` is not moved to `Wait`; transitions happen only from `Ready` onward):
@@ -402,6 +402,145 @@ An **opt-in** mechanism that automatically squash-merges a PR that passed Check 
 - **Protected paths excluded**: A PR that changes files matching `protectedGlobs` is not auto-merged.
 - **Waits for human Approve when not allowed**: If the conditions are not met, the PR is not merged and waits for a human Approve as before.
 - **Existing Approve path unchanged**: Merging by `approve-release.yml` when a human approves is unchanged.
+
+#### Recommended gate settings (by phase)
+
+Recommended gate1 / gate2 / gate3 settings according to the growth stage of your product. In all three phases, gate1 and gate2 are enabled (`enabled: true`), and only gate3 is switched per phase.
+
+**Strictness of the risk table** (the `Impact × Severity` cells that are allowed; no cell containing `High` is allowed in any of them):
+
+| Name | Allowed cells | Notes |
+| :---: | :--- | :--- |
+| **Normal** | `Low×Low` / `Low×Medium` / `Medium×Low` | Default for gate1 / gate2 |
+| **Relaxed** | `Low×Low` / `Low×Medium` / `Medium×Low` / `Medium×Medium` | Normal plus `Medium×Medium` |
+| **Strict** | `Low×Low` only | Default for gate3 |
+
+| Item | Prototype | Service improvement | Service operation |
+| :--- | :--- | :--- | :--- |
+| **Situation** | Fast development, no users | Fast development, few users | Slow development, many users |
+| **gate1** (before implementation) | on / Normal / 500 lines / 25 files | on / Normal / 500 lines / 25 files | on / Normal / 500 lines / 25 files |
+| **gate2** (after PR creation) | on / Relaxed / 1000 lines / 50 files | on / Normal / 800 lines / 40 files | on / Normal / 800 lines / 40 files |
+| **gate3** (auto-merge) | on / Strict / 500 lines / 25 files | on / Strict / 500 lines / 25 files | Not used (`enabled: false`) |
+| **Operating policy** | Limit gate1 to an amount a human can judge, and by default leave gate2 to the AI without halting development. Release as is if the impact is small | gate1 is an amount a human can judge. gate2 is collaborative development between humans and the AI. Release as is if the impact is small | Large changes are rare and there are many users, so do not take the risk of auto-merge and require a human Approve |
+
+Example excerpts from `toheros.config.json` (under `guardrails`):
+
+**Prototype**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": true, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 50,
+      "maxChangedLines": 1000
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**Service improvement**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**Service operation**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": false
+    }
+  }
+}
+```
+
+**Notes on choosing**:
+
+- **Why gate3 is not used for service operation**: Large code changes are rare and there are many users, so the risk of merging without a human Approve is not taken.
+- **Relationship between the limits**: All recommended values satisfy `gate1` <= `gate2` (for both files and lines). As described in the Note above, if `gate1` is larger than `gate2`, it is clamped to the `gate2` value.
+- **These are guidelines**: The values shown here are only guidelines. Adjust them to your product's situation (number of users, release frequency, test coverage, etc.).
+- **Difference from the defaults**: Values such as the prototype's `gate2` (1000 lines / 50 files) are larger than the defaults (15 files / 500 lines), so they take effect only when explicitly specified in the adopting repository's `toheros.config.json`.
 
 ### Reliability
 
@@ -666,7 +805,7 @@ block-beta
 
 ### Execution sequence (example: `write-spec`)
 
-All 9 stages run through the same launch pipeline. The flow in which `WorkflowRouter.run()` builds the Context DTO with `WorkflowContextLoader` and delegates it to the corresponding Handler is shown using `write-spec` (`WriteSpecHandler`) as an example, for when the `AI` label is added to an empty-body Issue (on error, it posts a comment and adds `human-decision-required`, then stops in `Backlog`).
+All 9 stages run through the same launch pipeline. The flow in which `WorkflowRouter.run()` builds the Context DTO with `WorkflowContextLoader` and delegates it to the corresponding Handler is shown using `write-spec` (`WriteSpecHandler`) as an example, for when the `AI` label is added to an empty-body Issue (on error, it posts a comment, adds `human-decision-required`, and removes the `AI` label, then stops in `Backlog`).
 
 ```mermaid
 sequenceDiagram
@@ -779,6 +918,14 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 ```
 
 **Actions access permission**: On the private engine fork, open **Settings → Actions → General → Access**, choose "Accessible from repositories in the organization (or user)", and allow reusable workflow calls from the adopting repository.
+
+**Authentication for fetching the engine (when using a private engine fork in (b) or (c))**: The reusable workflow tries the following authentication methods, in this order, to check out the engine fork.
+
+1. **GitHub App token**: Install the App on **both the adopting repository and the engine fork**. The permission required on the engine fork is **Contents: Read** (grant the adopting repository the permissions needed for normal operation).
+2. **Anonymous**: If the App cannot fetch it, an anonymous fetch is attempted (this succeeds only for public engines).
+3. **`PROJECT_PAT`**: A fallback when the above cannot fetch it.
+
+If the **owners differ** between the adopting repository and the engine fork, the App can be installed on only a single owner and cannot fetch the engine, so you need a **`PROJECT_PAT`** that can read the engine fork (a least-privilege Fine-grained PAT whose scope includes the engine fork).
 
 ### Step 2. Product settings (3 files)
 
@@ -983,7 +1130,7 @@ Register them under **Settings > Secrets and variables > Actions** of the produc
 | `GH_APP_PRIVATE_KEY` | ✅ | The entire contents of the `.pem` file downloaded in Step 4 (from `-----BEGIN ...` to the end) |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | Optional | When you also want to deploy over SSH at release time |
 | `DEPLOY_SSH_KNOWN_HOSTS` | Optional (recommended for SSH deployment) | The deployment target's host key (for example the verified output of `ssh-keyscan -H <host>`). When set, the host key is verified strictly (when unset, it uses `accept-new`, which trusts the first connection, and a warning appears) |
-| `PROJECT_PAT` | Optional | When using a PAT (`repo` + `project`) instead of a GitHub App. If possible, limit it to the target repository with a **Fine-grained PAT** |
+| `PROJECT_PAT` | Optional | When using a PAT instead of a GitHub App. A **Fine-grained PAT limited to the target repositories with least privilege is required** (if you also use it to fetch a private engine fork, include the engine fork in its scope and grant Contents: Read. The engine fetch tries App → anonymous → `PROJECT_PAT` in that order, so it is needed when the owners of the adopting repository and the engine differ). Do not use cross-repository PATs such as Classic PATs or PATs covering all repositories |
 | `ANTHROPIC_API_KEY` | Optional | When using an API key instead of OIDC (no workflow rewrite needed) |
 
 <details>
@@ -1136,8 +1283,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
         "High": { "Low": false, "Medium": false, "High": false }
       },
       "requireRiskLabels": true,  // boolean (default: true) — whether to move Issues without Impact / Severity labels to Wait
-      "maxChangedFiles": 12,      // number | null (default: the gate2 value) — the estimated file count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
-      "maxChangedLines": 400      // number | null (default: the gate2 value) — the estimated line count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
+      "maxChangedFiles": 25,      // number | null (default: the gate2 value) — the estimated file count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
+      "maxChangedLines": 500      // number | null (default: the gate2 value) — the estimated line count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
     },
     // Check 2 (the actual-diff check after the PR is created)
     "gate2": {
@@ -1149,8 +1296,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
       },
       "checkRiskMatrix": true,    // boolean (default: true) — whether to also judge the risk table with the Impact × Severity the AI re-evaluated from the diff
       "checkSpecAlignment": true, // boolean (default: true) — whether to check for deviation from the Issue's spec
-      "maxChangedFiles": 15,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
-      "maxChangedLines": 500      // number | null (default: 400) — the limit on changed lines (added + deleted) in the actual diff (null / 0 means unlimited; when unspecified, falls back to the legacy key guardrails.maxChangedLines)
+      "maxChangedFiles": 40,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
+      "maxChangedLines": 800      // number | null (default: 400) — the limit on changed lines (added + deleted) in the actual diff (null / 0 means unlimited; when unspecified, falls back to the legacy key guardrails.maxChangedLines)
     },
     // Check 3 (auto-merge; disabled by default)
     "gate3": {
@@ -1160,7 +1307,7 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 12,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
+      "maxChangedFiles": 20,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
       "maxChangedLines": 400      // number | null (default: 400) — changed line count limit for auto-merge (null / 0 means unlimited)
     },
     // number | null (default: 12) — legacy key for compatibility (the fallback when maxChangedFiles is unspecified in gate2 / gate1; an invalid value is treated as unspecified)
