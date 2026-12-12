@@ -403,6 +403,145 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 - **不許可時は人間 Approve 待ち**: 条件を満たさない場合はマージせず、これまでどおり人間の Approve を待ちます。
 - **既存の Approve 経路は不変**: 人間が Approve したときの `approve-release.yml` によるマージ動作は変わりません。
 
+#### オススメの gate 設定（フェーズ別）
+
+プロダクトの成長段階に応じた gate1 / gate2 / gate3 の推奨設定です。3 フェーズとも gate1・gate2 は有効（`enabled: true`）にし、gate3 だけフェーズごとに切り替えます。
+
+**リスク表の厳しさ**（許可する `Impact × Severity` のセル。`High` を含むセルはいずれも許可しません）:
+
+| 呼び方 | 許可するセル | 備考 |
+| :---: | :--- | :--- |
+| **普通** | `Low×Low` / `Low×Medium` / `Medium×Low` | gate1 / gate2 の既定値 |
+| **緩め** | `Low×Low` / `Low×Medium` / `Medium×Low` / `Medium×Medium` | 普通に `Medium×Medium` を加えたもの |
+| **厳しめ** | `Low×Low` のみ | gate3 の既定値 |
+
+| 項目 | プロトタイプ | サービスの改善 | サービスの運用 |
+| :--- | :--- | :--- | :--- |
+| **状況** | 開発速度が速く、ユーザーがいない | 開発速度が速く、ユーザーが少ない | 開発速度が遅く、ユーザーが多い |
+| **gate1**（実装前） | on / 普通 / 500 行 / 25 ファイル | on / 普通 / 500 行 / 25 ファイル | on / 普通 / 500 行 / 25 ファイル |
+| **gate2**（PR 作成後） | on / 緩め / 1000 行 / 50 ファイル | on / 普通 / 800 行 / 40 ファイル | on / 普通 / 800 行 / 40 ファイル |
+| **gate3**（自動マージ） | on / 厳しめ / 500 行 / 25 ファイル | on / 厳しめ / 500 行 / 25 ファイル | 使わない（`enabled: false`） |
+| **運用方針** | gate1 は人間が判断できる量に絞り、gate2 は基本的に開発を止めず AI に任せる。影響が少なければそのままリリースする | gate1 は人間が判断できる量。gate2 は人間と AI の協調開発。影響が少なければそのままリリースする | 大きな変更が少なくユーザーも多いため、自動マージのリスクを取らず人間の Approve を必須にする |
+
+`toheros.config.json` の抜粋例（`guardrails` 配下）:
+
+**プロトタイプ**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": true, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 50,
+      "maxChangedLines": 1000
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**サービスの改善**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**サービスの運用**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": false
+    }
+  }
+}
+```
+
+**選び方の注意点**:
+
+- **サービスの運用で gate3 を使わない理由**: 大きなコード変更が少なく、ユーザーも多いため、人間の Approve なしにマージされるリスクを取らないためです。
+- **上限の大小関係**: すべての推奨値で `gate1` <= `gate2`（ファイル数・行数とも）を満たしています。上の「注意」のとおり、`gate1` が `gate2` より大きい場合は `gate2` の値に切り詰められます。
+- **目安であること**: ここに示した値はあくまで目安です。プロダクトの状況（ユーザー数、リリース頻度、テストの充実度など）に応じて調整してください。
+- **既定値との違い**: プロトタイプの `gate2`（1000 行 / 50 ファイル）などは既定値（15 ファイル / 500 行）より大きいため、導入先の `toheros.config.json` で明示的に指定したときだけ有効になります。
+
 ### 信頼性
 
 一時的な障害や AI の余計な編集があっても、処理が不安定にならず同じ結果に収束するようにするための仕組みです。
