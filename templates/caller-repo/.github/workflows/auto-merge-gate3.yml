@@ -60,11 +60,11 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-    uses: mamepon-developers/toheros/.github/workflows/reusable-auto-merge-gate3.yml@v1.3.1
+    uses: mamepon-developers/toheros/.github/workflows/reusable-auto-merge-gate3.yml@v1.4.0
     with:
       pr-number: ${{ github.event.pull_request.number }}
       orchestrator-repo: ${{ needs.resolve-config.outputs.orchestrator-repo }}
-      orchestrator-ref: "v1.3.1"
+      orchestrator-ref: "v1.4.0"
       gh-app-id: ${{ vars.GH_APP_ID }}
     secrets:
       GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
