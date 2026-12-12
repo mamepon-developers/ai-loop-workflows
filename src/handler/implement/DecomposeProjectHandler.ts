@@ -7,10 +7,17 @@ import {
   PROJECT_DECOMPOSED_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
+import {
+  type ClientCreatedIssueDto,
+  type DecomposeProjectResultDto,
+  parseProjectDecomposerOutput,
+  unwrapParsed,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
 import {
+  DecomposeProjectOutcomeVo,
   KanbanStatus,
   VersionBumpVo,
 } from "../../../core/entities/vo/index.ts";
@@ -20,39 +27,18 @@ import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type {
   ChildTaskDependencyGraphDto,
   IProjectLogic,
-  RawChildTaskInputDto,
 } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
-import type {
-  CreatedIssueDto,
-  IIssuePresenter,
-} from "../../presenter/interfaces/IIssuePresenter.ts";
+import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../../presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type {
   DecomposeProjectContextDto,
-  DecomposeProjectResultDto,
   IDecomposeProjectHandler,
 } from "../interfaces/IDecomposeProjectHandler.ts";
 
-type DecomposerJson = {
-  needs_human_decision?: boolean;
-  decision_reason?: string;
-  decomposition_summary?: string;
-  version_bump?: string;
-  tasks?: Array<
-    RawChildTaskInputDto & {
-      overview?: string;
-      investigation?: string;
-      acceptance_criteria?: string;
-      test_plan?: string;
-      risk_rationale?: string;
-      version_bump?: string;
-    }
-  >;
-};
-const stripHeading = (t?: string): string =>
+const stripHeading = (t?: string | null): string =>
   String(t ?? "")
     .trim()
     .replace(/^##\s*\d+\..*\r?\n+/, "")
@@ -78,26 +64,34 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
   async handle(
     ctx: DecomposeProjectContextDto,
   ): Promise<LogicResult<DecomposeProjectResultDto>> {
-    const { issue, config } = ctx,
+    const { config } = ctx,
       locale = config.locale.getValue(),
       msg = getMessages(locale),
-      repo = issue.repository,
-      num = issue.issueNumber,
+      repo = ctx.issue.repository,
+      num = ctx.issue.issueNumber,
       aiLabel = config.aiLabel.getValue(),
       g = config.guardrails;
-    if (
-      !this.projectLogic.evaluateDecompositionEligibility({
+    const latest = ctx.reloadLatestState ? await ctx.reloadLatestState() : null,
+      issue = latest?.issue ?? ctx.issue,
+      initialNodeId = latest?.issueNodeId?.getValue() ?? ctx.issueNodeId,
+      eligibility = this.projectLogic.evaluateDecompositionEligibility({
         issueState: issue.state,
         issueBody: issue.body.getValue(),
         currentLabels: issue.labels,
-        issueEvents: ctx.issueEvents,
+        issueEvents: latest?.issueEvents ?? ctx.issueEvents,
+        triggerLabel: ctx.triggerLabel,
         aiLabel: config.aiLabel,
-        hasParent: ctx.hasParent,
-        existingSubIssueCount: ctx.existingSubIssueCount,
-      }).eligible
-    ) {
+        hasParent: latest ? latest.hasParent.getValue() : ctx.hasParent,
+        existingSubIssueCount: latest
+          ? latest.existingSubIssueCount.getValue()
+          : ctx.existingSubIssueCount,
+      });
+    if (!eligibility.eligible) {
+      console.info(
+        `[decompose-project] Skipping #${num.getValue()}: ${eligibility.reason}`,
+      );
       return ok(ErrorCode.Success, {
-        outcome: "skipped",
+        outcome: DecomposeProjectOutcomeVo.Skipped,
         createdChildNumbers: [],
         integrationBranch: null,
       });
@@ -109,7 +103,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
     });
     const createdChildNumbers: IssueNumber[] = [];
     try {
-      const out = await this.claudeRepo.runJson<DecomposerJson>({
+      const outRaw = await this.claudeRepo.runJson<unknown>({
         promptFileName: "project-decomposer.md",
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.PROJECT_DECOMPOSER,
@@ -148,9 +142,31 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
               : msg.none,
         },
       });
-      const rawTasks = Array.isArray(out.tasks)
-        ? out.tasks.filter((t) => Boolean(String(t?.title ?? "").trim()))
-        : [];
+      const parsedOut = unwrapParsed(parseProjectDecomposerOutput(outRaw)),
+        out = {
+          needs_human_decision: parsedOut.needsHumanDecision.getValue(),
+          decision_reason: parsedOut.decisionReason?.getValue(),
+          decomposition_summary: parsedOut.decompositionSummary?.getValue(),
+          version_bump: parsedOut.versionBump?.getValue(),
+        };
+      const rawTasks = parsedOut.tasks
+        .filter((t) => Boolean(t.title.getValue().trim()))
+        .map((t) => ({
+          title: t.title.getValue(),
+          impact: t.impact?.getValue(),
+          severity: t.severity?.getValue(),
+          version_bump: t.versionBump?.getValue(),
+          ai_eligible: t.aiEligible?.getValue(),
+          spec_markdown: t.specMarkdown?.getValue(),
+          depends_on: t.hasDependsOn.getValue()
+            ? t.dependsOn.map((d) => d.getValue())
+            : undefined,
+          overview: t.overview?.getValue(),
+          investigation: t.investigation?.getValue(),
+          acceptance_criteria: t.acceptanceCriteria?.getValue(),
+          test_plan: t.testPlan?.getValue(),
+          risk_rationale: t.riskRationale?.getValue(),
+        }));
       // depends_on の番号はフィルタ後の rawTasks の順序（1 始まり）を基準に解釈する
       const graph = this.projectLogic.resolveChildTaskDependencyGraph(rawTasks);
       if (out.needs_human_decision === true || rawTasks.length === 0) {
@@ -168,12 +184,49 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           ),
           locale,
           WaitReasonCategory.HumanDecisionRequired,
+          config.aiLabel,
         );
         return ok(ErrorCode.Success, {
-          outcome: "escalated_wait",
+          outcome: DecomposeProjectOutcomeVo.EscalatedWait,
           createdChildNumbers: [],
           integrationBranch: null,
         });
+      }
+      let parentNodeId = initialNodeId;
+      if (ctx.reloadLatestState) {
+        const preWrite = await ctx.reloadLatestState(),
+          preSubCount = preWrite.existingSubIssueCount.getValue();
+        parentNodeId = preWrite.issueNodeId?.getValue() ?? parentNodeId;
+        if (preSubCount > 0) {
+          console.info(
+            `[decompose-project] Aborting child creation for #${num.getValue()}: ${preSubCount} sub-issue(s) already exist before write.`,
+          );
+          return ok(ErrorCode.Success, {
+            outcome: DecomposeProjectOutcomeVo.Skipped,
+            createdChildNumbers: [],
+            integrationBranch: null,
+          });
+        }
+        const recheck = this.projectLogic.evaluateDecompositionEligibility({
+          issueState: preWrite.issue.state,
+          issueBody: preWrite.issue.body.getValue(),
+          currentLabels: preWrite.issue.labels,
+          issueEvents: preWrite.issueEvents,
+          triggerLabel: ctx.triggerLabel,
+          aiLabel: config.aiLabel,
+          hasParent: preWrite.hasParent.getValue(),
+          existingSubIssueCount: preSubCount,
+        });
+        if (!recheck.eligible) {
+          console.info(
+            `[decompose-project] Aborting child creation for #${num.getValue()}: ${recheck.reason}`,
+          );
+          return ok(ErrorCode.Success, {
+            outcome: DecomposeProjectOutcomeVo.Skipped,
+            createdChildNumbers: [],
+            integrationBranch: null,
+          });
+        }
       }
       const projectBranch = this.projectLogic.buildProjectBaseBranch(
         num,
@@ -233,7 +286,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         };
       });
       const created: Array<{
-        child: CreatedIssueDto;
+        child: ClientCreatedIssueDto;
         item: (typeof prepared)[number];
       }> = [];
       for (const item of prepared) {
@@ -244,7 +297,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         createdChildNumbers.push(child.issueNumber);
         await this.issuePresenter.linkSubIssue(repo, {
           parentIssueNumber: num,
-          parentNodeId: ctx.issueNodeId,
+          parentNodeId,
           childIssueNumber: child.issueNumber,
           childNodeId: child.nodeId,
           childDatabaseId: child.id,
@@ -324,7 +377,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         ),
       );
       return ok(ErrorCode.Success, {
-        outcome: "decomposed",
+        outcome: DecomposeProjectOutcomeVo.Decomposed,
         createdChildNumbers,
         integrationBranch: projectBranch,
       });
@@ -349,6 +402,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           msg.decomposeErrorWaitReason(msg.runLogSuffix(ctx.runUrl), partial),
           locale,
           WaitReasonCategory.ExecutionError,
+          config.aiLabel,
         )
         .catch(() => {});
       return fail(

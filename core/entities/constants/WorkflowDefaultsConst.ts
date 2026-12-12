@@ -89,6 +89,34 @@ export const TRUSTED_AUTHOR_ASSOCIATIONS: readonly string[] = [
   "COLLABORATOR",
 ];
 
+/** Gate 3 のラベル付与者として許可するリポジトリ権限（OWNER / MEMBER / COLLABORATOR 相当の書き込み権限）。 */
+export const TRUSTED_COLLABORATOR_PERMISSIONS: readonly string[] = [
+  "admin",
+  "maintain",
+  "write",
+];
+
+/** 未信頼の作成者の Issue 本文・タイトルの代わりにプロンプトへ渡す固定文言。 */
+export const UNTRUSTED_ISSUE_PLACEHOLDER = "(未信頼の作成者のため本文を除外)";
+
+/** パッケージマネージャのキャッシュ解決対象となるロックファイル一覧。 */
+export const PACKAGE_MANAGER_LOCKFILES = [
+  { manager: "pnpm", lockfile: "pnpm-lock.yaml" },
+  { manager: "yarn", lockfile: "yarn.lock" },
+  { manager: "npm", lockfile: "package-lock.json" },
+] as const;
+
+/** ワークスペース上の存在検査対象となるロックファイル名一覧。 */
+export const LOCKFILES = [
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+] as const;
+
+/** 品質ゲート失敗メッセージの末尾切り詰め上限文字数。 */
+export const QUALITY_GATE_DETAIL_MAX_CHARS = 3000;
+
 /**
  * AI エージェント（Claude Code CLI）および AI が生成したコードを実行する品質ゲート等の
  * 子プロセスへ引き継がない機微な環境変数名（完全一致）。
@@ -188,3 +216,5 @@ export const CLAUDE_CODE_NPM_PACKAGE = "@anthropic-ai/claude-code";
 /** Claude Code CLI のキャッシュ先（`$HOME` からの相対サフィックス）。 */
 export const CLAUDE_CLI_CACHE_DIR_SUFFIX = "/.cache/toheros/claude-cli";
 export const SHELL_CAPTURE_MAX_BUFFER_BYTES = 25 * 1024 * 1024;
+/** `ShellExecutor.defaultRun` が失敗時に例外メッセージへ付与する出力末尾の最大バイト数。 */
+export const SHELL_RUN_ERROR_TAIL_MAX_BYTES = 32 * 1024;

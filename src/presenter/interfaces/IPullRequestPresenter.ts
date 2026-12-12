@@ -1,6 +1,13 @@
-import type { PullRequestTemplateDto } from "../../../core/entities/dto/index.ts";
+import type {
+  ClientCreatePullRequestResultDto,
+  IssuePrRenderInputDto,
+  ProjectIntegrationPrRenderInputDto,
+  PullRequestTemplateInputDto,
+  RenderedPullRequestDto,
+} from "../../../core/entities/dto/index.ts";
 import type { SupportedLocale } from "../../../core/entities/i18n/index.ts";
 import type {
+  BodyVo,
   BranchName,
   IssueNumber,
   LabelName,
@@ -10,33 +17,8 @@ import type {
   TitleVo,
   VersionBumpVo,
 } from "../../../core/entities/vo/index.ts";
-export type PullRequestTemplateInputDto =
-  | Partial<PullRequestTemplateDto>
-  | {
-      readonly titleTemplate?: TitleVo | string;
-      readonly bodyTemplatePath?: TemplatePathVo | string;
-    };
-export type CreatedPullRequestDto = {
-  readonly pullRequestNumber: PullRequestNumber;
-  readonly htmlUrl: string;
-  readonly created?: boolean;
-};
-export type ProjectIntegrationPrRenderInputDto = {
-  readonly parentIssueNumber: IssueNumber;
-  readonly parentTitle: string;
-  readonly parentBody?: string | null;
-  readonly subIssues: ReadonlyArray<{
-    readonly number: number;
-    readonly title?: string | null;
-  }>;
-  readonly headBranch: BranchName;
-  readonly baseBranch: BranchName;
-  readonly template?: PullRequestTemplateInputDto;
-  readonly repoRoot?: string;
-  readonly locale?: SupportedLocale;
-  readonly issueKeyPrefix?: string;
-};
-export type ReleaseCandidatePrRenderInputDto = {
+
+export type ReleaseCandidatePrRenderInput = {
   /** 次バージョン（x.y.z、先頭 v なし）。 */
   readonly version: string;
   readonly bump: VersionBumpVo;
@@ -48,22 +30,32 @@ export type ReleaseCandidatePrRenderInputDto = {
     readonly number: number;
     readonly title?: string | null;
   }>;
-  readonly template?: PullRequestTemplateInputDto;
+  readonly template?:
+    | PullRequestTemplateInputDto
+    | {
+        readonly titleTemplate?: TitleVo | string;
+        readonly bodyTemplatePath?: TemplatePathVo | string;
+      };
   readonly repoRoot?: string;
   readonly locale?: SupportedLocale;
 };
+
 export interface IPullRequestPresenter {
   renderReleaseCandidatePr(
-    input: ReleaseCandidatePrRenderInputDto,
+    input: ReleaseCandidatePrRenderInput,
     locale?: SupportedLocale,
   ): { readonly title: string; readonly body: string };
   /** リリース候補 PR を未作成なら作成・既存なら本文（収録一覧）と base を更新し、レビュアー指定と version ラベル付与を行う。 */
   createOrUpdateReleaseCandidatePr(
     repository: RepositorySlug,
-    input: ReleaseCandidatePrRenderInputDto & {
+    input: ReleaseCandidatePrRenderInput & {
       readonly reviewers?: readonly string[];
     },
-  ): Promise<CreatedPullRequestDto>;
+  ): Promise<{
+    readonly pullRequestNumber: PullRequestNumber;
+    readonly htmlUrl: string;
+    readonly created?: boolean;
+  }>;
   /** PR の version:* ラベルを排他的に付与・更新する。 */
   syncVersionLabel(
     repository: RepositorySlug,
@@ -93,26 +85,13 @@ export interface IPullRequestPresenter {
     issueKeyPrefix?: string,
   ): string;
   renderIssuePr(
-    input: {
-      readonly issueNumber: IssueNumber;
-      readonly issueTitle: string;
-      readonly headBranch: BranchName;
-      readonly baseBranch: BranchName;
-      readonly parentProjectIssueNumber?: IssueNumber | null;
-      readonly template?: PullRequestTemplateInputDto;
-      readonly repoRoot?: string;
-      readonly locale?: SupportedLocale;
-      readonly issueKeyPrefix?: string;
-    },
+    input: IssuePrRenderInputDto,
     locale?: SupportedLocale,
-  ): { readonly title: string; readonly body: string };
+  ): RenderedPullRequestDto;
   renderProjectIntegrationPr(
     input: ProjectIntegrationPrRenderInputDto,
     locale?: SupportedLocale,
-  ): {
-    readonly title: string;
-    readonly body: string;
-  };
+  ): RenderedPullRequestDto;
   /** リポジトリの Git tag 名一覧を取得する。 */
   listTags(repository: RepositorySlug): Promise<string[]>;
   /** リモートブランチの存在確認。 */
@@ -134,11 +113,11 @@ export interface IPullRequestPresenter {
     input: {
       readonly headBranch: BranchName;
       readonly baseBranch: BranchName;
-      readonly title: string;
-      readonly body: string;
+      readonly title: TitleVo | string;
+      readonly body: BodyVo | string;
       readonly skipExistingLookup?: boolean;
     },
-  ): Promise<CreatedPullRequestDto>;
+  ): Promise<ClientCreatePullRequestResultDto>;
   requestReviewers(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,

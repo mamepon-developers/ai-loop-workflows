@@ -3,10 +3,10 @@ import {
   DEFAULT_AI_LABEL,
   DEFAULT_ISSUE_BRANCH_PATTERN,
   DEFAULT_PROJECT_BASE_BRANCH_PATTERN,
-  PROJECT_DECOMPOSED_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type {
   ProjectChildTaskDto,
+  ProjectIntegrationActionDto,
   RiskMatrixDto,
 } from "../../../core/entities/dto/index.ts";
 import type {
@@ -17,8 +17,11 @@ import type {
 } from "../../../core/entities/vo/index.ts";
 import {
   BodyVo,
+  DEFAULT_RISK_MATRIX_DTO,
   FlagVo,
   KanbanStatus,
+  ProjectIntegrationActionVo,
+  TextVo,
   TitleVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
@@ -30,11 +33,9 @@ import type {
   IProjectLogic,
   ParentProjectCompletionDecisionDto,
   ProjectDecompositionEligibilityDto,
-  ProjectIntegrationActionDto,
   RawChildTaskInputDto,
 } from "../interfaces/IProjectLogic.ts";
 import type { IRiskLogic } from "../interfaces/IRiskLogic.ts";
-import { DEFAULT_RISK_MATRIX_DTO } from "./ConfigLogic.ts";
 
 @injectable()
 export class ProjectLogic implements IProjectLogic {
@@ -70,32 +71,61 @@ export class ProjectLogic implements IProjectLogic {
   }
   evaluateDecompositionEligibility({
     issueState,
-    issueBody = "",
     currentLabels,
     issueEvents = [],
+    triggerLabel = "",
     aiLabel = DEFAULT_AI_LABEL,
     hasParent = false,
     existingSubIssueCount = 0,
   }: Parameters<
     IProjectLogic["evaluateDecompositionEligibility"]
   >[0]): ProjectDecompositionEligibilityDto {
-    const ok =
-      String(issueState ?? "").toLowerCase() === "open" &&
-      this.riskLogic.hasLabel(currentLabels, aiLabel) &&
-      Boolean(
-        this.kanbanLogic
-          .resolveLatestStatus(currentLabels, issueEvents)
-          ?.equals(KanbanStatus.Project),
-      ) &&
-      !hasParent &&
-      existingSubIssueCount === 0 &&
-      !String(issueBody ?? "").includes(PROJECT_DECOMPOSED_MARKER);
+    const trig =
+      typeof triggerLabel === "string"
+        ? triggerLabel
+        : (triggerLabel?.getValue() ?? "");
+    if (
+      String(issueState ?? "")
+        .trim()
+        .toLowerCase() !== "open"
+    )
+      return {
+        eligible: false,
+        skipWithoutEscalation: true,
+        reason: "Issue is not open.",
+      };
+    if (!this.riskLogic.hasLabel(currentLabels, aiLabel))
+      return {
+        eligible: false,
+        skipWithoutEscalation: true,
+        reason: "Missing AI label.",
+      };
+    if (
+      !this.kanbanLogic
+        .resolveLatestStatus(currentLabels, issueEvents, trig)
+        ?.equals(KanbanStatus.Project)
+    )
+      return {
+        eligible: false,
+        skipWithoutEscalation: true,
+        reason: "Latest Kanban status is not Project.",
+      };
+    if (hasParent)
+      return {
+        eligible: false,
+        skipWithoutEscalation: true,
+        reason: "Child sub-issue cannot be decomposed as a parent Project.",
+      };
+    if (existingSubIssueCount !== 0)
+      return {
+        eligible: false,
+        skipWithoutEscalation: true,
+        reason: `Already decomposed (${existingSubIssueCount} sub-issue(s) exist).`,
+      };
     return {
-      eligible: ok,
-      skipWithoutEscalation: !ok,
-      reason: ok
-        ? "Eligible for decomposition."
-        : "Ineligible or already decomposed.",
+      eligible: true,
+      skipWithoutEscalation: false,
+      reason: "Eligible for decomposition.",
     };
   }
   normalizeDecomposedChildTask(
@@ -268,18 +298,21 @@ export class ProjectLogic implements IProjectLogic {
   >[0]): ProjectIntegrationActionDto {
     return !projectBranchExists
       ? {
-          action: "skip_no_integration_branch",
-          reason:
+          action: ProjectIntegrationActionVo.SkipNoIntegrationBranch,
+          reason: new TextVo(
             "No Project integration branch exists; parent Project stays open until it is closed manually or an integration PR is merged.",
+          ),
         }
       : existingIntegrationPrNumber?.isValid()
         ? {
-            action: "already_open",
-            reason: `PR #${existingIntegrationPrNumber.getValue()} already open.`,
+            action: ProjectIntegrationActionVo.AlreadyOpen,
+            reason: new TextVo(
+              `PR #${existingIntegrationPrNumber.getValue()} already open.`,
+            ),
           }
         : {
-            action: "open_integration_pr",
-            reason: "Ready to open integration PR.",
+            action: ProjectIntegrationActionVo.OpenIntegrationPr,
+            reason: new TextVo("Ready to open integration PR."),
           };
   }
 }

@@ -41,4 +41,6 @@ pnpm test          # 単体テスト実行
 
 ## 6. 設定ファイルとプライベート運用
 - 設定ファイルは `.github/toheros.config.json` です。旧名 `.github/toheros.config.json` も後方互換のフォールバックとして読み込まれますが、新規導入では `toheros.config.json` を使用してください。
-- エンジンを private fork で運用する場合、`uses:` は `${{ }}` で変数化できないため、導入先ごとに `.github/workflows/*.yml` の `uses:` を fork に書き換えてください。`orchestrator-repo` は `.github/toheros.config.json` の `orchestratorRepo` を fork に書き換え（caller の `resolve-config` ジョブがデフォルトブランチの値を読みます）、private 側の Actions アクセス許可（Settings → Actions → General → Access）も設定してください。
+- エンジンのバージョン固定は、各ワークフローの `uses: ...@<40桁SHA> # vX.Y.Z` の 1 箇所のみで行います。Renovate（`github-actions` マネージャー）または Dependabot（`package-ecosystem: "github-actions"`）で SHA とタグコメントを自動更新し、更新 PR は人間がレビューしてからマージしてください。
+- エンジンを private fork で運用する場合、`uses:` は `${{ }}` で変数化できないため、導入先ごとに `.github/workflows/*.yml` の `uses:` のリポジトリパスのみを fork に書き換え、private 側の Actions アクセス許可（Settings → Actions → General → Access）も設定してください。
+- reusable workflow の Prepare ジョブは専用 audience `toheros-engine-ref` の OIDC で呼び出し元エンジンの SHA を検証します。この audience は Prepare 専用で、他の OIDC とは分離されています。

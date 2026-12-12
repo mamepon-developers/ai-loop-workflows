@@ -26,10 +26,17 @@ export {
   resolveRevisePrArtifactPaths,
   TEMPLATES_DIR,
 } from "./Paths.ts";
+export type { QualityGateFailureDetail } from "./QualityGateFailure.ts";
+export {
+  extractProtectedPathFailureReason,
+  formatQualityGateFailure,
+  QUALITY_GATE_DETAIL_MAX_CHARS,
+} from "./QualityGateFailure.ts";
 export type {
   IShellExecutor,
   PackageManagerSetupInput,
   ShellCaptureFn,
+  ShellCaptureOptions,
   ShellOptions,
   ShellRunFn,
 } from "./ShellExecutor.ts";

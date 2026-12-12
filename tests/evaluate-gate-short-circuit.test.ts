@@ -2,11 +2,17 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Container } from "inversify";
-import type { IssueContextDto } from "../core/entities/dto/index.ts";
+import type {
+  IssueContextDto,
+  KanbanLabelSyncRequestDto,
+} from "../core/entities/dto/index.ts";
 import { ErrorCode } from "../core/entities/errors/index.ts";
 import { getMessages } from "../core/entities/i18n/index.ts";
 import type { IShellExecutor } from "../core/entities/utility/index.ts";
-import { ShellExecutor } from "../core/entities/utility/index.ts";
+import {
+  QUALITY_GATE_DETAIL_MAX_CHARS,
+  ShellExecutor,
+} from "../core/entities/utility/index.ts";
 import {
   BodyVo,
   BranchName,
@@ -30,10 +36,7 @@ import { KanbanLogic } from "../src/logic/implement/KanbanLogic.ts";
 import { RiskLogic } from "../src/logic/implement/RiskLogic.ts";
 import type { IConfigLogic } from "../src/logic/interfaces/IConfigLogic.ts";
 import type { IIssuePresenter } from "../src/presenter/interfaces/IIssuePresenter.ts";
-import type {
-  IKanbanPresenter,
-  KanbanLabelSyncRequestDto,
-} from "../src/presenter/interfaces/IKanbanPresenter.ts";
+import type { IKanbanPresenter } from "../src/presenter/interfaces/IKanbanPresenter.ts";
 import type { IPullRequestPresenter } from "../src/presenter/interfaces/IPullRequestPresenter.ts";
 import type { IClaudeRepository } from "../src/repository/interfaces/IClaudeRepository.ts";
 import { GitWorkspace } from "../src/workspace/implement/GitWorkspace.ts";
@@ -70,7 +73,7 @@ const createHarness = (judge: unknown, shellOverride?: IShellExecutor) => {
   const mockIssue = {
     renderReviewGateComment: (input: ReviewGateCommentInput) => {
       rendered.push(input);
-      return `${input.verdict.verdictHeader.getValue()}\n${input.guardrail.violations.map((v) => v.getValue()).join("\n")}\n${input.aiReason}`;
+      return `${input.verdict.verdictHeader.getValue()}\n${input.guardrail.violations.map((v) => v.getValue()).join("\n")}\n${input.aiReason.getValue()}`;
     },
     postComment: async (_r: RepositorySlug, _n: IssueNumber, body: string) => {
       comments.push(body);
@@ -167,11 +170,11 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       pullRequest: h.pullRequest,
       linkedIssue: h.linkedIssue,
       config,
-      numstatOutput: "1\t1\tpackage.json\n5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("1\t1\tpackage.json\n5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(res.success, true);
-    assert.equal(res.data?.outcome, "evaluated");
+    assert.equal(res.data?.outcome.getValue(), "evaluated");
     assert.equal(h.runJsonCalls.length, 0);
     assert.deepEqual(h.gateLabels, [false]);
     assert.equal(res.data?.verdict?.eligible.getValue(), false);
@@ -185,7 +188,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       /Protected path modified: `package\.json`/,
     );
     assert.match(
-      h.rendered.at(-1)?.aiReason ?? "",
+      h.rendered.at(-1)?.aiReason.getValue() ?? "",
       /決定論的判定のため AI 判定を省略/,
     );
   });
@@ -201,8 +204,8 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       pullRequest: h.pullRequest,
       linkedIssue: h.linkedIssue,
       config,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(res.success, true);
     assert.equal(h.runJsonCalls.length, 0);
@@ -214,7 +217,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     assert.equal(sync?.impact ?? null, null);
     assert.equal(sync?.severity ?? null, null);
     assert.match(
-      h.rendered.at(-1)?.aiReason ?? "",
+      h.rendered.at(-1)?.aiReason.getValue() ?? "",
       /決定論的判定のため AI 判定を省略/,
     );
   });
@@ -226,8 +229,8 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
       pullRequest: h.pullRequest,
       linkedIssue: h.linkedIssue,
       config,
-      numstatOutput: "5\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("5\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
     });
     assert.equal(res.success, true);
     assert.deepEqual(h.runJsonCalls, ["review-judge.md"]);
@@ -237,7 +240,7 @@ describe("EvaluateGateHandler short-circuits review-judge when the verdict is de
     assert.equal(sync?.status?.equals(KanbanStatus.InReview), true);
     assert.equal(sync?.impact?.equals(RiskImpact.Low), true);
     assert.equal(sync?.severity?.equals(RiskSeverity.Low), true);
-    assert.equal(h.rendered.at(-1)?.aiReason, "LGTM");
+    assert.equal(h.rendered.at(-1)?.aiReason.getValue(), "LGTM");
   });
 });
 
@@ -292,13 +295,46 @@ describe("EvaluateGateHandler 関門② CI 失敗コメントに失敗詳細を�
     assert.match(h.comments.at(-1) ?? "", /plain failure/);
   });
 
-  it("詳細が長い場合は 500 文字で切り詰める", async () => {
+  it("詳細が長い場合は末尾優先で 3000 文字に切り詰め、二重表示しない", async () => {
     const { h } = await runGate(
-      failingShell(undefined, new Error("x".repeat(2000))),
+      failingShell(
+        undefined,
+        new Error(`HEAD_ONLY_${"x".repeat(4000)}_TAIL_ONLY`),
+      ),
     );
     const body = h.comments.at(-1) ?? "";
-    assert.ok(body.includes("x".repeat(500)));
-    assert.ok(!body.includes("x".repeat(501)));
+    assert.ok(body.includes("_TAIL_ONLY"));
+    assert.equal(body.includes("HEAD_ONLY_"), false);
+    assert.equal(body.split("_TAIL_ONLY").length - 1, 1);
+    assert.ok(
+      body.includes(
+        "x".repeat(QUALITY_GATE_DETAIL_MAX_CHARS - "_TAIL_ONLY".length),
+      ),
+    );
+    assert.ok(!body.includes("x".repeat(QUALITY_GATE_DETAIL_MAX_CHARS)));
+  });
+
+  it("実 ShellExecutor の品質ゲート失敗出力（末尾抜粋とバッククォート保護）をコメントに含める", async () => {
+    const h = createHarness(LGTM, new ShellExecutor({ captureFn: () => "" }));
+    const res = await h.gate.handle({
+      pullRequest: h.pullRequest,
+      linkedIssue: h.linkedIssue,
+      config: h.configLogic.normalizeConfig({
+        packageManager: "npm",
+        commands: {
+          install: "",
+          lint: "echo 'lint error: ```bad_token```' >&2 && exit 1",
+          typecheck: "",
+          build: "",
+          test: "",
+        },
+      }),
+    });
+    assert.equal(res.success, false);
+    const body = h.comments.at(-1) ?? "";
+    assert.match(body, /Command failed \(exit 1\):/);
+    assert.ok(body.includes("lint error: ```bad_token```"));
+    assert.ok(body.includes("````text\n"));
   });
 
   it("詳細が空の場合は固定文言のみで投稿する", () => {

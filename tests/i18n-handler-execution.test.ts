@@ -141,17 +141,20 @@ describe("Execution handlers i18n", () => {
 
     await h.run(DI_TYPES.EvaluateGateHandler, {
       ...basePr,
-      numstatOutput: "5\t2\tsrc/a.ts",
-      rawDiffOutput: "+ok",
+      numstatOutput: new vo.TextVo("5\t2\tsrc/a.ts"),
+      rawDiffOutput: new vo.TextVo("+ok"),
     });
     assert.deepEqual(h.gateLabels, [true]);
     assert.match(h.comments.at(-1) ?? "", /\| Check \| Result \|/);
 
     const rev = {
-      id: 1,
-      state: "CHANGES_REQUESTED",
-      body: "Fix",
-      user: { login: "u" },
+      id: new vo.CountVo(1),
+      state: vo.PullRequestReviewStateVo.ChangesRequested,
+      body: new vo.BodyVo("Fix"),
+      submittedAt: null,
+      htmlUrl: null,
+      authorAssociation: null,
+      user: vo.ClientActorVo.fromPlain({ login: "u" }),
     };
     await h.run(DI_TYPES.RevisePrHandler, {
       ...basePr,
@@ -230,9 +233,17 @@ describe("Execution handlers i18n", () => {
       config: enCfg,
       detectReviewResume: async () => ({
         pullRequestNumber: new vo.PullRequestNumber(412),
-        iteration: 1,
-        targetReview: { id: 10, user: { login: "rev" } },
-        reviewFeedbackMarkdown: "",
+        iteration: new vo.CountVo(1),
+        targetReview: {
+          id: new vo.CountVo(10),
+          state: null,
+          body: null,
+          submittedAt: null,
+          htmlUrl: null,
+          authorAssociation: null,
+          user: vo.ClientActorVo.fromPlain({ login: "rev" }),
+        },
+        reviewFeedbackMarkdown: new vo.TextVo(""),
         inlineComments: [],
       }),
     });
@@ -270,8 +281,8 @@ describe("Execution handlers i18n", () => {
           }),
         },
       },
-      numstatOutput: "1\t0\tsrc/a.ts",
-      rawDiffOutput: "+ok",
+      numstatOutput: new vo.TextVo("1\t0\tsrc/a.ts"),
+      rawDiffOutput: new vo.TextVo("+ok"),
     });
     assert.match(hGate.comments[0], /`auto-release:eligible`/);
 
@@ -279,8 +290,8 @@ describe("Execution handlers i18n", () => {
       pullRequest: pr,
       linkedIssue: issue,
       config: enCfg,
-      numstatOutput: "1\t0\t.github/workflows/ci.yml",
-      rawDiffOutput: "+bad",
+      numstatOutput: new vo.TextVo("1\t0\t.github/workflows/ci.yml"),
+      rawDiffOutput: new vo.TextVo("+bad"),
     });
     assert.match(hGate.comments[1], /Wait/);
     assert.match(hGate.comments[1], /Skipped AI judgment/);

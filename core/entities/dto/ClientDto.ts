@@ -1,10 +1,13 @@
 import type {
+  AuthorAssociationVo,
   BodyVo,
   BranchCreateResultVo,
   BranchName,
   ClientActorVo,
   CountVo,
+  EventActionVo,
   FlagVo,
+  IssueEventTypeVo,
   IssueNumber,
   IssueStateFilterVo,
   ItemStateVo,
@@ -12,7 +15,9 @@ import type {
   LabelName,
   LabelTargetVo,
   Nullable,
+  PullRequestMergeableStateVo,
   PullRequestNumber,
+  PullRequestReviewStateVo,
   RepositorySlug,
   TextVo,
   TitleVo,
@@ -132,13 +137,13 @@ export interface ClientIssueDto {
   readonly isPullRequest?: FlagVo;
   readonly hasParent?: FlagVo;
   readonly subIssueCount?: CountVo;
-  readonly authorAssociation?: TextVo | null;
+  readonly authorAssociation?: AuthorAssociationVo | null;
   readonly user?: ClientActorVo | null;
 }
 
 export interface ClientIssueEventDto {
   readonly id: CountVo;
-  readonly event: TextVo;
+  readonly event: IssueEventTypeVo;
   readonly createdAt?: TextVo;
   readonly label?: LabelName | null;
 }
@@ -147,7 +152,7 @@ export interface ClientIssueCommentDto {
   readonly body?: BodyVo | null;
   readonly createdAt?: TextVo;
   /** トラッカーの作成者関連（GitHub の `author_association`: OWNER / MEMBER / COLLABORATOR 等）。 */
-  readonly authorAssociation?: TextVo | null;
+  readonly authorAssociation?: AuthorAssociationVo | null;
   readonly user?: ClientActorVo | null;
 }
 
@@ -172,7 +177,7 @@ export interface ClientPullRequestDto {
   readonly baseBranch: BranchName;
   readonly labels: readonly LabelName[];
   readonly mergeable: FlagVo | null;
-  readonly mergeableState: TextVo | null;
+  readonly mergeableState: PullRequestMergeableStateVo | null;
 }
 
 /**
@@ -185,11 +190,11 @@ export interface ClientPullRequestDto {
 
 export interface ClientPullRequestReviewDto {
   readonly id: CountVo;
-  readonly state: Nullable<TextVo>;
+  readonly state: Nullable<PullRequestReviewStateVo>;
   readonly body: Nullable<BodyVo>;
   readonly submittedAt: Nullable<TextVo>;
   readonly htmlUrl: Nullable<TextVo>;
-  readonly authorAssociation: Nullable<TextVo>;
+  readonly authorAssociation: Nullable<AuthorAssociationVo>;
   readonly user: Nullable<ClientActorVo>;
 }
 
@@ -202,7 +207,7 @@ export interface ClientReviewCommentDto {
   readonly originalLine: Nullable<CountVo>;
   readonly diffHunk: Nullable<TextVo>;
   readonly body: BodyVo;
-  readonly authorAssociation: Nullable<TextVo>;
+  readonly authorAssociation: Nullable<AuthorAssociationVo>;
   readonly user: Nullable<ClientActorVo>;
 }
 
@@ -216,7 +221,7 @@ export interface ClientEventIssueDto {
   readonly isPullRequest: FlagVo;
   readonly hasParent: Nullable<FlagVo>;
   readonly subIssueCount: Nullable<CountVo>;
-  readonly authorAssociation: Nullable<TextVo>;
+  readonly authorAssociation: Nullable<AuthorAssociationVo>;
   readonly user: Nullable<ClientActorVo>;
   readonly labels: readonly LabelName[];
 }
@@ -227,7 +232,7 @@ export interface ClientEventPullRequestDto {
   readonly title: Nullable<TextVo>;
   readonly body: Nullable<BodyVo>;
   readonly mergeable: Nullable<FlagVo>;
-  readonly mergeableState: Nullable<TextVo>;
+  readonly mergeableState: Nullable<PullRequestMergeableStateVo>;
   readonly headBranch: Nullable<BranchName>;
   readonly baseBranch: Nullable<BranchName>;
   readonly labels: readonly LabelName[];
@@ -235,13 +240,13 @@ export interface ClientEventPullRequestDto {
 
 export interface ClientEventReviewDto {
   readonly id: Nullable<CountVo>;
-  readonly state: Nullable<TextVo>;
-  readonly authorAssociation: Nullable<TextVo>;
+  readonly state: Nullable<PullRequestReviewStateVo>;
+  readonly authorAssociation: Nullable<AuthorAssociationVo>;
   readonly user: Nullable<ClientActorVo>;
 }
 
 export interface ClientEventPayloadDto {
-  readonly action: Nullable<TextVo>;
+  readonly action: Nullable<EventActionVo>;
   readonly label: Nullable<LabelName>;
   /** イベントを発生させたアクター（`labeled` ではラベル付与者）。 */
   readonly sender: Nullable<ClientActorVo>;

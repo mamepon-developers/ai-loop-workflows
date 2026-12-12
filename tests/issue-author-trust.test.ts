@@ -16,7 +16,7 @@ const issueEvent = (
   association?: string,
   user?: { login: string; type?: string },
 ): ClientEventPayloadDto => ({
-  action: new vo.TextVo("labeled"),
+  action: vo.EventActionVo.Labeled,
   label: new vo.LabelName("AI"),
   sender: null,
   issue: {
@@ -30,7 +30,9 @@ const issueEvent = (
     hasParent: null,
     subIssueCount: null,
     authorAssociation:
-      association !== undefined ? new vo.TextVo(association) : null,
+      association !== undefined
+        ? vo.AuthorAssociationVo.from(association)
+        : null,
     user: user ? vo.ClientActorVo.fromPlain(user) : null,
     labels: [new vo.LabelName("AI")],
   },

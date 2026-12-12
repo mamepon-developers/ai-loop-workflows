@@ -8,6 +8,7 @@ import {
   CLAUDE_CODE_NPM_PACKAGE,
   CONFIG_PATH_CANDIDATES,
 } from "../core/entities/constants/index.ts";
+import type { TranslateReadmeContextDto } from "../core/entities/dto/index.ts";
 import type { LogicResult } from "../core/entities/errors/index.ts";
 import {
   GitHubHttpClient,
@@ -17,6 +18,7 @@ import {
   ShellExecutor,
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
+import { CommitSha, TextVo } from "../core/entities/vo/index.ts";
 import { GitHubActionsRunContext } from "./client/implement/GitHubActionsRunContext.ts";
 import { GitHubIssueApi } from "./client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "./client/implement/GitHubLabelApi.ts";
@@ -37,14 +39,12 @@ import { RevisePrHandler } from "./handler/implement/RevisePrHandler.ts";
 import { SyncKanbanHandler } from "./handler/implement/SyncKanbanHandler.ts";
 import { TranslateReadmeHandler } from "./handler/implement/TranslateReadmeHandler.ts";
 import { WriteSpecHandler } from "./handler/implement/WriteSpecHandler.ts";
-import type {
-  ITranslateReadmeHandler,
-  TranslateReadmeContextDto,
-} from "./handler/interfaces/ITranslateReadmeHandler.ts";
+import type { ITranslateReadmeHandler } from "./handler/interfaces/ITranslateReadmeHandler.ts";
 import { BranchLogic } from "./logic/implement/BranchLogic.ts";
 import { CacheLogic } from "./logic/implement/CacheLogic.ts";
 import { ConfigLogic } from "./logic/implement/ConfigLogic.ts";
 import { DiffGuardrailLogic } from "./logic/implement/DiffGuardrailLogic.ts";
+import { EngineOriginLogic } from "./logic/implement/EngineOriginLogic.ts";
 import { KanbanLogic } from "./logic/implement/KanbanLogic.ts";
 import { PatchVerificationLogic } from "./logic/implement/PatchVerificationLogic.ts";
 import { PrMergeLogic } from "./logic/implement/PrMergeLogic.ts";
@@ -52,6 +52,7 @@ import { ProjectLogic } from "./logic/implement/ProjectLogic.ts";
 import { ReadmeTranslationLogic } from "./logic/implement/ReadmeTranslationLogic.ts";
 import { RiskLogic } from "./logic/implement/RiskLogic.ts";
 import { VersionLogic } from "./logic/implement/VersionLogic.ts";
+import { WorkflowPinLogic } from "./logic/implement/WorkflowPinLogic.ts";
 import type { ICacheLogic } from "./logic/interfaces/ICacheLogic.ts";
 import type { IConfigLogic } from "./logic/interfaces/IConfigLogic.ts";
 import { ActionOutputPresenter } from "./presenter/implement/ActionOutputPresenter.ts";
@@ -101,13 +102,11 @@ export function createClaudeCliSetup(
       cachedBinaryExists: Boolean(prefix && fileExists(`${prefix}/bin/claude`)),
       packageName: CLAUDE_CODE_NPM_PACKAGE,
     });
-    if (plan.action === "install") shell.run(plan.command);
-    if (
-      "binDir" in plan &&
-      plan.binDir &&
-      !(pathEnv.PATH ?? "").split(delimiter).includes(plan.binDir)
-    )
-      pathEnv.PATH = `${plan.binDir}${delimiter}${pathEnv.PATH ?? ""}`;
+    if (plan.action.getValue() === "install")
+      shell.run(plan.command.getValue());
+    const binDir = plan.binDir.getValue();
+    if (binDir && !(pathEnv.PATH ?? "").split(delimiter).includes(binDir))
+      pathEnv.PATH = `${binDir}${delimiter}${pathEnv.PATH ?? ""}`;
   };
 }
 
@@ -152,6 +151,8 @@ export function buildBaseContainer(
     [DI_TYPES.BranchLogic, BranchLogic],
     [DI_TYPES.ReadmeTranslationLogic, ReadmeTranslationLogic],
     [DI_TYPES.CacheLogic, CacheLogic],
+    [DI_TYPES.EngineOriginLogic, EngineOriginLogic],
+    [DI_TYPES.WorkflowPinLogic, WorkflowPinLogic],
     [DI_TYPES.ConfigLogic, ConfigLogic],
     [DI_TYPES.DiffGuardrailLogic, DiffGuardrailLogic],
     [DI_TYPES.KanbanLogic, KanbanLogic],
@@ -270,10 +271,12 @@ function loadTranslateReadmeContext(
   );
   return {
     config,
-    beforeSha: (env.TRANSLATE_README_BEFORE ?? "").trim(),
-    headSha: (env.TRANSLATE_README_SHA ?? "").trim(),
-    readmePath: env.TRANSLATE_README_PATH?.trim() || "README.md",
-    englishReadmePath: env.TRANSLATE_README_EN_PATH?.trim() || "README.en.md",
+    beforeSha: CommitSha.of((env.TRANSLATE_README_BEFORE ?? "").trim()),
+    headSha: CommitSha.of((env.TRANSLATE_README_SHA ?? "").trim()),
+    readmePath: new TextVo(env.TRANSLATE_README_PATH?.trim() || "README.md"),
+    englishReadmePath: new TextVo(
+      env.TRANSLATE_README_EN_PATH?.trim() || "README.en.md",
+    ),
   };
 }
 

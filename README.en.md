@@ -289,7 +289,7 @@ The role of each status (column) and the workflow it triggers are as follows.
 | **`InProgress`** | `status:inprogress` | 🤖 | Implementation started / `Request changes` on the PR | Implements the code or fixes review feedback, and runs the `lint` / `typecheck` / `build` / `test` quality gates (`implementer.yml` / `revise-pr.yml`). |
 | **`InReview`** | `status:inreview` | 🤖👤 | PR created / updated | Creates the PR, assigns reviewers, updates the acceptance criteria, and checks the diff. The result is recorded on the Issue, and if it passes, `auto-release:eligible` is added to the PR to await human review (`review-gate.yml`). |
 | **`Release`** | `status:release` | 🤖👤 | PR approved / child or standalone Issue closed | The **completed state for child Issues and standalone Issues**. After the squash merge (`approve-release.yml`), once the smoke test passes, it closes the Issue as completed and files the next Issue (`deploy-and-loop.yml`). |
-| **`Wait`** | `status:wait` | 🤖👤 | A problem occurred / `status:wait` added | The **waiting-for-human-decision state**. The AI stops work and comments the reason on the Issue; when a human answers in a comment and re-adds `status:ready`, work resumes. |
+| **`Wait`** | `status:wait` | 🤖👤 | A problem occurred / `status:wait` added | The **waiting-for-human-decision state**. The AI stops work, automatically removes the `AI` label from the Issue, and comments the reason; when a human responds or answers, removes `human-decision-required`, and re-adds `AI` and `status:ready`, work resumes. |
 | **`Done`** | `status:done` | 🤖👤 | Integration PR merged / Project closed | The **completed state for a Project (parent Issue)**. It transitions when a human reviews and merges the integration PR created after all child Issues reach `Release`, or when the parent Issue is closed. |
 
 The main cases that transition to `Wait` (an Issue in `Backlog` is not moved to `Wait`; transitions happen only from `Ready` onward):
@@ -403,6 +403,145 @@ An **opt-in** mechanism that automatically squash-merges a PR that passed Check 
 - **Waits for human Approve when not allowed**: If the conditions are not met, the PR is not merged and waits for a human Approve as before.
 - **Existing Approve path unchanged**: Merging by `approve-release.yml` when a human approves is unchanged.
 
+#### Recommended gate settings (by phase)
+
+Recommended gate1 / gate2 / gate3 settings according to the growth stage of your product. In all three phases, gate1 and gate2 are enabled (`enabled: true`), and only gate3 is switched per phase.
+
+**Strictness of the risk table** (the `Impact × Severity` cells that are allowed; no cell containing `High` is allowed in any of them):
+
+| Name | Allowed cells | Notes |
+| :---: | :--- | :--- |
+| **Normal** | `Low×Low` / `Low×Medium` / `Medium×Low` | Default for gate1 / gate2 |
+| **Relaxed** | `Low×Low` / `Low×Medium` / `Medium×Low` / `Medium×Medium` | Normal plus `Medium×Medium` |
+| **Strict** | `Low×Low` only | Default for gate3 |
+
+| Item | Prototype | Service improvement | Service operation |
+| :--- | :--- | :--- | :--- |
+| **Situation** | Fast development, no users | Fast development, few users | Slow development, many users |
+| **gate1** (before implementation) | on / Normal / 500 lines / 25 files | on / Normal / 500 lines / 25 files | on / Normal / 500 lines / 25 files |
+| **gate2** (after PR creation) | on / Relaxed / 1000 lines / 50 files | on / Normal / 800 lines / 40 files | on / Normal / 800 lines / 40 files |
+| **gate3** (auto-merge) | on / Strict / 500 lines / 25 files | on / Strict / 500 lines / 25 files | Not used (`enabled: false`) |
+| **Operating policy** | Limit gate1 to an amount a human can judge, and by default leave gate2 to the AI without halting development. Release as is if the impact is small | gate1 is an amount a human can judge. gate2 is collaborative development between humans and the AI. Release as is if the impact is small | Large changes are rare and there are many users, so do not take the risk of auto-merge and require a human Approve |
+
+Example excerpts from `toheros.config.json` (under `guardrails`):
+
+**Prototype**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": true, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 50,
+      "maxChangedLines": 1000
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**Service improvement**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**Service operation**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": false
+    }
+  }
+}
+```
+
+**Notes on choosing**:
+
+- **Why gate3 is not used for service operation**: Large code changes are rare and there are many users, so the risk of merging without a human Approve is not taken.
+- **Relationship between the limits**: All recommended values satisfy `gate1` <= `gate2` (for both files and lines). As described in the Note above, if `gate1` is larger than `gate2`, it is clamped to the `gate2` value.
+- **These are guidelines**: The values shown here are only guidelines. Adjust them to your product's situation (number of users, release frequency, test coverage, etc.).
+- **Difference from the defaults**: Values such as the prototype's `gate2` (1000 lines / 50 files) are larger than the defaults (15 files / 500 lines), so they take effect only when explicitly specified in the adopting repository's `toheros.config.json`.
+
 ### Reliability
 
 Mechanisms that keep processing stable and converging on the same result even in the face of transient failures or unnecessary AI edits.
@@ -507,8 +646,9 @@ Control, inspection, and external I/O that must always return the same result fo
 | **`issues: [closed]`**<br/>When an Issue is closed | **`kanban-sync.yml`**<br/>(`reusable-kanban-sync.yml` / `SyncKanbanHandler`, `AdvanceParentProjectHandler`) | ・Routing and syncing the completion status (standalone / child Issues → `status:release`, parent `Project` Issue → `status:done`)<br/>・When closing a child Issue brings all child Issues to `Release`, automatically creating the parent `Project`'s integration PR |
 | **`issues: [opened, labeled]`**<br/>When both `status:project` and `AI` labels are present | **`project-decomposer.yml`**<br/>(`reusable-project-decomposer.yml` / `DecomposeProjectHandler`) | ・Checking that it is not yet split and is eligible to start, and creating / pushing the integration branch (default: `ai/project-<N>`, changeable via `branches.projectBase`)<br/>・*(After Claude splits the work)* bulk-creating child Issues, linking parent and children through the Sub-issues API, and appending the split list and the "Integration PR: not created" line to the parent Issue body (when a decision is needed, falling back with `status:wait` + `human-decision-required`) |
 | **`issues: [labeled]`**<br/>When `AI` is added to an Issue without a generated spec, or `status:backlog` is added to an Issue that has `AI` | **`spec-writer.yml`**<br/>(`reusable-spec-writer.yml` / `WriteSpecHandler`) | ・Eligibility check (verifying that the body is empty / only an HTML comment and that the status is unset / `status:backlog`; if already filled in, it ends without overwriting)<br/>・*(After Claude drafts)* re-fetching the latest Issue to prevent conflicts, updating the body, and adding `status:backlog` and `impact:*` / `severity:*` (even when a decision is needed, it stays in `Backlog` without adding a label and flags it via a notice banner in the body) |
-| **`issues: [labeled]`**<br/>When both `AI` and `status:ready` labels are present | **`implementer.yml`**<br/>(`reusable-implementer.yml` / `ImplementHandler`) | ・**Check 1 (Gate 1 / `RiskLogic`)**: a remaining `human-decision-required`, required risk labels, and matching against the risk table (if it fails, it falls back to `Wait` without starting Claude)<br/>・Updating `status:inprogress`, preparing the working branch (default: `ai/issue-<N>`; child Issues start from the integration branch, and a resume from `Wait` takes over the existing PR), recording existing formatter diffs<br/>・*(After Claude implements and verifies)* reverting diffs in unedited files, running the quality gates, and, once the required items are met, pushing, creating the PR (adding `AI`, assigning `reviewers`), and updating `status:inreview` (otherwise falling back to `Wait`) |
+| **`issues: [labeled]`**<br/>When both `AI` and `status:ready` labels are present | **`implementer.yml`**<br/>(`reusable-implementer.yml` / `ImplementHandler`) | ・**Check 1 (Gate 1 / `RiskLogic`)**: a remaining `human-decision-required`, required risk labels, and matching against the risk table (if it fails, it falls back to `Wait` without starting Claude)<br/>・Updating `status:inprogress`, preparing the working branch (default: `ai/issue-<N>`; child Issues start from the integration branch, and a resume from `Wait` takes over the existing PR), recording existing formatter diffs<br/>・*(After Claude implements and verifies)* reverting diffs in unedited files, running the quality gates, and, if there are changes, pushing and creating the PR (adding `AI`; when everything is met, assigning `reviewers` and updating `status:inreview`; when work is incomplete, a quality gate fails, or required items are unmet, commenting the reason on the PR and falling back to `Wait`) |
 | **`pull_request: [opened, synchronize]`**<br/>When a PR with the `AI` label or on an `ai/issue-*` branch is created / updated | **`review-gate.yml`**<br/>(`reusable-review-gate.yml` / `EvaluateGateHandler`) | ・**Check 2 hard-constraint inspection (Gate 2 / `DiffGuardrailLogic`)**: inspects `protectedGlobs`, `maxChangedFiles`, `maxChangedLines`, and `forbidTestDeletion` (on a hard violation, or when the AI semantic audit is disabled, it short-circuits without starting Claude)<br/>・Posting the audit result on the Issue, adding `auto-release:eligible` to the PR on a pass, or `auto-release:blocked` plus a fall back to `status:wait` on a failure |
+| **`pull_request: [labeled]`**<br/>When `auto-release:eligible` is added to a PR (with the `AI` label) | **`auto-merge-gate3.yml`**<br/>(`reusable-auto-merge-gate3.yml` / `AutoMergeGate3Handler`) | ・**Check 3 (Gate 3 / `PrMergeLogic`)**: evaluates `gate3.enabled`, the risk matrix (`Impact` / `Severity` are taken from the labels of the linked Issue), change-size limits, protected paths, CI, conflicts, etc., and squash-merges only when all are satisfied (disabled by default; when not permitted, it waits for a human Approve) |
 | **`pull_request_review: [submitted]`**<br/>When a human (non-Bot) sends `changes_requested` on an AI PR | **`revise-pr.yml`**<br/>(`reusable-revise-pr.yml` / `RevisePrHandler`) | ・Checking the revision iteration limit (`maxReviewIterations`) (if exceeded, it falls back to `Wait` without starting Claude)<br/>・Updating `status:inprogress`, fetching the PR branch, recording existing formatter diffs<br/>・*(After Claude fixes and summarizes)* reverting unedited diffs, running the quality gates, pushing, posting the PR revision summary and inline replies, requesting re-review, and updating `status:inreview` |
 | **`pull_request_review: [submitted]`**<br/>When an AI PR is `approved` | **`approve-release.yml`**<br/>(`reusable-approve-release.yml` / `PromoteReleaseHandler`, `AdvanceParentProjectHandler`) | ・Merge eligibility (`auto-release:eligible`, etc.) and conflict detection. With no conflict, it squash-merges directly<br/>・When the base has advanced, it tries an automatic `git rebase`; on success it re-verifies the quality gates and Check 2 hard constraints without Claude and then squash-merges (on a protected-path conflict, it falls back to `Wait` without starting Claude)<br/>・Updating `status:release`, explicitly closing child Issues, and automatically creating the parent `Project`'s integration PR when all child Issues reach `Release` |
 | **`push` (default branch)**<br/>or **`workflow_dispatch`** (`discover_only` can be specified) | **`deploy-and-loop.yml`**<br/>(`reusable-deploy-and-loop.yml` / `DeployAndDiscoverHandler`, `AdvanceParentProjectHandler`) | ・(On a normal run) running `commands.smokeTest` and an optional SSH deployment. On a pass, it closes the target `Release` Issue as completed and decides how the parent `Project` progresses; on a failure, it falls back to `Wait`<br/>・Deciding the start conditions for filing the next improvement Issue (`loop.enabled`, the open-backlog cap `maxOpenAiBacklogIssues`), and *(after Claude proposes)* filing a new Issue with an empty body plus the `AI` and `ai-discovered` labels |
@@ -583,7 +723,7 @@ toheros/
 │   │   ├── interfaces/                # IClientIssueApi, IClientPullRequestApi, IClientLabelApi, IClientBoardApi, IClientRunContext
 │   │   └── implement/                 # GitHubIssueApi, GitHubPullRequestApi, GitHubLabelApi, GitHubProjectBoardApi, GitHubActionsRunContext
 │   ├── repository/                    # AI agent execution and authentication layer (Anthropic OIDC / Claude Code CLI)
-│   │   ├── dto/                       # InternalClaudeInvocationDto
+│   │   ├── dto/                       # InternalClaudeInvocationDto (known exception on a protected path; DTOs are consolidated in core/entities/dto/)
 │   │   ├── interfaces/                # IOidcAuthProvider, IClaudeRepository
 │   │   └── implement/                 # OidcAuthProviderImpl, ClaudeRepositoryImpl
 │   ├── logic/                         # Pure domain-decision layer (no external I/O)
@@ -666,7 +806,7 @@ block-beta
 
 ### Execution sequence (example: `write-spec`)
 
-All 9 stages run through the same launch pipeline. The flow in which `WorkflowRouter.run()` builds the Context DTO with `WorkflowContextLoader` and delegates it to the corresponding Handler is shown using `write-spec` (`WriteSpecHandler`) as an example, for when the `AI` label is added to an empty-body Issue (on error, it posts a comment and adds `human-decision-required`, then stops in `Backlog`).
+All 9 stages run through the same launch pipeline. The flow in which `WorkflowRouter.run()` builds the Context DTO with `WorkflowContextLoader` and delegates it to the corresponding Handler is shown using `write-spec` (`WriteSpecHandler`) as an example, for when the `AI` label is added to an empty-body Issue (on error, it posts a comment, adds `human-decision-required`, and removes the `AI` label, then stops in `Backlog`).
 
 ```mermaid
 sequenceDiagram
@@ -752,24 +892,31 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 > [!NOTE]
 > - If your default branch is not `develop` (for example `main`), rewrite `on.push.branches: [develop]` in `deploy-and-loop.yml`.
-> - If you fork this repository and use it, rewrite `uses:` and `orchestrator-repo:` in each workflow.
+> - If you fork this repository and use it, rewrite only the repository path in `uses:` of each workflow.
 
 > [!IMPORTANT]
-> The starter workflows call the engine **pinned to a release tag (for example `v1.0.0`)** (`uses: ...@v1.0.0` and `orchestrator-ref: "v1.0.0"`). If they referenced a mutable branch (`develop`), changes on the engine side would run immediately with the adopting repository's secrets. For stricter pinning, pin to a **commit SHA (40 characters)** instead of a tag. When updating, always set the `@ref` of `uses:` and `orchestrator-ref` to the same value. If `orchestrator-ref` is a mutable branch, a warning appears in the workflow log.
+> The starter workflows call the engine **pinned to a commit SHA (40 characters)**. Pinning is done in **exactly one place**, the `uses: mamepon-developers/toheros/.github/workflows/reusable-*.yml@<40-char SHA> # vX.Y.Z` line of each workflow (keep the human-readable tag in the trailing comment). Do not reference a mutable branch (`develop`) or a bare tag, because engine-side changes could then run immediately with the adopting repository's secrets. When updating, change the SHA in `uses:` and the tag in the comment together.
 
-### Private operation (passing orchestrator-repo and replacing `uses:`)
+### Private operation (replacing the repository path in `uses:`)
 
 Depending on the visibility of the adopting repository and the engine, there are three patterns.
 
 | Pattern | Setup | Required action |
 | :--- | :--- | :--- |
-| (a) Only the adopting repository is private | Use the public `mamepon-developers/toheros` engine as is | No extra action is needed (leave `uses:` / `orchestrator-repo` at their defaults). |
-| (b) Engine is a private fork | The adopting repository is public, and the engine is your organization's private fork | Replace `uses:` and `orchestrator-repo` with the fork, and set the Actions access permission on the fork side. |
+| (a) Only the adopting repository is private | Use the public `mamepon-developers/toheros` engine as is | No extra action is needed (leave `uses:` at its default). |
+| (b) Engine is a private fork | The adopting repository is public, and the engine is your organization's private fork | Replace the repository path in `uses:` with the fork, and set the Actions access permission on the fork side. |
 | (c) Both are private | Both the adopting repository and the engine are private | Do the same replacement and permission setup as (b). |
 
-**How to pass `orchestrator-repo`**: `orchestrator-repo` is a **value needed before checkout** to check out the engine, and the engine-side config loader cannot read it, so the caller resolves it first. Write the value in `orchestratorRepo` of the config file (default `mamepon-developers/toheros`). Each caller workflow reads this value from the default branch's config file in its leading `resolve-config` job and passes it to `with: orchestrator-repo:` (the PR branch's config is not referenced, so it cannot be rewritten from a PR).
+**Version pinning and automatic updates (Renovate / Dependabot)**: The engine is referenced in exactly one place, `uses: ...@<40-char SHA> # vX.Y.Z`. The SHA in `uses:` and the tag in the comment can be updated automatically with either of the following.
 
-**Replacing `uses:`**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` cannot be parameterized with `${{ }}`. When using a private fork, replace `uses:` and `orchestrator-repo` in the following 8 files for each adopting repository (keep `@ref` and `orchestrator-ref` at the same value).
+- **Renovate**: The `github-actions` manager recognizes the `@<SHA> # vX.Y.Z` format and opens a PR that updates the SHA and the tag comment together (the `helpers:pinGitHubActionDigests` preset keeps SHA pinning in place).
+- **Dependabot**: Set `package-ecosystem: "github-actions"` (`directory: "/"`) in `.github/dependabot.yml`, and it likewise opens PRs that update the SHA and the tag comment.
+
+Have a human review each update PR before merging.
+
+**OIDC for the Prepare-only audience `toheros-engine-ref` (security)**: Only the first Prepare job of a reusable workflow requests a GitHub OIDC token with the audience `toheros-engine-ref`, and derives the repository, ref, and commit SHA of the engine that was actually called from the token's `job_workflow_ref` / `job_workflow_sha`. If the pinned value in `uses:` does not match the OIDC value, the run fails, so the caller side cannot substitute a different engine or revision. This audience is dedicated to Prepare, separated from other OIDC uses such as Claude authentication, and no adopting-repository secret needs to be passed.
+
+**Replacing `uses:`**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` cannot be parameterized with `${{ }}`. When using a private fork, replace **only the repository path** in `uses:` in the following 8 files for each adopting repository (keep `@<40-char SHA> # vX.Y.Z` in the same format, matching the corresponding SHA and tag in your fork).
 
 - `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml` (all under `.github/workflows/`)
 
@@ -780,9 +927,17 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 
 **Actions access permission**: On the private engine fork, open **Settings → Actions → General → Access**, choose "Accessible from repositories in the organization (or user)", and allow reusable workflow calls from the adopting repository.
 
+**Authentication for fetching the engine (when using a private engine fork in (b) or (c))**: The reusable workflow tries the following authentication methods, in this order, to check out the engine fork.
+
+1. **GitHub App token**: Install the App on **both the adopting repository and the engine fork**. The permission required on the engine fork is **Contents: Read** (grant the adopting repository the permissions needed for normal operation).
+2. **Anonymous**: If the App cannot fetch it, an anonymous fetch is attempted (this succeeds only for public engines).
+3. **`PROJECT_PAT`**: A fallback when the above cannot fetch it.
+
+If the **owners differ** between the adopting repository and the engine fork, the App can be installed on only a single owner and cannot fetch the engine, so you need a **`PROJECT_PAT`** that can read the engine fork (a least-privilege Fine-grained PAT whose scope includes the engine fork).
+
 ### Step 2. Product settings (3 files)
 
-- **`.github/toheros.config.json`** (see [8. Configuration Reference](#8-configuration-reference) for details): Set **`orchestratorRepo` (the engine repository; the template ships a placeholder `<orchestrator-owner>/toheros`, so be sure to rewrite it to `mamepon-developers/toheros` for the public engine, or to your fork's `owner/repo` for a private fork; while the placeholder remains, the `resolve-config` job in each workflow fails; if the key is omitted, `mamepon-developers/toheros` is used)**, `board.owner` (the Org name), `packageManager` / `nodeVersion` / `commands` (skip unneeded steps with `""`), `guardrails.protectedGlobs` (protected paths), `reviewers`, `branches` / `pullRequest` (see [Branch naming and PR templates](#branch-naming-and-pr-templates)), and `loop.focusAreas` (directories to explore for improvements).
+- **`.github/toheros.config.json`** (see [8. Configuration Reference](#8-configuration-reference) for details): Set `board.owner` (the Org name), `packageManager` / `nodeVersion` / `commands` (skip unneeded steps with `""`), `guardrails.protectedGlobs` (protected paths), `reviewers`, `branches` / `pullRequest` (see [Branch naming and PR templates](#branch-naming-and-pr-templates)), and `loop.focusAreas` (directories to explore for improvements).
 - **`CLAUDE.md`**: Write the development rules you want Claude Code to follow, such as the architecture, the role of each directory, coding conventions, and the testing policy.
 - **`.github/scripts/smoke-test.sh`**: Write the post-release checks (build / test verification, a `/health` connectivity check, and so on). If the exit code is non-zero, the target Issue falls back to `Wait`.
 
@@ -983,7 +1138,7 @@ Register them under **Settings > Secrets and variables > Actions** of the produc
 | `GH_APP_PRIVATE_KEY` | ✅ | The entire contents of the `.pem` file downloaded in Step 4 (from `-----BEGIN ...` to the end) |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | Optional | When you also want to deploy over SSH at release time |
 | `DEPLOY_SSH_KNOWN_HOSTS` | Optional (recommended for SSH deployment) | The deployment target's host key (for example the verified output of `ssh-keyscan -H <host>`). When set, the host key is verified strictly (when unset, it uses `accept-new`, which trusts the first connection, and a warning appears) |
-| `PROJECT_PAT` | Optional | When using a PAT (`repo` + `project`) instead of a GitHub App. If possible, limit it to the target repository with a **Fine-grained PAT** |
+| `PROJECT_PAT` | Optional | When using a PAT instead of a GitHub App. A **Fine-grained PAT limited to the target repositories with least privilege is required** (if you also use it to fetch a private engine fork, include the engine fork in its scope and grant Contents: Read. The engine fetch tries App → anonymous → `PROJECT_PAT` in that order, so it is needed when the owners of the adopting repository and the engine differ). Do not use cross-repository PATs such as Classic PATs or PATs covering all repositories |
 | `ANTHROPIC_API_KEY` | Optional | When using an API key instead of OIDC (no workflow rewrite needed) |
 
 <details>
@@ -1136,8 +1291,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
         "High": { "Low": false, "Medium": false, "High": false }
       },
       "requireRiskLabels": true,  // boolean (default: true) — whether to move Issues without Impact / Severity labels to Wait
-      "maxChangedFiles": 12,      // number | null (default: the gate2 value) — the estimated file count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
-      "maxChangedLines": 400      // number | null (default: the gate2 value) — the estimated line count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
+      "maxChangedFiles": 25,      // number | null (default: the gate2 value) — the estimated file count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
+      "maxChangedLines": 500      // number | null (default: the gate2 value) — the estimated line count limit for spec writing and Project splitting (null / 0 means unlimited; always clamped to gate2 or below)
     },
     // Check 2 (the actual-diff check after the PR is created)
     "gate2": {
@@ -1149,8 +1304,8 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
       },
       "checkRiskMatrix": true,    // boolean (default: true) — whether to also judge the risk table with the Impact × Severity the AI re-evaluated from the diff
       "checkSpecAlignment": true, // boolean (default: true) — whether to check for deviation from the Issue's spec
-      "maxChangedFiles": 15,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
-      "maxChangedLines": 500      // number | null (default: 400) — the limit on changed lines (added + deleted) in the actual diff (null / 0 means unlimited; when unspecified, falls back to the legacy key guardrails.maxChangedLines)
+      "maxChangedFiles": 40,      // number | null (default: 12) — the limit on changed files in the actual diff (null / 0 means unlimited; numeric strings allowed; when unspecified, falls back to the legacy key guardrails.maxChangedFiles)
+      "maxChangedLines": 800      // number | null (default: 400) — the limit on changed lines (added + deleted) in the actual diff (null / 0 means unlimited; when unspecified, falls back to the legacy key guardrails.maxChangedLines)
     },
     // Check 3 (auto-merge; disabled by default)
     "gate3": {
@@ -1160,7 +1315,7 @@ This is the list of settings in `.github/toheros.config.json`. Every key is opti
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 12,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
+      "maxChangedFiles": 20,      // number | null (default: 12) — changed file count limit for auto-merge (null / 0 means unlimited)
       "maxChangedLines": 400      // number | null (default: 400) — changed line count limit for auto-merge (null / 0 means unlimited)
     },
     // number | null (default: 12) — legacy key for compatibility (the fallback when maxChangedFiles is unspecified in gate2 / gate1; an invalid value is treated as unspecified)

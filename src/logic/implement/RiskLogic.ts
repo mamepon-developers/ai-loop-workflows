@@ -12,6 +12,7 @@ import {
 } from "../../../core/entities/i18n/index.ts";
 import type { RiskLevelValue } from "../../../core/entities/vo/index.ts";
 import {
+  DEFAULT_RISK_MATRIX_DTO,
   FlagVo,
   KanbanStatus,
   LabelName,
@@ -29,7 +30,6 @@ import type {
   RiskMatrixInput,
   SpecWriteEligibilityDto,
 } from "../interfaces/IRiskLogic.ts";
-import { DEFAULT_RISK_MATRIX_DTO } from "./ConfigLogic.ts";
 
 const strOf = (l: LabelName | string): string =>
   l instanceof LabelName ? l.getValue() : String(l);

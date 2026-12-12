@@ -6,11 +6,17 @@ import {
   getMessages,
   LABEL_HUMAN_DECISION_REQUIRED,
 } from "../../../core/entities/constants/index.ts";
+import {
+  parseSpecWriterOutput,
+  unwrapParsed,
+  type WriteSpecResultDto,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import {
   KanbanStatus,
   VersionBumpVo,
+  WriteSpecOutcomeVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
@@ -22,23 +28,9 @@ import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepos
 import type {
   IWriteSpecHandler,
   WriteSpecContextDto,
-  WriteSpecResultDto,
 } from "../interfaces/IWriteSpecHandler.ts";
 
-type SpecWriterJson = {
-  impact?: string;
-  severity?: string;
-  version_bump?: string;
-  needs_human_decision?: boolean;
-  decision_reason?: string;
-  spec_markdown?: string;
-  overview?: string;
-  investigation?: string;
-  acceptance_criteria?: string;
-  test_plan?: string;
-  risk_rationale?: string;
-};
-const stripHeading = (t?: string): string =>
+const stripHeading = (t?: string | null): string =>
   String(t ?? "")
     .trim()
     .replace(/^##\s*\d+\..*\r?\n+/, "")
@@ -84,7 +76,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
     });
     if (!elig.eligible) {
       return ok(ErrorCode.Success, {
-        outcome: "skipped",
+        outcome: WriteSpecOutcomeVo.Skipped,
         status: elig.effectiveStatus,
       });
     }
@@ -93,7 +85,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
     try {
       const authorNotes = stripHtmlComments(issue.body.getValue()).trim(),
         g = config.guardrails;
-      const spec = await this.claudeRepo.runJson<SpecWriterJson>({
+      const specRaw = await this.claudeRepo.runJson<unknown>({
         promptFileName: "spec-writer.md",
         allowedTools: CLAUDE_TOOLS_READONLY,
         maxTurns: CLAUDE_MAX_TURNS.SPEC_WRITER,
@@ -127,11 +119,24 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             : msg.unlimited,
         },
       });
+      const out = unwrapParsed(parseSpecWriterOutput(specRaw)),
+        spec = {
+          impact: out.impact?.getValue(),
+          severity: out.severity?.getValue(),
+          version_bump: out.versionBump?.getValue(),
+          decision_reason: out.decisionReason?.getValue(),
+          spec_markdown: out.specMarkdown?.getValue(),
+          overview: out.overview?.getValue(),
+          investigation: out.investigation?.getValue(),
+          acceptance_criteria: out.acceptanceCriteria?.getValue(),
+          test_plan: out.testPlan?.getValue(),
+          risk_rationale: out.riskRationale?.getValue(),
+        };
       const impact = this.riskLogic.normalizeImpact(spec.impact, "Medium"),
         severity = this.riskLogic.normalizeSeverity(spec.severity, "Medium"),
         versionBump = VersionBumpVo.fromValue(spec.version_bump),
         targetStatus = this.riskLogic.evaluateSpecInitialStatus(),
-        needsDecision = spec.needs_human_decision === true;
+        needsDecision = out.needsHumanDecision.getValue();
       if (ctx.reloadLatestState) {
         const l = await ctx.reloadLatestState(),
           recheck = this.riskLogic.evaluateSpecWriteEligibility({
@@ -141,13 +146,13 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             currentLabels: l.issue.labels,
             issueEvents: l.issueEvents ?? ctx.issueEvents,
             aiLabel: config.aiLabel,
-            hasParent: l.hasParent,
-            subIssueCount: l.subIssueCount,
+            hasParent: l.hasParent.getValue(),
+            subIssueCount: l.subIssueCount.getValue(),
             locale,
           });
         if (!recheck.eligible)
           return ok(ErrorCode.Success, {
-            outcome: "skipped",
+            outcome: WriteSpecOutcomeVo.Skipped,
             status: recheck.effectiveStatus,
           });
       }
@@ -194,7 +199,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
       });
       await this.kanbanPresenter.syncVersionLabel(repo, num, versionBump);
       return ok(ErrorCode.Success, {
-        outcome: "written",
+        outcome: WriteSpecOutcomeVo.Written,
         status: targetStatus,
       });
     } catch (err) {
@@ -208,6 +213,9 @@ export class WriteSpecHandler implements IWriteSpecHandler {
       await this.issuePresenter
         .addLabels(repo, num, [LABEL_HUMAN_DECISION_REQUIRED])
         .catch(() => {});
+      await Promise.resolve(
+        this.issuePresenter.removeAiLabel?.(repo, num, config.aiLabel),
+      ).catch(() => {});
       await this.kanbanPresenter
         .syncIssueLabels({
           repository: repo,

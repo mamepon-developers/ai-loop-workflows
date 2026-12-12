@@ -1,5 +1,4 @@
 {
-  "orchestratorRepo": "<orchestrator-owner>/toheros",
   "aiLabel": "AI",
   "language": "ja",
   "board": {
@@ -40,8 +39,8 @@
         "High": { "Low": false, "Medium": false, "High": false }
       },
       "requireRiskLabels": true,
-      "maxChangedFiles": 12,
-      "maxChangedLines": 400
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
     },
     "gate2": {
       "enabled": true,
@@ -52,8 +51,8 @@
       },
       "checkRiskMatrix": true,
       "checkSpecAlignment": true,
-      "maxChangedFiles": 15,
-      "maxChangedLines": 500
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
     },
     "gate3": {
       "enabled": false,
@@ -62,7 +61,7 @@
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 12,
+      "maxChangedFiles": 20,
       "maxChangedLines": 400
     },
     "maxReviewIterations": 3,

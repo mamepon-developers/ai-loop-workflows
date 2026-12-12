@@ -125,13 +125,19 @@ describe("PromoteReleaseHandler (#408)", () => {
     );
     const res = await handler.handle(ctx);
     assert.equal(merged, 1);
-    assert.equal(res.success ? res.data?.outcome : undefined, "merged");
+    assert.equal(
+      res.success ? res.data?.outcome.getValue() : undefined,
+      "merged",
+    );
     assert.ok(syncs.includes(KanbanStatus.Release.getValue()));
   });
   it("eligible 無しは無言にせず理由コメント付きで Wait", async () => {
     const { handler, ctx, comments, syncs } = build(["AI"], async () => {});
     const res = await handler.handle(ctx);
-    assert.equal(res.success ? res.data?.outcome : undefined, "escalated_wait");
+    assert.equal(
+      res.success ? res.data?.outcome.getValue() : undefined,
+      "escalated_wait",
+    );
     assert.ok(syncs.includes(KanbanStatus.Wait.getValue()));
     assert.match(comments[0] ?? "", /auto-release:eligible/);
   });

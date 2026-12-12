@@ -9,10 +9,12 @@ import {
   DEFAULT_MAX_REVIEW_ITERATIONS,
   DEFAULT_OUTPUT_LANGUAGE,
 } from "../core/entities/constants/index.ts";
-import { guardrailsToPlain } from "../core/entities/vo/index.ts";
+import {
+  DEFAULT_RISK_MATRIX_DTO,
+  guardrailsToPlain,
+} from "../core/entities/vo/index.ts";
 import { DI_TYPES } from "../src/DITypes.ts";
 import { createContainer } from "../src/di.config.ts";
-import { DEFAULT_RISK_MATRIX_DTO } from "../src/logic/implement/ConfigLogic.ts";
 import type { IWorkflowContextLoader } from "../src/router/interfaces/IWorkflowContextLoader.ts";
 import {
   DEFAULT_CONFIG,

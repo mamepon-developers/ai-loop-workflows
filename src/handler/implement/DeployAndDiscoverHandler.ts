@@ -7,6 +7,7 @@ import {
   LABEL_AI_DISCOVERED,
 } from "../../../core/entities/constants/index.ts";
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
+import type { DeployAndDiscoverResultDto } from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
   fail,
@@ -19,6 +20,8 @@ import {
   withPrivateTempFiles,
 } from "../../../core/entities/utility/index.ts";
 import {
+  AdvanceParentProjectActionVo,
+  CountVo,
   type IssueNumber,
   KanbanStatus,
 } from "../../../core/entities/vo/index.ts";
@@ -31,7 +34,6 @@ import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepos
 import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
 import type {
   DeployAndDiscoverContextDto,
-  DeployAndDiscoverResultDto,
   IDeployAndDiscoverHandler,
 } from "../interfaces/IDeployAndDiscoverHandler.ts";
 
@@ -79,20 +81,21 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
             });
         }
         if (ctx.sshDeploy) {
-          const ssh = ctx.sshDeploy;
-          if (!ssh.knownHosts)
+          const ssh = ctx.sshDeploy,
+            knownHosts = ssh.knownHosts?.getValue();
+          if (!knownHosts)
             console.warn(
               "::warning::DEPLOY_SSH_KNOWN_HOSTS is not set; the deploy host key is not verified (StrictHostKeyChecking=accept-new). Register the host key to prevent MITM.",
             );
           // 鍵ファイルは ssh 実行中だけ存在させ、後続の AI 実行（issue-discoverer 等）から読めないようにする。
           withPrivateTempFiles(
-            { key: ssh.privateKey, known_hosts: ssh.knownHosts },
+            { key: ssh.privateKey.getValue(), known_hosts: knownHosts },
             (paths) => {
               const hostKeyOpts = paths.known_hosts
                 ? `-o StrictHostKeyChecking=yes -o UserKnownHostsFile=${shellQuote(paths.known_hosts)}`
                 : "-o StrictHostKeyChecking=accept-new";
               this.shell.run(
-                `ssh -i ${shellQuote(paths.key ?? "")} -o IdentitiesOnly=yes -o BatchMode=yes ${hostKeyOpts} ${shellQuote(`${ssh.user || "ubuntu"}@${ssh.host}`)} ${shellQuote(ssh.command)}`,
+                `ssh -i ${shellQuote(paths.key ?? "")} -o IdentitiesOnly=yes -o BatchMode=yes ${hostKeyOpts} ${shellQuote(`${ssh.user?.getValue() || "ubuntu"}@${ssh.host.getValue()}`)} ${shellQuote(ssh.command.getValue())}`,
                 { cwd: ctx.cwd },
               );
             },
@@ -118,7 +121,12 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
               : null);
           if (advCtx) {
             const adv = await this.advanceParentHandler.handle(advCtx);
-            if (adv.success && adv.data?.action === "opened_integration_pr")
+            if (
+              adv.success &&
+              adv.data?.action.equals(
+                AdvanceParentProjectActionVo.OpenedIntegrationPr,
+              )
+            )
               advancedParentCount += 1;
           }
         }
@@ -138,6 +146,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
               msg.releaseDeployErrorWaitReason(msg.runLogSuffix(ctx.runUrl)),
               locale,
               WaitReasonCategory.ExecutionError,
+              config.aiLabel,
             )
             .catch(() => {});
         }
@@ -157,7 +166,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
     )
       return ok(ErrorCode.Success, {
         releasedIssueNumbers,
-        advancedParentCount,
+        advancedParentCount: new CountVo(advancedParentCount),
         discoveredIssueNumber: null,
       });
     const discovery = await this.claudeRepo.runJson<{ title?: string }>({
@@ -187,7 +196,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
     if (!newTitle)
       return ok(ErrorCode.Success, {
         releasedIssueNumbers,
-        advancedParentCount,
+        advancedParentCount: new CountVo(advancedParentCount),
         discoveredIssueNumber: null,
       });
     const created = await this.issuePresenter.createIssue(repo, {
@@ -197,7 +206,7 @@ export class DeployAndDiscoverHandler implements IDeployAndDiscoverHandler {
     });
     return ok(ErrorCode.Success, {
       releasedIssueNumbers,
-      advancedParentCount,
+      advancedParentCount: new CountVo(advancedParentCount),
       discoveredIssueNumber: created.issueNumber,
     });
   }

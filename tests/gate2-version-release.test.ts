@@ -9,6 +9,7 @@ import {
   LabelName,
   PullRequestNumber,
   RepositorySlug,
+  TextVo,
 } from "../core/entities/vo/index.ts";
 import { EvaluateGateHandler } from "../src/handler/implement/EvaluateGateHandler.ts";
 import { PromoteReleaseHandler } from "../src/handler/implement/PromoteReleaseHandler.ts";
@@ -108,8 +109,8 @@ const buildGate = (opts: { judge: unknown; failBase?: boolean }) => {
         severity: null,
       },
       config: configLogic.normalizeConfig({}),
-      numstatOutput: "1\t1\tsrc/a.ts",
-      rawDiffOutput: "",
+      numstatOutput: new TextVo("1\t1\tsrc/a.ts"),
+      rawDiffOutput: new TextVo(""),
       defaultBranch: new BranchName("develop"),
     }) as never;
   return { handler, ctx, log };

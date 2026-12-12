@@ -2,12 +2,18 @@ import { inject, injectable } from "inversify";
 import {
   CHILD_PR_LINKS_END_MARKER,
   CHILD_PR_LINKS_START_MARKER,
+  DEFAULT_AI_LABEL,
   LABEL_HUMAN_DECISION_REQUIRED,
   PR_SECTION_END_MARKER,
   PR_SECTION_START_MARKER,
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
 import type { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
+import type {
+  ChecklistItemDto,
+  ClientCreatedIssueDto,
+  ReviewGateCommentInputDto,
+} from "../../../core/entities/dto/index.ts";
 import {
   DEFAULT_LOCALE,
   getMessages,
@@ -31,11 +37,7 @@ import {
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import { DI_TYPES } from "../../DITypes.ts";
-import type {
-  ChecklistItemDto,
-  CreatedIssueDto,
-  IIssuePresenter,
-} from "../interfaces/IIssuePresenter.ts";
+import type { IIssuePresenter } from "../interfaces/IIssuePresenter.ts";
 import type { IKanbanPresenter } from "../interfaces/IKanbanPresenter.ts";
 
 const strOf = (l: LabelName | string): string =>
@@ -72,10 +74,10 @@ export class IssuePresenter implements IIssuePresenter {
       verdict,
       aiReason,
       locale: inputLocale,
-    }: Parameters<IIssuePresenter["renderReviewGateComment"]>[0],
+    }: ReviewGateCommentInputDto,
     locale?: SupportedLocale,
   ): string {
-    const resolvedLocale = locale ?? inputLocale ?? DEFAULT_LOCALE,
+    const resolvedLocale = locale ?? inputLocale?.getValue() ?? DEFAULT_LOCALE,
       msg = getMessages(resolvedLocale),
       violations =
         guardrail.violations.length > 0
@@ -93,7 +95,7 @@ export class IssuePresenter implements IIssuePresenter {
         AI_IMPACT: verdict.impact.getValue(),
         AI_SEVERITY: verdict.severity.getValue(),
         SPEC_ALIGNED: String(verdict.specAligned.getValue()),
-        AI_REASON: aiReason,
+        AI_REASON: aiReason.getValue(),
         VIOLATIONS_SECTION: violations,
         NEXT_STEP_GUIDE: verdict.nextStepGuide.getValue(),
       },
@@ -181,9 +183,9 @@ export class IssuePresenter implements IIssuePresenter {
         details.push(next.trim());
       }
       items.push({
-        index: items.length,
-        text: m[2].trim(),
-        details: details.join("\n"),
+        index: new CountVo(items.length),
+        text: new TextVo(m[2].trim()),
+        details: new TextVo(details.join("\n")),
       });
     }
     return items;
@@ -279,10 +281,12 @@ export class IssuePresenter implements IIssuePresenter {
     reason: string,
     locale: SupportedLocale = DEFAULT_LOCALE,
     category?: WaitReasonCategory,
+    aiLabel: LabelName | string = DEFAULT_AI_LABEL,
   ): Promise<void> {
     await this.addLabels(repository, issueNumber, [
       LABEL_HUMAN_DECISION_REQUIRED,
     ]);
+    await this.removeAiLabel(repository, issueNumber, aiLabel);
     const msgs = getMessages(locale);
     const body = category
       ? `${msgs.waitReasonLabels[category]}\n\n${reason}`
@@ -292,6 +296,30 @@ export class IssuePresenter implements IIssuePresenter {
       issueNumber,
       msgs.waitEscalationComment(body),
     );
+  }
+  async removeAiLabel(
+    repository: RepositorySlug,
+    issueNumber: IssueNumber,
+    aiLabel: LabelName | string = DEFAULT_AI_LABEL,
+  ): Promise<void> {
+    const target = strOf(aiLabel).trim();
+    if (!target) return;
+    if (
+      typeof this.labelApi.listLabels !== "function" ||
+      typeof this.labelApi.removeLabel !== "function"
+    )
+      return;
+    try {
+      const current = await this.labelApi.listLabels(repository, issueNumber),
+        targetLower = target.toLowerCase();
+      for (const label of current) {
+        const name = label.getValue().trim();
+        if (name.toLowerCase() === targetLower)
+          await this.labelApi.removeLabel(repository, issueNumber, name);
+      }
+    } catch {
+      // 404 等の削除失敗時も Wait 退避や後続コメント投稿を失敗させない。
+    }
   }
   async updateIssueBody(
     repository: RepositorySlug,
@@ -317,21 +345,15 @@ export class IssuePresenter implements IIssuePresenter {
       readonly body?: string;
       readonly labels?: readonly (LabelName | string)[];
     },
-  ): Promise<CreatedIssueDto> {
+  ): Promise<ClientCreatedIssueDto> {
     const names = labels.map((l) => strOf(l).trim()).filter(Boolean);
     for (const l of names)
       await this.kanbanPresenter.ensureLabel(repository, l);
-    const created = await this.issueApi.create(repository, {
+    return this.issueApi.create(repository, {
       title: new TitleVo(title),
       body: new BodyVo(body),
       labels: names.map((n) => new LabelName(n)),
     });
-    return {
-      id: created.id.getValue(),
-      nodeId: created.nodeId.getValue(),
-      issueNumber: created.issueNumber,
-      htmlUrl: created.htmlUrl.getValue(),
-    };
   }
   async addLabels(
     repository: RepositorySlug,
@@ -351,14 +373,29 @@ export class IssuePresenter implements IIssuePresenter {
     await this.issueApi.linkSubIssue(repository, {
       parentIssueNumber: input.parentIssueNumber,
       ...(input.parentNodeId !== undefined
-        ? { parentNodeId: new TextVo(input.parentNodeId) }
+        ? {
+            parentNodeId:
+              input.parentNodeId instanceof TextVo
+                ? input.parentNodeId
+                : new TextVo(input.parentNodeId),
+          }
         : {}),
       childIssueNumber: input.childIssueNumber,
       ...(input.childNodeId !== undefined
-        ? { childNodeId: new TextVo(input.childNodeId) }
+        ? {
+            childNodeId:
+              input.childNodeId instanceof TextVo
+                ? input.childNodeId
+                : new TextVo(input.childNodeId),
+          }
         : {}),
       ...(input.childDatabaseId !== undefined
-        ? { childDatabaseId: new CountVo(input.childDatabaseId) }
+        ? {
+            childDatabaseId:
+              input.childDatabaseId instanceof CountVo
+                ? input.childDatabaseId
+                : new CountVo(input.childDatabaseId),
+          }
         : {}),
     });
   }

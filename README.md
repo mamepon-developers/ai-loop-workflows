@@ -289,7 +289,7 @@ block-beta
 | **`InProgress`** | `status:inprogress` | 🤖 | 実装開始 / PR で `Request changes` | コード実装またはレビュー指摘の修正と、`lint` / `typecheck` / `build` / `test` の品質ゲートを実行します（`implementer.yml` / `revise-pr.yml`）。 |
 | **`InReview`** | `status:inreview` | 🤖👤 | PR 作成・更新 | PR 作成、レビュアー指定、受け入れ条件更新、差分チェックを行います。結果は Issue に記録し、合格なら PR に `auto-release:eligible` を付けて人間のレビューを待ちます（`review-gate.yml`）。`gate3.enabled: true` で条件を満たす場合は、人間の Approve を待たず自動マージされます（`auto-merge-gate3.yml`）。 |
 | **`Release`** | `status:release` | 🤖👤 | PR を Approve / 子・単体 Issue の Close | **子 Issue および単体 Issue の完了状態**です。Squash Merge（`approve-release.yml`）後、スモークテスト通過で完了クローズと次 Issue 起票を行います（`deploy-and-loop.yml`）。 |
-| **`Wait`** | `status:wait` | 🤖👤 | 問題発生 / `status:wait` を付与 | **人間の判断待ち状態**です。AI は作業を止めて理由を Issue にコメントし、人がコメントで回答して `status:ready` を付け直すと再開します。 |
+| **`Wait`** | `status:wait` | 🤖👤 | 問題発生 / `status:wait` を付与 | **人間の判断待ち状態**です。AI は作業を止めて Issue から `AI` ラベルを自動で外し、理由をコメントします。人が対応・回答して `human-decision-required` を外し、`AI` と `status:ready` を付け直すと再開します。 |
 | **`Done`** | `status:done` | 🤖👤 | 統合 PR のマージ / Project の Close | **Project（親 Issue）の完了状態**です。全子 Issue の `Release` 到達後に作られる統合 PR を人がレビューしてマージするか、親 Issue を Close すると遷移します。 |
 
 `Wait` に遷移する主なケース（`Backlog` の Issue は `Wait` へ移さず、`Ready` 以降でのみ遷移します）:
@@ -403,6 +403,145 @@ Issue には **Impact（システムへの影響の大きさ）** と **Severity
 - **不許可時は人間 Approve 待ち**: 条件を満たさない場合はマージせず、これまでどおり人間の Approve を待ちます。
 - **既存の Approve 経路は不変**: 人間が Approve したときの `approve-release.yml` によるマージ動作は変わりません。
 
+#### オススメの gate 設定（フェーズ別）
+
+プロダクトの成長段階に応じた gate1 / gate2 / gate3 の推奨設定です。3 フェーズとも gate1・gate2 は有効（`enabled: true`）にし、gate3 だけフェーズごとに切り替えます。
+
+**リスク表の厳しさ**（許可する `Impact × Severity` のセル。`High` を含むセルはいずれも許可しません）:
+
+| 呼び方 | 許可するセル | 備考 |
+| :---: | :--- | :--- |
+| **普通** | `Low×Low` / `Low×Medium` / `Medium×Low` | gate1 / gate2 の既定値 |
+| **緩め** | `Low×Low` / `Low×Medium` / `Medium×Low` / `Medium×Medium` | 普通に `Medium×Medium` を加えたもの |
+| **厳しめ** | `Low×Low` のみ | gate3 の既定値 |
+
+| 項目 | プロトタイプ | サービスの改善 | サービスの運用 |
+| :--- | :--- | :--- | :--- |
+| **状況** | 開発速度が速く、ユーザーがいない | 開発速度が速く、ユーザーが少ない | 開発速度が遅く、ユーザーが多い |
+| **gate1**（実装前） | on / 普通 / 500 行 / 25 ファイル | on / 普通 / 500 行 / 25 ファイル | on / 普通 / 500 行 / 25 ファイル |
+| **gate2**（PR 作成後） | on / 緩め / 1000 行 / 50 ファイル | on / 普通 / 800 行 / 40 ファイル | on / 普通 / 800 行 / 40 ファイル |
+| **gate3**（自動マージ） | on / 厳しめ / 500 行 / 25 ファイル | on / 厳しめ / 500 行 / 25 ファイル | 使わない（`enabled: false`） |
+| **運用方針** | gate1 は人間が判断できる量に絞り、gate2 は基本的に開発を止めず AI に任せる。影響が少なければそのままリリースする | gate1 は人間が判断できる量。gate2 は人間と AI の協調開発。影響が少なければそのままリリースする | 大きな変更が少なくユーザーも多いため、自動マージのリスクを取らず人間の Approve を必須にする |
+
+`toheros.config.json` の抜粋例（`guardrails` 配下）:
+
+**プロトタイプ**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": true, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 50,
+      "maxChangedLines": 1000
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**サービスの改善**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": false, "High": false },
+        "Medium": { "Low": false, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    }
+  }
+}
+```
+
+**サービスの運用**
+
+```json
+{
+  "guardrails": {
+    "gate1": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 25,
+      "maxChangedLines": 500
+    },
+    "gate2": {
+      "enabled": true,
+      "riskMatrix": {
+        "Low": { "Low": true, "Medium": true, "High": false },
+        "Medium": { "Low": true, "Medium": false, "High": false },
+        "High": { "Low": false, "Medium": false, "High": false }
+      },
+      "maxChangedFiles": 40,
+      "maxChangedLines": 800
+    },
+    "gate3": {
+      "enabled": false
+    }
+  }
+}
+```
+
+**選び方の注意点**:
+
+- **サービスの運用で gate3 を使わない理由**: 大きなコード変更が少なく、ユーザーも多いため、人間の Approve なしにマージされるリスクを取らないためです。
+- **上限の大小関係**: すべての推奨値で `gate1` <= `gate2`（ファイル数・行数とも）を満たしています。上の「注意」のとおり、`gate1` が `gate2` より大きい場合は `gate2` の値に切り詰められます。
+- **目安であること**: ここに示した値はあくまで目安です。プロダクトの状況（ユーザー数、リリース頻度、テストの充実度など）に応じて調整してください。
+- **既定値との違い**: プロトタイプの `gate2`（1000 行 / 50 ファイル）などは既定値（15 ファイル / 500 行）より大きいため、導入先の `toheros.config.json` で明示的に指定したときだけ有効になります。
+
 ### 信頼性
 
 一時的な障害や AI の余計な編集があっても、処理が不安定にならず同じ結果に収束するようにするための仕組みです。
@@ -507,9 +646,9 @@ AI 実行を「Think（推論のみ）」「Apply（検証と適用）」「Publ
 | **`issues: [closed]`**<br/>Issue クローズ時 | **`kanban-sync.yml`**<br/>（`reusable-kanban-sync.yml` / `SyncKanbanHandler`・`AdvanceParentProjectHandler`） | ・完了ステータスの振り分けと同期（単体・子 Issue → `status:release`、親 `Project` Issue → `status:done`）<br/>・子 Issue Close により全子 Issue が `Release` 到達となった場合、親 `Project` の統合 PR を自動作成 |
 | **`issues: [opened, labeled]`**<br/>`status:project` と `AI` ラベルが揃ったとき | **`project-decomposer.yml`**<br/>（`reusable-project-decomposer.yml` / `DecomposeProjectHandler`） | ・未分割・起動適格性チェック、統合ブランチ（既定: `ai/project-<N>`、`branches.projectBase` で変更可）の作成・Push<br/>・*(Claude 分割後)* 子 Issue 一括作成・Sub-issues API 親子紐付け・親 Issue 本文への分割一覧＆「統合 PR: 未作成」追記（要判断時は `status:wait` + `human-decision-required` で退避） |
 | **`issues: [labeled]`**<br/>仕様未生成 Issue への `AI` 付与、または `AI` 付きへの `status:backlog` 付与時 | **`spec-writer.yml`**<br/>（`reusable-spec-writer.yml` / `WriteSpecHandler`） | ・適格性判定（本文が空／HTML コメントのみ、かつステータス未設定／`status:backlog` かを検査。記入済みなら上書きせず終了）<br/>・*(Claude 起草後)* 最新 Issue 再取得による競合防止、本文更新、`status:backlog` と `impact:*` / `severity:*` 付与（要判断時もラベルは付与せず `Backlog` のまま本文バナーで注意喚起） |
-| **`issues: [labeled]`**<br/>`AI` と `status:ready` ラベルが揃ったとき | **`implementer.yml`**<br/>（`reusable-implementer.yml` / `ImplementHandler`） | ・**チェック①（Gate 1 / `RiskLogic`）**: `human-decision-required` 残存・必須リスクラベル・リスク表照合（不可なら Claude 未起動で `Wait` 退避）<br/>・`status:inprogress` 更新、作業ブランチ準備（既定: `ai/issue-<N>`。子 Issue は統合ブランチ起点、`Wait` 再開時は既存 PR 引継ぎ）、既存フォーマッタ差分記録<br/>・*(Claude 実装・検収後)* 未編集ファイル差分巻き戻し、品質ゲート実行、必須項目達成時に Push・PR 作成（`AI` 付与・`reviewers` 指定）・`status:inreview` 更新（未達なら `Wait` 退避） |
+| **`issues: [labeled]`**<br/>`AI` と `status:ready` ラベルが揃ったとき | **`implementer.yml`**<br/>（`reusable-implementer.yml` / `ImplementHandler`） | ・**チェック①（Gate 1 / `RiskLogic`）**: `human-decision-required` 残存・必須リスクラベル・リスク表照合（不可なら Claude 未起動で `Wait` 退避）<br/>・`status:inprogress` 更新、作業ブランチ準備（既定: `ai/issue-<N>`。子 Issue は統合ブランチ起点、`Wait` 再開時は既存 PR 引継ぎ）、既存フォーマッタ差分記録<br/>・*(Claude 実装・検収後)* 未編集ファイル差分巻き戻し、品質ゲート実行、変更があれば Push・PR 作成（`AI` 付与。全達成時は `reviewers` 指定・`status:inreview` 更新、未完了・品質ゲート失敗・必須項目未達時は PR に理由をコメントし `Wait` 退避） |
 | **`pull_request: [opened, synchronize]`**<br/>`AI` ラベル付き、または `ai/issue-*` ブランチの PR 作成・更新時 | **`review-gate.yml`**<br/>（`reusable-review-gate.yml` / `EvaluateGateHandler`） | ・**チェック② ハード制約検査（Gate 2 / `DiffGuardrailLogic`）**: `protectedGlobs`・`maxChangedFiles`・`maxChangedLines`・`forbidTestDeletion` を検査（ハード違反時や AI 意味監査無効時は Claude 未起動で短絡評価）<br/>・監査結果を Issue に投稿し、合格なら PR に `auto-release:eligible` 付与、不合格なら `auto-release:blocked` 付与＋`status:wait` 退避 |
-| **`pull_request: [labeled]`**<br/>PR に `auto-release:eligible` が付与されたとき（`AI` ラベル付き） | **`auto-merge-gate3.yml`**<br/>（`reusable-auto-merge-gate3.yml` / `AutoMergeGate3Handler`） | ・**チェック③（Gate 3 / `PrMergeLogic`）**: `gate3.enabled`・リスク表・変更規模上限・保護パス・CI・競合などを判定し、すべて満たす場合のみ Squash Merge（既定は無効。不許可時は人間 Approve 待ち） |
+| **`pull_request: [labeled]`**<br/>PR に `auto-release:eligible` が付与されたとき（`AI` ラベル付き） | **`auto-merge-gate3.yml`**<br/>（`reusable-auto-merge-gate3.yml` / `AutoMergeGate3Handler`） | ・**チェック③（Gate 3 / `PrMergeLogic`）**: `gate3.enabled`・リスク表（`Impact` / `Severity` はリンク先 Issue のラベルを参照）・変更規模上限・保護パス・CI・競合などを判定し、すべて満たす場合のみ Squash Merge（既定は無効。不許可時は人間 Approve 待ち） |
 | **`pull_request_review: [submitted]`**<br/>人間（非 Bot）が AI PR に `changes_requested` を送信したとき | **`revise-pr.yml`**<br/>（`reusable-revise-pr.yml` / `RevisePrHandler`） | ・手直し反復回数上限（`maxReviewIterations`）判定（超過時は Claude 未起動で `Wait` 退避）<br/>・`status:inprogress` 更新、PR ブランチ取得、既存フォーマッタ差分記録<br/>・*(Claude 修正・要約後)* 未編集差分巻き戻し、品質ゲート実行、Push、PR 修正サマリー＆インライン返信投稿、再レビュー依頼、`status:inreview` 更新 |
 | **`pull_request_review: [submitted]`**<br/>AI PR が `approved` されたとき | **`approve-release.yml`**<br/>（`reusable-approve-release.yml` / `PromoteReleaseHandler`・`AdvanceParentProjectHandler`） | ・マージ適格性（`auto-release:eligible` 等）と競合判定。競合なしなら直接 Squash Merge<br/>・ベース進行時は自動 `git rebase` を試行し、成功時は Claude 不使用で品質ゲート＆チェック②ハード制約を再検証して Squash Merge（保護パス競合時は Claude 未起動で `Wait` 退避）<br/>・`status:release` 更新、子 Issue の明示的 Close、全子 Issue `Release` 到達時の親 `Project` 統合 PR 自動作成 |
 | **`push`（デフォルトブランチ）**<br/>または **`workflow_dispatch`**（`discover_only` 指定可） | **`deploy-and-loop.yml`**<br/>（`reusable-deploy-and-loop.yml` / `DeployAndDiscoverHandler`・`AdvanceParentProjectHandler`） | ・（通常実行時）`commands.smokeTest` および任意 SSH デプロイを実行。通過で対象 `Release` Issue を完了 Close＆親 `Project` 進行判定、失敗で `Wait` 退避<br/>・次期改善 Issue 起票の起動条件（`loop.enabled`・未着手上限 `maxOpenAiBacklogIssues`）判定と、*(Claude 提案後)* 空本文＋`AI`・`ai-discovered` ラベル付き新規 Issue 起票 |
@@ -587,7 +726,7 @@ toheros/
 │   │   ├── interfaces/                # IClientIssueApi, IClientPullRequestApi, IClientLabelApi, IClientBoardApi, IClientRunContext
 │   │   └── implement/                 # GitHubIssueApi, GitHubPullRequestApi, GitHubLabelApi, GitHubProjectBoardApi, GitHubActionsRunContext
 │   ├── repository/                    # AI エージェント実行・認証層（Anthropic OIDC / Claude Code CLI）
-│   │   ├── dto/                       # InternalClaudeInvocationDto
+│   │   ├── dto/                       # InternalClaudeInvocationDto（保護パスの既知例外。DTO は core/entities/dto/ に集約）
 │   │   ├── interfaces/                # IOidcAuthProvider, IClaudeRepository
 │   │   └── implement/                 # OidcAuthProviderImpl, ClaudeRepositoryImpl
 │   ├── logic/                         # 純粋ドメイン判定層（外部 I/O 非依存）
@@ -673,7 +812,7 @@ block-beta
 
 ### 実行シーケンス（例: `write-spec`）
 
-全 11 本の stage は同一の起動パイプラインで動作します。`WorkflowRouter.run()` が `WorkflowContextLoader` で Context DTO を組み立てて対応する Handler へ委譲する流れを、空本文 Issue に `AI` ラベルが付与された際の `write-spec`（`WriteSpecHandler`）を例に示します（エラー時はコメント投稿と `human-decision-required` 付与を行い `Backlog` のまま停止します）。
+全 11 本の stage は同一の起動パイプラインで動作します。`WorkflowRouter.run()` が `WorkflowContextLoader` で Context DTO を組み立てて対応する Handler へ委譲する流れを、空本文 Issue に `AI` ラベルが付与された際の `write-spec`（`WriteSpecHandler`）を例に示します（エラー時はコメント投稿・`human-decision-required` 付与・`AI` ラベル削除を行い `Backlog` のまま停止します）。
 
 ```mermaid
 sequenceDiagram
@@ -760,24 +899,32 @@ chmod +x /path/to/your-product-repo/.github/scripts/*.sh
 
 > [!NOTE]
 > - デフォルトブランチが `develop` 以外（`main` など）の場合は、`deploy-and-loop.yml` の `on.push.branches: [develop]` を書き換えてください。
-> - このリポジトリを fork して使う場合は、各ワークフローの `uses:` と `orchestrator-repo:` を書き換えてください。
+> - このリポジトリを fork して使う場合は、各ワークフローの `uses:` のリポジトリパスのみ書き換えてください。
 
 > [!IMPORTANT]
-> スターターワークフローは、エンジンを **リリースタグ（例: `v1.0.0`）で固定** して呼び出します（`uses: ...@v1.0.0` と `orchestrator-ref: "v1.0.0"`）。可変ブランチ（`develop`）を参照すると、エンジン側の変更が導入先のシークレット付きで即座に実行されてしまうためです。より厳密にするなら、タグの代わりに **コミット SHA（40桁）** で固定してください。更新するときは、`uses:` の `@ref` と `orchestrator-ref` を必ず同じ値に揃えてください。`orchestrator-ref` が可変ブランチだと、ワークフローのログに警告が出ます。
+> スターターワークフローは、エンジンを **コミット SHA（40桁）で固定** して呼び出します。固定は各ワークフローの `uses: mamepon-developers/toheros/.github/workflows/reusable-*.yml@<40桁SHA> # vX.Y.Z` の **1 箇所のみ** で行います（末尾コメントに人間可読のタグを残します）。可変ブランチ（`develop`）やタグだけの参照は、エンジン側の変更が導入先のシークレット付きで即座に実行されうるため使わないでください。更新するときは `uses:` の SHA とコメントのタグを同時に書き換えます。
 
-### プライベート運用（orchestrator-repo と `uses:` の置換）
+### プライベート運用（`uses:` のリポジトリパス置換）
 
 導入先とエンジンの公開範囲により、次の 3 パターンがあります。
 
 | パターン | 構成 | 必要な対応 |
 | :--- | :--- | :--- |
-| (a) 導入先のみ private | エンジンは公開の `mamepon-developers/toheros` をそのまま利用 | 追加対応は不要です（`uses:` / `orchestrator-repo` は既定のまま）。 |
-| (b) エンジンを private fork | 導入先は public、エンジンは自組織の private fork | `uses:` と `orchestrator-repo` を fork に置換し、fork 側の Actions アクセス許可を設定します。 |
+| (a) 導入先のみ private | エンジンは公開の `mamepon-developers/toheros` をそのまま利用 | 追加対応は不要です（`uses:` は既定のまま）。 |
+| (b) エンジンを private fork | 導入先は public、エンジンは自組織の private fork | `uses:` のリポジトリパスを fork に置換し、fork 側の Actions アクセス許可を設定します。 |
 | (c) 両方 private | 導入先もエンジンも private | (b) と同じ置換・許可設定を行います。 |
 
-**`orchestrator-repo` の渡し方**: `orchestrator-repo` はエンジンを checkout するために **checkout 前に必要な値** で、エンジン側の設定ローダーでは読めないため、caller 側で先に解決します。値は設定ファイルの `orchestratorRepo`（既定 `mamepon-developers/toheros`）に書きます。各 caller ワークフローは先頭の `resolve-config` ジョブでデフォルトブランチの設定ファイルからこの値を読み、`with: orchestrator-repo:` に渡します（PR 側で書き換えられないよう、PR ブランチの設定は参照しません）。
+**バージョン固定と自動更新（Renovate / Dependabot）**: エンジンの参照は `uses: ...@<40桁SHA> # vX.Y.Z` の 1 箇所のみです。`uses:` の SHA とコメントのタグは、次のいずれかで自動更新できます。
 
-**`uses:` の置換**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` は `${{ }}` で変数化できません。private fork を使う場合は、導入先ごとに次の 8 ファイルの `uses:` と `orchestrator-repo` を置換してください（`@ref` と `orchestrator-ref` は同じ値に揃えます）。
+- **Renovate**: `github-actions` マネージャーが `@<SHA> # vX.Y.Z` 形式を認識し、SHA とタグコメントを同時に更新する PR を作成します（`helpers:pinGitHubActionDigests` プリセットで SHA 固定を維持できます）。
+- **Dependabot**: `.github/dependabot.yml` に `package-ecosystem: "github-actions"`（`directory: "/"`）を設定すると、同様に SHA とタグコメントを更新する PR が作成されます。
+
+更新 PR は人間がレビューしてからマージしてください。
+
+**Prepare 専用 audience `toheros-engine-ref` の OIDC（セキュリティ）**: reusable workflow は、最初の Prepare ジョブだけで audience `toheros-engine-ref` の GitHub OIDC トークンを発行し、そのトークンの `job_workflow_ref` / `job_workflow_sha` から、実際に呼び出されたエンジンのリポジトリ・参照・コミット SHA を導出します。`uses:` の固定値とこの OIDC の値が一致しない場合は失敗するため、caller 側から別のエンジンやリビジョンを差し込めません。この audience は Prepare 専用で、Claude 認証用などの他の OIDC とは分離されており、導入先のシークレットを渡す必要はありません。
+
+
+**`uses:` の置換**: `uses: owner/repo/.github/workflows/reusable-*.yml@ref` は `${{ }}` で変数化できません。private fork を使う場合は、導入先ごとに次の 8 ファイルの `uses:` の **リポジトリパスのみ** を置換してください（`@<40桁SHA> # vX.Y.Z` はそのまま、fork 側の対応する SHA とタグに合わせます）。
 
 - `spec-writer.yml` / `project-decomposer.yml` / `implementer.yml` / `review-gate.yml` / `revise-pr.yml` / `approve-release.yml` / `deploy-and-loop.yml` / `kanban-sync.yml`（いずれも `.github/workflows/` 配下）
 
@@ -788,9 +935,17 @@ sed -i 's#mamepon-developers/toheros#<your-org>/toheros-private#g' .github/workf
 
 **Actions アクセス許可**: private なエンジン fork 側で **Settings → Actions → General → Access** を開き、「Accessible from repositories in the organization（または user）」を選んで導入先リポジトリからの reusable workflow 呼び出しを許可してください。
 
+**エンジン取得の認証（(b)(c) で private なエンジン fork を使う場合）**: reusable workflow は、エンジン fork を checkout するための認証を次の順に試します。
+
+1. **GitHub App のトークン**: App を **導入先とエンジン fork の両方** にインストールしてください。エンジン fork に必要な権限は **Contents: Read** です（導入先には通常の運用で必要な権限を付与します）。
+2. **匿名**: App で取得できない場合は匿名で取得を試みます（public なエンジンのみ成功します）。
+3. **`PROJECT_PAT`**: 上記で取得できない場合のフォールバックです。
+
+導入先とエンジン fork の **owner が異なる** 場合、App は単一 owner にしかインストールできず取得できないため、エンジン fork を読める **`PROJECT_PAT`**（対象はエンジン fork を含む最小権限の Fine-grained PAT）が必要になります。
+
 ### Step 2. プロダクト用の設定（3ファイル）
 
-- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: **`orchestratorRepo`（エンジンのリポジトリ。テンプレートは仮値 `<orchestrator-owner>/toheros` なので、公開エンジンを使う場合は `mamepon-developers/toheros`、private fork の場合は fork の `owner/repo` に必ず書き換えてください。仮値のままだと各ワークフローの `resolve-config` ジョブが失敗します。キー自体を省略した場合は `mamepon-developers/toheros` が使われます）**、`board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
+- **`.github/toheros.config.json`**（詳細は [7. 設定リファレンス](#7-設定リファレンス)）: `board.owner`（Org 名）、`packageManager` / `nodeVersion` / `commands`（不要ステップは `""` でスキップ）、`guardrails.protectedGlobs`（保護対象パス）、`reviewers`（レビュアー）、`branches` / `pullRequest`（[ブランチ命名と PR テンプレート](#ブランチ命名と-pr-テンプレート) 参照）、`loop.focusAreas`（改善探索ディレクトリ）を設定します。
 - **`CLAUDE.md`**: アーキテクチャ、ディレクトリの役割、コーディング規約、テスト方針など、Claude Code に守らせる開発ルールを記述します。
 - **`.github/scripts/smoke-test.sh`**: リリース後の動作確認（ビルド・テスト確認や `/health` 疎通チェックなど）を記述します。終了コードが 0 以外になると対象 Issue が `Wait` に退避します。
 
@@ -999,7 +1154,7 @@ echo "repo:${ORG}@${ORG_ID}/${REPO}@${REPO_ID}:*"
 | `GH_APP_PRIVATE_KEY` | ✅ | Step 4 でダウンロードした `.pem` ファイルの中身すべて（`-----BEGIN ...` から末尾まで） |
 | `DEPLOY_SSH_HOST` / `USER` / `KEY` / `COMMAND` | 任意 | リリース時に SSH でデプロイも実行したい場合 |
 | `DEPLOY_SSH_KNOWN_HOSTS` | 任意（SSH デプロイ時は推奨） | デプロイ先のホスト鍵（`ssh-keyscan -H <host>` の出力などを確認したもの）。設定するとホスト鍵を厳密に検証します（未設定時は初回接続を信頼する `accept-new` になり、警告が出ます） |
-| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
+| `PROJECT_PAT` | 任意 | GitHub App の代わりに PAT を使う場合。**対象リポジトリ限定・最小権限の Fine-grained PAT が必須**です（private なエンジン fork の取得にも使う場合は、対象にエンジン fork を含め Contents: Read を付与します。エンジン取得では App → 匿名 → `PROJECT_PAT` の順に試すため、導入先とエンジンの owner が異なる場合に必要になります）。Classic PAT や全リポジトリ対象などリポジトリ横断の PAT は使わないでください |
 | `ANTHROPIC_API_KEY` | 任意 | OIDC の代わりに API キーを使う場合（ワークフローの書き換えは不要） |
 
 <details>
@@ -1060,9 +1215,6 @@ gh secret list   --repo "$TARGET_REPO"
 
 ```jsonc
 {
-  // string (必須。テンプレートは仮値 "<orchestrator-owner>/toheros") — エンジンのリポジトリ（owner/repo）。caller の resolve-config ジョブがデフォルトブランチのこの値を読む
-  "orchestratorRepo": "mamepon-developers/toheros",
-
   // string (default: "AI") — AI に任せる Issue に付けるラベル名
   "aiLabel": "AI",
 
@@ -1156,8 +1308,8 @@ gh secret list   --repo "$TARGET_REPO"
         "High": { "Low": false, "Medium": false, "High": false }
       },
       "requireRiskLabels": true,  // boolean (default: true) — Impact / Severity ラベル未付与の Issue を Wait に移すか
-      "maxChangedFiles": 12,      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もりファイル数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
-      "maxChangedLines": 400      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
+      "maxChangedFiles": 25,      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もりファイル数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
+      "maxChangedLines": 500      // number | null (default: gate2 の値) — 仕様作成・Project 分割時の見積もり行数上限（null / 0 で無制限。常に gate2 以下に切り詰め）
     },
     // チェック②（PR 作成後の実差分チェック）
     "gate2": {
@@ -1169,8 +1321,8 @@ gh secret list   --repo "$TARGET_REPO"
       },
       "checkRiskMatrix": true,    // boolean (default: true) — 差分から AI が再評価した Impact × Severity でもリスク表を判定するか
       "checkSpecAlignment": true, // boolean (default: true) — Issue の仕様から逸脱していないかを確認するか
-      "maxChangedFiles": 15,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
-      "maxChangedLines": 500      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
+      "maxChangedFiles": 40,      // number | null (default: 12) — 実差分の変更ファイル数上限（null / 0 で無制限。数値文字列可。未指定時は旧キー guardrails.maxChangedFiles にフォールバック）
+      "maxChangedLines": 800      // number | null (default: 400) — 実差分の変更行数（追加 + 削除）上限（null / 0 で無制限。未指定時は旧キー guardrails.maxChangedLines にフォールバック）
     },
     // チェック③（自動マージ。デフォルト無効）
     "gate3": {
@@ -1180,7 +1332,7 @@ gh secret list   --repo "$TARGET_REPO"
         "Medium": { "Low": false, "Medium": false, "High": false },
         "High": { "Low": false, "Medium": false, "High": false }
       },
-      "maxChangedFiles": 12,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
+      "maxChangedFiles": 20,      // number | null (default: 12) — 自動マージ対象の変更ファイル数上限（null / 0 で無制限）
       "maxChangedLines": 400      // number | null (default: 400) — 自動マージ対象の変更行数上限（null / 0 で無制限）
     },
     // number | null (default: 12) — 互換用の旧キー（gate2 / gate1 の maxChangedFiles 未指定時のフォールバック。不正値は未指定扱い）
