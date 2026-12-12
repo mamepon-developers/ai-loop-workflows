@@ -129,7 +129,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
       state: ItemStateVo.Open,
       title: new TextVo("child"),
       body: new BodyVo(""),
-      labels: [new LabelName("AI")],
+      labels: ["AI", "impact:low", "severity:low"].map((l) => new LabelName(l)),
       status: KanbanStatus.Ready,
       impact: RiskImpact.Low,
       severity: RiskSeverity.Low,
@@ -144,7 +144,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
       body: new BodyVo("Closes #163"),
       labels: labels.map((l) => new LabelName(l)),
     }),
-    okLabels = ["AI", "auto-release:eligible", "impact:low", "severity:low"],
+    okLabels = ["AI", "auto-release:eligible"],
     ctx = (
       over: Partial<AutoMergeGate3ContextDto> = {},
       labels = okLabels,
@@ -172,6 +172,7 @@ const setup = (gate3Enabled: boolean, failMerge = false) => {
     closedIssues,
     labelSyncs,
     ctx,
+    issue,
   };
 };
 
@@ -225,12 +226,14 @@ describe("AutoMergeGate3Handler", () => {
   it("holds when risk labels are not allowed by the matrix", async () => {
     const t = setup(true),
       r = await t.handler.handle(
-        t.ctx({}, [
-          "AI",
-          "auto-release:eligible",
-          "impact:high",
-          "severity:high",
-        ]),
+        t.ctx({
+          linkedIssue: {
+            ...t.issue,
+            labels: ["AI", "impact:high", "severity:high"].map(
+              (l) => new LabelName(l),
+            ),
+          },
+        }),
       );
     assert.ok(r.success);
     assert.equal(r.data?.outcome.getValue(), "held");
@@ -244,5 +247,29 @@ describe("AutoMergeGate3Handler", () => {
     assert.equal(r.data?.outcome.getValue(), "escalated_wait");
     assert.equal(t.merges.length, 0);
     assert.deepEqual(t.shellCmds, []);
+  });
+  it("merges when only the linked Issue carries risk labels", async () => {
+    const t = setup(true),
+      r = await t.handler.handle(t.ctx({}, ["AI", "auto-release:eligible"]));
+    assert.ok(r.success);
+    assert.equal(r.data?.outcome.getValue(), "merged");
+    assert.equal(t.merges.length, 1);
+  });
+  it("holds with missing_risk_labels when only the PR carries risk labels", async () => {
+    const t = setup(true),
+      r = await t.handler.handle(
+        t.ctx(
+          {
+            linkedIssue: {
+              ...t.issue,
+              labels: [new LabelName("AI")],
+            },
+          },
+          ["AI", "auto-release:eligible", "impact:low", "severity:low"],
+        ),
+      );
+    assert.ok(r.success);
+    assert.equal(r.data?.reasonCode.getValue(), "missing_risk_labels");
+    assert.equal(t.merges.length, 0);
   });
 });
