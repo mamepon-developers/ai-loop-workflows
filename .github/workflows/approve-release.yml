@@ -23,7 +23,7 @@ jobs:
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association) &&
       github.event.review.state == 'approved' &&
       (contains(github.event.pull_request.labels.*.name, 'AI') || startsWith(github.event.pull_request.head.ref, 'ai/issue-'))
-    uses: mamepon-developers/toheros/.github/workflows/reusable-approve-release.yml@5890b8e578264f10cff1872e1e282b0498f07902 # v1.4.1
+    uses: mamepon-developers/toheros/.github/workflows/reusable-approve-release.yml@ad08506d5952e9db820d1fb1325dec8b207d9efd # v2.0.0
     with:
       pr-number: ${{ github.event.pull_request.number }}
       gh-app-id: ${{ vars.GH_APP_ID }}
