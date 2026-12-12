@@ -6,9 +6,10 @@ import type {
   BranchName,
   CommitSha,
   GitAuthorVo,
+  TextVo,
 } from "../../../core/entities/vo/index.ts";
 
-export type GitPublisherOptions = { readonly cwd?: string };
+export type GitPublisherOptions = { readonly cwd?: TextVo | string };
 
 export type ApplyVerifiedOptions = GitPublisherOptions & {
   /** コミットメッセージ（未指定時は既定メッセージ）。 */

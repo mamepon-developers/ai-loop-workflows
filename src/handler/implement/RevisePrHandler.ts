@@ -14,6 +14,10 @@ import {
   filterRevisionReplies,
   type PatchArtifactDto,
   parseRevisionSummary,
+  type RevisePrApplyResultDto,
+  type RevisePrContextDto,
+  type RevisePrPrepareDto,
+  type RevisePrResultDto,
   type RevisionSummaryDto,
   serializePatchArtifact,
   serializeRevisionSummary,
@@ -34,11 +38,14 @@ import {
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
+  CountVo,
   FlagVo,
   GitAuthorVo,
   KanbanStatus,
   PositiveIntVo,
   PullRequestReviewStateVo,
+  RevisePrOutcomeVo,
+  RevisePrPrepareOutcomeVo,
   stringifyWithVo,
   TextVo,
   ThinkResultStatusVo,
@@ -54,13 +61,7 @@ import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequ
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type { IGitPublisher } from "../../workspace/interfaces/IGitPublisher.ts";
 import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts";
-import type {
-  IRevisePrHandler,
-  RevisePrApplyResultDto,
-  RevisePrContextDto,
-  RevisePrPrepareDto,
-  RevisePrResultDto,
-} from "../interfaces/IRevisePrHandler.ts";
+import type { IRevisePrHandler } from "../interfaces/IRevisePrHandler.ts";
 
 @injectable()
 export class RevisePrHandler implements IRevisePrHandler {
@@ -92,6 +93,7 @@ export class RevisePrHandler implements IRevisePrHandler {
     const { pullRequest: pr, linkedIssue, config } = ctx,
       repo = pr.repository,
       prNum = pr.pullRequestNumber,
+      cwd = ctx.cwd?.getValue(),
       dec = this.evaluate(ctx);
     if (!dec.shouldRevise) return this.settleNoRevise(ctx, dec);
     await this.prPresenter.clearAutoReleaseGateLabels(repo, prNum);
@@ -107,29 +109,29 @@ export class RevisePrHandler implements IRevisePrHandler {
           packageManager: config.packageManager.getValue(),
           commands: config.commands,
         },
-        { cwd: ctx.cwd },
+        { cwd },
       );
       this.git.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
-        cwd: ctx.cwd,
+        cwd,
       });
       await this.runReviser(ctx, dec);
       this.shell.runQualityGates(config.commands, {
         restoreFormatterChanges: true,
-        cwd: ctx.cwd,
+        cwd,
       });
-      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
+      if (!this.git.hasUncommittedChanges({ cwd }))
         throw new Error(
           "No code changes were produced to address the review feedback.",
         );
       const author = ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT;
       this.shell.run(
         `git config user.name ${shellQuote(author.name.getValue())} && git config user.email ${shellQuote(author.email.getValue())} && git add -A && git commit -m ${shellQuote(`fix: address review feedback on #${prNum.getValue()} (round ${dec.iteration}/${dec.maxIterations})`)}`,
-        { cwd: ctx.cwd },
+        { cwd },
       );
       // 保護領域（.github/** 等）への変更は push 前に拒否する。push 後に検出しても、
       // 改ざんされたワークフロー定義が pull_request イベントでシークレット付きで実行されてしまうため。
       const protectedChanges = this.prMergeLogic.findProtectedPathChanges(
-        this.git.changedFiles(pr.baseBranch, { cwd: ctx.cwd }).join("\n"),
+        this.git.changedFiles(pr.baseBranch, { cwd }).join("\n"),
         config.guardrails.protectedGlobs,
       );
       if (protectedChanges.length > 0)
@@ -138,7 +140,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         );
       this.prPresenter.pushBranch(pr.headBranch, {
         forceWithLease: true,
-        cwd: ctx.cwd,
+        cwd,
       });
       await this.publishAfterPush(
         ctx,
@@ -147,8 +149,8 @@ export class RevisePrHandler implements IRevisePrHandler {
         dec.feedbackMarkdown,
       );
       return ok(ErrorCode.Success, {
-        outcome: "revised",
-        iteration: dec.iteration,
+        outcome: RevisePrOutcomeVo.Revised,
+        iteration: new CountVo(dec.iteration),
       });
     } catch (err) {
       return this.failWithWait(ctx, err);
@@ -196,13 +198,13 @@ export class RevisePrHandler implements IRevisePrHandler {
         );
       }
       return ok(ErrorCode.Success, {
-        outcome: "escalated_wait",
-        iteration: dec.iteration,
+        outcome: RevisePrOutcomeVo.EscalatedWait,
+        iteration: new CountVo(dec.iteration),
       });
     }
     return ok(ErrorCode.Success, {
-      outcome: "skipped",
-      iteration: dec.iteration,
+      outcome: RevisePrOutcomeVo.Skipped,
+      iteration: new CountVo(dec.iteration),
     });
   }
 
@@ -213,7 +215,8 @@ export class RevisePrHandler implements IRevisePrHandler {
     const { pullRequest: pr, linkedIssue, config } = ctx,
       locale = config.locale.getValue(),
       m = getMessages(locale),
-      prNum = pr.pullRequestNumber;
+      prNum = pr.pullRequestNumber,
+      cwd = ctx.cwd?.getValue();
     await this.claudeRepo.runAgent({
       promptFileName: "pr-reviser.md",
       allowedTools: CLAUDE_TOOLS_AGENT_WRITE,
@@ -226,7 +229,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         ? (config.anthropic.maxBudgetUsd.prReviser?.getValue() ?? null)
         : undefined,
       oidcConfig: config.anthropic?.oidc?.toPlain(),
-      cwd: ctx.cwd,
+      cwd,
       variables: {
         PR_NUMBER: prNum.getValue(),
         ISSUE_NUMBER: linkedIssue?.issueNumber.getValue() ?? "N/A",
@@ -241,7 +244,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         MAX_ITERATIONS: dec.maxIterations,
         REVIEW_FEEDBACK_MARKDOWN: dec.feedbackMarkdown,
         CURRENT_PR_DIFF: this.git.diffAgainst(pr.baseBranch, 35_000, {
-          cwd: ctx.cwd,
+          cwd,
         }),
         REPO_CONFIG_JSON: this.configLogic.buildPromptRepoConfigJson(config),
         CMD_LINT: config.commands.lint.getValue(),
@@ -259,19 +262,22 @@ export class RevisePrHandler implements IRevisePrHandler {
     const { pullRequest: pr, linkedIssue, config } = ctx,
       repo = pr.repository,
       prNum = pr.pullRequestNumber,
+      cwd = ctx.cwd?.getValue(),
+      artifactDir = ctx.artifactDir?.getValue(),
       dec = this.evaluate(ctx);
     if (!dec.shouldRevise) {
       const res = await this.settleNoRevise(ctx, dec);
       return ok(ErrorCode.Success, {
         outcome:
-          res.success && res.data?.outcome === "escalated_wait"
-            ? "escalated_wait"
-            : "skipped",
-        iteration: dec.iteration,
-        maxIterations: dec.maxIterations,
-        feedbackMarkdown: "",
+          res.success &&
+          res.data?.outcome.equals(RevisePrOutcomeVo.EscalatedWait)
+            ? RevisePrPrepareOutcomeVo.EscalatedWait
+            : RevisePrPrepareOutcomeVo.Skipped,
+        iteration: new CountVo(dec.iteration),
+        maxIterations: new CountVo(dec.maxIterations),
+        feedbackMarkdown: new TextVo(""),
         expectedRemote: null,
-        contextJson: "{}",
+        contextJson: new TextVo("{}"),
       });
     }
     await this.prPresenter.clearAutoReleaseGateLabels(repo, prNum);
@@ -282,19 +288,19 @@ export class RevisePrHandler implements IRevisePrHandler {
         status: KanbanStatus.InProgress,
       });
     try {
-      if (!ctx.artifactDir) {
+      if (!artifactDir) {
         this.shell.setupPackageManager(
           {
             packageManager: config.packageManager.getValue(),
             commands: config.commands,
           },
-          { cwd: ctx.cwd },
+          { cwd },
         );
       }
       this.git.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
-        cwd: ctx.cwd,
+        cwd,
       });
-      const expectedRemote = this.git.headSha({ cwd: ctx.cwd }),
+      const expectedRemote = this.git.headSha({ cwd }),
         contextJson = stringifyWithVo({
           repository: repo.getValue(),
           prNumber: prNum.getValue(),
@@ -317,29 +323,29 @@ export class RevisePrHandler implements IRevisePrHandler {
           config,
           reviews: ctx.reviews,
           inlineComments: ctx.inlineComments,
-          targetReviewId: ctx.targetReviewId ?? null,
+          targetReviewId: ctx.targetReviewId?.getValue() ?? null,
           commitAuthor: ctx.commitAuthor ?? null,
-          runUrl: ctx.runUrl ?? null,
+          runUrl: ctx.runUrl?.getValue() ?? null,
           iteration: dec.iteration,
           maxIterations: dec.maxIterations,
           feedbackMarkdown: dec.feedbackMarkdown,
           headSha: expectedRemote.getValue(),
         });
-      if (ctx.artifactDir) {
-        mkdirSync(ctx.artifactDir, { recursive: true });
+      if (artifactDir) {
+        mkdirSync(artifactDir, { recursive: true });
         writeFileSync(
-          resolveRevisePrArtifactPaths(ctx.artifactDir).contextPath,
+          resolveRevisePrArtifactPaths(artifactDir).contextPath,
           contextJson,
           "utf8",
         );
       }
       return ok(ErrorCode.Success, {
-        outcome: "ready",
-        iteration: dec.iteration,
-        maxIterations: dec.maxIterations,
-        feedbackMarkdown: dec.feedbackMarkdown,
+        outcome: RevisePrPrepareOutcomeVo.Ready,
+        iteration: new CountVo(dec.iteration),
+        maxIterations: new CountVo(dec.maxIterations),
+        feedbackMarkdown: new TextVo(dec.feedbackMarkdown),
         expectedRemote,
-        contextJson,
+        contextJson: new TextVo(contextJson),
       });
     } catch (err) {
       return this.failWithWait(ctx, err);
@@ -373,7 +379,7 @@ export class RevisePrHandler implements IRevisePrHandler {
             null)
           : undefined,
         oidcConfig: config.anthropic?.oidc?.toPlain(),
-        cwd: ctx.cwd,
+        cwd: ctx.cwd?.getValue(),
         variables: {
           PR_NUMBER: pr.pullRequestNumber.getValue(),
           ITERATION: dec.iteration,
@@ -404,7 +410,7 @@ export class RevisePrHandler implements IRevisePrHandler {
   private resolveTargetReview(ctx: RevisePrContextDto) {
     return (
       (ctx.targetReviewId
-        ? ctx.reviews.find((r) => r.id.getValue() === ctx.targetReviewId)
+        ? ctx.reviews.find((r) => r.id.equals(ctx.targetReviewId))
         : undefined) ??
       ctx.reviews
         .filter(
@@ -420,34 +426,41 @@ export class RevisePrHandler implements IRevisePrHandler {
     ctx: RevisePrContextDto,
     prepared: RevisePrPrepareDto,
   ): Promise<LogicResult<PatchArtifactDto>> {
+    const cwd = ctx.cwd?.getValue(),
+      artifactDir = ctx.artifactDir?.getValue(),
+      dec = {
+        iteration: prepared.iteration.getValue(),
+        maxIterations: prepared.maxIterations.getValue(),
+        feedbackMarkdown: prepared.feedbackMarkdown.getValue(),
+      };
     try {
       if (!prepared.expectedRemote)
         throw new Error("prepare did not record the PR head SHA.");
-      if (ctx.artifactDir) {
+      if (artifactDir) {
         this.shell.setupPackageManager(
           {
             packageManager: ctx.config.packageManager.getValue(),
             commands: ctx.config.commands,
           },
-          { cwd: ctx.cwd },
+          { cwd },
         );
       }
-      await this.runReviser(ctx, prepared);
+      await this.runReviser(ctx, dec);
       this.shell.runQualityGates(ctx.config.commands, {
         restoreFormatterChanges: true,
-        cwd: ctx.cwd,
+        cwd,
       });
-      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
+      if (!this.git.hasUncommittedChanges({ cwd }))
         throw new Error(
           "No code changes were produced to address the review feedback.",
         );
       const artifact = this.git.exportPatch(prepared.expectedRemote, {
-        cwd: ctx.cwd,
+        cwd,
       });
-      if (ctx.artifactDir) {
+      if (artifactDir) {
         const revisionSummary = await this.summarizeRevision(
             ctx,
-            prepared,
+            dec,
             artifact.patch.getValue().slice(0, 35_000),
           ),
           thinkResult: ThinkResultDto = {
@@ -458,8 +471,8 @@ export class RevisePrHandler implements IRevisePrHandler {
             ],
             acceptanceCriteria: [],
           },
-          paths = resolveRevisePrArtifactPaths(ctx.artifactDir);
-        mkdirSync(ctx.artifactDir, { recursive: true });
+          paths = resolveRevisePrArtifactPaths(artifactDir);
+        mkdirSync(artifactDir, { recursive: true });
         writeFileSync(
           paths.patchPath,
           serializePatchArtifact(artifact, {
@@ -475,7 +488,7 @@ export class RevisePrHandler implements IRevisePrHandler {
       }
       return ok(ErrorCode.Success, artifact);
     } catch (err) {
-      if (ctx.artifactDir) {
+      if (artifactDir) {
         return fail(
           ErrorCode.ExternalServiceError,
           err instanceof Error ? err.message : String(err),
@@ -490,7 +503,10 @@ export class RevisePrHandler implements IRevisePrHandler {
     prepared: RevisePrPrepareDto,
     patch: PatchArtifactDto,
   ): Promise<LogicResult<RevisePrApplyResultDto>> {
-    const { pullRequest: pr, config } = ctx;
+    const { pullRequest: pr, config } = ctx,
+      cwd = ctx.cwd?.getValue(),
+      iterVal = prepared.iteration.getValue(),
+      maxIterVal = prepared.maxIterations.getValue();
     try {
       if (!this.publisher) throw new Error("IGitPublisher is not available.");
       if (this.patchVerifier && ctx.thinkResult && prepared.expectedRemote) {
@@ -513,25 +529,25 @@ export class RevisePrHandler implements IRevisePrHandler {
           `Refusing to push changes to protected paths: ${protectedChanges.join(", ")}`,
         );
       this.git.checkoutBranch(pr.baseBranch, pr.headBranch, "work", {
-        cwd: ctx.cwd,
+        cwd,
       });
       const commitSha = this.publisher.applyVerified(patch, patch.baseSha, {
-        cwd: ctx.cwd,
+        cwd,
         author: ctx.commitAuthor ?? GitAuthorVo.DEFAULT_BOT,
-        message: `fix: address review feedback on #${pr.pullRequestNumber.getValue()} (round ${prepared.iteration}/${prepared.maxIterations})`,
+        message: `fix: address review feedback on #${pr.pullRequestNumber.getValue()} (round ${iterVal}/${maxIterVal})`,
       });
       // expectedRemote（prepare 時の PR ヘッド）と不一致なら --force-with-lease により push は拒否される。
       this.publisher.push(pr.headBranch, prepared.expectedRemote, {
-        cwd: ctx.cwd,
+        cwd,
       });
       await this.publishAfterPush(
         ctx,
-        prepared.iteration,
-        prepared.maxIterations,
-        prepared.feedbackMarkdown,
+        iterVal,
+        maxIterVal,
+        prepared.feedbackMarkdown.getValue(),
       );
       return ok(ErrorCode.Success, {
-        outcome: "revised",
+        outcome: RevisePrOutcomeVo.Revised,
         iteration: prepared.iteration,
         commitSha,
       });
@@ -542,9 +558,10 @@ export class RevisePrHandler implements IRevisePrHandler {
 
   async failThink(
     ctx: RevisePrContextDto,
-    reason: string,
+    reason: TextVo | string,
   ): Promise<LogicResult<RevisePrResultDto>> {
-    return this.failWithWait(ctx, new Error(reason));
+    const msg = reason instanceof TextVo ? reason.getValue() : reason;
+    return this.failWithWait(ctx, new Error(msg));
   }
 
   private async publishAfterPush(
@@ -558,10 +575,11 @@ export class RevisePrHandler implements IRevisePrHandler {
       m = getMessages(locale),
       repo = pr.repository,
       prNum = pr.pullRequestNumber,
+      cwd = ctx.cwd?.getValue(),
       dec = { iteration, maxIterations, feedbackMarkdown },
       targetRev = this.resolveTargetReview(ctx),
-      headCommitSha = this.git.headSha({ cwd: ctx.cwd }),
-      changedFiles = this.git.changedFilesInLastCommit({ cwd: ctx.cwd }),
+      headCommitSha = this.git.headSha({ cwd }),
+      changedFiles = this.git.changedFilesInLastCommit({ cwd }),
       replyTargets = this.prMergeLogic.selectRevisionReplyTargetComments(
         ctx.inlineComments,
         targetRev?.id ?? ctx.targetReviewId,
@@ -573,7 +591,7 @@ export class RevisePrHandler implements IRevisePrHandler {
         : await this.summarizeRevision(
             ctx,
             dec,
-            this.git.diffLastCommit(35_000, { cwd: ctx.cwd }),
+            this.git.diffLastCommit(35_000, { cwd }),
           ));
     await this.prPresenter
       .postComment(
@@ -653,7 +671,10 @@ export class RevisePrHandler implements IRevisePrHandler {
         .postWaitComment(
           repo,
           linkedIssue.issueNumber,
-          m.reviseErrorWaitReason(prNum.getValue(), m.runLogSuffix(ctx.runUrl)),
+          m.reviseErrorWaitReason(
+            prNum.getValue(),
+            m.runLogSuffix(ctx.runUrl?.getValue()),
+          ),
           locale,
           WaitReasonCategory.ExecutionError,
         )

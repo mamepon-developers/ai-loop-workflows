@@ -9,10 +9,14 @@ import {
 import {
   parseSpecWriterOutput,
   unwrapParsed,
+  type WriteSpecResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  KanbanStatus,
+  WriteSpecOutcomeVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -23,7 +27,6 @@ import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepos
 import type {
   IWriteSpecHandler,
   WriteSpecContextDto,
-  WriteSpecResultDto,
 } from "../interfaces/IWriteSpecHandler.ts";
 
 const stripHeading = (t?: string | null): string =>
@@ -72,7 +75,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
     });
     if (!elig.eligible) {
       return ok(ErrorCode.Success, {
-        outcome: "skipped",
+        outcome: WriteSpecOutcomeVo.Skipped,
         status: elig.effectiveStatus,
       });
     }
@@ -140,13 +143,13 @@ export class WriteSpecHandler implements IWriteSpecHandler {
             currentLabels: l.issue.labels,
             issueEvents: l.issueEvents ?? ctx.issueEvents,
             aiLabel: config.aiLabel,
-            hasParent: l.hasParent,
-            subIssueCount: l.subIssueCount,
+            hasParent: l.hasParent.getValue(),
+            subIssueCount: l.subIssueCount.getValue(),
             locale,
           });
         if (!recheck.eligible)
           return ok(ErrorCode.Success, {
-            outcome: "skipped",
+            outcome: WriteSpecOutcomeVo.Skipped,
             status: recheck.effectiveStatus,
           });
       }
@@ -191,7 +194,7 @@ export class WriteSpecHandler implements IWriteSpecHandler {
         severity,
       });
       return ok(ErrorCode.Success, {
-        outcome: "written",
+        outcome: WriteSpecOutcomeVo.Written,
         status: targetStatus,
       });
     } catch (err) {

@@ -99,7 +99,7 @@ describe("Planning handlers i18n", () => {
       issue,
       config: enCfg,
     });
-    assert.equal(res.success && res.data?.outcome, "written");
+    assert.equal(res.success && res.data?.outcome.getValue(), "written");
     assert.match(h.bodies[0], /## 1\. Overview[\s\S]*pass without errors\./);
 
     const hB = buildHarness({
@@ -112,7 +112,7 @@ describe("Planning handlers i18n", () => {
       issue,
       config: enCfg,
     });
-    assert.equal(resB.success && resB.data?.outcome, "written");
+    assert.equal(resB.success && resB.data?.outcome.getValue(), "written");
     assert.equal(hB.comments.length, 0);
     assert.match(hB.bodies[0], /Human review recommended/);
 
@@ -134,7 +134,7 @@ describe("Planning handlers i18n", () => {
       defaultBranch: new vo.BranchName("develop"),
       config: enCfg,
     });
-    assert.equal(dec.success && dec.data?.outcome, "decomposed");
+    assert.equal(dec.success && dec.data?.outcome.getValue(), "decomposed");
     assert.match(
       hD.bodies[0],
       /\*\*Parent Project\*\*: #264[\s\S]*Human-handled task/,

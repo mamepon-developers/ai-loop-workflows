@@ -5,18 +5,45 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import ts from "typescript";
 import {
+  ADVANCE_PARENT_PROJECT_ACTION_VALUES,
+  AdvanceParentProjectActionVo,
+  ANTHROPIC_AUTH_MODE_VALUES,
+  AnthropicAuthModeVo,
+  AUTO_MERGE_GATE3_OUTCOME_VALUES,
+  AutoMergeGate3OutcomeVo,
   CommitSha,
+  DECOMPOSE_PROJECT_OUTCOME_VALUES,
+  DecomposeProjectOutcomeVo,
+  EVALUATE_GATE_OUTCOME_VALUES,
+  EvaluateGateOutcomeVo,
   FlagVo,
   Gate1ConfigVo,
   Gate2ConfigVo,
   Gate3ConfigVo,
   GitAuthorVo,
   guardrailsToPlain,
+  IMPLEMENT_OUTCOME_VALUES,
+  IMPLEMENT_PREPARE_OUTCOME_VALUES,
+  ImplementOutcomeVo,
+  ImplementPrepareOutcomeVo,
   PositiveIntVo,
+  PROMOTE_RELEASE_OUTCOME_VALUES,
+  PROMOTE_RELEASE_PREPARE_OUTCOME_VALUES,
+  PromoteReleaseOutcomeVo,
+  PromoteReleasePrepareOutcomeVo,
+  REVISE_PR_OUTCOME_VALUES,
+  REVISE_PR_PREPARE_OUTCOME_VALUES,
+  RevisePrOutcomeVo,
+  RevisePrPrepareOutcomeVo,
   RiskMatrixRowVo,
   RiskMatrixVo,
   stringifyWithVo,
   TextVo,
+  TRANSLATE_README_OUTCOME_VALUES,
+  TranslateReadmeOutcomeVo,
+  type ValueObject,
+  WRITE_SPEC_OUTCOME_VALUES,
+  WriteSpecOutcomeVo,
 } from "../core/entities/vo/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -209,6 +236,7 @@ describe("DTO VO-only 静的検査 (#596)", () => {
       "ClaudeResponseDto.ts",
       "ClientDto.ts",
       "DiffGuardrailDto.ts",
+      "HandlerDto.ts",
       "PatchArtifactDto.ts",
       "PatchVerificationDto.ts",
       "PrMergeDto.ts",
@@ -438,5 +466,177 @@ describe("GuardrailsVo 構造体 VO 単体テスト（等価性・不変性・�
       assert.equal(bad.isValid(), false, invalid);
       assert.equal(bad.isZero(), false, invalid);
     }
+  });
+
+  it("HandlerOutcomeVo 群は許容値のみ有効とし、静的定数との等価性と不正値拒否を満たす (#650)", () => {
+    const specs: ReadonlyArray<{
+      readonly name: string;
+      readonly Ctor: new (v: never) => ValueObject<string>;
+      readonly allowed: readonly string[];
+      readonly statics: readonly ValueObject<string>[];
+    }> = [
+      {
+        name: "AdvanceParentProjectActionVo",
+        Ctor: AdvanceParentProjectActionVo,
+        allowed: ADVANCE_PARENT_PROJECT_ACTION_VALUES,
+        statics: [
+          AdvanceParentProjectActionVo.NoParent,
+          AdvanceParentProjectActionVo.NotReady,
+          AdvanceParentProjectActionVo.SkipNoIntegrationBranch,
+          AdvanceParentProjectActionVo.AlreadyOpen,
+          AdvanceParentProjectActionVo.OpenedIntegrationPr,
+        ],
+      },
+      {
+        name: "AutoMergeGate3OutcomeVo",
+        Ctor: AutoMergeGate3OutcomeVo,
+        allowed: AUTO_MERGE_GATE3_OUTCOME_VALUES,
+        statics: [
+          AutoMergeGate3OutcomeVo.Skipped,
+          AutoMergeGate3OutcomeVo.Held,
+          AutoMergeGate3OutcomeVo.Merged,
+          AutoMergeGate3OutcomeVo.EscalatedWait,
+        ],
+      },
+      {
+        name: "DecomposeProjectOutcomeVo",
+        Ctor: DecomposeProjectOutcomeVo,
+        allowed: DECOMPOSE_PROJECT_OUTCOME_VALUES,
+        statics: [
+          DecomposeProjectOutcomeVo.Skipped,
+          DecomposeProjectOutcomeVo.EscalatedWait,
+          DecomposeProjectOutcomeVo.Decomposed,
+        ],
+      },
+      {
+        name: "EvaluateGateOutcomeVo",
+        Ctor: EvaluateGateOutcomeVo,
+        allowed: EVALUATE_GATE_OUTCOME_VALUES,
+        statics: [
+          EvaluateGateOutcomeVo.Skipped,
+          EvaluateGateOutcomeVo.CiFailed,
+          EvaluateGateOutcomeVo.Gate2DisabledEligible,
+          EvaluateGateOutcomeVo.Evaluated,
+        ],
+      },
+      {
+        name: "ImplementPrepareOutcomeVo",
+        Ctor: ImplementPrepareOutcomeVo,
+        allowed: IMPLEMENT_PREPARE_OUTCOME_VALUES,
+        statics: [
+          ImplementPrepareOutcomeVo.Skipped,
+          ImplementPrepareOutcomeVo.EscalatedWait,
+          ImplementPrepareOutcomeVo.Ready,
+        ],
+      },
+      {
+        name: "ImplementOutcomeVo",
+        Ctor: ImplementOutcomeVo,
+        allowed: IMPLEMENT_OUTCOME_VALUES,
+        statics: [
+          ImplementOutcomeVo.Skipped,
+          ImplementOutcomeVo.EscalatedWait,
+          ImplementOutcomeVo.Implemented,
+        ],
+      },
+      {
+        name: "PromoteReleasePrepareOutcomeVo",
+        Ctor: PromoteReleasePrepareOutcomeVo,
+        allowed: PROMOTE_RELEASE_PREPARE_OUTCOME_VALUES,
+        statics: [
+          PromoteReleasePrepareOutcomeVo.Skipped,
+          PromoteReleasePrepareOutcomeVo.EscalatedWait,
+          PromoteReleasePrepareOutcomeVo.Merged,
+          PromoteReleasePrepareOutcomeVo.Ready,
+        ],
+      },
+      {
+        name: "PromoteReleaseOutcomeVo",
+        Ctor: PromoteReleaseOutcomeVo,
+        allowed: PROMOTE_RELEASE_OUTCOME_VALUES,
+        statics: [
+          PromoteReleaseOutcomeVo.Skipped,
+          PromoteReleaseOutcomeVo.EscalatedWait,
+          PromoteReleaseOutcomeVo.Merged,
+        ],
+      },
+      {
+        name: "RevisePrPrepareOutcomeVo",
+        Ctor: RevisePrPrepareOutcomeVo,
+        allowed: REVISE_PR_PREPARE_OUTCOME_VALUES,
+        statics: [
+          RevisePrPrepareOutcomeVo.Skipped,
+          RevisePrPrepareOutcomeVo.EscalatedWait,
+          RevisePrPrepareOutcomeVo.Ready,
+        ],
+      },
+      {
+        name: "RevisePrOutcomeVo",
+        Ctor: RevisePrOutcomeVo,
+        allowed: REVISE_PR_OUTCOME_VALUES,
+        statics: [
+          RevisePrOutcomeVo.Skipped,
+          RevisePrOutcomeVo.EscalatedWait,
+          RevisePrOutcomeVo.Revised,
+        ],
+      },
+      {
+        name: "TranslateReadmeOutcomeVo",
+        Ctor: TranslateReadmeOutcomeVo,
+        allowed: TRANSLATE_README_OUTCOME_VALUES,
+        statics: [
+          TranslateReadmeOutcomeVo.Translated,
+          TranslateReadmeOutcomeVo.Unchanged,
+        ],
+      },
+      {
+        name: "WriteSpecOutcomeVo",
+        Ctor: WriteSpecOutcomeVo,
+        allowed: WRITE_SPEC_OUTCOME_VALUES,
+        statics: [
+          WriteSpecOutcomeVo.Skipped,
+          WriteSpecOutcomeVo.DeferredBlankHumanDecision,
+          WriteSpecOutcomeVo.Written,
+        ],
+      },
+      {
+        name: "AnthropicAuthModeVo",
+        Ctor: AnthropicAuthModeVo,
+        allowed: ANTHROPIC_AUTH_MODE_VALUES,
+        statics: [AnthropicAuthModeVo.Oidc, AnthropicAuthModeVo.ApiKey],
+      },
+    ];
+
+    for (const spec of specs) {
+      assert.equal(
+        spec.statics.length,
+        spec.allowed.length,
+        `${spec.name} static instances count must match allowed values`,
+      );
+      for (const [idx, val] of spec.allowed.entries()) {
+        const vo = new spec.Ctor(val as never);
+        const st = spec.statics[idx];
+        assert.equal(vo.isValid(), true, `${spec.name}(${val}) must be valid`);
+        assert.equal(vo.getValue(), val);
+        assert.equal(vo.toString(), val);
+        assert.equal(st.isValid(), true);
+        assert.equal(vo.equals(st), true);
+      }
+      for (const bad of ["", "INVALID", "READY", "unknown_outcome"]) {
+        const invalidVo = new spec.Ctor(bad as never);
+        assert.equal(
+          invalidVo.isValid(),
+          false,
+          `${spec.name}(${bad}) must be invalid`,
+        );
+      }
+    }
+
+    assert.equal(
+      ImplementOutcomeVo.Skipped.equals(
+        DecomposeProjectOutcomeVo.Skipped as unknown as ImplementOutcomeVo,
+      ),
+      false,
+    );
   });
 });

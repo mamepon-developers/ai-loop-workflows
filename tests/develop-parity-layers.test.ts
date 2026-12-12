@@ -318,11 +318,14 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
               user: ClientActorVo.fromPlain({ login: "bob" }),
             },
           ],
-          reviewFeedbackMarkdown: "### 指摘\nPlease handle null",
-          iteration: 2,
+          reviewFeedbackMarkdown: new TextVo("### 指摘\nPlease handle null"),
+          iteration: new CountVo(2),
         }),
       });
-    assert.equal(implRes.success && implRes.data?.resumedFromWait, true);
+    assert.equal(
+      implRes.success && implRes.data?.resumedFromWait?.getValue(),
+      true,
+    );
     assert.match(
       String(capturedVars[1]?.REVIEW_FEEDBACK_SECTION ?? ""),
       /Wait からの再開/,

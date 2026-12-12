@@ -12,6 +12,9 @@ import {
 import {
   emptyRevisionSummary,
   filterRevisionReplies,
+  type ImplementPrepareDto,
+  type ImplementStageContextDto,
+  type ImplementThinkOutputDto,
   parseAcceptanceCheckOutput,
   parseRevisionSummary,
   type RevisionSummaryDto,
@@ -33,6 +36,7 @@ import {
   resolveImplementArtifactPaths,
 } from "../../../core/entities/utility/index.ts";
 import {
+  CountVo,
   FlagVo,
   PositiveIntVo,
   stringifyWithVo,
@@ -49,9 +53,10 @@ import type { IGitWorkspace } from "../../workspace/interfaces/IGitWorkspace.ts"
 import type {
   IImplementThinkHandler,
   ImplementContextDto,
-  ImplementPrepareDto,
-  ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
+
+const optStr = (v?: TextVo | string): string | undefined =>
+  v instanceof TextVo ? v.getValue() : v;
 
 @injectable()
 export class ImplementThinkHandler implements IImplementThinkHandler {
@@ -68,14 +73,16 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
   ) {}
 
   async think(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
   ): Promise<LogicResult<ImplementThinkOutputDto>> {
     const { issue, config } = ctx,
       locale = config.locale.getValue(),
       m = getMessages(locale),
       num = issue.issueNumber,
-      anth = config.anthropic;
+      anth = config.anthropic,
+      cwd = optStr(ctx.cwd),
+      artifactDir = optStr(ctx.artifactDir);
     try {
       if (!prepared.baseSha) throw new Error("Missing baseSha from prepare.");
       this.shell.setupPackageManager(
@@ -83,7 +90,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           packageManager: config.packageManager.getValue(),
           commands: config.commands,
         },
-        { cwd: ctx.cwd },
+        { cwd },
       );
       const humanComments = this.kanbanLogic.formatHumanIssueComments(
           ctx.issueComments ?? [],
@@ -94,8 +101,8 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
         reviewSection = resume
           ? m.implementResumeReviewSection(
               resume.pullRequestNumber.getValue(),
-              resume.reviewFeedbackMarkdown || m.noFeedbackBody,
-              prepared.resumeDiff || m.noDiff,
+              resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
+              prepared.resumeDiff.getValue() || m.noDiff,
             )
           : "";
       await this.claudeRepo.runAgent({
@@ -110,7 +117,7 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
           ? (anth.maxBudgetUsd.implementer?.getValue() ?? null)
           : undefined,
         oidcConfig: anth?.oidc?.toPlain(),
-        cwd: ctx.cwd,
+        cwd,
         variables: {
           ISSUE_NUMBER: num.getValue(),
           ISSUE_TITLE: issue.title.getValue(),
@@ -129,18 +136,18 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       try {
         this.shell.runQualityGates(config.commands, {
           restoreFormatterChanges: true,
-          cwd: ctx.cwd,
+          cwd,
         });
       } catch (e) {
         gateErr = e;
       }
-      if (!this.git.hasUncommittedChanges({ cwd: ctx.cwd }))
+      if (!this.git.hasUncommittedChanges({ cwd }))
         throw new Error("No code changes were produced by Claude Code.");
-      const artifact = this.git.exportPatch(prepared.baseSha, { cwd: ctx.cwd }),
+      const artifact = this.git.exportPatch(prepared.baseSha, { cwd }),
         patchSlice = artifact.patch.getValue().slice(0, 35_000),
-        unchecked = this.issuePresenter.extractUncheckedChecklist(
-          prepared.currentIssueBody,
-        );
+        currentIssueBodyStr = prepared.currentIssueBody.getValue(),
+        unchecked =
+          this.issuePresenter.extractUncheckedChecklist(currentIssueBodyStr);
       let verifiedIndices: number[] = [],
         unmetIndices: number[] = [];
       if (unchecked.length > 0 && gateErr === null) {
@@ -156,11 +163,11 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             ? (anth.maxBudgetUsd.acceptanceChecker?.getValue() ?? null)
             : undefined,
           oidcConfig: anth?.oidc?.toPlain(),
-          cwd: ctx.cwd,
+          cwd,
           variables: {
             ISSUE_NUMBER: num.getValue(),
             ISSUE_TITLE: issue.title.getValue(),
-            ISSUE_BODY: prepared.currentIssueBody,
+            ISSUE_BODY: currentIssueBodyStr,
             HUMAN_COMMENTS: humanComments,
             CHECKLIST_ITEMS_JSON: stringifyWithVo(unchecked),
             QUALITY_GATES_STATUS: m.allQualityGatesPassed,
@@ -191,13 +198,13 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
               ? (anth.maxBudgetUsd.revisionSummarizer?.getValue() ?? null)
               : undefined,
             oidcConfig: anth?.oidc?.toPlain(),
-            cwd: ctx.cwd,
+            cwd,
             variables: {
               PR_NUMBER: resume.pullRequestNumber.getValue(),
-              ITERATION: resume.iteration,
+              ITERATION: resume.iteration.getValue(),
               MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
-                resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+                resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
                 targets.map((c) => ({
                   id: c.id.getValue(),
@@ -252,9 +259,9 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
             : gateErr instanceof Error
               ? gateErr.message
               : String(gateErr);
-      if (ctx.artifactDir) {
-        mkdirSync(ctx.artifactDir, { recursive: true });
-        const paths = resolveImplementArtifactPaths(ctx.artifactDir);
+      if (artifactDir) {
+        mkdirSync(artifactDir, { recursive: true });
+        const paths = resolveImplementArtifactPaths(artifactDir);
         writeFileSync(
           paths.patchPath,
           serializePatchArtifact(artifact, {
@@ -272,10 +279,13 @@ export class ImplementThinkHandler implements IImplementThinkHandler {
       return ok(ErrorCode.Success, {
         artifact,
         thinkResult,
-        resultJson,
-        verifiedChecklistIndices: verifiedIndices,
-        unmetRequiredIndices: unmetIndices,
-        qualityGateErrorMessage,
+        resultJson: new TextVo(resultJson),
+        verifiedChecklistIndices: verifiedIndices.map((n) => new CountVo(n)),
+        unmetRequiredIndices: unmetIndices.map((n) => new CountVo(n)),
+        qualityGateErrorMessage:
+          qualityGateErrorMessage !== null
+            ? new TextVo(qualityGateErrorMessage)
+            : null,
         revisionSummary,
       });
     } catch (err) {

@@ -207,7 +207,7 @@ describe("DecomposeProjectHandler のクリティカルパス表示", () => {
         config: h.configLogic.normalizeConfig({ locale }),
         defaultBranch: new BranchName("main"),
       });
-      assert.equal(res.success && res.data?.outcome, "decomposed");
+      assert.equal(res.success && res.data?.outcome.getValue(), "decomposed");
       const body = h.bodies.get(50) ?? "";
       const lines = body.split("\n");
       const at = (prefix: string): string =>

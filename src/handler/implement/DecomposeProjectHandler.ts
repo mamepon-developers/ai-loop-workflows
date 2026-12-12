@@ -9,13 +9,17 @@ import {
 import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonConst.ts";
 import {
   type ClientCreatedIssueDto,
+  type DecomposeProjectResultDto,
   parseProjectDecomposerOutput,
   unwrapParsed,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, fail, ok } from "../../../core/entities/errors/index.ts";
 import type { IssueNumber } from "../../../core/entities/vo/index.ts";
-import { KanbanStatus } from "../../../core/entities/vo/index.ts";
+import {
+  DecomposeProjectOutcomeVo,
+  KanbanStatus,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
@@ -30,7 +34,6 @@ import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequ
 import type { IClaudeRepository } from "../../repository/interfaces/IClaudeRepository.ts";
 import type {
   DecomposeProjectContextDto,
-  DecomposeProjectResultDto,
   IDecomposeProjectHandler,
 } from "../interfaces/IDecomposeProjectHandler.ts";
 
@@ -69,7 +72,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
       g = config.guardrails;
     const latest = ctx.reloadLatestState ? await ctx.reloadLatestState() : null,
       issue = latest?.issue ?? ctx.issue,
-      initialNodeId = latest?.issueNodeId ?? ctx.issueNodeId,
+      initialNodeId = latest?.issueNodeId?.getValue() ?? ctx.issueNodeId,
       eligibility = this.projectLogic.evaluateDecompositionEligibility({
         issueState: issue.state,
         issueBody: issue.body.getValue(),
@@ -77,16 +80,17 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         issueEvents: latest?.issueEvents ?? ctx.issueEvents,
         triggerLabel: ctx.triggerLabel,
         aiLabel: config.aiLabel,
-        hasParent: latest?.hasParent ?? ctx.hasParent,
-        existingSubIssueCount:
-          latest?.existingSubIssueCount ?? ctx.existingSubIssueCount,
+        hasParent: latest ? latest.hasParent.getValue() : ctx.hasParent,
+        existingSubIssueCount: latest
+          ? latest.existingSubIssueCount.getValue()
+          : ctx.existingSubIssueCount,
       });
     if (!eligibility.eligible) {
       console.info(
         `[decompose-project] Skipping #${num.getValue()}: ${eligibility.reason}`,
       );
       return ok(ErrorCode.Success, {
-        outcome: "skipped",
+        outcome: DecomposeProjectOutcomeVo.Skipped,
         createdChildNumbers: [],
         integrationBranch: null,
       });
@@ -179,21 +183,22 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           WaitReasonCategory.HumanDecisionRequired,
         );
         return ok(ErrorCode.Success, {
-          outcome: "escalated_wait",
+          outcome: DecomposeProjectOutcomeVo.EscalatedWait,
           createdChildNumbers: [],
           integrationBranch: null,
         });
       }
       let parentNodeId = initialNodeId;
       if (ctx.reloadLatestState) {
-        const preWrite = await ctx.reloadLatestState();
-        parentNodeId = preWrite.issueNodeId ?? parentNodeId;
-        if (preWrite.existingSubIssueCount > 0) {
+        const preWrite = await ctx.reloadLatestState(),
+          preSubCount = preWrite.existingSubIssueCount.getValue();
+        parentNodeId = preWrite.issueNodeId?.getValue() ?? parentNodeId;
+        if (preSubCount > 0) {
           console.info(
-            `[decompose-project] Aborting child creation for #${num.getValue()}: ${preWrite.existingSubIssueCount} sub-issue(s) already exist before write.`,
+            `[decompose-project] Aborting child creation for #${num.getValue()}: ${preSubCount} sub-issue(s) already exist before write.`,
           );
           return ok(ErrorCode.Success, {
-            outcome: "skipped",
+            outcome: DecomposeProjectOutcomeVo.Skipped,
             createdChildNumbers: [],
             integrationBranch: null,
           });
@@ -205,15 +210,15 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
           issueEvents: preWrite.issueEvents,
           triggerLabel: ctx.triggerLabel,
           aiLabel: config.aiLabel,
-          hasParent: preWrite.hasParent,
-          existingSubIssueCount: preWrite.existingSubIssueCount,
+          hasParent: preWrite.hasParent.getValue(),
+          existingSubIssueCount: preSubCount,
         });
         if (!recheck.eligible) {
           console.info(
             `[decompose-project] Aborting child creation for #${num.getValue()}: ${recheck.reason}`,
           );
           return ok(ErrorCode.Success, {
-            outcome: "skipped",
+            outcome: DecomposeProjectOutcomeVo.Skipped,
             createdChildNumbers: [],
             integrationBranch: null,
           });
@@ -357,7 +362,7 @@ export class DecomposeProjectHandler implements IDecomposeProjectHandler {
         ),
       );
       return ok(ErrorCode.Success, {
-        outcome: "decomposed",
+        outcome: DecomposeProjectOutcomeVo.Decomposed,
         createdChildNumbers,
         integrationBranch: projectBranch,
       });

@@ -14,6 +14,10 @@ import { WaitReasonCategory } from "../../../core/entities/constants/WaitReasonC
 import {
   emptyRevisionSummary,
   filterRevisionReplies,
+  type ImplementPrepareDto,
+  type ImplementResultDto,
+  type ImplementStageContextDto,
+  type ImplementThinkOutputDto,
   parseAcceptanceCheckOutput,
   parseRevisionSummary,
   type RevisionSummaryDto,
@@ -31,7 +35,11 @@ import {
   shellQuote,
 } from "../../../core/entities/utility/index.ts";
 import {
+  BodyVo,
+  FlagVo,
   GitAuthorVo,
+  ImplementOutcomeVo,
+  ImplementPrepareOutcomeVo,
   KanbanStatus,
   stringifyWithVo,
   TextVo,
@@ -52,9 +60,6 @@ import type {
   IImplementHandler,
   IImplementThinkHandler,
   ImplementContextDto,
-  ImplementPrepareDto,
-  ImplementResultDto,
-  ImplementThinkOutputDto,
 } from "../interfaces/IImplementHandler.ts";
 import { ImplementThinkHandler } from "./ImplementThinkHandler.ts";
 
@@ -106,21 +111,21 @@ export class ImplementHandler implements IImplementHandler {
       num = issue.issueNumber,
       lockKey = `implement:${repo.getValue()}#${num.getValue()}`;
     const emptyPrep = (
-      outcome: "skipped" | "escalated_wait",
+      outcome: ImplementPrepareOutcomeVo,
     ): LogicResult<ImplementPrepareDto> =>
       ok(ErrorCode.Success, {
         outcome,
         workingBranch: null,
         baseBranch: null,
-        isProjectBranch: false,
-        lockKey,
+        isProjectBranch: new FlagVo(false),
+        lockKey: new TextVo(lockKey),
         baseSha: null,
         expectedRemote: null,
         resume: null,
-        resumeDiff: "",
-        currentIssueBody: issue.body.getValue(),
+        resumeDiff: new TextVo(""),
+        currentIssueBody: issue.body,
         pullRequestNumber: null,
-        contextJson: "{}",
+        contextJson: new TextVo("{}"),
       });
     const gate1 = this.riskLogic.evaluateGate1({
       labels: issue.labels,
@@ -129,7 +134,7 @@ export class ImplementHandler implements IImplementHandler {
       locale,
     });
     if (!gate1.eligible && gate1.skipWithoutEscalation)
-      return emptyPrep("skipped");
+      return emptyPrep(ImplementPrepareOutcomeVo.Skipped);
     if (!gate1.eligible) {
       await this.kanbanPresenter.syncIssueLabels({
         repository: repo,
@@ -143,7 +148,7 @@ export class ImplementHandler implements IImplementHandler {
         locale,
         WaitReasonCategory.GateRejected,
       );
-      return emptyPrep("escalated_wait");
+      return emptyPrep(ImplementPrepareOutcomeVo.EscalatedWait);
     }
     const baseDec = this.projectLogic.resolveImplementationBaseBranch({
         defaultBranch: ctx.defaultBranch,
@@ -209,8 +214,9 @@ export class ImplementHandler implements IImplementHandler {
                 pullRequestNumber: resume.pullRequestNumber.getValue(),
                 targetReview: resume.targetReview,
                 inlineComments: resume.inlineComments,
-                reviewFeedbackMarkdown: resume.reviewFeedbackMarkdown,
-                iteration: resume.iteration,
+                reviewFeedbackMarkdown:
+                  resume.reviewFeedbackMarkdown.getValue(),
+                iteration: resume.iteration.getValue(),
               }
             : null,
           issue: {
@@ -235,18 +241,18 @@ export class ImplementHandler implements IImplementHandler {
         );
       }
       return ok(ErrorCode.Success, {
-        outcome: "ready",
+        outcome: ImplementPrepareOutcomeVo.Ready,
         workingBranch,
         baseBranch,
-        isProjectBranch: baseDec.isProjectBranch,
-        lockKey,
+        isProjectBranch: new FlagVo(baseDec.isProjectBranch),
+        lockKey: new TextVo(lockKey),
         baseSha,
         expectedRemote,
         resume,
-        resumeDiff,
-        currentIssueBody,
+        resumeDiff: new TextVo(resumeDiff),
+        currentIssueBody: new BodyVo(currentIssueBody),
         pullRequestNumber: resume?.pullRequestNumber ?? null,
-        contextJson,
+        contextJson: new TextVo(contextJson),
       });
     } catch (err) {
       await this.kanbanPresenter
@@ -273,7 +279,7 @@ export class ImplementHandler implements IImplementHandler {
   }
 
   async think(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
   ): Promise<LogicResult<ImplementThinkOutputDto>> {
     const delegate =
@@ -291,7 +297,7 @@ export class ImplementHandler implements IImplementHandler {
   }
 
   async apply(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
     thought: ImplementThinkOutputDto,
   ): Promise<LogicResult<ImplementResultDto>> {
@@ -304,9 +310,9 @@ export class ImplementHandler implements IImplementHandler {
   }
 
   async failThink(
-    ctx: ImplementContextDto,
+    ctx: ImplementContextDto | ImplementStageContextDto,
     prepared: ImplementPrepareDto,
-    reason: string,
+    reason: TextVo | string,
   ): Promise<LogicResult<ImplementResultDto>> {
     if (!this.applyDelegate?.failThink)
       return fail(
@@ -326,9 +332,13 @@ export class ImplementHandler implements IImplementHandler {
         if (!prep.success) return prep;
         if (!prep.data)
           return fail(ErrorCode.InternalError, "Prepare stage returned empty.");
-        if (prep.data.outcome !== "ready")
+        if (!prep.data.outcome.equals(ImplementPrepareOutcomeVo.Ready))
           return ok(ErrorCode.Success, {
-            outcome: prep.data.outcome,
+            outcome: prep.data.outcome.equals(
+              ImplementPrepareOutcomeVo.EscalatedWait,
+            )
+              ? ImplementOutcomeVo.EscalatedWait
+              : ImplementOutcomeVo.Skipped,
             pullRequestNumber: null,
             workingBranch: null,
             baseBranch: null,
@@ -376,7 +386,7 @@ export class ImplementHandler implements IImplementHandler {
     });
     if (!gate1.eligible && gate1.skipWithoutEscalation)
       return ok(ErrorCode.Success, {
-        outcome: "skipped",
+        outcome: ImplementOutcomeVo.Skipped,
         pullRequestNumber: null,
         workingBranch: null,
         baseBranch: null,
@@ -395,7 +405,7 @@ export class ImplementHandler implements IImplementHandler {
         WaitReasonCategory.GateRejected,
       );
       return ok(ErrorCode.Success, {
-        outcome: "escalated_wait",
+        outcome: ImplementOutcomeVo.EscalatedWait,
         pullRequestNumber: null,
         workingBranch: null,
         baseBranch: null,
@@ -454,7 +464,7 @@ export class ImplementHandler implements IImplementHandler {
       const reviewSection = resume
         ? m.implementResumeReviewSection(
             resume.pullRequestNumber.getValue(),
-            resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+            resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
             resumeDiff || m.noDiff,
           )
         : "";
@@ -595,10 +605,10 @@ export class ImplementHandler implements IImplementHandler {
             cwd: ctx.cwd,
             variables: {
               PR_NUMBER: prVal,
-              ITERATION: resume.iteration,
+              ITERATION: resume.iteration.getValue(),
               MAX_ITERATIONS: config.guardrails.maxReviewIterations.getValue(),
               REVIEW_FEEDBACK_MARKDOWN:
-                resume.reviewFeedbackMarkdown || m.noFeedbackBody,
+                resume.reviewFeedbackMarkdown.getValue() || m.noFeedbackBody,
               REPLY_TARGET_COMMENTS_JSON: JSON.stringify(
                 replyTargets.map((c) => ({
                   id: c.id.getValue(),
@@ -626,7 +636,7 @@ export class ImplementHandler implements IImplementHandler {
             this.prMergeLogic.buildRevisionSummaryComment({
               reviewerLogin: resume.targetReview.user?.login?.getValue(),
               reviewUrl: resume.targetReview.htmlUrl?.getValue(),
-              iteration: resume.iteration,
+              iteration: resume.iteration.getValue(),
               maxIterations: config.guardrails.maxReviewIterations.getValue(),
               commitSha: headCommitSha,
               summary: sumOut.summary.getValue(),
@@ -718,11 +728,11 @@ export class ImplementHandler implements IImplementHandler {
         status: KanbanStatus.InReview,
       });
       return ok(ErrorCode.Success, {
-        outcome: "implemented",
+        outcome: ImplementOutcomeVo.Implemented,
         pullRequestNumber: pr.pullRequestNumber,
         workingBranch,
         baseBranch,
-        resumedFromWait: Boolean(resume),
+        resumedFromWait: new FlagVo(Boolean(resume)),
       });
     } catch (err) {
       await this.kanbanPresenter

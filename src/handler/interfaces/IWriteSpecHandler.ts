@@ -3,9 +3,10 @@ import type {
   ClientIssueCommentDto,
   ClientIssueEventDto,
   IssueContextDto,
+  WriteSpecLatestStateDto,
+  WriteSpecResultDto,
 } from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
-import type { KanbanStatus } from "../../../core/entities/vo/index.ts";
 
 export type WriteSpecContextDto = {
   readonly issue: IssueContextDto;
@@ -15,16 +16,7 @@ export type WriteSpecContextDto = {
   readonly issueComments?: readonly ClientIssueCommentDto[];
   readonly hasParent?: boolean;
   readonly subIssueCount?: number;
-  readonly reloadLatestState?: () => Promise<{
-    readonly issue: IssueContextDto;
-    readonly hasParent: boolean;
-    readonly subIssueCount: number;
-    readonly issueEvents?: readonly ClientIssueEventDto[];
-  }>;
-};
-export type WriteSpecResultDto = {
-  readonly outcome: "skipped" | "deferred_blank_human_decision" | "written";
-  readonly status: KanbanStatus | null;
+  readonly reloadLatestState?: () => Promise<WriteSpecLatestStateDto>;
 };
 export interface IWriteSpecHandler {
   handle(

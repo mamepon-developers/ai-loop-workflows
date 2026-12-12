@@ -177,16 +177,16 @@ describe("DecomposeProject single-execution guarantees (#567)", () => {
   it("skips 2nd run via API with stale event payload and when marker was deleted by human", async () => {
     const h = buildHarness();
     const r1 = await h.runOnce();
-    assert.ok(r1.success && r1.data?.outcome === "decomposed");
+    assert.ok(r1.success && r1.data?.outcome.getValue() === "decomposed");
     assert.equal(r1.data.createdChildNumbers.length, 2);
 
     const r2 = await h.runOnce();
-    assert.ok(r2.success && r2.data?.outcome === "skipped");
+    assert.ok(r2.success && r2.data?.outcome.getValue() === "skipped");
     assert.equal(r2.data.createdChildNumbers.length, 0);
 
     h.live.body = "## Edited by human without marker";
     const r3 = await h.runOnce();
-    assert.ok(r3.success && r3.data?.outcome === "skipped");
+    assert.ok(r3.success && r3.data?.outcome.getValue() === "skipped");
     assert.equal(h.live.claudeCalls, 1);
   });
 
@@ -207,7 +207,7 @@ describe("DecomposeProject single-execution guarantees (#567)", () => {
           }),
       });
       const res = await h.runOnce();
-      assert.ok(res.success && res.data?.outcome === "skipped");
+      assert.ok(res.success && res.data?.outcome.getValue() === "skipped");
       assert.equal(res.data.createdChildNumbers.length, 0);
       assert.equal(h.live.branchCreates, 0);
       assert.ok(logs.some((l) => /Aborting child creation.*#567/.test(l)));
@@ -223,9 +223,9 @@ describe("DecomposeProject single-execution guarantees (#567)", () => {
     });
     const r1 = await h.runOnce(),
       r2 = await h.runOnce();
-    assert.ok(r1.success && r1.data?.outcome === "decomposed");
+    assert.ok(r1.success && r1.data?.outcome.getValue() === "decomposed");
     assert.equal(r1.data.createdChildNumbers.length, 2);
-    assert.ok(r2.success && r2.data?.outcome === "skipped");
+    assert.ok(r2.success && r2.data?.outcome.getValue() === "skipped");
     assert.equal(h.live.claudeCalls, 1);
   });
 });

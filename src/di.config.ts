@@ -8,6 +8,7 @@ import {
   CLAUDE_CODE_NPM_PACKAGE,
   CONFIG_PATH_CANDIDATES,
 } from "../core/entities/constants/index.ts";
+import type { TranslateReadmeContextDto } from "../core/entities/dto/index.ts";
 import type { LogicResult } from "../core/entities/errors/index.ts";
 import {
   GitHubHttpClient,
@@ -17,7 +18,7 @@ import {
   ShellExecutor,
   TemplateRenderer,
 } from "../core/entities/utility/index.ts";
-import { CommitSha } from "../core/entities/vo/index.ts";
+import { CommitSha, TextVo } from "../core/entities/vo/index.ts";
 import { GitHubActionsRunContext } from "./client/implement/GitHubActionsRunContext.ts";
 import { GitHubIssueApi } from "./client/implement/GitHubIssueApi.ts";
 import { GitHubLabelApi } from "./client/implement/GitHubLabelApi.ts";
@@ -38,10 +39,7 @@ import { RevisePrHandler } from "./handler/implement/RevisePrHandler.ts";
 import { SyncKanbanHandler } from "./handler/implement/SyncKanbanHandler.ts";
 import { TranslateReadmeHandler } from "./handler/implement/TranslateReadmeHandler.ts";
 import { WriteSpecHandler } from "./handler/implement/WriteSpecHandler.ts";
-import type {
-  ITranslateReadmeHandler,
-  TranslateReadmeContextDto,
-} from "./handler/interfaces/ITranslateReadmeHandler.ts";
+import type { ITranslateReadmeHandler } from "./handler/interfaces/ITranslateReadmeHandler.ts";
 import { BranchLogic } from "./logic/implement/BranchLogic.ts";
 import { CacheLogic } from "./logic/implement/CacheLogic.ts";
 import { ConfigLogic } from "./logic/implement/ConfigLogic.ts";
@@ -269,8 +267,10 @@ function loadTranslateReadmeContext(
     config,
     beforeSha: CommitSha.of((env.TRANSLATE_README_BEFORE ?? "").trim()),
     headSha: CommitSha.of((env.TRANSLATE_README_SHA ?? "").trim()),
-    readmePath: env.TRANSLATE_README_PATH?.trim() || "README.md",
-    englishReadmePath: env.TRANSLATE_README_EN_PATH?.trim() || "README.en.md",
+    readmePath: new TextVo(env.TRANSLATE_README_PATH?.trim() || "README.md"),
+    englishReadmePath: new TextVo(
+      env.TRANSLATE_README_EN_PATH?.trim() || "README.en.md",
+    ),
   };
 }
 

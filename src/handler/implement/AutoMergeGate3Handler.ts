@@ -3,18 +3,24 @@ import {
   getMessages,
   type MessageCatalog,
 } from "../../../core/entities/constants/index.ts";
+import type { AutoMergeGate3ResultDto } from "../../../core/entities/dto/index.ts";
 import {
   ErrorCode,
   type LogicResult,
   ok,
 } from "../../../core/entities/errors/index.ts";
-import type { Gate3ReasonCodeValue } from "../../../core/entities/vo/index.ts";
+import {
+  AutoMergeGate3OutcomeVo,
+  FlagVo,
+  type Gate3ReasonCodeValue,
+  Gate3ReasonCodeVo,
+  PromoteReleaseOutcomeVo,
+} from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
 import type {
   AutoMergeGate3ContextDto,
-  AutoMergeGate3ResultDto,
   IAutoMergeGate3Handler,
 } from "../interfaces/IAutoMergeGate3Handler.ts";
 import type { IPromoteReleaseHandler } from "../interfaces/IPromoteReleaseHandler.ts";
@@ -73,8 +79,8 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
       m = getMessages(config.locale);
     if (gate3?.enabled.getValue() !== true)
       return ok(ErrorCode.Success, {
-        outcome: "skipped",
-        reasonCode: "disabled",
+        outcome: AutoMergeGate3OutcomeVo.Skipped,
+        reasonCode: Gate3ReasonCodeVo.Disabled,
       });
     const decision = this.prMergeLogic.evaluateGate3AutoMerge({
       gate3: {
@@ -105,16 +111,18 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
         ),
       );
       return ok(ErrorCode.Success, {
-        outcome: "held",
-        reasonCode: decision.reasonCode.getValue(),
+        outcome: AutoMergeGate3OutcomeVo.Held,
+        reasonCode: decision.reasonCode,
       });
     }
     const merged = await this.promoteRelease.mergeEligible(ctx, {
         // Gate 3 は人間レビューなしで動くため、PR ヘッドのコードを実行する rebase 経路は使わない。
-        allowRebase: false,
+        allowRebase: new FlagVo(false),
       }),
       release = merged.success ? merged.data : undefined,
-      isMerged = release?.outcome === "merged";
+      isMerged = Boolean(
+        release?.outcome.equals(PromoteReleaseOutcomeVo.Merged),
+      );
     if (isMerged)
       await this.prPresenter.postComment(
         pr.repository,
@@ -122,8 +130,10 @@ export class AutoMergeGate3Handler implements IAutoMergeGate3Handler {
         m.gate3MergedComment(prNum.getValue()),
       );
     return ok(ErrorCode.Success, {
-      outcome: isMerged ? "merged" : "escalated_wait",
-      reasonCode: decision.reasonCode.getValue(),
+      outcome: isMerged
+        ? AutoMergeGate3OutcomeVo.Merged
+        : AutoMergeGate3OutcomeVo.EscalatedWait,
+      reasonCode: decision.reasonCode,
       release,
     });
   }

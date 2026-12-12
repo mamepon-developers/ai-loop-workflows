@@ -18,6 +18,7 @@ import {
   UNTRUSTED_ISSUE_PLACEHOLDER,
 } from "../../../core/entities/constants/index.ts";
 import {
+  type AdvanceParentProjectContextDto,
   type AiLoopConfigDto,
   type ClientEventPayloadDto,
   type ClientIssueCommentDto,
@@ -27,15 +28,33 @@ import {
   type ClientPullRequestDto,
   type ClientPullRequestReviewDto,
   type ClientReviewCommentDto,
+  type DecomposeProjectLatestStateDto,
+  type EvaluateGateContextDto,
   filterRevisionReplies,
+  type ImplementApplyStageInputDto,
+  type ImplementPrepareDto,
+  type ImplementReviewResumeDto,
+  type ImplementStageContextDto,
+  type ImplementThinkStageInputDto,
   type IssueContextDto,
   type PatchArtifactDto,
   type PatchModeChangeDto,
+  type PromoteReleaseApplyStageInputDto,
+  type PromoteReleasePrepareDto,
+  type PromoteReleaseStageContextDto,
+  type PromoteReleaseThinkStageInputDto,
   type PullRequestContextDto,
   parseRevisionSummary,
   parseThinkResult,
+  type ReleaseTargetInputDto,
+  type ResolveCacheContextDto,
+  type RevisePrApplyStageInputDto,
+  type RevisePrContextDto,
+  type RevisePrPrepareDto,
+  type RevisePrThinkStageInputDto,
   type RevisionSummaryDto,
   type ThinkResultDto,
+  type WriteSpecLatestStateDto,
 } from "../../../core/entities/dto/index.ts";
 import {
   type IShellExecutor,
@@ -52,45 +71,30 @@ import {
   CommitSha,
   CountVo,
   EventActionVo,
+  FlagVo,
   GitAuthorVo,
+  ImplementPrepareOutcomeVo,
   IssueNumber,
   IssueStateFilterVo,
   ItemStateVo,
   LabelName,
+  PromoteReleasePrepareOutcomeVo,
+  PullRequestMergeableStateVo,
   PullRequestNumber,
   PullRequestReviewStateVo,
   RepositorySlug,
+  RevisePrPrepareOutcomeVo,
   TextVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IClientIssueApi } from "../../client/interfaces/IClientIssueApi.ts";
 import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
 import type { IClientRunContext } from "../../client/interfaces/IClientRunContext.ts";
 import { DI_TYPES } from "../../DITypes.ts";
-import type { AdvanceParentProjectContextDto } from "../../handler/interfaces/IAdvanceParentProjectHandler.ts";
 import type { AutoMergeGate3ContextDto } from "../../handler/interfaces/IAutoMergeGate3Handler.ts";
-import type {
-  DecomposeProjectContextDto,
-  DecomposeProjectLatestStateDto,
-} from "../../handler/interfaces/IDecomposeProjectHandler.ts";
-import type {
-  DeployAndDiscoverContextDto,
-  ReleaseTargetInputDto,
-} from "../../handler/interfaces/IDeployAndDiscoverHandler.ts";
-import type { EvaluateGateContextDto } from "../../handler/interfaces/IEvaluateGateHandler.ts";
-import type {
-  ImplementContextDto,
-  ImplementPrepareDto,
-  ImplementReviewResumeDto,
-} from "../../handler/interfaces/IImplementHandler.ts";
-import type {
-  PromoteReleaseContextDto,
-  PromoteReleasePrepareDto,
-} from "../../handler/interfaces/IPromoteReleaseHandler.ts";
-import type { ResolveCacheContextDto } from "../../handler/interfaces/IResolveCacheHandler.ts";
-import type {
-  RevisePrContextDto,
-  RevisePrPrepareDto,
-} from "../../handler/interfaces/IRevisePrHandler.ts";
+import type { DecomposeProjectContextDto } from "../../handler/interfaces/IDecomposeProjectHandler.ts";
+import type { DeployAndDiscoverContextDto } from "../../handler/interfaces/IDeployAndDiscoverHandler.ts";
+import type { ImplementContextDto } from "../../handler/interfaces/IImplementHandler.ts";
+import type { PromoteReleaseContextDto } from "../../handler/interfaces/IPromoteReleaseHandler.ts";
 import type { SyncKanbanContextDto } from "../../handler/interfaces/ISyncKanbanHandler.ts";
 import type { WriteSpecContextDto } from "../../handler/interfaces/IWriteSpecHandler.ts";
 import type { IBranchLogic } from "../../logic/interfaces/IBranchLogic.ts";
@@ -99,15 +103,7 @@ import type { IConfigLogic } from "../../logic/interfaces/IConfigLogic.ts";
 import type { IKanbanLogic } from "../../logic/interfaces/IKanbanLogic.ts";
 import type { IPrMergeLogic } from "../../logic/interfaces/IPrMergeLogic.ts";
 import type { IRiskLogic } from "../../logic/interfaces/IRiskLogic.ts";
-import type {
-  ImplementApplyStageInputDto,
-  ImplementThinkStageInputDto,
-  IWorkflowContextLoader,
-  PromoteReleaseApplyStageInputDto,
-  PromoteReleaseThinkStageInputDto,
-  RevisePrApplyStageInputDto,
-  RevisePrThinkStageInputDto,
-} from "../interfaces/IWorkflowContextLoader.ts";
+import type { IWorkflowContextLoader } from "../interfaces/IWorkflowContextLoader.ts";
 
 const TRACKED_PREFIXES = [
   LABEL_PREFIX_STATUS,
@@ -586,7 +582,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       npmCacheDir: npmCacheDir ? new TextVo(npmCacheDir) : null,
       pnpmHome: this.env.PNPM_HOME ? new TextVo(this.env.PNPM_HOME) : null,
       date: null,
-      outputFilePath: this.runContext.outputFilePath()?.getValue(),
+      outputFilePath: this.runContext.outputFilePath() ?? undefined,
     };
   }
   async loadSyncKanbanContext(): Promise<SyncKanbanContextDto> {
@@ -674,17 +670,21 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           freshEvents,
           triggerLabel,
         );
+        const rawNodeId =
+          freshIssue.nodeId.getValue() || raw.nodeId.getValue() || undefined;
         return {
           issue: latestIssue,
-          issueNodeId:
-            freshIssue.nodeId.getValue() || raw.nodeId.getValue() || undefined,
+          issueNodeId: rawNodeId ? new TextVo(rawNodeId) : undefined,
           issueEvents: freshEvents,
-          hasParent:
+          hasParent: new FlagVo(
             Boolean(latestH.parent) ||
-            Boolean(freshIssue.hasParent?.getValue()),
-          existingSubIssueCount: Math.max(
-            latestH.subIssues.length,
-            freshIssue.subIssueCount?.getValue() ?? 0,
+              Boolean(freshIssue.hasParent?.getValue()),
+          ),
+          existingSubIssueCount: new CountVo(
+            Math.max(
+              latestH.subIssues.length,
+              freshIssue.subIssueCount?.getValue() ?? 0,
+            ),
           ),
         };
       };
@@ -732,7 +732,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       !fromEvent && raw.subIssueCount === undefined
         ? await this.fetchHierarchy(repo, num)
         : null;
-    const reloadLatestState = async () => {
+    const reloadLatestState = async (): Promise<WriteSpecLatestStateDto> => {
       const fresh = await this.fetchIssue(repo, num),
         names = fresh.dto.labels.map((l) => l.getValue()),
         freshEvents = needsEventsForDisambiguation(names)
@@ -754,8 +754,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           : fresh.dto;
       return {
         issue,
-        hasParent: Boolean(fresh.raw.hasParent?.getValue()),
-        subIssueCount: fresh.raw.subIssueCount?.getValue() ?? 0,
+        hasParent: new FlagVo(Boolean(fresh.raw.hasParent?.getValue())),
+        subIssueCount: new CountVo(fresh.raw.subIssueCount?.getValue() ?? 0),
         issueEvents: freshEvents,
       };
     };
@@ -836,12 +836,14 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         pullRequestNumber: prNum,
         targetReview,
         inlineComments,
-        reviewFeedbackMarkdown: this.prMergeLogic.formatReviewFeedback({
-          reviews,
-          inlineComments,
-          targetReviewId: targetReview.id,
-        }),
-        iteration,
+        reviewFeedbackMarkdown: new TextVo(
+          this.prMergeLogic.formatReviewFeedback({
+            reviews,
+            inlineComments,
+            targetReviewId: targetReview.id,
+          }),
+        ),
+        iteration: new CountVo(iteration),
       };
     };
     return {
@@ -904,15 +906,17 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
               inlineComments: Array.isArray(rawResume.inlineComments)
                 ? rawResume.inlineComments.map(rehydrateReviewComment)
                 : [],
-              reviewFeedbackMarkdown: rawResume.reviewFeedbackMarkdown ?? "",
-              iteration: Number(rawResume.iteration ?? 1),
+              reviewFeedbackMarkdown: new TextVo(
+                rawResume.reviewFeedbackMarkdown ?? "",
+              ),
+              iteration: toCount(rawResume.iteration ?? 1),
             }
           : null,
       commitAuthor =
         GitAuthorVo.fromPlain(
           raw.commitAuthor as { name?: unknown; email?: unknown } | null,
         ) ?? undefined;
-    const context: ImplementContextDto = {
+    const context: ImplementStageContextDto = {
       issue,
       config,
       defaultBranch: new BranchName(String(raw.defaultBranch || "main")),
@@ -924,14 +928,15 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         ? raw.issueComments.map(rehydrateComment)
         : [],
       commitAuthor,
-      runUrl:
+      runUrl: new TextVo(
         typeof raw.runUrl === "string" && raw.runUrl
           ? raw.runUrl
           : this.runUrl(repo),
-      artifactDir,
+      ),
+      artifactDir: new TextVo(artifactDir),
     };
     const prepared: ImplementPrepareDto = {
-      outcome: "ready",
+      outcome: ImplementPrepareOutcomeVo.Ready,
       workingBranch:
         typeof raw.workingBranch === "string" && raw.workingBranch
           ? new BranchName(raw.workingBranch)
@@ -940,8 +945,8 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         typeof raw.baseBranch === "string" && raw.baseBranch
           ? new BranchName(raw.baseBranch)
           : null,
-      isProjectBranch: Boolean(raw.isProjectBranch),
-      lockKey: String(raw.lockKey ?? ""),
+      isProjectBranch: new FlagVo(Boolean(raw.isProjectBranch)),
+      lockKey: new TextVo(String(raw.lockKey ?? "")),
       baseSha:
         typeof raw.baseSha === "string" ? CommitSha.of(raw.baseSha) : null,
       expectedRemote:
@@ -949,16 +954,18 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           ? CommitSha.of(raw.expectedRemote)
           : null,
       resume,
-      resumeDiff: typeof raw.resumeDiff === "string" ? raw.resumeDiff : "",
+      resumeDiff: new TextVo(
+        typeof raw.resumeDiff === "string" ? raw.resumeDiff : "",
+      ),
       currentIssueBody:
         typeof raw.currentIssueBody === "string"
-          ? raw.currentIssueBody
-          : issue.body.getValue(),
+          ? new BodyVo(raw.currentIssueBody)
+          : issue.body,
       pullRequestNumber:
         typeof raw.pullRequestNumber === "number"
           ? new PullRequestNumber(raw.pullRequestNumber)
           : (resume?.pullRequestNumber ?? null),
-      contextJson: JSON.stringify(raw),
+      contextJson: new TextVo(JSON.stringify(raw)),
     };
     return { context, prepared };
   }
@@ -979,7 +986,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         thought: null,
-        thinkFailedReason: `Think job completed with status "${thinkJobResult}".`,
+        thinkFailedReason: new TextVo(
+          `Think job completed with status "${thinkJobResult}".`,
+        ),
       };
     }
     const paths = resolveImplementArtifactPaths(dir);
@@ -988,7 +997,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         thought: null,
-        thinkFailedReason: "Missing Think patch or result JSON artifact.",
+        thinkFailedReason: new TextVo(
+          "Missing Think patch or result JSON artifact.",
+        ),
       };
     }
     let rawPatch: unknown,
@@ -1003,10 +1014,11 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         thought: null,
-        thinkFailedReason:
+        thinkFailedReason: new TextVo(
           err instanceof Error
             ? err.message
             : "Malformed Think JSON artifacts.",
+        ),
       };
     }
     const parsedThink = parseThinkResult(rawThink);
@@ -1015,8 +1027,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         thought: null,
-        thinkFailedReason:
+        thinkFailedReason: new TextVo(
           parsedThink.message ?? "Invalid ThinkResult JSON schema.",
+        ),
       };
     }
     if (!parsedThink.data) {
@@ -1024,7 +1037,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         thought: null,
-        thinkFailedReason: "Invalid ThinkResult JSON schema.",
+        thinkFailedReason: new TextVo("Invalid ThinkResult JSON schema."),
       };
     }
     if (
@@ -1036,7 +1049,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         thought: null,
-        thinkFailedReason: "Patch artifact must be a JSON object.",
+        thinkFailedReason: new TextVo("Patch artifact must be a JSON object."),
       };
     }
     const p = rawPatch as Record<string, unknown>;
@@ -1051,7 +1064,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         thought: null,
-        thinkFailedReason: "Invalid PatchArtifact JSON structure.",
+        thinkFailedReason: new TextVo("Invalid PatchArtifact JSON structure."),
       };
     }
     const modeChanges: PatchModeChangeDto[] = [];
@@ -1067,7 +1080,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           context,
           prepared,
           thought: null,
-          thinkFailedReason: "Invalid modeChanges entry in PatchArtifact.",
+          thinkFailedReason: new TextVo(
+            "Invalid modeChanges entry in PatchArtifact.",
+          ),
         };
       }
       const mc = entry as { path: string; oldMode: string; newMode: string };
@@ -1096,21 +1111,25 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           modeChanges,
         },
         thinkResult: parsedThink.data,
-        resultJson: rawThinkText,
+        resultJson: new TextVo(rawThinkText),
         verifiedChecklistIndices: Array.isArray(p.verifiedChecklistIndices)
-          ? p.verifiedChecklistIndices.filter(
-              (n): n is number => Number.isInteger(n) && (n as number) >= 0,
-            )
+          ? p.verifiedChecklistIndices
+              .filter(
+                (n): n is number => Number.isInteger(n) && (n as number) >= 0,
+              )
+              .map((n) => new CountVo(n))
           : [],
         unmetRequiredIndices: Array.isArray(p.unmetRequiredIndices)
-          ? p.unmetRequiredIndices.filter(
-              (n): n is number => Number.isInteger(n) && (n as number) >= 0,
-            )
+          ? p.unmetRequiredIndices
+              .filter(
+                (n): n is number => Number.isInteger(n) && (n as number) >= 0,
+              )
+              .map((n) => new CountVo(n))
           : [],
         qualityGateErrorMessage:
           typeof p.qualityGateErrorMessage === "string" &&
           p.qualityGateErrorMessage
-            ? p.qualityGateErrorMessage
+            ? new TextVo(p.qualityGateErrorMessage)
             : null,
         revisionSummary: this.parseRevisionSummaryOrNull(
           p.revisionSummary,
@@ -1234,11 +1253,13 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       reviews,
       inlineComments,
       targetReviewId: this.env.STAGE_REVIEW_ID
-        ? Number(this.env.STAGE_REVIEW_ID)
+        ? toCount(Number(this.env.STAGE_REVIEW_ID))
         : null,
       commitAuthor: this.commitAuthor(),
-      runUrl: this.runUrl(repo),
-      artifactDir: this.env.STAGE_ARTIFACT_DIR?.trim() || undefined,
+      runUrl: new TextVo(this.runUrl(repo)),
+      artifactDir: this.env.STAGE_ARTIFACT_DIR?.trim()
+        ? new TextVo(this.env.STAGE_ARTIFACT_DIR.trim())
+        : undefined,
     };
   }
   private parseThinkAndPatchArtifacts(
@@ -1402,26 +1423,27 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       inlineComments: Array.isArray(raw.inlineComments)
         ? raw.inlineComments.map(rehydrateReviewComment)
         : [],
-      targetReviewId:
-        typeof raw.targetReviewId === "number" ? raw.targetReviewId : null,
+      targetReviewId: toOptCount(raw.targetReviewId),
       commitAuthor,
-      runUrl:
+      runUrl: new TextVo(
         typeof raw.runUrl === "string" && raw.runUrl
           ? raw.runUrl
           : this.runUrl(repo),
-      artifactDir,
+      ),
+      artifactDir: new TextVo(artifactDir),
     };
     const prepared: RevisePrPrepareDto = {
-      outcome: "ready",
-      iteration: Number(raw.iteration ?? 1),
-      maxIterations: Number(raw.maxIterations ?? 3),
-      feedbackMarkdown:
+      outcome: RevisePrPrepareOutcomeVo.Ready,
+      iteration: toCount(raw.iteration ?? 1),
+      maxIterations: toCount(raw.maxIterations ?? 3),
+      feedbackMarkdown: new TextVo(
         typeof raw.feedbackMarkdown === "string" ? raw.feedbackMarkdown : "",
+      ),
       expectedRemote:
         typeof raw.headSha === "string" && raw.headSha
           ? CommitSha.of(raw.headSha)
           : null,
-      contextJson: JSON.stringify(raw),
+      contextJson: new TextVo(JSON.stringify(raw)),
     };
     return { context, prepared };
   }
@@ -1442,7 +1464,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         patch: null,
-        thinkFailedReason: `Think job completed with status "${thinkJobResult}".`,
+        thinkFailedReason: new TextVo(
+          `Think job completed with status "${thinkJobResult}".`,
+        ),
       };
     }
     const paths = resolveRevisePrArtifactPaths(dir);
@@ -1455,15 +1479,13 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         patch: null,
-        thinkFailedReason: parsed.reason,
+        thinkFailedReason: new TextVo(parsed.reason),
       };
     }
     const p = parsed.rawPatchRecord,
       targetRev =
         (context.targetReviewId
-          ? context.reviews.find(
-              (r) => r.id.getValue() === context.targetReviewId,
-            )
+          ? context.reviews.find((r) => r.id.equals(context.targetReviewId))
           : undefined) ??
         context.reviews
           .filter(
@@ -1589,7 +1611,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         GitAuthorVo.fromPlain(
           raw.commitAuthor as { name?: unknown; email?: unknown } | null,
         ) ?? undefined;
-    const context: PromoteReleaseContextDto = {
+    const context: PromoteReleaseStageContextDto & {
+      readonly loadParentAdvanceContext?: () => Promise<AdvanceParentProjectContextDto | null>;
+    } = {
       pullRequest: {
         repository: repo,
         pullRequestNumber: prNum,
@@ -1613,34 +1637,43 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       linkedIssue,
       config,
       defaultBranch,
-      mergeable: typeof raw.mergeable === "boolean" ? raw.mergeable : null,
+      mergeable:
+        typeof raw.mergeable === "boolean" ? new FlagVo(raw.mergeable) : null,
       mergeableState:
-        typeof raw.mergeableState === "string" ? raw.mergeableState : null,
+        typeof raw.mergeableState === "string"
+          ? PullRequestMergeableStateVo.fromNullable(raw.mergeableState)
+          : null,
       commitAuthor,
-      runUrl:
+      runUrl: new TextVo(
         typeof raw.runUrl === "string" && raw.runUrl
           ? raw.runUrl
           : this.runUrl(repo),
-      artifactDir,
-      loadParentAdvanceContext: attachParentLoader
-        ? () =>
-            linkedIssue
-              ? this.buildParentAdvanceContext(
-                  repo,
-                  config,
-                  linkedIssue.issueNumber,
-                  defaultBranch,
-                )
-              : Promise.resolve(null)
-        : undefined,
+      ),
+      artifactDir: new TextVo(artifactDir),
+      ...(attachParentLoader
+        ? {
+            loadParentAdvanceContext: () =>
+              linkedIssue
+                ? this.buildParentAdvanceContext(
+                    repo,
+                    config,
+                    linkedIssue.issueNumber,
+                    defaultBranch,
+                  )
+                : Promise.resolve(null),
+          }
+        : {}),
     };
     const prepared: PromoteReleasePrepareDto = {
-      outcome: "ready",
-      directMergeError:
+      outcome: PromoteReleasePrepareOutcomeVo.Ready,
+      directMergeError: new TextVo(
         typeof raw.directMergeError === "string" ? raw.directMergeError : "",
-      rebaseClean: Boolean(raw.rebaseClean),
+      ),
+      rebaseClean: new FlagVo(Boolean(raw.rebaseClean)),
       conflictedFiles: Array.isArray(raw.conflictedFiles)
-        ? raw.conflictedFiles.filter((f): f is string => typeof f === "string")
+        ? raw.conflictedFiles
+            .filter((f): f is string => typeof f === "string")
+            .map((f) => new TextVo(f))
         : [],
       baseSha:
         typeof raw.baseSha === "string" && raw.baseSha
@@ -1651,7 +1684,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
           ? CommitSha.of(raw.headSha)
           : null,
       result: null,
-      contextJson: JSON.stringify(raw),
+      contextJson: new TextVo(JSON.stringify(raw)),
     };
     return { context, prepared };
   }
@@ -1676,7 +1709,9 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         patch: null,
-        thinkFailedReason: `Think job completed with status "${thinkJobResult}".`,
+        thinkFailedReason: new TextVo(
+          `Think job completed with status "${thinkJobResult}".`,
+        ),
       };
     }
     const paths = resolvePromoteReleaseArtifactPaths(dir);
@@ -1689,7 +1724,7 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
         context,
         prepared,
         patch: null,
-        thinkFailedReason: parsed.reason,
+        thinkFailedReason: new TextVo(parsed.reason),
       };
     }
     return {
@@ -1833,12 +1868,13 @@ export class WorkflowContextLoader implements IWorkflowContextLoader {
       this.env.DEPLOY_SSH_KEY &&
       this.env.DEPLOY_SSH_COMMAND
     ) {
+      const knownHosts = this.env.DEPLOY_SSH_KNOWN_HOSTS?.trim();
       sshDeploy = {
-        host: this.env.DEPLOY_SSH_HOST,
-        user: this.env.DEPLOY_SSH_USER || "ubuntu",
-        privateKey: this.env.DEPLOY_SSH_KEY,
-        knownHosts: this.env.DEPLOY_SSH_KNOWN_HOSTS?.trim() || undefined,
-        command: this.env.DEPLOY_SSH_COMMAND,
+        host: new TextVo(this.env.DEPLOY_SSH_HOST),
+        user: new TextVo(this.env.DEPLOY_SSH_USER || "ubuntu"),
+        privateKey: new TextVo(this.env.DEPLOY_SSH_KEY),
+        knownHosts: knownHosts ? new TextVo(knownHosts) : undefined,
+        command: new TextVo(this.env.DEPLOY_SSH_COMMAND),
       };
     }
     const [backlog, recent] = await Promise.all([

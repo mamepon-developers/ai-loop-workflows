@@ -3,21 +3,21 @@ import {
   getMessages,
   PROJECT_INTEGRATION_PR_LINE_MARKER,
 } from "../../../core/entities/constants/index.ts";
+import type {
+  AdvanceParentProjectContextDto,
+  AdvanceParentProjectResultDto,
+} from "../../../core/entities/dto/index.ts";
 import type { LogicResult } from "../../../core/entities/errors/index.ts";
 import { ErrorCode, ok } from "../../../core/entities/errors/index.ts";
 import {
+  AdvanceParentProjectActionVo,
   ProjectIntegrationActionVo,
-  TextVo,
 } from "../../../core/entities/vo/index.ts";
 import { DI_TYPES } from "../../DITypes.ts";
 import type { IProjectLogic } from "../../logic/interfaces/IProjectLogic.ts";
 import type { IIssuePresenter } from "../../presenter/interfaces/IIssuePresenter.ts";
 import type { IPullRequestPresenter } from "../../presenter/interfaces/IPullRequestPresenter.ts";
-import type {
-  AdvanceParentProjectContextDto,
-  AdvanceParentProjectResultDto,
-  IAdvanceParentProjectHandler,
-} from "../interfaces/IAdvanceParentProjectHandler.ts";
+import type { IAdvanceParentProjectHandler } from "../interfaces/IAdvanceParentProjectHandler.ts";
 
 @injectable()
 export class AdvanceParentProjectHandler
@@ -36,7 +36,7 @@ export class AdvanceParentProjectHandler
   ): Promise<LogicResult<AdvanceParentProjectResultDto>> {
     if (!ctx.hierarchy)
       return ok(ErrorCode.Success, {
-        action: "no_parent",
+        action: AdvanceParentProjectActionVo.NoParent,
         integrationPrNumber: null,
       });
     const { parent, subIssues, integrationBranch } = ctx.hierarchy,
@@ -61,7 +61,7 @@ export class AdvanceParentProjectHandler
     });
     if (!completion.shouldComplete)
       return ok(ErrorCode.Success, {
-        action: "not_ready",
+        action: AdvanceParentProjectActionVo.NotReady,
         integrationPrNumber: null,
       });
 
@@ -80,7 +80,7 @@ export class AdvanceParentProjectHandler
       decision.action.equals(ProjectIntegrationActionVo.SkipNoIntegrationBranch)
     ) {
       return ok(ErrorCode.Success, {
-        action: "skip_no_integration_branch",
+        action: AdvanceParentProjectActionVo.SkipNoIntegrationBranch,
         integrationPrNumber: null,
       });
     }
@@ -100,7 +100,7 @@ export class AdvanceParentProjectHandler
           );
       }
       return ok(ErrorCode.Success, {
-        action: "already_open",
+        action: AdvanceParentProjectActionVo.AlreadyOpen,
         integrationPrNumber: prNum,
       });
     }
@@ -116,7 +116,7 @@ export class AdvanceParentProjectHandler
       headBranch: expectedBranch,
       baseBranch: ctx.defaultBranch,
       template: ctx.config.pullRequest.projectIntegration,
-      ...(ctx.repoRoot ? { repoRoot: new TextVo(ctx.repoRoot) } : {}),
+      ...(ctx.repoRoot ? { repoRoot: ctx.repoRoot } : {}),
       locale: ctx.config.locale,
       issueKeyPrefix: ctx.config.issueKeyPrefix,
     });
@@ -151,7 +151,7 @@ export class AdvanceParentProjectHandler
           );
       }
       return ok(ErrorCode.Success, {
-        action: "already_open",
+        action: AdvanceParentProjectActionVo.AlreadyOpen,
         integrationPrNumber: pr.pullRequestNumber,
       });
     }
@@ -199,7 +199,7 @@ export class AdvanceParentProjectHandler
       ),
     );
     return ok(ErrorCode.Success, {
-      action: "opened_integration_pr",
+      action: AdvanceParentProjectActionVo.OpenedIntegrationPr,
       integrationPrNumber: pr.pullRequestNumber,
     });
   }
