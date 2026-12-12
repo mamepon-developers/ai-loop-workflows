@@ -26,6 +26,8 @@ export interface IClientPullRequestApi {
     branch: BranchName,
     baseBranch: BranchName,
   ): Promise<ClientBranchCreateResultDto>;
+  /** リポジトリの Git tag 名一覧（SemVer 判定は Logic 側）。 */
+  listTags(repository: RepositorySlug): Promise<string[]>;
   findOpenByHead(
     repository: RepositorySlug,
     headBranch: BranchName,

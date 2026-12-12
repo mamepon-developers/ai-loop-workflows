@@ -6,15 +6,18 @@ import {
   LABEL_PREFIX_IMPACT,
   LABEL_PREFIX_SEVERITY,
   LABEL_PREFIX_STATUS,
+  LABEL_PREFIX_VERSION,
   PROJECT_ITEM_RESEARCH_ATTEMPTS,
   PROJECT_ITEM_RESEARCH_BACKOFF_MS,
 } from "../../../core/entities/constants/index.ts";
 import type {
   IssueNumber,
   KanbanStatus,
+  PullRequestNumber,
   RepositorySlug,
   RiskImpact,
   RiskSeverity,
+  VersionBumpVo,
 } from "../../../core/entities/vo/index.ts";
 import {
   CountVo,
@@ -67,17 +70,38 @@ export class KanbanPresenter implements IKanbanPresenter {
     });
   }
 
+  async syncVersionLabel(
+    repository: RepositorySlug,
+    itemNumber: IssueNumber | PullRequestNumber,
+    bump: VersionBumpVo,
+    options?: { readonly target?: "issue" | "pull_request" },
+  ): Promise<void> {
+    const current = (
+        await this.labelApi.listLabels(repository, itemNumber)
+      ).map((l) => l.getValue()),
+      target = bump.toLabel();
+    await this.applyExclusiveLabel(
+      repository,
+      itemNumber,
+      current,
+      LABEL_PREFIX_VERSION,
+      target,
+      options,
+    );
+  }
+
   private async applyExclusiveLabel(
     repo: RepositorySlug,
-    issueNumber: IssueNumber,
+    issueNumber: IssueNumber | PullRequestNumber,
     current: readonly string[],
     prefix: string,
     target: string,
+    options?: { readonly target?: "issue" | "pull_request" },
   ): Promise<void> {
     const targetLower = target.toLowerCase();
     if (!current.some((l) => l.toLowerCase() === targetLower)) {
       // 既に Issue に付与済みならラベルの存在は確定しているため ensureLabel を省略する。
-      await this.ensureLabel(repo, target);
+      await this.ensureLabel(repo, target, options);
       await this.labelApi.addLabels(repo, issueNumber, [target]);
     }
     for (const stale of current.filter(

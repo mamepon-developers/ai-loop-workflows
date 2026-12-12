@@ -171,6 +171,7 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
     c.rebind<IKanbanPresenter>(DI_TYPES.KanbanPresenter).toConstantValue({
       async ensureLabel() {},
       async syncIssueLabels() {},
+      async syncVersionLabel() {},
       async syncIssueKanban() {
         return { projectItemId: "P1" };
       },
@@ -207,6 +208,12 @@ describe("6-layer parity with latest develop (#176 / #183 / #168 / #185)", () =>
       ensureLinkedIssueReference: (b) => b,
       renderIssuePr: () => ({ title: "t", body: "Refs #188" }),
       renderProjectIntegrationPr: () => ({ title: "t", body: "b" }),
+      renderReleaseCandidatePr: () => ({ title: "t", body: "b" }),
+      createOrUpdateReleaseCandidatePr: async () => ({
+        pullRequestNumber: new PullRequestNumber(1),
+        htmlUrl: "",
+      }),
+      syncVersionLabel: async () => {},
       createRemoteBranchFromBase: async () => ({ created: true }),
       pushBranch: () => {},
       requestReviewers: async () => {},

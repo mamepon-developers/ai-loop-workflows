@@ -107,6 +107,20 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
     }
   }
 
+  async listTags(repository: RepositorySlug): Promise<string[]> {
+    const out: string[] = [];
+    // 1 ページ最大 100 件・最大 30 ページまで走査する。
+    for (let page = 1; page <= 30; page++) {
+      const rows = await this.http.rest<Array<{ name?: string }>>(
+        `/repos/${repository.getValue()}/tags?per_page=${GITHUB_MAX_PER_PAGE}&page=${page}`,
+      );
+      for (const r of Array.isArray(rows) ? rows : [])
+        if (typeof r?.name === "string" && r.name) out.push(r.name);
+      if (!Array.isArray(rows) || rows.length < GITHUB_MAX_PER_PAGE) break;
+    }
+    return out;
+  }
+
   async findOpenByHead(
     repository: RepositorySlug,
     headBranch: BranchName,
@@ -321,7 +335,7 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
   async update(
     repository: RepositorySlug,
     pullRequestNumber: PullRequestNumber,
-    { title, body }: ClientUpdatePullRequestInputDto,
+    { title, body, baseBranch }: ClientUpdatePullRequestInputDto,
   ): Promise<ClientPullRequestRefDto> {
     const pr = await this.http.rest<{ number: number; html_url: string }>(
       `/repos/${repository.getValue()}/pulls/${pullRequestNumber.getValue()}`,
@@ -330,6 +344,7 @@ export class GitHubPullRequestApi implements IClientPullRequestApi {
         body: JSON.stringify({
           title: title.getValue(),
           body: body.getValue(),
+          ...(baseBranch ? { base: baseBranch.getValue() } : {}),
         }),
       },
     );

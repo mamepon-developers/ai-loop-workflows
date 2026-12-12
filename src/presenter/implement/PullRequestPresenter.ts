@@ -31,6 +31,7 @@ import {
   type RepositorySlug,
   type TemplatePathVo,
   TitleVo,
+  type VersionBumpVo,
 } from "../../../core/entities/vo/index.ts";
 import type { IClientLabelApi } from "../../client/interfaces/IClientLabelApi.ts";
 import type { IClientPullRequestApi } from "../../client/interfaces/IClientPullRequestApi.ts";
@@ -40,6 +41,7 @@ import type {
   CreatedPullRequestDto,
   IPullRequestPresenter,
   ProjectIntegrationPrRenderInputDto,
+  ReleaseCandidatePrRenderInputDto,
 } from "../interfaces/IPullRequestPresenter.ts";
 
 const sanitizeTitle = (raw: string): string =>
@@ -298,6 +300,118 @@ export class PullRequestPresenter implements IPullRequestPresenter {
         issueKeyPrefix,
       ),
     };
+  }
+  renderReleaseCandidatePr(
+    {
+      version,
+      bump,
+      headBranch,
+      baseBranch,
+      includedPullRequests,
+      template,
+      repoRoot,
+      locale: inputLocale,
+    }: ReleaseCandidatePrRenderInputDto,
+    locale?: SupportedLocale,
+  ): {
+    readonly title: string;
+    readonly body: string;
+  } {
+    const resolvedLocale = locale ?? inputLocale ?? DEFAULT_LOCALE,
+      msg = getMessages(resolvedLocale),
+      sorted = [...includedPullRequests].sort((a, b) => a.number - b.number),
+      list =
+        sorted.length === 0
+          ? msg.noSubIssues
+          : sorted
+              .map((s) => {
+                const t = String(s.title ?? "")
+                  .replace(/\s+/g, " ")
+                  .trim();
+                return t ? `- #${s.number} ${t}` : `- #${s.number}`;
+              })
+              .join("\n"),
+      vars = {
+        VERSION: version,
+        VERSION_LABEL: bump.toLabel(),
+        INCLUDED_PR_LIST: list,
+        HEAD_BRANCH: headBranch.getValue(),
+        BASE_BRANCH: baseBranch.getValue(),
+      };
+    return {
+      title: this.renderTitle(
+        template?.titleTemplate,
+        { ISSUE_NUMBER: 0, ISSUE_TITLE: version, ...vars },
+        `release: v${version}`,
+      ),
+      body: this.tpl.renderMarkdownTemplateWithOverride(
+        "github/pull-request/release-body.md",
+        typeof template?.bodyTemplatePath === "string"
+          ? template.bodyTemplatePath
+          : template?.bodyTemplatePath?.getValue(),
+        vars,
+        resolvedLocale !== DEFAULT_LOCALE
+          ? { repoRoot, locale: resolvedLocale }
+          : { repoRoot },
+      ),
+    };
+  }
+  async createOrUpdateReleaseCandidatePr(
+    repository: RepositorySlug,
+    input: ReleaseCandidatePrRenderInputDto & {
+      readonly reviewers?: readonly string[];
+    },
+  ): Promise<CreatedPullRequestDto> {
+    const { title, body } = this.renderReleaseCandidatePr(input),
+      existing = await this.prApi.findOpenByHead(repository, input.headBranch);
+    let result: CreatedPullRequestDto;
+    if (existing) {
+      const updated = await this.prApi.update(
+        repository,
+        existing.pullRequestNumber,
+        {
+          title: new TitleVo(title),
+          body: new BodyVo(body),
+          baseBranch: input.baseBranch,
+        },
+      );
+      result = {
+        pullRequestNumber: updated.pullRequestNumber,
+        htmlUrl: updated.htmlUrl.getValue(),
+        created: false,
+      };
+    } else {
+      result = await this.createOrUpdatePullRequest(repository, {
+        headBranch: input.headBranch,
+        baseBranch: input.baseBranch,
+        title,
+        body,
+        skipExistingLookup: true,
+      });
+    }
+    await this.requestReviewers(
+      repository,
+      result.pullRequestNumber,
+      input.reviewers ?? [],
+    );
+    await this.syncVersionLabel(
+      repository,
+      result.pullRequestNumber,
+      input.bump,
+    );
+    return result;
+  }
+  async syncVersionLabel(
+    repository: RepositorySlug,
+    pullRequestNumber: PullRequestNumber,
+    bump: VersionBumpVo,
+  ): Promise<void> {
+    await this.kanbanPresenter.syncVersionLabel(
+      repository,
+      pullRequestNumber,
+      bump,
+      { target: "pull_request" },
+    );
   }
   async createRemoteBranchFromBase(
     repository: RepositorySlug,

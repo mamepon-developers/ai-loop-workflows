@@ -76,6 +76,8 @@ export interface ClientCreatePullRequestInputDto {
 export interface ClientUpdatePullRequestInputDto {
   readonly title: TitleVo;
   readonly body: BodyVo;
+  /** 指定時のみ PR の base ブランチを変更する。 */
+  readonly baseBranch?: BranchName;
 }
 
 export interface ClientCreatePullRequestResultDto {
